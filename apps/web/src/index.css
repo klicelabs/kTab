@@ -1,2 +1,110 @@
 @import "@ktab/ui/globals.css";
 @source "../node_modules/streamdown/dist/*.js";
+
+/* =========================================================
+   kTab landing — the product's corner scale, mirrored
+   =========================================================
+   packages/ui shape roles read these variables; the extension
+   defines them in apps/extension/src/styles/tokens.css. The
+   landing page ships the same "soft" tier (the shipped default)
+   so every squircle here is the geometry of the real product.
+   Chromium renders corner-shape: squircle from the radius; the
+   paired fallback keeps Gecko calibrated. */
+:root {
+	--shape-panel: 28px;
+	--shape-panel-fallback: 17px;
+	--shape-section: 22px;
+	--shape-section-fallback: 13px;
+	--shape-surface: 18px;
+	--shape-surface-fallback: 11px;
+	--shape-card: 18px;
+	--shape-card-fallback: 10px;
+	--shape-control: 16px;
+	--shape-control-fallback: 10px;
+	--shape-pill: 14px;
+	--shape-pill-fallback: 9px;
+	--shape-thumb: 12px;
+	--shape-thumb-fallback: 7px;
+	--ktab-toolbar-radius: 9999px;
+
+	/* Landing rhythm. One container width, one gutter, one section gap. */
+	--landing-container: 76rem;
+	--landing-gutter: clamp(1.25rem, 4vw, 2.5rem);
+	--landing-section-gap: clamp(5rem, 9vw, 8rem);
+	--landing-nav-height: 3.5rem;
+	/* Ink shadow for text that sits on a photograph, never on a surface. */
+	--landing-on-photo-shadow:
+		0 1px 2px rgb(0 0 0 / 0.22), 0 8px 32px rgb(0 0 0 / 0.18);
+}
+
+/* Sticky chrome must never hide an anchored heading or a focused control. */
+html {
+	scroll-behavior: smooth;
+	scroll-padding-block-start: calc(var(--landing-nav-height) + 2rem);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html {
+		scroll-behavior: auto;
+	}
+}
+
+/* =========================================================
+   Focus
+   =========================================================
+   packages/ui removes outlines globally; every landing control
+   gets one unmistakable indicator back, in a single treatment,
+   so nothing depends on a component remembering a ring. */
+:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+/* Photos and glass sit behind focus rings on dark photography; a
+   second, darker halo keeps the ring legible on any wallpaper. */
+[data-on-photo] :focus-visible {
+	outline-color: rgb(255 255 255 / 0.92);
+	box-shadow: 0 0 0 4px rgb(0 0 0 / 0.35);
+}
+
+::selection {
+	background: color-mix(in oklch, var(--foreground) 16%, transparent);
+}
+
+/* =========================================================
+   Landing utilities
+   ========================================================= */
+
+/* A hairline that reads as light, not as a drawn rule. */
+@utility landing-hairline {
+	background: linear-gradient(
+		to right,
+		transparent,
+		color-mix(in oklch, var(--foreground) 12%, transparent),
+		transparent
+	);
+	height: 1px;
+}
+
+/* Deterministic hue wash for demo card faces — the product's own fallback
+   treatment when a screenshot is not available yet. Opaque enough that white
+   labels hold contrast over any wallpaper, in either theme. */
+.demo-face {
+	background-image: linear-gradient(
+		152deg,
+		hsl(var(--demo-hue, 220) 46% 31% / 0.94),
+		hsl(calc(var(--demo-hue, 220) + 40) 40% 14% / 0.9)
+	);
+}
+
+/* The hero's photographic ink — a white that stays white over a photo
+   instead of inheriting the page foreground. */
+@utility ink-on-photo {
+	color: var(--foreground-on-wallpaper);
+	text-shadow: var(--landing-on-photo-shadow);
+}
+
+@utility ink-on-photo-muted {
+	color: var(--foreground-on-wallpaper-muted);
+	text-shadow: var(--landing-on-photo-shadow);
+}

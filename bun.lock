@@ -115,6 +115,7 @@
         "clsx": "^2.1.1",
         "dotenv": "catalog:",
         "lucide-react": "catalog:",
+        "motion": "^13.2.0",
         "next": "^16.2.0",
         "next-themes": "catalog:",
         "react": "catalog:",
