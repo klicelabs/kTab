@@ -143,7 +143,7 @@ export function SiteNav() {
 								ref={menuButtonRef}
 								type="button"
 								aria-expanded={open}
-								aria-controls="mobile-nav"
+								aria-controls={open ? "mobile-nav" : undefined}
 								aria-label={open ? "Close menu" : "Open menu"}
 								onClick={() => (open ? closeMenu() : setOpen(true))}
 								className="inline-flex size-9 items-center justify-center rounded-full text-foreground transition-colors duration-150 hover:bg-foreground/[0.06] active:scale-[0.96] md:hidden"

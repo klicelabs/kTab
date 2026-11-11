@@ -120,10 +120,7 @@ export function DashboardDemo() {
 		>
 			{/* Demo controls — clearly separated from the canvas below. */}
 			<div className="flex flex-wrap items-center justify-between gap-3 border-foreground/[0.06] border-b px-3 py-2.5 sm:px-4 dark:border-white/[0.08]">
-				<fieldset
-					aria-label="Dashboard view"
-					className="m-0 flex min-w-0 items-center gap-0.5 rounded-full border-0 bg-foreground/[0.05] p-0.5 ring-1 ring-foreground/[0.06]"
-				>
+				<fieldset className="m-0 flex min-w-0 items-center gap-0.5 rounded-full border-0 bg-foreground/[0.05] p-0.5 ring-1 ring-foreground/[0.06]">
 					<legend className="sr-only">Dashboard view</legend>
 					{(
 						[
