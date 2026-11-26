@@ -5,7 +5,7 @@ import type { HTMLAttributes } from "react";
 import { cn } from "../../lib/utils";
 
 /**
- * Response Pulse Gradient — a Border Beam that orbits a rounded contour and
+ * Edge Glow — a Border Beam that orbits a rounded contour and
  * dissolves into the theme's own background.
  *
  * Three light layers share one registered angle, so they travel together and
@@ -16,8 +16,8 @@ import { cn } from "../../lib/utils";
  * - `ring` is the beam alone, for a tighter edge accent elsewhere.
  *
  * Geometry is relative to the contour, never to a component: one gutter token
- * (`--response-pulse-gutter`) drives the spread, blur and beam width, and
- * `--response-pulse-inset` places the contour inside the element. Colors,
+ * (`--edge-glow-gutter`) drives the spread, blur and beam width, and
+ * `--edge-glow-inset` places the contour inside the element. Colors,
  * intensity, timing and the corner role all resolve from design tokens, so
  * every instance follows the theme and reduced-motion rules.
  *
@@ -25,13 +25,13 @@ import { cn } from "../../lib/utils";
  * so the palette never tints content and every blur feathers outward freely.
  *
  * Visibility is opt-in: pass `active` for a standalone instance, or let an
- * ancestor state selector drive `[data-response-pulse-frame]` for the frame.
+ * ancestor state selector drive `[data-edge-glow-frame]` for the frame.
  */
-export const responsePulseGradientVariants = cva("ktab-response-pulse", {
+export const edgeGlowVariants = cva("ktab-edge-glow", {
 	variants: {
 		variant: {
-			aura: "ktab-response-pulse--aura",
-			ring: "ktab-response-pulse--ring",
+			aura: "ktab-edge-glow--aura",
+			ring: "ktab-edge-glow--ring",
 		},
 	},
 	defaultVariants: {
@@ -39,39 +39,39 @@ export const responsePulseGradientVariants = cva("ktab-response-pulse", {
 	},
 });
 
-export interface ResponsePulseGradientProps
+export interface EdgeGlowProps
 	extends HTMLAttributes<HTMLDivElement>,
-		VariantProps<typeof responsePulseGradientVariants> {
+		VariantProps<typeof edgeGlowVariants> {
 	/** Force visibility on/off. Omit to let a parent state selector decide. */
 	active?: boolean;
 }
 
-export function ResponsePulseGradient({
+export function EdgeGlow({
 	className,
 	variant = "aura",
 	active,
 	...props
-}: ResponsePulseGradientProps) {
+}: EdgeGlowProps) {
 	return (
 		<div
-			className={cn(responsePulseGradientVariants({ variant }), className)}
+			className={cn(edgeGlowVariants({ variant }), className)}
 			data-active={active === undefined ? undefined : String(active)}
 			aria-hidden="true"
 			{...props}
 		>
 			{variant === "aura" && (
 				<>
-					<span className="ktab-response-pulse-aura">
-						<span className="ktab-response-pulse-ring" />
+					<span className="ktab-edge-glow-aura">
+						<span className="ktab-edge-glow-ring" />
 					</span>
-					<span className="ktab-response-pulse-bloom">
-						<span className="ktab-response-pulse-ring" />
+					<span className="ktab-edge-glow-bloom">
+						<span className="ktab-edge-glow-ring" />
 					</span>
 				</>
 			)}
-			<span className="ktab-response-pulse-beam">
-				<span className="ktab-response-pulse-ring" />
-				<span className="ktab-response-pulse-ring ktab-response-pulse-specular" />
+			<span className="ktab-edge-glow-beam">
+				<span className="ktab-edge-glow-ring" />
+				<span className="ktab-edge-glow-ring ktab-edge-glow-specular" />
 			</span>
 		</div>
 	);
