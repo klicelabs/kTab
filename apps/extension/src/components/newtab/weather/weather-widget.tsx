@@ -42,6 +42,15 @@ const BASE_HEIGHT = 172;
 const BASE_COMPACT_WIDTH = 172;
 const FLOATING_HEIGHT = 400;
 
+// The exit curve is the time-reverse of the project's --ease-in-out, so the
+// card returns along exactly the path it grew.
+const MORPH_EASE = [0.77, 0, 0.175, 1] as const;
+const MORPH_EASE_REVERSE = [0.825, 0, 0.23, 1] as const;
+const FADE_EASE = [0.23, 1, 0.32, 1] as const;
+const FADE_EASE_REVERSE = [0.68, 0, 0.77, 1] as const;
+const MORPH_DURATION = 0.26;
+const FADE_DURATION = 0.15;
+
 // A faint wash that crossfades with the selected day's condition.
 const CONDITION_WASH: Record<string, string> = {
 	clear: "rgb(255 255 255 / 3%)",
@@ -454,8 +463,10 @@ export function WeatherWidgetView({
 				inert={floating}
 				style={{
 					opacity: floating ? 0 : 1,
+					// Same crossfade in both directions: no delayed reappearance
+					// on close, so the return reads as the expand played backwards.
 					transition: canAnimate
-						? `opacity 150ms var(--ease-out) ${floating ? "0ms" : "90ms"}`
+						? "opacity 150ms var(--ease-out)"
 						: "opacity 120ms linear",
 				}}
 			>
@@ -545,12 +556,25 @@ export function WeatherWidgetView({
 						}
 						exit={
 							canAnimate
-								? { opacity: 0, transform: collapsedTransform }
+								? {
+										opacity: 0,
+										transform: collapsedTransform,
+										transition: {
+											transform: {
+												duration: MORPH_DURATION,
+												ease: MORPH_EASE_REVERSE,
+											},
+											opacity: {
+												duration: FADE_DURATION,
+												ease: FADE_EASE_REVERSE,
+											},
+										},
+									}
 								: { opacity: 0 }
 						}
 						transition={{
-							transform: { duration: 0.26, ease: [0.77, 0, 0.175, 1] },
-							opacity: { duration: 0.14, ease: [0.23, 1, 0.32, 1] },
+							transform: { duration: MORPH_DURATION, ease: MORPH_EASE },
+							opacity: { duration: FADE_DURATION, ease: FADE_EASE },
 						}}
 						className="absolute top-0 left-0 z-50 origin-top-left outline-none"
 					>
