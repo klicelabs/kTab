@@ -235,7 +235,8 @@ export function WeatherWidgetView({
 			? [
 					{
 						key: `sun-${sun.label}`,
-						label: sun.time,
+						// Match the two-digit hour labels of the surrounding forecast.
+						label: sun.time.slice(0, 2),
 						icon: "clear-day" as const,
 						temperature: sun.temperatureC,
 					},

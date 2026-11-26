@@ -150,7 +150,6 @@ const forecastReading = {
 	highC: 11,
 	lowC: 3,
 	sunrise: "2026-11-12T07:10",
-	sunset: "2026-11-12T17:20",
 	hourly: [
 		{ time: "2026-11-12T05:00", temperatureC: 3, weatherCode: 3, isDay: false },
 		{ time: "2026-11-12T06:00", temperatureC: 4, weatherCode: 2, isDay: false },
@@ -180,6 +179,8 @@ test("the inline expanded card keeps the hourly forecast, not the daily strip", 
 		/>,
 	);
 	expect(markup).toContain(">05<");
+	expect(markup).toContain(">07<");
+	expect(markup).not.toContain("07:10");
 	expect(markup).toContain('width="19"');
 	expect(markup).not.toContain(
 		'aria-label="Today: Overcast, high 11 degrees, low 3 degrees"',
