@@ -149,13 +149,20 @@ const forecastReading = {
 	isDay: false,
 	highC: 11,
 	lowC: 3,
+	sunrise: "2026-11-12T07:10",
+	sunset: "2026-11-12T17:20",
+	hourly: [
+		{ time: "2026-11-12T05:00", temperatureC: 3, weatherCode: 3, isDay: false },
+		{ time: "2026-11-12T06:00", temperatureC: 4, weatherCode: 2, isDay: false },
+		{ time: "2026-11-12T07:00", temperatureC: 5, weatherCode: 1, isDay: false },
+	],
 	daily: [
 		{ date: "2026-11-12", weatherCode: 3, highC: 11, lowC: 3 },
 		{ date: "2026-11-13", weatherCode: 61, highC: 13, lowC: 5 },
 	],
 };
 
-test("forecast day tiles use the shared squircle shape", () => {
+test("the inline expanded card keeps the hourly forecast, not the daily strip", () => {
 	const markup = renderToStaticMarkup(
 		<WeatherWidgetView
 			weather={{
@@ -172,8 +179,9 @@ test("forecast day tiles use the shared squircle shape", () => {
 			error={null}
 		/>,
 	);
-	expect(markup).toContain("ktab-squircle");
-	expect(markup).toContain(
+	expect(markup).toContain(">05<");
+	expect(markup).toContain('width="19"');
+	expect(markup).not.toContain(
 		'aria-label="Today: Overcast, high 11 degrees, low 3 degrees"',
 	);
 });

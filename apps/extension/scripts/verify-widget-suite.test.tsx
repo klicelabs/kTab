@@ -230,7 +230,7 @@ test("expanded weather uses a stronger forecast hierarchy", () => {
 	);
 	expect(markup).toContain('data-widget-appearance="glass"');
 	expect(markup).toContain("text-[40px]");
-	expect(markup).toContain('width="54"');
+	expect(markup).toContain('width="19"');
 	expect(markup).not.toContain("weather-condition-texture");
 });
 

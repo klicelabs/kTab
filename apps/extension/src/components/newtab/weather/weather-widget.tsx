@@ -14,7 +14,9 @@ import {
 	weatherLocationKey,
 } from "../../../lib/weather-conditions";
 import {
+	nextSunEvent,
 	shortWeatherCity,
+	upcomingWeatherHours,
 	weatherCardState,
 } from "../../../lib/weather-display";
 import { resolveWeatherLocation } from "../../../lib/weather-location";
@@ -220,6 +222,34 @@ export function WeatherWidgetView({
 	const days = reading?.daily ?? [];
 	const card = weatherCardState(reading, selectedDate, locale, now);
 	const { condition, atmosphere, selectedDay, selectedIsToday } = card;
+	const hours = reading ? upcomingWeatherHours(reading, 5, now) : [];
+	const sun = reading ? nextSunEvent(reading, now) : null;
+	const hourly = [
+		...hours.map((hour) => ({
+			key: hour.time,
+			label: hour.time.slice(11, 13) || "Now",
+			icon: describeWeatherCondition(hour.weatherCode, hour.isDay, locale).icon,
+			temperature: hour.temperatureC,
+		})),
+		...(sun
+			? [
+					{
+						key: `sun-${sun.label}`,
+						label: sun.time,
+						icon: "clear-day" as const,
+						temperature: sun.temperatureC,
+					},
+				]
+			: []),
+	];
+	while (hourly.length < 6) {
+		hourly.push({
+			key: `hourly-${hourly.length}`,
+			label: "–",
+			icon: "clear-day",
+			temperature: null,
+		});
+	}
 	const secondaryInk = "dashboard-widget-muted";
 
 	const toggleFloating = (event: MouseEvent<HTMLElement>) => {
@@ -259,38 +289,22 @@ export function WeatherWidgetView({
 					aria-pressed={isSelected}
 					title={`${dayLabel} · ${dayCondition.label}`}
 					onClick={() => setSelectedDate(index === 0 ? null : day.date)}
-					className={
-						isFloating
-							? `flex min-h-[96px] min-w-0 flex-col items-center justify-center gap-1.5 px-1 py-2.5 text-center transition-colors duration-200 motion-reduce:transition-none ${ktabShape("control")} ${isSelected ? "bg-current/16 ring-1 ring-current/25" : "hover:bg-current/8 focus-visible:bg-current/10"} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/45`
-							: `grid min-h-[48px] min-w-0 grid-rows-[11px_18px_11px] place-items-center px-0.5 text-center transition-colors duration-200 motion-reduce:transition-none ${ktabShape("pill")} ${isSelected ? "bg-current/12 ring-1 ring-current/30" : "hover:bg-current/8 focus-visible:bg-current/10"} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/45`
-					}
+					className={`flex min-h-[96px] min-w-0 flex-col items-center justify-center gap-1.5 px-1 py-2.5 text-center transition-colors duration-200 motion-reduce:transition-none ${ktabShape("control")} ${isSelected ? "bg-current/16 ring-1 ring-current/25" : "hover:bg-current/8 focus-visible:bg-current/10"} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/45`}
 				>
 					<span
-						className={
-							isFloating
-								? `max-w-full truncate text-[12px] leading-none ${isSelected ? "font-semibold" : "opacity-75"}`
-								: "max-w-full truncate text-[9px] leading-none opacity-75"
-						}
+						className={`max-w-full truncate text-[12px] leading-none ${isSelected ? "font-semibold" : "opacity-75"}`}
 					>
 						{dayLabel}
 					</span>
-					<WeatherIcon icon={dayCondition.icon} size={isFloating ? 26 : 16} />
-					{isFloating ? (
-						<>
-							<span className="font-medium text-[14px] tabular-nums leading-none">
-								{high}°
-							</span>
-							<span
-								className={`text-[11px] tabular-nums leading-none ${secondaryInk}`}
-							>
-								{low}°
-							</span>
-						</>
-					) : (
-						<span className="whitespace-nowrap text-[9px] tabular-nums leading-none">
-							{low}° · {high}°
-						</span>
-					)}
+					<WeatherIcon icon={dayCondition.icon} size={26} />
+					<span className="font-medium text-[14px] tabular-nums leading-none">
+						{high}°
+					</span>
+					<span
+						className={`text-[11px] tabular-nums leading-none ${secondaryInk}`}
+					>
+						{low}°
+					</span>
 				</button>
 			);
 		};
@@ -368,63 +382,60 @@ export function WeatherWidgetView({
 		}
 
 		return (
-			<div className="relative z-10 flex h-full min-h-0 flex-col gap-1.5">
-				<div className="flex min-w-0 items-center justify-between gap-2">
-					<p className="max-w-[185px] truncate font-semibold text-[13px] leading-tight">
-						{shortWeatherCity(location.place)}
-					</p>
-					<span
-						className={`shrink-0 truncate text-[10px] leading-none ${secondaryInk}`}
-					>
-						{formatForecastDate(card.date, card.dateIndex, locale)}
-					</span>
-				</div>
-				<motion.div
-					key={selectedDay?.date ?? "current"}
-					initial={canAnimate ? { opacity: 0, y: 3 } : false}
-					animate={{ opacity: 1, y: 0 }}
-					transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-					className="flex min-h-0 flex-1 items-center justify-between gap-2"
-				>
-					<div className="flex min-w-0 flex-col justify-center">
-						<div className="flex items-start gap-1">
-							<p className="font-light text-[40px] leading-[0.92] tracking-[-0.04em]">
-								{formatTemperature(card.temperature, locale)}°
-							</p>
-							<span
-								className={`mt-1.5 text-[9px] leading-none ${secondaryInk}`}
+			<div className="relative z-10 grid h-full min-h-0 grid-rows-[1fr_auto] gap-1.5">
+				<div className="flex min-h-0 items-start justify-between gap-2 pt-0.5">
+					<div className="flex min-w-0 flex-col">
+						<p className="max-w-[185px] truncate font-semibold text-[13px] leading-[1.1]">
+							{shortWeatherCity(location.place)}
+						</p>
+						<p className="mt-1 font-light text-[40px] leading-[0.92] tracking-[-0.045em]">
+							{reading
+								? `${formatTemperature(reading.temperatureC, locale)}°`
+								: "–°"}
+						</p>
+					</div>
+					<div className="flex min-w-0 max-w-[148px] flex-col items-end pt-1 text-end">
+						{currentCondition ? (
+							<WeatherIcon icon={currentCondition.icon} size={25} />
+						) : (
+							<Icon name="sun-moon" size={23} aria-hidden="true" />
+						)}
+						<div className="mt-0.5 flex max-w-full items-center justify-end gap-1">
+							<p
+								className="truncate text-[12px] leading-[1.15]"
+								title={error ?? undefined}
 							>
-								{selectedIsToday ? "Now" : "High"}
-							</span>
+								{currentCondition?.label ??
+									(error ? "Forecast unavailable" : "Loading forecast…")}
+							</p>
+							{error ? <WeatherRefreshButton insideSurface /> : null}
 						</div>
 						<p
-							className="mt-0.5 max-w-[205px] truncate text-[11px] leading-tight"
-							title={error ?? condition?.label ?? undefined}
+							className={`mt-1 whitespace-nowrap text-[11px] leading-none ${secondaryInk}`}
 						>
-							{condition?.label ??
-								(error ? "Forecast unavailable" : "Loading forecast…")}
-						</p>
-						<p className={`mt-1 text-[10px] leading-none ${secondaryInk}`}>
-							H {formatTemperature(card.high, locale)}° L{" "}
-							{formatTemperature(card.low, locale)}°
+							H {formatTemperature(reading?.highC, locale)}° L{" "}
+							{formatTemperature(reading?.lowC, locale)}°
 						</p>
 					</div>
-					<div className="grid size-[62px] shrink-0 place-items-center">
-						{condition ? (
-							<WeatherIcon icon={condition.icon} size={54} />
-						) : (
-							<Icon name="sun-moon" size={48} aria-hidden="true" />
-						)}
-					</div>
-				</motion.div>
-				<div className="border-current/15 border-t pt-2.5">
-					{days.length === 0 ? (
-						emptyForecast
-					) : (
-						<div className="grid grid-cols-7 gap-0.5">
-							{days.slice(0, 7).map(renderDay)}
+				</div>
+				<div className="grid grid-cols-6 items-end gap-1.5 border-white/15 border-t pt-2.5">
+					{hourly.map((hour) => (
+						<div
+							key={hour.key}
+							className="flex min-w-0 flex-col items-center gap-1.5"
+						>
+							<span
+								className="dashboard-widget-muted max-w-full truncate text-[10px] leading-none"
+								title={hour.label}
+							>
+								{hour.label}
+							</span>
+							<WeatherIcon icon={hour.icon} size={19} />
+							<span className="font-medium text-[11px] leading-none">
+								{formatTemperature(hour.temperature, locale)}°
+							</span>
 						</div>
-					)}
+					))}
 				</div>
 			</div>
 		);
