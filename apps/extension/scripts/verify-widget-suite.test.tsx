@@ -294,6 +294,11 @@ test("compact music always uses full-bleed art with a progressive blurred footer
 	expect(markup).toContain('data-widget-size="compact"');
 	expect(markup).toContain('data-widget-appearance="flat"');
 	expect(markup).toContain("object-cover");
+	// The art is zoomed from the bottom edge, so a letterbox bar baked into a
+	// media-session thumbnail is clipped away instead of reading as a border.
+	expect(markup).toContain(
+		"absolute inset-0 z-0 h-full w-full origin-bottom scale-[1.18] object-cover",
+	);
 	expect(markup).toContain("h-[48%]");
 	// Two masked blur layers fade in across the whole card, so there is no
 	// hard horizontal edge where a footer-only blur would begin.

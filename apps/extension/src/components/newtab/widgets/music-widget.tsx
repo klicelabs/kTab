@@ -607,6 +607,8 @@ export function MusicWidgetView({
 			compact={compact}
 		/>
 	);
+	// Compact artwork is zoomed from the bottom edge so a baked-in letterbox
+	// bar at the top falls outside the clipped card.
 	if (compact) {
 		return (
 			<WidgetSurface
@@ -622,7 +624,7 @@ export function MusicWidgetView({
 						alt=""
 						src={artwork}
 						referrerPolicy="no-referrer"
-						className="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover"
+						className="pointer-events-none absolute inset-0 z-0 h-full w-full origin-bottom scale-[1.18] object-cover"
 						onError={(event) => {
 							event.currentTarget.style.display = "none";
 						}}
