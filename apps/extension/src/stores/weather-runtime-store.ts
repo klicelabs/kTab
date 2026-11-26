@@ -14,9 +14,7 @@ interface WeatherRuntimeState {
 	status: WeatherRuntimeStatus;
 	error: string | null;
 	retryToken: number;
-	atmospherePaused: boolean;
 	requestRefresh: () => void;
-	toggleAtmospherePaused: () => void;
 }
 
 export const useWeatherRuntimeStore = create<WeatherRuntimeState>((set) => ({
@@ -25,8 +23,5 @@ export const useWeatherRuntimeStore = create<WeatherRuntimeState>((set) => ({
 	status: "idle",
 	error: null,
 	retryToken: 0,
-	atmospherePaused: false,
 	requestRefresh: () => set((state) => ({ retryToken: state.retryToken + 1 })),
-	toggleAtmospherePaused: () =>
-		set((state) => ({ atmospherePaused: !state.atmospherePaused })),
 }));

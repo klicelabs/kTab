@@ -1,4 +1,5 @@
 import { Icon } from "@ktab/ui/icons/icon";
+import { ktabShape } from "@ktab/ui/lib/shapes";
 import { motion } from "motion/react";
 import {
 	type KeyboardEvent,
@@ -28,7 +29,6 @@ import type {
 import { WidgetSurface } from "../widgets/widget-surface";
 import {
 	useWeatherMotionAllowed,
-	WeatherPauseButton,
 	WeatherRefreshButton,
 } from "./weather-actions";
 import { WeatherIcon } from "./weather-icon";
@@ -221,8 +221,6 @@ export function WeatherWidgetView({
 	const card = weatherCardState(reading, selectedDate, locale, now);
 	const { condition, atmosphere, selectedDay, selectedIsToday } = card;
 	const secondaryInk = "dashboard-widget-muted";
-	const showPause =
-		weather.dynamicAtmosphere && currentCondition?.atmosphere && canAnimate;
 
 	const toggleFloating = (event: MouseEvent<HTMLElement>) => {
 		if ((event.target as HTMLElement).closest("button")) return;
@@ -263,8 +261,8 @@ export function WeatherWidgetView({
 					onClick={() => setSelectedDate(index === 0 ? null : day.date)}
 					className={
 						isFloating
-							? `flex min-h-[78px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-center transition-colors duration-200 motion-reduce:transition-none ${isSelected ? "bg-current/16 ring-1 ring-current/25" : "hover:bg-current/8 focus-visible:bg-current/10"} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/45`
-							: `grid min-h-[48px] min-w-0 grid-rows-[11px_18px_11px] place-items-center rounded-lg px-0.5 text-center transition-colors duration-200 motion-reduce:transition-none ${isSelected ? "bg-current/12 ring-1 ring-current/30" : "hover:bg-current/8 focus-visible:bg-current/10"} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/45`
+							? `flex min-h-[96px] min-w-0 flex-col items-center justify-center gap-1.5 px-1 py-2.5 text-center transition-colors duration-200 motion-reduce:transition-none ${ktabShape("control")} ${isSelected ? "bg-current/16 ring-1 ring-current/25" : "hover:bg-current/8 focus-visible:bg-current/10"} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/45`
+							: `grid min-h-[48px] min-w-0 grid-rows-[11px_18px_11px] place-items-center px-0.5 text-center transition-colors duration-200 motion-reduce:transition-none ${ktabShape("pill")} ${isSelected ? "bg-current/12 ring-1 ring-current/30" : "hover:bg-current/8 focus-visible:bg-current/10"} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/45`
 					}
 				>
 					<span
@@ -276,10 +274,10 @@ export function WeatherWidgetView({
 					>
 						{dayLabel}
 					</span>
-					<WeatherIcon icon={dayCondition.icon} size={isFloating ? 24 : 16} />
+					<WeatherIcon icon={dayCondition.icon} size={isFloating ? 26 : 16} />
 					{isFloating ? (
 						<>
-							<span className="font-medium text-[13px] tabular-nums leading-none">
+							<span className="font-medium text-[14px] tabular-nums leading-none">
 								{high}°
 							</span>
 							<span
@@ -305,13 +303,13 @@ export function WeatherWidgetView({
 
 		if (isFloating) {
 			return (
-				<div className="relative z-10 flex h-full min-h-0 flex-col gap-3">
-					<div className="flex min-w-0 items-start justify-between gap-2">
+				<div className="relative z-10 flex h-full min-h-0 flex-col gap-7">
+					<div className="flex min-w-0 items-start justify-between gap-3">
 						<div className="min-w-0">
-							<p className="truncate font-semibold text-[22px] leading-tight">
+							<p className="truncate font-semibold text-[24px] leading-[1.15] tracking-[-0.02em]">
 								{shortWeatherCity(location.place)}
 							</p>
-							<p className={`mt-0.5 text-[13px] leading-none ${secondaryInk}`}>
+							<p className={`mt-2 text-[13px] leading-none ${secondaryInk}`}>
 								{formatForecastDate(card.date, card.dateIndex, locale)}
 							</p>
 						</div>
@@ -319,9 +317,9 @@ export function WeatherWidgetView({
 							type="button"
 							aria-label="Close forecast"
 							onClick={closeFloating}
-							className="grid size-7 shrink-0 place-items-center rounded-full bg-current/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/40"
+							className="grid size-8 shrink-0 place-items-center rounded-full bg-current/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/40"
 						>
-							<Icon name="x" size={14} aria-hidden="true" />
+							<Icon name="x" size={15} aria-hidden="true" />
 						</button>
 					</div>
 					<motion.div
@@ -329,36 +327,38 @@ export function WeatherWidgetView({
 						initial={canAnimate ? { opacity: 0, y: 4 } : false}
 						animate={{ opacity: 1, y: 0 }}
 						transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-						className="flex flex-1 items-center justify-between gap-3"
+						className="flex flex-1 items-center justify-between gap-4"
 					>
-						<div className="min-w-0">
-							<p className="font-light text-[84px] leading-[0.84] tracking-[-0.07em]">
+						<div className="flex min-w-0 flex-col items-start">
+							<p className="font-light text-[96px] leading-[0.82] tracking-[-0.07em]">
 								{formatTemperature(card.temperature, locale)}°
 							</p>
-							<div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[15px] leading-tight">
-								<span className="font-medium">
+							<div className="mt-8 flex flex-wrap items-baseline gap-x-4 gap-y-1.5">
+								<span className="font-medium text-[16px] leading-tight">
 									{condition?.label ??
 										(error ? "Forecast unavailable" : "Loading forecast…")}
 								</span>
-								<span className={`text-[13px] ${secondaryInk}`}>
+								<span className={`text-[13px] leading-tight ${secondaryInk}`}>
 									H {formatTemperature(card.high, locale)}° &nbsp; L{" "}
 									{formatTemperature(card.low, locale)}°
 								</span>
 							</div>
 						</div>
-						<div className="grid size-[84px] shrink-0 place-items-center">
+						<div className="grid size-[80px] shrink-0 place-items-center">
 							{condition ? (
-								<WeatherIcon icon={condition.icon} size={76} />
+								<WeatherIcon icon={condition.icon} size={72} />
 							) : (
-								<Icon name="sun-moon" size={64} aria-hidden="true" />
+								<Icon name="sun-moon" size={60} aria-hidden="true" />
 							)}
 						</div>
 					</motion.div>
-					<div className="rounded-2xl bg-current/[0.08] p-1.5 ring-1 ring-current/10">
+					<div
+						className={`relative bg-current/[0.07] p-2.5 ring-1 ring-current/10 ${ktabShape("surface")}`}
+					>
 						{days.length === 0 ? (
 							emptyForecast
 						) : (
-							<div className="grid grid-cols-5 gap-1">
+							<div className="grid grid-cols-5 gap-2">
 								{days.slice(0, 5).map(renderDay)}
 							</div>
 						)}
@@ -368,7 +368,7 @@ export function WeatherWidgetView({
 		}
 
 		return (
-			<div className="relative z-10 flex h-full min-h-0 flex-col gap-1">
+			<div className="relative z-10 flex h-full min-h-0 flex-col gap-1.5">
 				<div className="flex min-w-0 items-center justify-between gap-2">
 					<p className="max-w-[185px] truncate font-semibold text-[13px] leading-tight">
 						{shortWeatherCity(location.place)}
@@ -417,7 +417,7 @@ export function WeatherWidgetView({
 						)}
 					</div>
 				</motion.div>
-				<div className="border-current/15 border-t pt-1.5">
+				<div className="border-current/15 border-t pt-2.5">
 					{days.length === 0 ? (
 						emptyForecast
 					) : (
@@ -478,10 +478,9 @@ export function WeatherWidgetView({
 									</span>
 								</div>
 							</div>
-							{error || showPause ? (
-								<div className="absolute top-0 left-0 flex items-center gap-1">
-									{error ? <WeatherRefreshButton insideSurface /> : null}
-									{showPause ? <WeatherPauseButton insideSurface /> : null}
+							{error ? (
+								<div className="absolute top-0 left-0">
+									<WeatherRefreshButton insideSurface />
 								</div>
 							) : null}
 						</div>
@@ -516,7 +515,7 @@ export function WeatherWidgetView({
 						appearance={weather.appearance ?? "flat"}
 						data-time={atmosphere.time}
 						data-condition={atmosphere.condition}
-						className="relative min-h-[340px] p-5 transition-[background-color,background-image] duration-500 motion-reduce:transition-none"
+						className="relative transition-[background-color,background-image] duration-500 motion-reduce:transition-none"
 					>
 						<motion.div
 							key={`${atmosphere.time}-${atmosphere.condition}`}

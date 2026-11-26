@@ -142,3 +142,61 @@ test("offers an accessible retry action when the expanded forecast fails", () =>
 		'aria-label="Refresh weather for São Paulo, Brazil"',
 	);
 });
+
+const forecastReading = {
+	temperatureC: 4,
+	weatherCode: 3,
+	isDay: false,
+	highC: 11,
+	lowC: 3,
+	daily: [
+		{ date: "2026-11-12", weatherCode: 3, highC: 11, lowC: 3 },
+		{ date: "2026-11-13", weatherCode: 61, highC: 13, lowC: 5 },
+	],
+};
+
+test("forecast day tiles use the shared squircle shape", () => {
+	const markup = renderToStaticMarkup(
+		<WeatherWidgetView
+			weather={{
+				enabled: true,
+				display: "expanded",
+				appearance: "flat",
+				place: "Seoul",
+				latitude: 37.56,
+				longitude: 126.97,
+				dynamicAtmosphere: true,
+			}}
+			reading={forecastReading}
+			status="ready"
+			error={null}
+		/>,
+	);
+	expect(markup).toContain("ktab-squircle");
+	expect(markup).toContain(
+		'aria-label="Today: Overcast, high 11 degrees, low 3 degrees"',
+	);
+});
+
+test("weather never renders a pause control, expanded or compact", () => {
+	for (const display of ["expanded", "compact"] as const) {
+		const markup = renderToStaticMarkup(
+			<WeatherWidgetView
+				weather={{
+					enabled: true,
+					display,
+					appearance: "flat",
+					place: "Seoul",
+					latitude: 37.56,
+					longitude: 126.97,
+					dynamicAtmosphere: true,
+				}}
+				reading={forecastReading}
+				status="ready"
+				error={null}
+			/>,
+		);
+		expect(markup).not.toContain("Pause weather effects");
+		expect(markup).not.toContain("Resume weather effects");
+	}
+});

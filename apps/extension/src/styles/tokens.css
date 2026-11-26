@@ -2261,13 +2261,16 @@ html[data-search-receding]::after {
 	max-width: min(356px, calc(100vw - 32px));
 }
 
-/* Floating forecast panel: sized by its content and overlaid on the grid, so it never reflows the widget row. */
+/* Floating forecast panel: overlaid on the grid, so it never reflows the
+   widget row. Its generous padding and height are the card's breathing room,
+   not a scaled-up copy of the compact surface. */
 .dashboard-widget-card[data-widget-size="tall"] {
 	width: 356px;
 	max-width: min(356px, calc(100vw - 32px));
 	height: auto;
-	min-height: 0;
+	min-height: 400px;
 	max-height: none;
+	padding: 24px;
 }
 
 .dashboard-widget-muted {

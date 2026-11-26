@@ -194,13 +194,11 @@ export function WeatherAtmosphereOverlay() {
 	const reading = useWeatherRuntimeStore((state) =>
 		state.locationKey === locationKey ? state.reading : null,
 	);
-	const paused = useWeatherRuntimeStore((state) => state.atmospherePaused);
 	const motionAllowed = useWeatherMotionAllowed();
 
 	if (
 		!weather.enabled ||
 		!weather.dynamicAtmosphere ||
-		paused ||
 		!motionAllowed ||
 		!reading
 	) {
