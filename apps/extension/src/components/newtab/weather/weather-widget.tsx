@@ -150,6 +150,9 @@ export function WeatherWidgetView({
 	const anchorRef = useRef<HTMLDivElement>(null);
 	const panelRef = useRef<HTMLDivElement>(null);
 	const restoreFocusRef = useRef(false);
+	// Whether a context menu was open when the current press began. A press that
+	// only dismisses the menu must not also minimize the floating card.
+	const menuOpenOnPressRef = useRef(false);
 
 	useEffect(() => {
 		const timer = window.setInterval(() => setNow(new Date()), 60_000);
@@ -183,7 +186,16 @@ export function WeatherWidgetView({
 		if (!floating) return;
 		panelRef.current?.focus({ preventScroll: true });
 		const onPointerDown = (event: PointerEvent) => {
-			const target = event.target as Node | null;
+			const target = event.target as Element | null;
+			// Choosing an item from an open context menu is not a click on the
+			// dashboard behind it, so it must not dismiss the floating card.
+			if (
+				target?.closest?.(
+					"[data-context-menu-portal], [data-context-menu-submenu]",
+				)
+			) {
+				return;
+			}
 			if (
 				target &&
 				(panelRef.current?.contains(target) ||
@@ -267,6 +279,23 @@ export function WeatherWidgetView({
 		event.preventDefault();
 		if (floating) closeFloating();
 		else setFloating(true);
+	};
+
+	// The panel's own pointerdown runs before the window dismisses an open
+	// context menu, so this is the last moment the menu is still in the DOM.
+	const noteMenuOnPress = () => {
+		menuOpenOnPressRef.current = Boolean(
+			document.querySelector("[data-context-menu-portal]"),
+		);
+	};
+	const handlePanelClick = (event: MouseEvent<HTMLElement>) => {
+		const dismissedMenu = menuOpenOnPressRef.current;
+		menuOpenOnPressRef.current = false;
+		// First click after a menu was open belongs to the menu only. Buttons
+		// (day tabs, close, refresh) keep their own behavior.
+		if (dismissedMenu) return;
+		if ((event.target as HTMLElement).closest("button")) return;
+		closeFloating();
 	};
 
 	const forecastCard = (isFloating: boolean) => {
@@ -537,13 +566,17 @@ export function WeatherWidgetView({
 				{floating ? (
 					// Pointer presses here must reach the window: the context menu
 					// dismisses on an outside pointerdown, while our own handler
-					// already ignores presses inside the panel and its anchor.
+					// already ignores presses inside the panel and its anchor. The
+					// click handler then minimizes the card, unless that press only
+					// dismissed the menu or landed on a button.
 					<motion.div
 						key="weather-floating"
 						ref={panelRef}
 						role="dialog"
 						aria-label="7-day forecast"
 						tabIndex={-1}
+						onPointerDown={noteMenuOnPress}
+						onClick={handlePanelClick}
 						initial={
 							canAnimate
 								? { opacity: 0, transform: collapsedTransform }
