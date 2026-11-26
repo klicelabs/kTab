@@ -508,12 +508,14 @@ export function WeatherWidgetView({
 				</WidgetSurface>
 			</div>
 			{floating ? (
+				// Pointer presses here must reach the window: the context menu
+				// dismisses on an outside pointerdown, while our own handler
+				// already ignores presses inside the panel and its anchor.
 				<motion.div
 					ref={panelRef}
 					role="dialog"
 					aria-label="7-day forecast"
 					tabIndex={-1}
-					onPointerDown={(event) => event.stopPropagation()}
 					initial={canAnimate ? { opacity: 0, scale: 0.96 } : false}
 					animate={{ opacity: 1, scale: 1 }}
 					transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
