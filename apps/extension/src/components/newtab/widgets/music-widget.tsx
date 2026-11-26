@@ -636,19 +636,39 @@ export function MusicWidgetView({
 					</button>
 				) : null}
 				<div className="absolute top-2 right-2 z-20">{outputPicker}</div>
-				<div className="absolute inset-x-0 bottom-0 z-10 h-[48%] min-h-[76px]">
-					{artwork ? (
-						<div
-							aria-hidden="true"
-							className="absolute inset-0 bg-gradient-to-b from-transparent via-black/25 to-black/80 backdrop-blur-sm"
+				{artwork ? (
+					<div
+						aria-hidden="true"
+						className="pointer-events-none absolute inset-0 z-[1] overflow-hidden"
+					>
+						<img
+							alt=""
+							src={artwork}
+							referrerPolicy="no-referrer"
+							className="absolute inset-0 size-full scale-[1.08] object-cover blur-[10px]"
 							style={{
 								maskImage:
-									"linear-gradient(to bottom, transparent 0%, black 60%, black 100%)",
+									"linear-gradient(to bottom, transparent 0%, transparent 22%, black 72%, black 100%)",
 								WebkitMaskImage:
-									"linear-gradient(to bottom, transparent 0%, black 60%, black 100%)",
+									"linear-gradient(to bottom, transparent 0%, transparent 22%, black 72%, black 100%)",
 							}}
 						/>
-					) : null}
+						<img
+							alt=""
+							src={artwork}
+							referrerPolicy="no-referrer"
+							className="absolute inset-0 size-full scale-[1.16] object-cover blur-[24px]"
+							style={{
+								maskImage:
+									"linear-gradient(to bottom, transparent 0%, transparent 42%, black 92%, black 100%)",
+								WebkitMaskImage:
+									"linear-gradient(to bottom, transparent 0%, transparent 42%, black 92%, black 100%)",
+							}}
+						/>
+						<div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/20 to-black/80" />
+					</div>
+				) : null}
+				<div className="absolute inset-x-0 bottom-0 z-10 h-[48%] min-h-[76px]">
 					<div
 						className={`relative flex h-full flex-col items-center justify-end gap-1.5 px-3 pb-2 ${artwork ? "text-white" : ""}`}
 					>

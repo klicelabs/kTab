@@ -295,16 +295,18 @@ test("compact music always uses full-bleed art with a progressive blurred footer
 	expect(markup).toContain('data-widget-appearance="flat"');
 	expect(markup).toContain("object-cover");
 	expect(markup).toContain("h-[48%]");
-	expect(markup).toContain("backdrop-blur-sm");
+	// Two masked blur layers fade in across the whole card, so there is no
+	// hard horizontal edge where a footer-only blur would begin.
+	expect(markup).toContain("blur-[10px]");
+	expect(markup).toContain("blur-[24px]");
 	expect(markup).toContain("bg-gradient-to-b");
 	expect(markup).toContain(
-		"mask-image:linear-gradient(to bottom, transparent 0%, black 60%, black 100%)",
+		"mask-image:linear-gradient(to bottom, transparent 0%, transparent 22%, black 72%, black 100%)",
 	);
 	expect(markup).toContain(
-		"-webkit-mask-image:linear-gradient(to bottom, transparent 0%, black 60%, black 100%)",
+		"mask-image:linear-gradient(to bottom, transparent 0%, transparent 42%, black 92%, black 100%)",
 	);
 	expect(markup).toContain("rounded-full");
-	expect(markup).not.toContain("blur-2xl");
 	expect(markup).toContain("People Are Strange");
 	expect(markup).not.toContain("The Doors");
 	expect(markup).toContain('aria-label="Previous track"');
