@@ -1,6 +1,6 @@
 import { Icon } from "@ktab/ui/icons/icon";
 import { ktabShape } from "@ktab/ui/lib/shapes";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import {
 	type KeyboardEvent,
 	type MouseEvent,
@@ -37,6 +37,10 @@ import { WeatherIcon } from "./weather-icon";
 // Width of the floating forecast card; matches the expanded widget width.
 const FLOATING_WIDTH = 356;
 const VIEWPORT_MARGIN = 16;
+// Mirror the widget/tall surface geometry in tokens.css for the spatial morph.
+const BASE_HEIGHT = 172;
+const BASE_COMPACT_WIDTH = 172;
+const FLOATING_HEIGHT = 400;
 
 // A faint wash that crossfades with the selected day's condition.
 const CONDITION_WASH: Record<string, string> = {
@@ -429,9 +433,32 @@ export function WeatherWidgetView({
 		);
 	};
 
+	// The floating panel grows from the base widget's exact bounds; both are
+	// anchored at the same top-left corner, so only the scale ratio is needed.
+	const viewportWidth =
+		typeof window === "undefined"
+			? Number.POSITIVE_INFINITY
+			: window.innerWidth;
+	const panelWidth = Math.min(FLOATING_WIDTH, viewportWidth - VIEWPORT_MARGIN);
+	const collapsedScaleX =
+		panelWidth > 0
+			? (expanded ? panelWidth : BASE_COMPACT_WIDTH) / panelWidth
+			: 1;
+	// Start and end at the widget itself; shift only applies to the open card.
+	const collapsedTransform = `translateX(0px) scale(${collapsedScaleX}, ${BASE_HEIGHT / FLOATING_HEIGHT})`;
+	const expandedTransform = `translateX(${shift}px) scale(1, 1)`;
+
 	return (
 		<div ref={anchorRef} className="relative flex shrink-0">
-			<div inert={floating} className={floating ? "invisible" : undefined}>
+			<div
+				inert={floating}
+				style={{
+					opacity: floating ? 0 : 1,
+					transition: canAnimate
+						? `opacity 150ms var(--ease-out) ${floating ? "0ms" : "90ms"}`
+						: "opacity 120ms linear",
+				}}
+			>
 				<WidgetSurface
 					name="weather"
 					size={expanded ? "expanded" : "compact"}
@@ -495,42 +522,60 @@ export function WeatherWidgetView({
 					</span>
 				</WidgetSurface>
 			</div>
-			{floating ? (
-				// Pointer presses here must reach the window: the context menu
-				// dismisses on an outside pointerdown, while our own handler
-				// already ignores presses inside the panel and its anchor.
-				<motion.div
-					ref={panelRef}
-					role="dialog"
-					aria-label="7-day forecast"
-					tabIndex={-1}
-					initial={canAnimate ? { opacity: 0, scale: 0.96 } : false}
-					animate={{ opacity: 1, scale: 1 }}
-					transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-					style={{ x: shift }}
-					className="absolute top-0 left-0 z-50 origin-top-left outline-none"
-				>
-					<WidgetSurface
-						name="weather"
-						size="tall"
-						appearance={weather.appearance ?? "flat"}
-						data-time={atmosphere.time}
-						data-condition={atmosphere.condition}
-						className="relative transition-[background-color,background-image] duration-500 motion-reduce:transition-none"
+			<AnimatePresence>
+				{floating ? (
+					// Pointer presses here must reach the window: the context menu
+					// dismisses on an outside pointerdown, while our own handler
+					// already ignores presses inside the panel and its anchor.
+					<motion.div
+						key="weather-floating"
+						ref={panelRef}
+						role="dialog"
+						aria-label="7-day forecast"
+						tabIndex={-1}
+						initial={
+							canAnimate
+								? { opacity: 0, transform: collapsedTransform }
+								: { opacity: 0 }
+						}
+						animate={
+							canAnimate
+								? { opacity: 1, transform: expandedTransform }
+								: { opacity: 1 }
+						}
+						exit={
+							canAnimate
+								? { opacity: 0, transform: collapsedTransform }
+								: { opacity: 0 }
+						}
+						transition={{
+							transform: { duration: 0.26, ease: [0.77, 0, 0.175, 1] },
+							opacity: { duration: 0.14, ease: [0.23, 1, 0.32, 1] },
+						}}
+						className="absolute top-0 left-0 z-50 origin-top-left outline-none"
 					>
-						<motion.div
-							key={`${atmosphere.time}-${atmosphere.condition}`}
-							aria-hidden="true"
-							initial={canAnimate ? { opacity: 0 } : false}
-							animate={{ opacity: 1 }}
-							transition={{ duration: 0.35, ease: "easeOut" }}
-							className="pointer-events-none absolute inset-0"
-							style={{ background: CONDITION_WASH[atmosphere.condition] }}
-						/>
-						{forecastCard(true)}
-					</WidgetSurface>
-				</motion.div>
-			) : null}
+						<WidgetSurface
+							name="weather"
+							size="tall"
+							appearance={weather.appearance ?? "flat"}
+							data-time={atmosphere.time}
+							data-condition={atmosphere.condition}
+							className="relative transition-[background-color,background-image] duration-500 motion-reduce:transition-none"
+						>
+							<motion.div
+								key={`${atmosphere.time}-${atmosphere.condition}`}
+								aria-hidden="true"
+								initial={canAnimate ? { opacity: 0 } : false}
+								animate={{ opacity: 1 }}
+								transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
+								className="pointer-events-none absolute inset-0"
+								style={{ background: CONDITION_WASH[atmosphere.condition] }}
+							/>
+							{forecastCard(true)}
+						</WidgetSurface>
+					</motion.div>
+				) : null}
+			</AnimatePresence>
 		</div>
 	);
 }
