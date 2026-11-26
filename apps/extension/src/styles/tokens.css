@@ -215,6 +215,12 @@ html.dark body {
 	--liquid-glass-toolbar-foreground-disabled: var(
 		--ktab-glass-foreground-disabled
 	);
+	/* Deep dark-mode palette for the reusable response pulse. */
+	--response-pulse-1: #1d4ed8; /* Deep Cobalt Blue */
+	--response-pulse-2: #7c3aed; /* Royal Violet */
+	--response-pulse-3: #db2777; /* Crimson Magenta */
+	--response-pulse-4: #0284c7; /* Electric Cyan */
+	--search-frame-tint: rgb(0 0 0 / 0.22);
 }
 
 /* The new-tab workspace owns its scroll regions. Keep the browser viewport
@@ -290,19 +296,29 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		--speed-dial-home-stack-gap: var(--speed-dial-space-large);
 		--speed-dial-grid-bottom: 80px;
 		/* Search zoom-out frame. One symmetric inset drives the frame box and
-		   the glow behind it; it follows the rhythm scale, never a literal px
-		   in a component. The radius role is the user's global corner setting. */
+		   the pulse that hugs its edge; it follows the rhythm scale, never a
+		   literal px in a component. The radius role is the user's global
+		   corner setting. */
 		--search-frame-inset: var(--speed-dial-space-medium);
 		--search-frame-duration: 260ms;
-		--search-frame-blur: 6px;
-		/* Response Pulse Gradient — four harmonic stops and one motion budget,
-		   shared by the frame aura and any future surface that needs a glow. */
-		--response-pulse-1: #6366f1; /* Electric Indigo */
-		--response-pulse-2: #2dd4bf; /* Luminous Mint Turquoise */
-		--response-pulse-3: #f59e0b; /* Solar Amber */
-		--response-pulse-4: #ec4899; /* Orchid Magenta */
-		--response-pulse-blur: 32px;
-		--response-pulse-ring: 2px;
+		--search-frame-blur: 18px;
+		--search-frame-tint: rgb(0 0 0 / 0.08);
+		--search-frame-veil-layer: calc(var(--speed-dial-layer-search) - 1);
+		--search-frame-pulse-layer: calc(var(--speed-dial-layer-search) - 1);
+		/* Response Pulse Gradient — deep, theme-adaptive stops. The numbered
+		   tokens are overridden by .dark below; the composed list resolves at
+		   use time, so one gradient serves both themes. */
+		--response-pulse-1: #2563eb; /* Sapphire Blue */
+		--response-pulse-2: #4f46e5; /* Intense Indigo */
+		--response-pulse-3: #c026d3; /* Deep Orchid */
+		--response-pulse-4: #0d9488; /* Petroleum Green */
+		--response-pulse-stops:
+			var(--response-pulse-1), var(--response-pulse-2),
+			var(--response-pulse-3), var(--response-pulse-4),
+			var(--response-pulse-1);
+		--response-pulse-line-width: 1px;
+		--response-pulse-glow-spread: calc(var(--search-frame-inset) / 3);
+		--response-pulse-glow-blur: var(--response-pulse-glow-spread);
 		--response-pulse-flow-duration: 9000ms;
 		--response-pulse-breathe-duration: 4000ms;
 	}
@@ -1818,10 +1834,14 @@ html [data-speed-dial-frame] {
    inset on all four sides, clipped by the user's global corner role. A real box
    change is used instead of scale: a uniform scale reads a different px inset
    on the x/y axes and desyncs the search portal's measured geometry.
-   The veil lives on the frame so it inherits that clip, and sits above every
-   content/toolbar layer but below the portaled Search surface (80). A
+   The external band keeps the theme's own base background — only a thin pulse
+   hugs the frame contour. The veil lives on the frame so it inherits that clip
+   and covers every internal layer, ending just below the portaled Search. A
    backdrop-filter veil — not a filter on the ancestor — keeps the glass panels'
-   own backdrop-filter intact. Search stays sharp because it is portaled out. */
+   own backdrop-filter intact. */
+html[data-search-receding] .settings-workspace {
+	background-color: var(--background);
+}
 html[data-search-receding] [data-speed-dial-inset] {
 	padding: var(--search-frame-inset);
 }
@@ -1833,8 +1853,9 @@ html[data-search-receding] [data-speed-dial-frame] {
 	content: "";
 	position: absolute;
 	inset: 0;
-	z-index: var(--speed-dial-layer-popover);
+	z-index: var(--search-frame-veil-layer);
 	border-radius: inherit;
+	background: var(--search-frame-tint);
 	pointer-events: none;
 	opacity: 0;
 	backdrop-filter: blur(var(--search-frame-blur));
@@ -1846,15 +1867,16 @@ html[data-search-receding] [data-speed-dial-frame]::after {
 }
 
 /* ── Response Pulse Gradient ─────────────────────────────────────────────────
-   Reusable luminous aura built from the four authored stops. `aura` floods the
-   surface (the frame is opaque, so only the band around it shows); `ring` keeps
-   the flow along the edges through a content-box mask. Visibility is driven by
-   `data-active`, or by the search frame state for the frame instance. Motion is
-   a flowing background position plus a slow opacity breath — layout-free. */
+   Theme-adaptive deep palette: a thin animated gradient line on the frame
+   contour plus a contained glow that dissipates into the theme's base
+   background before the screen edges. `aura` renders both layers; `ring` keeps
+   only the line, for reuse as an edge accent elsewhere. The mask composition
+   keeps every pixel of color outside the frame content, so nothing is painted
+   over the wallpaper or the controls. */
 .ktab-response-pulse {
 	position: absolute;
 	inset: 0;
-	overflow: hidden;
+	z-index: var(--search-frame-pulse-layer);
 	pointer-events: none;
 	opacity: 0;
 	transition: opacity var(--search-frame-duration) var(--ease-out);
@@ -1863,28 +1885,12 @@ html[data-search-receding] [data-speed-dial-frame]::after {
 html[data-search-receding] [data-response-pulse-frame] {
 	opacity: 1;
 }
-.ktab-response-pulse > span {
+.ktab-response-pulse-glow,
+.ktab-response-pulse-line {
 	position: absolute;
-	inset: -20%;
 	display: block;
-	background: linear-gradient(
-		115deg,
-		var(--response-pulse-1),
-		var(--response-pulse-2),
-		var(--response-pulse-3),
-		var(--response-pulse-4),
-		var(--response-pulse-1)
-	);
-	background-size: 260% 260%;
-	filter: blur(var(--response-pulse-blur));
-	animation:
-		response-pulse-flow var(--response-pulse-flow-duration) ease-in-out infinite,
-		response-pulse-breathe var(--response-pulse-breathe-duration) ease-in-out
-			infinite;
-}
-.ktab-response-pulse--ring > span {
-	inset: 0;
-	padding: var(--response-pulse-ring);
+	background: linear-gradient(115deg, var(--response-pulse-stops));
+	background-size: 300% 300%;
 	-webkit-mask:
 		linear-gradient(#000 0 0) content-box,
 		linear-gradient(#000 0 0);
@@ -1893,6 +1899,25 @@ html[data-search-receding] [data-response-pulse-frame] {
 		linear-gradient(#000 0 0) content-box,
 		linear-gradient(#000 0 0);
 	mask-composite: exclude;
+	animation: response-pulse-flow var(--response-pulse-flow-duration) ease-in-out infinite;
+}
+.ktab-response-pulse-glow {
+	inset: calc(var(--search-frame-inset) - var(--response-pulse-glow-spread));
+	padding: var(--response-pulse-glow-spread);
+	border-radius: calc(var(--shape-panel) + var(--response-pulse-glow-spread));
+	filter: blur(var(--response-pulse-glow-blur));
+	animation:
+		response-pulse-flow var(--response-pulse-flow-duration) ease-in-out infinite,
+		response-pulse-breathe var(--response-pulse-breathe-duration) ease-in-out
+			infinite;
+}
+.ktab-response-pulse-line {
+	inset: var(--search-frame-inset);
+	padding: var(--response-pulse-line-width);
+	border-radius: var(--shape-panel);
+}
+.ktab-response-pulse--ring .ktab-response-pulse-glow {
+	display: none;
 }
 @keyframes response-pulse-flow {
 	0%,
@@ -1919,7 +1944,8 @@ html[data-search-receding] [data-response-pulse-frame] {
 	[data-speed-dial-frame]::after {
 		transition: none;
 	}
-	.ktab-response-pulse > span {
+	.ktab-response-pulse-glow,
+	.ktab-response-pulse-line {
 		animation: none;
 	}
 }

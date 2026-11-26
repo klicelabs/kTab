@@ -1207,12 +1207,6 @@ export default function App() {
 				enabled={!restMode}
 			>
 				<SettingsMotionWorkspace>
-					{/* The frame's aura sits behind the opaque Home frame, so the
-					    pulse only shows in the symmetric inset band on Search. */}
-					<ResponsePulseGradient
-						variant="aura"
-						data-response-pulse-frame="true"
-					/>
 					<div
 						className="relative flex h-full min-h-0 min-w-0 flex-1"
 						data-settings-workspace-panels="true"
@@ -1314,6 +1308,13 @@ export default function App() {
 
 						<SettingsMotionSidebar />
 					</div>
+
+					{/* Above the frame so the thin line sits on its contour; both
+					    layers are masked to keep color off the frame's content. */}
+					<ResponsePulseGradient
+						variant="aura"
+						data-response-pulse-frame="true"
+					/>
 
 					<ThemedToaster />
 					<RefreshProgressToast />

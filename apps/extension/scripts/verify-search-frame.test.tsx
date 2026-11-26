@@ -53,13 +53,19 @@ test("search zoom-out frames Home with one token inset and the global corner rol
 	expect(tokens).toMatch(/html \[data-speed-dial-inset\] \{\s*transition:/);
 });
 
-test("the blur veil is clipped to the frame and the portaled Search stays sharp", () => {
+test("the blur veil covers all inner content and the portaled Search stays sharp", () => {
 	const veil = block("[data-speed-dial-frame]::after {");
+	const background = block("html[data-search-receding] .settings-workspace {");
 	expect(veil).toContain("inset: 0");
 	expect(veil).toContain("border-radius: inherit");
 	expect(veil).toContain("backdrop-filter: blur(var(--search-frame-blur))");
+	expect(veil).toContain("background: var(--search-frame-tint)");
 	expect(veil).toContain("pointer-events: none");
-	expect(veil).toContain("z-index: var(--speed-dial-layer-popover)");
+	expect(veil).toContain("z-index: var(--search-frame-veil-layer)");
+	expect(background).toContain("background-color: var(--background)");
+	expect(tokens).toContain(
+		"--search-frame-veil-layer: calc(var(--speed-dial-layer-search) - 1)",
+	);
 	expect(tokens).not.toContain("html::after");
 	expect(layer("speed-dial-layer-search")).toBeGreaterThan(
 		layer("speed-dial-layer-popover"),
@@ -69,12 +75,29 @@ test("the blur veil is clipped to the frame and the portaled Search stays sharp"
 	expect(unifiedSearch).toContain("document.body");
 });
 
-test("Response Pulse Gradient is a reusable cva variant with the authored palette", () => {
-	for (const color of ["#6366f1", "#2dd4bf", "#f59e0b", "#ec4899"])
+test("Response Pulse Gradient is a reusable variant with theme-adaptive deep palettes", () => {
+	// Light: Sapphire / Indigo / Orchid / Petroleum; Dark: Cobalt / Violet /
+	// Magenta / Cyan. No washed-out tones in either theme.
+	for (const color of [
+		"#2563eb",
+		"#4f46e5",
+		"#c026d3",
+		"#0d9488",
+		"#1d4ed8",
+		"#7c3aed",
+		"#db2777",
+		"#0284c7",
+	])
 		expect(tokens.toLowerCase()).toContain(color);
 	expect(tokens).toContain("@keyframes response-pulse-flow");
 	expect(tokens).toContain("@keyframes response-pulse-breathe");
-	expect(tokens).toContain(".ktab-response-pulse--ring > span");
+	expect(tokens).toContain(
+		".ktab-response-pulse--ring .ktab-response-pulse-glow",
+	);
+	expect(tokens).toContain("mask-composite: exclude");
+	expect(tokens).toContain(
+		"--response-pulse-glow-spread: calc(var(--search-frame-inset) / 3)",
+	);
 	expect(responsePulseGradientVariants({ variant: "aura" })).toContain(
 		"ktab-response-pulse--aura",
 	);
@@ -92,13 +115,17 @@ test("Response Pulse Gradient is a reusable cva variant with the authored palett
 	expect(glow?.getAttribute("data-active")).toBe("true");
 	expect(glow?.getAttribute("data-probe")).toBe("yes");
 	expect(glow?.getAttribute("aria-hidden")).toBe("true");
-	expect(glow?.firstElementChild?.tagName.toLowerCase()).toBe("span");
+	expect(glow?.querySelector(".ktab-response-pulse-glow")).not.toBeNull();
+	expect(glow?.querySelector(".ktab-response-pulse-line")).not.toBeNull();
 });
 
-test("the frame aura is mounted behind the Home frame and gated by Search state", () => {
-	expect(app).toContain('<ResponsePulseGradient variant="aura"');
+test("the frame aura is mounted above the Home frame and gated by Search state", () => {
+	expect(app).toMatch(/<ResponsePulseGradient\s+variant="aura"/);
 	expect(app).toContain('data-response-pulse-frame="true"');
 	expect(tokens).toContain(
 		"html[data-search-receding] [data-response-pulse-frame]",
+	);
+	expect(tokens).toContain(
+		"--search-frame-pulse-layer: calc(var(--speed-dial-layer-search) - 1)",
 	);
 });
