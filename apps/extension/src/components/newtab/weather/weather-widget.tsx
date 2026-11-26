@@ -14,7 +14,6 @@ import {
 	weatherLocationKey,
 } from "../../../lib/weather-conditions";
 import {
-	nextSunEvent,
 	shortWeatherCity,
 	upcomingWeatherHours,
 	weatherCardState,
@@ -222,27 +221,15 @@ export function WeatherWidgetView({
 	const days = reading?.daily ?? [];
 	const card = weatherCardState(reading, selectedDate, locale, now);
 	const { condition, atmosphere, selectedDay, selectedIsToday } = card;
-	const hours = reading ? upcomingWeatherHours(reading, 5, now) : [];
-	const sun = reading ? nextSunEvent(reading, now) : null;
-	const hourly = [
-		...hours.map((hour) => ({
+	// Six consecutive hours: a sunrise/sunset marker would break the sequence.
+	const hourly = (reading ? upcomingWeatherHours(reading, 6, now) : []).map(
+		(hour) => ({
 			key: hour.time,
 			label: hour.time.slice(11, 13) || "Now",
 			icon: describeWeatherCondition(hour.weatherCode, hour.isDay, locale).icon,
 			temperature: hour.temperatureC,
-		})),
-		...(sun
-			? [
-					{
-						key: `sun-${sun.label}`,
-						// Match the two-digit hour labels of the surrounding forecast.
-						label: sun.time.slice(0, 2),
-						icon: "clear-day" as const,
-						temperature: sun.temperatureC,
-					},
-				]
-			: []),
-	];
+		}),
+	);
 	while (hourly.length < 6) {
 		hourly.push({
 			key: `hourly-${hourly.length}`,
