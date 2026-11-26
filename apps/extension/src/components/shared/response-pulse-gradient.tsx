@@ -5,14 +5,13 @@ import type { HTMLAttributes } from "react";
 import { cn } from "../../lib/utils";
 
 /**
- * A thin animated gradient contour with a contained outer glow. Colors, widths
+ * A diffuse, animated gradient halo with no hard border stroke. Colors, blur
  * and timing all come from design tokens (see tokens.css), so every instance
  * follows the product's theme and reduced-motion rules.
  *
- * - `aura` paints both the line on the contour and a soft glow just outside it
- *   (the search zoom-out frame does this); the glow fades into the theme's own
- *   background before the screen edges.
- * - `ring` keeps only the line, for reuse as an edge accent elsewhere.
+ * - `aura` is a broad halo that emanates from the contour and dissolves into
+ *   the theme's own background (the search zoom-out frame does this).
+ * - `ring` is a tighter glow for reuse as an edge accent elsewhere.
  *
  * Visibility is opt-in: pass `active` for a standalone instance, or let an
  * ancestor state selector drive `[data-response-pulse-frame]` for the frame.
@@ -50,7 +49,6 @@ export function ResponsePulseGradient({
 			{...props}
 		>
 			<span className="ktab-response-pulse-glow" />
-			<span className="ktab-response-pulse-line" />
 		</div>
 	);
 }

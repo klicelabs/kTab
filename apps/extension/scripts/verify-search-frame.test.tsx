@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { parseHTML } from "linkedom";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { SettingsMotionFrame } from "../src/components/newtab/settings/settings-motion-workspace";
 import {
 	ResponsePulseGradient,
 	responsePulseGradientVariants,
@@ -53,15 +54,20 @@ test("search zoom-out frames Home with one token inset and the global corner rol
 	expect(tokens).toMatch(/html \[data-speed-dial-inset\] \{\s*transition:/);
 });
 
-test("the blur veil covers all inner content and the portaled Search stays sharp", () => {
+test("one wrapper blurs every inner layer while the portaled Search stays sharp", () => {
+	const wrapper = block(
+		"html[data-search-receding] .ktab-search-frame-content {",
+	);
 	const veil = block("[data-speed-dial-frame]::after {");
 	const background = block("html[data-search-receding] .settings-workspace {");
-	expect(veil).toContain("inset: 0");
-	expect(veil).toContain("border-radius: inherit");
-	expect(veil).toContain("backdrop-filter: blur(var(--search-frame-blur))");
+	// A real filter on the shared wrapper reaches wallpaper, toolbar, clock,
+	// widgets and grid — a backdrop-filter veil missed nested layers.
+	expect(wrapper).toContain("filter: blur(var(--search-frame-blur))");
 	expect(veil).toContain("background: var(--search-frame-tint)");
+	expect(veil).toContain("border-radius: inherit");
 	expect(veil).toContain("pointer-events: none");
 	expect(veil).toContain("z-index: var(--search-frame-veil-layer)");
+	expect(veil).not.toContain("backdrop-filter");
 	expect(background).toContain("background-color: var(--background)");
 	expect(tokens).toContain(
 		"--search-frame-veil-layer: calc(var(--speed-dial-layer-search) - 1)",
@@ -73,6 +79,32 @@ test("the blur veil covers all inner content and the portaled Search stays sharp
 	expect(unifiedSearch).toContain('root.dataset.searchReceding = ""');
 	expect(unifiedSearch).toContain("delete root.dataset.searchReceding");
 	expect(unifiedSearch).toContain("document.body");
+});
+
+test("the frame wrapper owns the wallpaper and every child layer", () => {
+	const motionWorkspace = readFileSync(
+		new URL(
+			"../src/components/newtab/settings/settings-motion-workspace.tsx",
+			import.meta.url,
+		),
+		"utf8",
+	);
+	const markup = renderToStaticMarkup(
+		createElement(SettingsMotionFrame, {
+			"data-speed-dial-frame": "true",
+			// biome-ignore lint/correctness/noChildrenProp: required children prop in this non-JSX test.
+			children: createElement("div", { id: "probe" }),
+		}),
+	);
+	const { document } = parseHTML(markup);
+	const wrapper = document.querySelector("[data-search-frame-content]");
+	expect(motionWorkspace).toContain('className="ktab-search-frame-content"');
+	expect(wrapper).not.toBeNull();
+	expect(wrapper?.parentElement?.getAttribute("data-speed-dial-frame")).toBe(
+		"true",
+	);
+	expect(wrapper?.querySelector("#bg-layer")).not.toBeNull();
+	expect(wrapper?.querySelector("#probe")).not.toBeNull();
 });
 
 test("Response Pulse Gradient is a reusable variant with theme-adaptive deep palettes", () => {
@@ -95,8 +127,9 @@ test("Response Pulse Gradient is a reusable variant with theme-adaptive deep pal
 		".ktab-response-pulse--ring .ktab-response-pulse-glow",
 	);
 	expect(tokens).toContain("mask-composite: exclude");
+	expect(tokens).not.toContain("ktab-response-pulse-line");
 	expect(tokens).toContain(
-		"--response-pulse-glow-spread: calc(var(--search-frame-inset) / 3)",
+		"--response-pulse-glow-blur: calc(var(--search-frame-inset) / 1.5)",
 	);
 	expect(responsePulseGradientVariants({ variant: "aura" })).toContain(
 		"ktab-response-pulse--aura",
@@ -116,7 +149,7 @@ test("Response Pulse Gradient is a reusable variant with theme-adaptive deep pal
 	expect(glow?.getAttribute("data-probe")).toBe("yes");
 	expect(glow?.getAttribute("aria-hidden")).toBe("true");
 	expect(glow?.querySelector(".ktab-response-pulse-glow")).not.toBeNull();
-	expect(glow?.querySelector(".ktab-response-pulse-line")).not.toBeNull();
+	expect(glow?.querySelector(".ktab-response-pulse-line")).toBeNull();
 });
 
 test("the frame aura is mounted above the Home frame and gated by Search state", () => {

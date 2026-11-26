@@ -316,9 +316,8 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 			var(--response-pulse-1), var(--response-pulse-2),
 			var(--response-pulse-3), var(--response-pulse-4),
 			var(--response-pulse-1);
-		--response-pulse-line-width: 1px;
-		--response-pulse-glow-spread: calc(var(--search-frame-inset) / 3);
-		--response-pulse-glow-blur: var(--response-pulse-glow-spread);
+		--response-pulse-glow-spread: calc(var(--search-frame-inset) / 6);
+		--response-pulse-glow-blur: calc(var(--search-frame-inset) / 1.5);
 		--response-pulse-flow-duration: 9000ms;
 		--response-pulse-breathe-duration: 4000ms;
 	}
@@ -1829,16 +1828,13 @@ html [data-speed-dial-frame] {
 	gap: var(--speed-dial-home-stack-gap);
 }
 
-/* Search recession — symmetric inset frame. The whole Home frame (toolbar,
-   clock, dial, widgets, wallpaper) eases into a centered moldura with the same
-   inset on all four sides, clipped by the user's global corner role. A real box
-   change is used instead of scale: a uniform scale reads a different px inset
-   on the x/y axes and desyncs the search portal's measured geometry.
-   The external band keeps the theme's own base background — only a thin pulse
-   hugs the frame contour. The veil lives on the frame so it inherits that clip
-   and covers every internal layer, ending just below the portaled Search. A
-   backdrop-filter veil — not a filter on the ancestor — keeps the glass panels'
-   own backdrop-filter intact. */
+/* Search recession — symmetric inset frame. The whole Home frame eases into a
+   centered moldura with the same inset on all four sides, clipped by the user's
+   global corner role. A real box change is used instead of scale: a uniform
+   scale reads a different px inset per axis and desyncs the search portal.
+   Every internal layer — wallpaper, toolbar, clock, widgets and grid — lives in
+   one wrapper that takes a real filter blur on open, so nothing inside stays
+   crisp. Only the portaled Search (input + results) sits above it, untouched. */
 html[data-search-receding] .settings-workspace {
 	background-color: var(--background);
 }
@@ -1849,6 +1845,20 @@ html[data-search-receding] [data-speed-dial-frame] {
 	border-radius: var(--shape-panel);
 	--squircle-r: var(--shape-panel-fallback);
 }
+.ktab-search-frame-content {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	min-width: 0;
+	min-height: 0;
+	flex-direction: column;
+	transition: filter var(--search-frame-duration) var(--ease-out);
+}
+html[data-search-receding] .ktab-search-frame-content {
+	filter: blur(var(--search-frame-blur));
+}
+/* Tint only: the blur belongs to the wrapper above, which can reach every
+   layer. This tint inherits the frame clip and stops just below the portal. */
 [data-speed-dial-frame]::after {
 	content: "";
 	position: absolute;
@@ -1858,8 +1868,6 @@ html[data-search-receding] [data-speed-dial-frame] {
 	background: var(--search-frame-tint);
 	pointer-events: none;
 	opacity: 0;
-	backdrop-filter: blur(var(--search-frame-blur));
-	-webkit-backdrop-filter: blur(var(--search-frame-blur));
 	transition: opacity var(--search-frame-duration) var(--ease-out);
 }
 html[data-search-receding] [data-speed-dial-frame]::after {
@@ -1867,12 +1875,11 @@ html[data-search-receding] [data-speed-dial-frame]::after {
 }
 
 /* ── Response Pulse Gradient ─────────────────────────────────────────────────
-   Theme-adaptive deep palette: a thin animated gradient line on the frame
-   contour plus a contained glow that dissipates into the theme's base
-   background before the screen edges. `aura` renders both layers; `ring` keeps
-   only the line, for reuse as an edge accent elsewhere. The mask composition
-   keeps every pixel of color outside the frame content, so nothing is painted
-   over the wallpaper or the controls. */
+   Theme-adaptive deep palette as a diffuse halo behind the frame: no hard
+   border stroke. A blurred gradient ring emanates from the contour and dissolves
+   into the theme's own background before the screen edges. `aura` is the broad
+   halo; `ring` is a tighter one for reuse as an edge glow elsewhere. The mask
+   keeps every pixel outside the frame content. */
 .ktab-response-pulse {
 	position: absolute;
 	inset: 0;
@@ -1885,12 +1892,15 @@ html[data-search-receding] [data-speed-dial-frame]::after {
 html[data-search-receding] [data-response-pulse-frame] {
 	opacity: 1;
 }
-.ktab-response-pulse-glow,
-.ktab-response-pulse-line {
+.ktab-response-pulse-glow {
 	position: absolute;
+	inset: calc(var(--search-frame-inset) - var(--response-pulse-glow-spread));
 	display: block;
+	padding: var(--response-pulse-glow-spread);
+	border-radius: calc(var(--shape-panel) + var(--response-pulse-glow-spread));
 	background: linear-gradient(115deg, var(--response-pulse-stops));
 	background-size: 300% 300%;
+	filter: blur(var(--response-pulse-glow-blur));
 	-webkit-mask:
 		linear-gradient(#000 0 0) content-box,
 		linear-gradient(#000 0 0);
@@ -1899,25 +1909,16 @@ html[data-search-receding] [data-response-pulse-frame] {
 		linear-gradient(#000 0 0) content-box,
 		linear-gradient(#000 0 0);
 	mask-composite: exclude;
-	animation: response-pulse-flow var(--response-pulse-flow-duration) ease-in-out infinite;
-}
-.ktab-response-pulse-glow {
-	inset: calc(var(--search-frame-inset) - var(--response-pulse-glow-spread));
-	padding: var(--response-pulse-glow-spread);
-	border-radius: calc(var(--shape-panel) + var(--response-pulse-glow-spread));
-	filter: blur(var(--response-pulse-glow-blur));
 	animation:
 		response-pulse-flow var(--response-pulse-flow-duration) ease-in-out infinite,
 		response-pulse-breathe var(--response-pulse-breathe-duration) ease-in-out
 			infinite;
 }
-.ktab-response-pulse-line {
-	inset: var(--search-frame-inset);
-	padding: var(--response-pulse-line-width);
-	border-radius: var(--shape-panel);
-}
 .ktab-response-pulse--ring .ktab-response-pulse-glow {
-	display: none;
+	inset: var(--search-frame-inset);
+	padding: var(--response-pulse-glow-spread);
+	border-radius: var(--shape-panel);
+	filter: blur(calc(var(--response-pulse-glow-blur) / 2));
 }
 @keyframes response-pulse-flow {
 	0%,
@@ -1931,21 +1932,21 @@ html[data-search-receding] [data-response-pulse-frame] {
 @keyframes response-pulse-breathe {
 	0%,
 	100% {
-		opacity: 0.62;
+		opacity: 0.5;
 	}
 	50% {
-		opacity: 1;
+		opacity: 0.9;
 	}
 }
 @media (prefers-reduced-motion: reduce) {
 	html [data-speed-dial-inset],
 	html [data-speed-dial-frame],
+	.ktab-search-frame-content,
 	.ktab-response-pulse,
 	[data-speed-dial-frame]::after {
 		transition: none;
 	}
-	.ktab-response-pulse-glow,
-	.ktab-response-pulse-line {
+	.ktab-response-pulse-glow {
 		animation: none;
 	}
 }
