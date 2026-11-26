@@ -1,0 +1,104 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { parseHTML } from "linkedom";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+	ResponsePulseGradient,
+	responsePulseGradientVariants,
+} from "../src/components/shared/response-pulse-gradient";
+
+const tokens = readFileSync(
+	new URL("../src/styles/tokens.css", import.meta.url),
+	"utf8",
+);
+const unifiedSearch = readFileSync(
+	new URL(
+		"../src/components/newtab/search/unified-search.tsx",
+		import.meta.url,
+	),
+	"utf8",
+);
+const app = readFileSync(
+	new URL("../entrypoints/newtab/App.tsx", import.meta.url),
+	"utf8",
+);
+
+function block(marker: string): string {
+	const start = tokens.indexOf(marker);
+	if (start < 0) return "";
+	return tokens.slice(start, tokens.indexOf("}", start) + 1);
+}
+
+function layer(name: string): number {
+	return Number(tokens.match(new RegExp(`--${name}:\\s*(\\d+)`))?.[1]);
+}
+
+test("search zoom-out frames Home with one token inset and the global corner role", () => {
+	const inset = block("html[data-search-receding] [data-speed-dial-inset] {");
+	const frame = block("html[data-search-receding] [data-speed-dial-frame] {");
+	// Padding on the parent insets a percentage-height child on all four sides
+	// in both flex and block layout; a margin on the frame would overflow below.
+	expect(inset).toContain("padding: var(--search-frame-inset)");
+	expect(frame).toContain("border-radius: var(--shape-panel)");
+	expect(frame).toContain("--squircle-r: var(--shape-panel-fallback)");
+	// A uniform scale reads a different px inset per axis and desyncs the
+	// portaled search overlay, so the frame must change box, not transform.
+	expect(frame).not.toContain("transform:");
+	expect(frame).not.toContain("margin:");
+	expect(frame).not.toContain("px");
+	expect(tokens).toMatch(
+		/--search-frame-inset:\s*var\(--speed-dial-space-medium\)/,
+	);
+	expect(tokens).toMatch(/html \[data-speed-dial-inset\] \{\s*transition:/);
+});
+
+test("the blur veil is clipped to the frame and the portaled Search stays sharp", () => {
+	const veil = block("[data-speed-dial-frame]::after {");
+	expect(veil).toContain("inset: 0");
+	expect(veil).toContain("border-radius: inherit");
+	expect(veil).toContain("backdrop-filter: blur(var(--search-frame-blur))");
+	expect(veil).toContain("pointer-events: none");
+	expect(veil).toContain("z-index: var(--speed-dial-layer-popover)");
+	expect(tokens).not.toContain("html::after");
+	expect(layer("speed-dial-layer-search")).toBeGreaterThan(
+		layer("speed-dial-layer-popover"),
+	);
+	expect(unifiedSearch).toContain('root.dataset.searchReceding = ""');
+	expect(unifiedSearch).toContain("delete root.dataset.searchReceding");
+	expect(unifiedSearch).toContain("document.body");
+});
+
+test("Response Pulse Gradient is a reusable cva variant with the authored palette", () => {
+	for (const color of ["#6366f1", "#2dd4bf", "#f59e0b", "#ec4899"])
+		expect(tokens.toLowerCase()).toContain(color);
+	expect(tokens).toContain("@keyframes response-pulse-flow");
+	expect(tokens).toContain("@keyframes response-pulse-breathe");
+	expect(tokens).toContain(".ktab-response-pulse--ring > span");
+	expect(responsePulseGradientVariants({ variant: "aura" })).toContain(
+		"ktab-response-pulse--aura",
+	);
+
+	const markup = renderToStaticMarkup(
+		createElement(ResponsePulseGradient, {
+			variant: "ring",
+			active: true,
+			"data-probe": "yes",
+		}),
+	);
+	const { document } = parseHTML(markup);
+	const glow = document.querySelector(".ktab-response-pulse");
+	expect(glow?.className).toContain("ktab-response-pulse--ring");
+	expect(glow?.getAttribute("data-active")).toBe("true");
+	expect(glow?.getAttribute("data-probe")).toBe("yes");
+	expect(glow?.getAttribute("aria-hidden")).toBe("true");
+	expect(glow?.firstElementChild?.tagName.toLowerCase()).toBe("span");
+});
+
+test("the frame aura is mounted behind the Home frame and gated by Search state", () => {
+	expect(app).toContain('<ResponsePulseGradient variant="aura"');
+	expect(app).toContain('data-response-pulse-frame="true"');
+	expect(tokens).toContain(
+		"html[data-search-receding] [data-response-pulse-frame]",
+	);
+});

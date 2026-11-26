@@ -289,6 +289,22 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		/* One responsive beat between Search, Quick Links and the grid. */
 		--speed-dial-home-stack-gap: var(--speed-dial-space-large);
 		--speed-dial-grid-bottom: 80px;
+		/* Search zoom-out frame. One symmetric inset drives the frame box and
+		   the glow behind it; it follows the rhythm scale, never a literal px
+		   in a component. The radius role is the user's global corner setting. */
+		--search-frame-inset: var(--speed-dial-space-medium);
+		--search-frame-duration: 260ms;
+		--search-frame-blur: 6px;
+		/* Response Pulse Gradient — four harmonic stops and one motion budget,
+		   shared by the frame aura and any future surface that needs a glow. */
+		--response-pulse-1: #6366f1; /* Electric Indigo */
+		--response-pulse-2: #2dd4bf; /* Luminous Mint Turquoise */
+		--response-pulse-3: #f59e0b; /* Solar Amber */
+		--response-pulse-4: #ec4899; /* Orchid Magenta */
+		--response-pulse-blur: 32px;
+		--response-pulse-ring: 2px;
+		--response-pulse-flow-duration: 9000ms;
+		--response-pulse-breathe-duration: 4000ms;
 	}
 }
 
@@ -1575,6 +1591,20 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	border-radius: 0;
 }
 
+/* Search zoom-out animates the frame box, not a transform of its contents.
+   The inset is padding on the frame's parent: a percentage-height child then
+   resolves against the reduced content box, so all four sides inset equally in
+   both flex and block layout (a margin on the frame would overflow at the
+   bottom). The search portal re-measures through its ResizeObserver. The clip
+   follows the panel role, so every corner tier moves together. These rules are
+   kept out of the base clip rule above. */
+html [data-speed-dial-inset] {
+	transition: padding var(--search-frame-duration) var(--ease-out);
+}
+html [data-speed-dial-frame] {
+	transition: border-radius var(--search-frame-duration) var(--ease-out);
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.settings-workspace,
 	[data-settings-workspace-panels],
@@ -1783,38 +1813,114 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	gap: var(--speed-dial-home-stack-gap);
 }
 
-/* Search recession: the whole Home frame (toolbar, widgets, dial) eases back
-   while a veil blurs it. Transform and a veil, not a filter on the frame: a
-   filter on an ancestor would break the glass panels' backdrop-filter. The veil
-   sits above the content and toolbar layers and below the Search surface (80). */
-[data-speed-dial-frame] {
-	transform-origin: 50% 40%;
-	transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+/* Search recession — symmetric inset frame. The whole Home frame (toolbar,
+   clock, dial, widgets, wallpaper) eases into a centered moldura with the same
+   inset on all four sides, clipped by the user's global corner role. A real box
+   change is used instead of scale: a uniform scale reads a different px inset
+   on the x/y axes and desyncs the search portal's measured geometry.
+   The veil lives on the frame so it inherits that clip, and sits above every
+   content/toolbar layer but below the portaled Search surface (80). A
+   backdrop-filter veil — not a filter on the ancestor — keeps the glass panels'
+   own backdrop-filter intact. Search stays sharp because it is portaled out. */
+html[data-search-receding] [data-speed-dial-inset] {
+	padding: var(--search-frame-inset);
 }
 html[data-search-receding] [data-speed-dial-frame] {
-	transform: scale(0.975);
+	border-radius: var(--shape-panel);
+	--squircle-r: var(--shape-panel-fallback);
 }
-html::after {
+[data-speed-dial-frame]::after {
 	content: "";
-	position: fixed;
+	position: absolute;
 	inset: 0;
-	z-index: 75;
+	z-index: var(--speed-dial-layer-popover);
+	border-radius: inherit;
 	pointer-events: none;
 	opacity: 0;
-	backdrop-filter: blur(3px);
-	-webkit-backdrop-filter: blur(3px);
-	transition: opacity 240ms ease-out;
+	backdrop-filter: blur(var(--search-frame-blur));
+	-webkit-backdrop-filter: blur(var(--search-frame-blur));
+	transition: opacity var(--search-frame-duration) var(--ease-out);
 }
-html[data-search-receding]::after {
+html[data-search-receding] [data-speed-dial-frame]::after {
 	opacity: 1;
 }
+
+/* ── Response Pulse Gradient ─────────────────────────────────────────────────
+   Reusable luminous aura built from the four authored stops. `aura` floods the
+   surface (the frame is opaque, so only the band around it shows); `ring` keeps
+   the flow along the edges through a content-box mask. Visibility is driven by
+   `data-active`, or by the search frame state for the frame instance. Motion is
+   a flowing background position plus a slow opacity breath — layout-free. */
+.ktab-response-pulse {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity var(--search-frame-duration) var(--ease-out);
+}
+.ktab-response-pulse[data-active="true"],
+html[data-search-receding] [data-response-pulse-frame] {
+	opacity: 1;
+}
+.ktab-response-pulse > span {
+	position: absolute;
+	inset: -20%;
+	display: block;
+	background: linear-gradient(
+		115deg,
+		var(--response-pulse-1),
+		var(--response-pulse-2),
+		var(--response-pulse-3),
+		var(--response-pulse-4),
+		var(--response-pulse-1)
+	);
+	background-size: 260% 260%;
+	filter: blur(var(--response-pulse-blur));
+	animation:
+		response-pulse-flow var(--response-pulse-flow-duration) ease-in-out infinite,
+		response-pulse-breathe var(--response-pulse-breathe-duration) ease-in-out
+			infinite;
+}
+.ktab-response-pulse--ring > span {
+	inset: 0;
+	padding: var(--response-pulse-ring);
+	-webkit-mask:
+		linear-gradient(#000 0 0) content-box,
+		linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	mask:
+		linear-gradient(#000 0 0) content-box,
+		linear-gradient(#000 0 0);
+	mask-composite: exclude;
+}
+@keyframes response-pulse-flow {
+	0%,
+	100% {
+		background-position: 0% 50%;
+	}
+	50% {
+		background-position: 100% 50%;
+	}
+}
+@keyframes response-pulse-breathe {
+	0%,
+	100% {
+		opacity: 0.62;
+	}
+	50% {
+		opacity: 1;
+	}
+}
 @media (prefers-reduced-motion: reduce) {
-	[data-speed-dial-frame],
-	html::after {
+	html [data-speed-dial-inset],
+	html [data-speed-dial-frame],
+	.ktab-response-pulse,
+	[data-speed-dial-frame]::after {
 		transition: none;
 	}
-	html[data-search-receding] [data-speed-dial-frame] {
-		transform: none;
+	.ktab-response-pulse > span {
+		animation: none;
 	}
 }
 /* The main Search reserves a stable slot in the hero. Its expanded surface is

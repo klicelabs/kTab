@@ -55,6 +55,7 @@ import { GitHubWidget } from "../../src/components/newtab/widgets/github-widget"
 import { MarketWidget } from "../../src/components/newtab/widgets/market-widget";
 import { MusicWidget } from "../../src/components/newtab/widgets/music-widget";
 import { MoveToDialog } from "../../src/components/shared/move-to-dialog";
+import { ResponsePulseGradient } from "../../src/components/shared/response-pulse-gradient";
 import { useCrossTabSync } from "../../src/hooks/use-cross-tab-sync";
 import { usePersistenceErrorToast } from "../../src/hooks/use-persistence-error-toast";
 import { resolveFrozenDragGroup } from "../../src/lib/drag-group";
@@ -1206,6 +1207,12 @@ export default function App() {
 				enabled={!restMode}
 			>
 				<SettingsMotionWorkspace>
+					{/* The frame's aura sits behind the opaque Home frame, so the
+					    pulse only shows in the symmetric inset band on Search. */}
+					<ResponsePulseGradient
+						variant="aura"
+						data-response-pulse-frame="true"
+					/>
 					<div
 						className="relative flex h-full min-h-0 min-w-0 flex-1"
 						data-settings-workspace-panels="true"
