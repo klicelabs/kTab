@@ -1,6 +1,9 @@
 import type { DashboardWidgetId } from "../types";
 
-export type WidgetQuickAction = "refresh" | "open-audio-output";
+export type WidgetQuickAction =
+	| "refresh"
+	| "open-audio-output"
+	| "open-media-source";
 
 const actionListeners = new Map<string, Set<() => void>>();
 

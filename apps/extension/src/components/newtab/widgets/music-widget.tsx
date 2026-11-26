@@ -28,6 +28,7 @@ import {
 	readMediaSessionArtwork,
 	readMediaSessionProgress,
 	requestMediaSessionOutputLabels,
+	revealMediaTab,
 	seekMediaSession,
 	setMediaSessionOutput,
 } from "../../../lib/media-session";
@@ -354,12 +355,26 @@ export function MusicWidget() {
 	const [busyAction, setBusyAction] = useState<MediaControlAction | null>(null);
 	const [openOutputRequest, setOpenOutputRequest] = useState(0);
 	const sessionTabId = session?.tabId;
+	const sessionTabIdRef = useRef<number | undefined>(undefined);
+	sessionTabIdRef.current = sessionTabId;
 
 	useEffect(() => {
 		if (!settings.enabled) return;
-		return subscribeWidgetAction("music", "open-audio-output", () =>
+		const stopAudio = subscribeWidgetAction("music", "open-audio-output", () =>
 			setOpenOutputRequest((request) => request + 1),
 		);
+		const stopSource = subscribeWidgetAction(
+			"music",
+			"open-media-source",
+			() => {
+				const tabId = sessionTabIdRef.current;
+				if (typeof tabId === "number") void revealMediaTab(tabId);
+			},
+		);
+		return () => {
+			stopAudio();
+			stopSource();
+		};
 	}, [settings.enabled]);
 
 	useEffect(() => {

@@ -378,6 +378,20 @@ export async function queryMediaSessions(
 	}
 }
 
+/** Bring the tab that owns the current player to the front. */
+export async function revealMediaTab(tabId: number): Promise<boolean> {
+	try {
+		const tab = await ext.tabs.get(tabId);
+		if (typeof tab.windowId === "number") {
+			await ext.windows.update(tab.windowId, { focused: true });
+		}
+		await ext.tabs.update(tabId, { active: true });
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 export async function controlMediaSession(
 	tabId: number,
 	action: MediaControlAction,

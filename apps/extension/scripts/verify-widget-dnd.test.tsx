@@ -189,6 +189,7 @@ test("widget cards reorder with pointer drag while inner buttons stay clickable"
 		);
 		expect(musicMenu?.textContent).not.toContain("Appearance");
 		expect(musicMenu?.textContent).toContain("Change audio output");
+		expect(musicMenu?.textContent).toContain("Open player tab");
 
 		const currentMusicSlot = document.querySelector<HTMLElement>(
 			'[data-widget-slot-id="music"]',
