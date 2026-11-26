@@ -1,4 +1,4 @@
-import type { WeatherHour, WeatherReading } from "../types";
+import type { WeatherDay, WeatherHour, WeatherReading } from "../types";
 
 export interface WeatherLocation {
 	name: string;
@@ -167,9 +167,9 @@ export async function fetchCurrentWeather(
 	url.searchParams.set("hourly", "temperature_2m,weather_code,is_day");
 	url.searchParams.set(
 		"daily",
-		"sunrise,sunset,temperature_2m_max,temperature_2m_min",
+		"sunrise,sunset,weather_code,temperature_2m_max,temperature_2m_min",
 	);
-	url.searchParams.set("forecast_days", "2");
+	url.searchParams.set("forecast_days", "7");
 	url.searchParams.set("temperature_unit", "celsius");
 	url.searchParams.set("timezone", "auto");
 
@@ -250,6 +250,37 @@ export async function fetchCurrentWeather(
 		return typeof value === "string" ? value : null;
 	};
 
+	const dailyTimes = Array.isArray(dailyPayload?.time) ? dailyPayload.time : [];
+	const dailyCodes = Array.isArray(dailyPayload?.weather_code)
+		? dailyPayload.weather_code
+		: [];
+	const dailyHighs = Array.isArray(dailyPayload?.temperature_2m_max)
+		? dailyPayload.temperature_2m_max
+		: [];
+	const dailyLows = Array.isArray(dailyPayload?.temperature_2m_min)
+		? dailyPayload.temperature_2m_min
+		: [];
+	const daily: WeatherDay[] = [];
+	for (let index = 0; index < dailyTimes.length && daily.length < 7; index++) {
+		const date = dailyTimes[index];
+		const code = dailyCodes[index];
+		if (
+			typeof date !== "string" ||
+			typeof code !== "number" ||
+			!Number.isInteger(code)
+		) {
+			continue;
+		}
+		const high = dailyHighs[index];
+		const low = dailyLows[index];
+		daily.push({
+			date,
+			weatherCode: code,
+			highC: typeof high === "number" && Number.isFinite(high) ? high : null,
+			lowC: typeof low === "number" && Number.isFinite(low) ? low : null,
+		});
+	}
+
 	return {
 		temperatureC,
 		weatherCode,
@@ -269,5 +300,6 @@ export async function fetchCurrentWeather(
 				? current.wind_speed_10m
 				: null,
 		hourly,
+		daily,
 	};
 }

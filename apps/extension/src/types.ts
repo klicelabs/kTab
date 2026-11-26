@@ -206,6 +206,13 @@ export interface WidgetsSettings {
 	github: GitHubWidgetSettings;
 }
 
+export interface WeatherDay {
+	date: string;
+	weatherCode: number;
+	highC: number | null;
+	lowC: number | null;
+}
+
 export interface WeatherHour {
 	time: string;
 	temperatureC: number | null;
@@ -225,6 +232,7 @@ export interface WeatherReading {
 	lowC?: number | null;
 	windSpeedKmh?: number | null;
 	hourly?: WeatherHour[];
+	daily?: WeatherDay[];
 }
 
 export interface CachedWeather {

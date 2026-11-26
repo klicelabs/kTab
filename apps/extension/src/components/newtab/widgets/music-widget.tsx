@@ -26,7 +26,9 @@ import {
 	type MediaSessionSnapshot,
 	queryMediaSessions,
 	readMediaSessionArtwork,
+	readMediaSessionProgress,
 	requestMediaSessionOutputLabels,
+	seekMediaSession,
 	setMediaSessionOutput,
 } from "../../../lib/media-session";
 import { subscribeWidgetAction } from "../../../lib/widget-actions";
@@ -400,6 +402,42 @@ export function MusicWidget() {
 		};
 	}, [sessionTabId, settings.enabled]);
 
+	useEffect(() => {
+		if (!settings.enabled || sessionTabId === undefined) return;
+		let active = true;
+		let timer: number | undefined;
+		// Playback position is read only from the tab's media element, and the
+		// poll slows down while playing tabs are out of view.
+		const tick = async () => {
+			const hidden = document.visibilityState === "hidden";
+			const progress = hidden
+				? null
+				: await readMediaSessionProgress(sessionTabId);
+			if (!active) return;
+			if (progress) {
+				setSession((current) =>
+					current?.tabId === sessionTabId
+						? {
+								...current,
+								currentTime: progress.currentTime,
+								duration: progress.duration,
+								playing: progress.playing,
+							}
+						: current,
+				);
+			}
+			timer = window.setTimeout(
+				tick,
+				hidden || !progress ? 5000 : progress.playing ? 1000 : 3000,
+			);
+		};
+		void tick();
+		return () => {
+			active = false;
+			window.clearTimeout(timer);
+		};
+	}, [sessionTabId, settings.enabled]);
+
 	if (!settings.enabled) return null;
 
 	async function control(action: MediaControlAction) {
@@ -428,6 +466,11 @@ export function MusicWidget() {
 			busyAction={busyAction}
 			onControl={control}
 			onLoadArtwork={loadArtwork}
+			onSeek={(fraction) =>
+				session
+					? seekMediaSession(session.tabId, fraction)
+					: Promise.resolve(false)
+			}
 			onSetOutput={(deviceId) =>
 				session
 					? setMediaSessionOutput(session.tabId, deviceId)
@@ -496,6 +539,7 @@ export function MusicWidgetView({
 	busyAction,
 	onControl,
 	onLoadArtwork,
+	onSeek,
 	onSetOutput,
 }: {
 	appearance: MusicAppearance;
@@ -505,6 +549,7 @@ export function MusicWidgetView({
 	busyAction: MediaControlAction | null;
 	onControl: (action: MediaControlAction) => void | Promise<void>;
 	onLoadArtwork?: (tabId: number) => void | Promise<void>;
+	onSeek?: (fraction: number) => Promise<boolean>;
 	onSetOutput?: (deviceId: string) => Promise<MediaOutputResult>;
 }) {
 	const [artworkLoading, setArtworkLoading] = useState(false);
@@ -553,6 +598,7 @@ export function MusicWidgetView({
 				name="music"
 				size="compact"
 				appearance={appearance}
+				photoBacked={appearance === "album-blur" && Boolean(artwork)}
 				className="relative p-0"
 			>
 				{artwork ? (
@@ -664,6 +710,7 @@ export function MusicWidgetView({
 			name="music"
 			size={size}
 			appearance={appearance}
+			photoBacked={appearance === "album-blur" && Boolean(artwork)}
 			className="relative p-3"
 		>
 			{appearance === "album-blur" && artwork ? (
@@ -734,17 +781,26 @@ export function MusicWidgetView({
 						{hasProgress ? (
 							<div className="dashboard-widget-muted grid grid-cols-[34px_1fr_40px] items-center gap-2 text-[10px] tabular-nums">
 								<span>{formatTime(currentTime)}</span>
-								<div
-									className="dashboard-widget-track h-[4px] overflow-hidden rounded-full"
-									role="progressbar"
-									aria-label="Track progress"
-									aria-valuemin={0}
-									aria-valuemax={100}
-									aria-valuenow={Math.round(progress * 100)}
-								>
-									<div
-										className="dashboard-widget-progress-fill h-full rounded-full transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
-										style={{ width: `${progress * 100}%` }}
+								<div className="relative flex h-4 items-center rounded-full has-focus-visible:outline-2 has-focus-visible:outline-current has-focus-visible:outline-offset-2">
+									<div className="dashboard-widget-track h-[4px] w-full overflow-hidden rounded-full">
+										<div
+											className="dashboard-widget-progress-fill h-full rounded-full transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
+											style={{ width: `${progress * 100}%` }}
+										/>
+									</div>
+									<input
+										type="range"
+										aria-label="Seek"
+										min={0}
+										max={1000}
+										step={1}
+										value={Math.round(progress * 1000)}
+										disabled={!onSeek}
+										aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`}
+										onChange={(event) =>
+											void onSeek?.(Number(event.currentTarget.value) / 1000)
+										}
+										className="absolute inset-0 m-0 size-full cursor-default opacity-0"
 									/>
 								</div>
 								<span className="text-right">
@@ -755,7 +811,7 @@ export function MusicWidgetView({
 							<p className="dashboard-widget-muted flex h-[14px] items-center text-[10px]">
 								{session
 									? `${playing ? "Playing" : "Paused"} in ${session.artist}`
-									: "Play audio in another tab"}
+									: null}
 							</p>
 						)}
 

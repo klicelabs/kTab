@@ -111,7 +111,10 @@ test("music widget renders now-playing metadata, timeline and transport controls
 	expect(markup).toContain("The Doors");
 	expect(markup).toContain("0:19");
 	expect(markup).toContain("−1:54");
-	expect(markup).toContain('aria-valuenow="14"');
+	expect(markup).toContain('type="range"');
+	expect(markup).toContain('aria-label="Seek"');
+	expect(markup).toContain('value="143"');
+	expect(markup).not.toContain("Play audio in another tab");
 	expect(markup).toContain('aria-label="Pause"');
 	expect(markup).toContain('aria-label="Previous track"');
 	expect(markup).toContain('aria-label="Next track"');
@@ -226,8 +229,8 @@ test("expanded weather uses a stronger forecast hierarchy", () => {
 		}),
 	);
 	expect(markup).toContain('data-widget-appearance="glass"');
-	expect(markup).toContain("text-[38px]");
-	expect(markup).toContain('width="19"');
+	expect(markup).toContain("text-[40px]");
+	expect(markup).toContain('width="54"');
 	expect(markup).not.toContain("weather-condition-texture");
 });
 

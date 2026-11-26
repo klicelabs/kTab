@@ -110,7 +110,7 @@ function PeriodSelector({
 					type="button"
 					aria-pressed={value === period}
 					onClick={() => onChange(period)}
-					className={`squircle rounded-md font-medium text-[10px] tabular-nums transition-[background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+					className={`squircle rounded-md font-medium text-[10px] tabular-nums transition-[background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/40 ${
 						value === period
 							? "bg-background text-foreground shadow-sm"
 							: "text-muted-foreground hover:text-foreground"
@@ -283,13 +283,16 @@ export function MarketWidgetView({
 								className="m-0 flex h-full min-h-0 list-none flex-col justify-between p-0"
 								aria-label="Tracked market assets"
 							>
-								{quotes.slice(0, 3).map((quote) => (
-									<li key={quote.symbol} className="min-h-0 flex-1">
+								{quotes.slice(0, 3).map((quote, index) => (
+									<li
+										key={quote.symbol}
+										className={`min-h-0 flex-1 ${index > 0 ? "border-current/10 border-t" : ""}`}
+									>
 										<button
 											type="button"
 											onClick={() => openChart(quote)}
 											aria-label={`Show chart for ${quote.symbol}, ${quote.name}`}
-											className={`grid h-full min-h-0 w-full items-center text-start ${
+											className={`grid h-full min-h-0 w-full items-center rounded-md py-1 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/40 ${
 												compact
 													? "grid-cols-[minmax(0,1fr)_auto] gap-2 px-1"
 													: "grid-cols-[minmax(0,1fr)_minmax(64px,0.8fr)_auto] gap-2"
@@ -348,7 +351,7 @@ export function MarketWidgetView({
 										type="button"
 										aria-label="Refresh market data"
 										onClick={onRefresh}
-										className="squircle grid h-7 w-7 place-items-center rounded-lg bg-white/10"
+										className="squircle grid h-7 w-7 place-items-center rounded-lg bg-current/10 transition-colors duration-150 hover:bg-current/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/40"
 									>
 										<Icon name="refresh" size={13} aria-hidden="true" />
 									</button>
