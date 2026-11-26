@@ -104,13 +104,12 @@ test("the frame wrapper owns the wallpaper and every child layer", () => {
 	expect(wrapper?.querySelector("#probe")).not.toBeNull();
 });
 
-test("Edge Glow is a layered beam + mist over the Google palette", () => {
-	// The reference image is borrowed only for its lighting: a luminous edge,
-	// a rich bleed that dissolves into the solid background, and a smooth
-	// traveling fade. The palette is Google's logo order — Blue, Red, Yellow,
-	// Green — so the hotspot starts on the brand blue and the whole ring
-	// travels through the four brand hues. No dot mesh or hard stroke.
-	for (const color of ["#4285f4", "#ea4335", "#fbbc05", "#34a853"])
+test("Edge Glow is a layered beam + mist over the full Google palette", () => {
+	// The reference image is borrowed for its lighting — a luminous edge, a
+	// wide translucent bleed and a slow travelling fade — and for the full
+	// Google set: Blue, Green, Yellow and Red read as one continuous rainbow
+	// around the perimeter. No dot mesh or hard stroke.
+	for (const color of ["#4285f4", "#34a853", "#fbbc05", "#ea4335"])
 		expect(tokens.toLowerCase()).toContain(color);
 	// One palette, one source: the stops are not re-declared per theme.
 	expect(tokens.match(/--edge-glow-1:/g)?.length).toBe(1);
@@ -136,7 +135,16 @@ test("Edge Glow is a layered beam + mist over the Google palette", () => {
 	// corners included.
 	expect(tokens).toContain("@property --edge-glow-angle");
 	expect(tokens).toContain("@keyframes edge-glow-orbit");
-	expect(tokens).toContain("animation: edge-glow-orbit");
+	expect(tokens).toContain("edge-glow-orbit var(--edge-glow-orbit-duration)");
+	// A second, slower clock keeps the frame alive between orbit passes.
+	expect(tokens).toContain("@property --edge-glow-breath");
+	expect(tokens).toContain("@keyframes edge-glow-breathe");
+	expect(tokens).toContain(
+		"edge-glow-breathe var(--edge-glow-breathe-duration)",
+	);
+	expect(tokens).toContain(
+		"opacity: calc(var(--edge-glow-layer-opacity) * var(--edge-glow-breath))",
+	);
 	expect(tokens).toContain("--edge-glow-palette: conic-gradient(");
 	expect(tokens).toContain("var(--edge-glow-angle)");
 	expect(tokens).toContain("var(--edge-glow-stops)");
@@ -168,7 +176,6 @@ test("Edge Glow is a layered beam + mist over the Google palette", () => {
 	expect(tokens).toContain("@supports not (corner-shape: squircle)");
 	expect(tokens).toContain(".ktab-edge-glow-specular {");
 	expect(tokens).not.toContain("@keyframes edge-glow-flow");
-	expect(tokens).not.toContain("@keyframes edge-glow-breathe");
 	expect(tokens).not.toContain("ktab-edge-glow-line");
 	expect(edgeGlowVariants({ variant: "aura" })).toContain(
 		"ktab-edge-glow--aura",

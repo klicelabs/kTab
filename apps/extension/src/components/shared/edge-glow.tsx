@@ -9,9 +9,10 @@ import { cn } from "../../lib/utils";
  * dissolves into the theme's own background.
  *
  * Three light layers share one registered angle, so they travel together and
- * never fall out of sync:
+ * never fall out of sync; a second, slower clock swells the whole stack so the
+ * light never looks frozen between orbit passes:
  *
- * - `aura` is the full treatment: a far mist, a near bloom and the hairline
+ * - `aura` is the full treatment: a far mist, a near bloom and the bright
  *   beam with its hot core. This is the Search zoom-out frame.
  * - `ring` is the beam alone, for a tighter edge accent elsewhere.
  *

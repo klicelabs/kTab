@@ -217,8 +217,8 @@ html.dark body {
 	);
 	/* On black, light adds up: the mist reads stronger and the brightest point
 	   of the beam burns to white, the way a real specular does. */
-	--edge-glow-aura-opacity: 0.72;
-	--edge-glow-bloom-opacity: 0.92;
+	--edge-glow-aura-opacity: 0.5;
+	--edge-glow-bloom-opacity: 0.8;
 	--edge-glow-beam-opacity: 1;
 	--edge-glow-specular-opacity: 0.92;
 	/* On black the light has room to burn: a white-hot core rides the palette,
@@ -315,19 +315,18 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		   solid background (the workspace isolates its own stacking context),
 		   so the light bleeds outward without tinting what it outlines. */
 		--search-frame-glow-layer: -1;
-		/* Edge Glow — the Google palette in logo order. The angular stops are
-		   deliberately uneven: Blue and Red sit close together, so the violet
-		   bridge between them stays short, while Green→Blue gets a wide arc
-		   that crosses teal. One list serves both themes; the composed
-		   gradient resolves it at use time. */
+		/* Edge Glow palette — the full Google set, arranged around the
+		   perimeter the way the reference reads: Blue at the top, Green on the
+		   right, Yellow along the bottom and Red on the left, with the violet
+		   bridge between Red and Blue closing the loop. One list serves both
+		   themes; the composed gradient resolves it at use time. */
 		--edge-glow-1: #4285f4; /* Google Blue */
-		--edge-glow-2: #ea4335; /* Google Red */
+		--edge-glow-2: #34a853; /* Google Green */
 		--edge-glow-3: #fbbc05; /* Google Yellow */
-		--edge-glow-4: #34a853; /* Google Green */
+		--edge-glow-4: #ea4335; /* Google Red */
 		--edge-glow-stops:
-			var(--edge-glow-1) 0deg, var(--edge-glow-2) 52deg,
-			var(--edge-glow-3) 168deg, var(--edge-glow-4) 282deg,
-			var(--edge-glow-1) 360deg;
+			var(--edge-glow-1), var(--edge-glow-2), var(--edge-glow-3),
+			var(--edge-glow-4), var(--edge-glow-1);
 		/* Reusable geometry. One gutter — the breathing room around the contour —
 		   drives every light layer, so the component adapts to a panel, a field
 		   or a capsule without a per-instance px value. A consumer only sets
@@ -341,13 +340,14 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		--edge-glow-radius-fallback: var(--shape-panel-fallback);
 		/* On white, light subtracts: the same palette at a lower alpha keeps the
 		   contour deep instead of washing the page out, and no specular. */
-		--edge-glow-aura-opacity: 0.78;
-		--edge-glow-bloom-opacity: 0.95;
+		--edge-glow-aura-opacity: 0.58;
+		--edge-glow-bloom-opacity: 0.82;
 		--edge-glow-beam-opacity: 1;
 		--edge-glow-specular-opacity: 0;
-		/* Alpha floor of the travelling lobe: the sides it is not on stay lit,
-		   so no edge or corner ever goes dark. */
-		--edge-glow-floor: 0.55;
+		/* Alpha floor of the travelling lobe: the reference keeps the whole
+		   contour vivid, so the side the light has left stays close to the lit
+		   side and only dips enough to make the orbit legible. */
+		--edge-glow-floor: 0.6;
 		/* Hot core. On white there is nothing to add, so light mode keeps the
 		   palette clean and lets the deep stops carry the contour. Only the
 		   tints change per theme: the gradient itself is composed on the
@@ -355,7 +355,8 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		--edge-glow-core-tint: rgb(255 255 255 / 0);
 		--edge-glow-core-tint-soft: rgb(255 255 255 / 0);
 		--edge-glow-core-blend: normal, normal;
-		--edge-glow-orbit-duration: 13000ms;
+		--edge-glow-orbit-duration: 9000ms;
+		--edge-glow-breathe-duration: 5600ms;
 	}
 }
 
@@ -1897,12 +1898,13 @@ html[data-search-receding] .ktab-search-frame-content {
 }
 
 /* ── Edge Glow (Border Beam) ──────────────────────────────────
-   One rotating conic palette drives a stack of light layers. `--response-
-   pulse-angle` is registered so it interpolates smoothly, and every layer
-   reads it, so the hairline beam, the near bloom and the far mist orbit in
-   lockstep — all four sides and all four rounded corners stay lit together.
-   Colors come only from our theme tokens; the reference image informs the
-   lighting, never the palette.
+   One rotating conic palette drives a stack of light layers. `--edge-glow-
+   angle` is registered so it interpolates smoothly, and every layer reads it,
+   so the bright beam, the near bloom and the far mist orbit in lockstep — all
+   four sides and all four rounded corners stay lit together. A second, slower
+   clock (`--edge-glow-breath`) swells the stack so the frame never freezes
+   between orbit passes. The palette is the full Google set; the reference
+   image informs the lighting, never the layout.
 
    Light is built the way light behaves, not like a stroke:
    - the palette carries the hue;
@@ -1920,6 +1922,14 @@ html[data-search-receding] .ktab-search-frame-content {
 	inherits: true;
 	initial-value: 0deg;
 }
+/* A second, slower clock on the same light: the whole stack gently swells and
+   settles while the beam orbits, so the frame never looks frozen. Registered
+   so it interpolates instead of stepping between keyframes. */
+@property --edge-glow-breath {
+	syntax: "<number>";
+	inherits: true;
+	initial-value: 1;
+}
 /* The Search frame instance: its light scales with the symmetric frame inset,
    so the mist always dissolves inside the visible gutter. */
 [data-edge-glow-frame] {
@@ -1932,12 +1942,15 @@ html[data-search-receding] .ktab-search-frame-content {
 	   dissolves inside the space it was given, never clipping into a hard
 	   band at the viewport edge. Declared here (not on :root) so an instance
 	   that overrides the gutter recomputes them. */
-	--edge-glow-aura-spread: calc(var(--edge-glow-gutter) * 0.34);
-	--edge-glow-aura-blur: calc(var(--edge-glow-gutter) * 0.2);
-	--edge-glow-bloom-spread: calc(var(--edge-glow-gutter) * 0.18);
-	--edge-glow-bloom-blur: calc(var(--edge-glow-gutter) * 0.1);
-	--edge-glow-beam-width: calc(var(--edge-glow-gutter) * 0.03);
-	--edge-glow-beam-blur: calc(var(--edge-glow-gutter) * 0.008);
+	/* The mist covers roughly twice the old radius at a lower alpha: a wide,
+	   translucent haze that reaches the edge of the gutter and dies there
+	   inside the blur's tail, so no boundary is ever visible. */
+	--edge-glow-aura-spread: calc(var(--edge-glow-gutter) * 0.62);
+	--edge-glow-aura-blur: calc(var(--edge-glow-gutter) * 0.22);
+	--edge-glow-bloom-spread: calc(var(--edge-glow-gutter) * 0.24);
+	--edge-glow-bloom-blur: calc(var(--edge-glow-gutter) * 0.13);
+	--edge-glow-beam-width: calc(var(--edge-glow-gutter) * 0.045);
+	--edge-glow-beam-blur: calc(var(--edge-glow-gutter) * 0.012);
 	--edge-glow-palette: conic-gradient(
 		from var(--edge-glow-angle) in oklch,
 		var(--edge-glow-stops)
@@ -1956,11 +1969,12 @@ html[data-search-receding] .ktab-search-frame-content {
 	--edge-glow-lobe: conic-gradient(
 		from var(--edge-glow-angle),
 		rgb(255 255 255 / 1) 0deg,
-		rgb(255 255 255 / calc((1 + var(--edge-glow-floor)) / 2)) 48deg,
-		rgb(255 255 255 / var(--edge-glow-floor)) 116deg,
-		rgb(255 255 255 / calc(var(--edge-glow-floor) * 0.94)) 180deg,
-		rgb(255 255 255 / var(--edge-glow-floor)) 244deg,
-		rgb(255 255 255 / calc((1 + var(--edge-glow-floor)) / 2)) 312deg,
+		rgb(255 255 255 / 0.92) 26deg,
+		rgb(255 255 255 / calc((1 + var(--edge-glow-floor)) / 2)) 82deg,
+		rgb(255 255 255 / var(--edge-glow-floor)) 150deg,
+		rgb(255 255 255 / calc(var(--edge-glow-floor) * 0.9)) 208deg,
+		rgb(255 255 255 / calc((1 + var(--edge-glow-floor)) / 2)) 278deg,
+		rgb(255 255 255 / 0.92) 334deg,
 		rgb(255 255 255 / 1) 360deg
 	);
 	position: absolute;
@@ -1974,7 +1988,10 @@ html[data-search-receding] .ktab-search-frame-content {
 	-webkit-mask-image: var(--edge-glow-lobe);
 	mask-image: var(--edge-glow-lobe);
 	transition: opacity var(--search-frame-duration) var(--ease-out);
-	animation: edge-glow-orbit var(--edge-glow-orbit-duration) linear infinite;
+	animation:
+		edge-glow-orbit var(--edge-glow-orbit-duration) linear infinite,
+		edge-glow-breathe var(--edge-glow-breathe-duration) var(--ease-in-out)
+		infinite;
 }
 .ktab-edge-glow[data-active="true"],
 html[data-search-receding] [data-edge-glow-frame] {
@@ -1996,7 +2013,7 @@ html[data-search-receding] [data-edge-glow-frame] {
 	inset: calc(var(--edge-glow-inset) - var(--edge-glow-shift));
 	filter: blur(var(--edge-glow-layer-blur))
 		saturate(var(--edge-glow-layer-saturate));
-	opacity: var(--edge-glow-layer-opacity);
+	opacity: calc(var(--edge-glow-layer-opacity) * var(--edge-glow-breath));
 }
 /* Far mist: the ambient bloom that dissolves into the solid theme background. */
 .ktab-edge-glow-aura {
@@ -2063,6 +2080,15 @@ html[data-search-receding] [data-edge-glow-frame] {
 .ktab-edge-glow-aura .ktab-edge-glow-ring {
 	background-image: var(--edge-glow-palette);
 	background-blend-mode: normal;
+}
+@keyframes edge-glow-breathe {
+	0%,
+	100% {
+		--edge-glow-breath: 0.86;
+	}
+	50% {
+		--edge-glow-breath: 1.06;
+	}
 }
 @keyframes edge-glow-orbit {
 	to {
