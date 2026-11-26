@@ -36,7 +36,7 @@ export function SettingsMotionWorkspace({
 					"--sidebar-width": "var(--settings-sidebar-width)",
 				} as CSSProperties
 			}
-			className="settings-workspace relative h-screen min-h-screen w-screen min-w-0 overflow-hidden bg-neutral-100 dark:bg-[#252525]"
+			className="settings-workspace relative h-screen min-h-screen w-screen min-w-0 bg-neutral-100 dark:bg-[#252525]"
 		>
 			{children}
 		</SidebarProvider>

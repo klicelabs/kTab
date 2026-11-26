@@ -220,7 +220,19 @@ html.dark body {
 	--response-pulse-2: #7c3aed; /* Royal Violet */
 	--response-pulse-3: #db2777; /* Crimson Magenta */
 	--response-pulse-4: #0284c7; /* Electric Cyan */
-	--search-frame-tint: rgb(0 0 0 / 0.22);
+	/* On black, light adds up: the mist reads stronger and the brightest point
+	   of the beam burns to white, the way a real specular does. */
+	--response-pulse-aura-opacity: 0.72;
+	--response-pulse-bloom-opacity: 0.92;
+	--response-pulse-beam-opacity: 1;
+	--response-pulse-specular-opacity: 0.92;
+	/* On black the light has room to burn: a white-hot core rides the palette,
+	   so the brightest point reads as a source instead of a pale stripe. */
+	--response-pulse-core-tint: rgb(255 255 255 / 0.9);
+	--response-pulse-core-tint-soft: rgb(255 255 255 / 0.4);
+	--response-pulse-core-blend: screen, normal;
+	--search-frame-brightness: 0.88;
+	--search-frame-background: #000000;
 }
 
 /* The new-tab workspace owns its scroll regions. Keep the browser viewport
@@ -299,12 +311,15 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		   the pulse that hugs its edge; it follows the rhythm scale, never a
 		   literal px in a component. The radius role is the user's global
 		   corner setting. */
-		--search-frame-inset: var(--speed-dial-space-medium);
-		--search-frame-duration: 260ms;
-		--search-frame-blur: 18px;
-		--search-frame-tint: rgb(0 0 0 / 0.08);
-		--search-frame-veil-layer: calc(var(--speed-dial-layer-search) - 1);
-		--search-frame-pulse-layer: calc(var(--speed-dial-layer-search) - 1);
+		--search-frame-inset: var(--speed-dial-space-large);
+		--search-frame-duration: 240ms;
+		--search-frame-blur: calc(var(--search-frame-inset) * 0.75);
+		--search-frame-brightness: 0.92;
+		--search-frame-background: #ffffff;
+		/* The pulse sits behind the framed content but above the workspace's
+		   solid background (the workspace isolates its own stacking context),
+		   so the light bleeds outward without tinting what it outlines. */
+		--search-frame-pulse-layer: -1;
 		/* Response Pulse Gradient — deep, theme-adaptive stops. The numbered
 		   tokens are overridden by .dark below; the composed list resolves at
 		   use time, so one gradient serves both themes. */
@@ -313,13 +328,36 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		--response-pulse-3: #c026d3; /* Deep Orchid */
 		--response-pulse-4: #0d9488; /* Petroleum Green */
 		--response-pulse-stops:
-			var(--response-pulse-1), var(--response-pulse-2),
-			var(--response-pulse-3), var(--response-pulse-4),
-			var(--response-pulse-1);
-		--response-pulse-glow-spread: calc(var(--search-frame-inset) / 6);
-		--response-pulse-glow-blur: calc(var(--search-frame-inset) / 1.5);
-		--response-pulse-flow-duration: 9000ms;
-		--response-pulse-breathe-duration: 4000ms;
+			var(--response-pulse-1), var(--response-pulse-2), var(--response-pulse-3),
+			var(--response-pulse-4), var(--response-pulse-1);
+		/* Reusable geometry. One gutter — the breathing room around the contour —
+		   drives every light layer, so the component adapts to a panel, a field
+		   or a capsule without a per-instance px value. A consumer only sets
+		   --response-pulse-gutter (and --response-pulse-inset when the contour
+		   is inset inside the element). The derived spreads live on the
+		   component itself (see .ktab-response-pulse) so an instance override
+		   of the gutter recomputes them instead of inheriting a stale value. */
+		--response-pulse-gutter: var(--speed-dial-space-medium);
+		--response-pulse-inset: 0px;
+		--response-pulse-radius: var(--shape-panel);
+		--response-pulse-radius-fallback: var(--shape-panel-fallback);
+		/* On white, light subtracts: the same palette at a lower alpha keeps the
+		   contour deep instead of washing the page out, and no specular. */
+		--response-pulse-aura-opacity: 0.78;
+		--response-pulse-bloom-opacity: 0.95;
+		--response-pulse-beam-opacity: 1;
+		--response-pulse-specular-opacity: 0;
+		/* Alpha floor of the travelling lobe: the sides it is not on stay lit,
+		   so no edge or corner ever goes dark. */
+		--response-pulse-floor: 0.55;
+		/* Hot core. On white there is nothing to add, so light mode keeps the
+		   palette clean and lets the deep stops carry the contour. Only the
+		   tints change per theme: the gradient itself is composed on the
+		   component, where the animated angle is in scope. */
+		--response-pulse-core-tint: rgb(255 255 255 / 0);
+		--response-pulse-core-tint-soft: rgb(255 255 255 / 0);
+		--response-pulse-core-blend: normal, normal;
+		--response-pulse-orbit-duration: 13000ms;
 	}
 }
 
@@ -1554,6 +1592,7 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	/* The drawer travels on its own layer; Home never changes size. */
 	--workspace-motion-duration: 280ms;
 	--workspace-motion-ease: var(--ease-drawer);
+	transition: background-color var(--search-frame-duration) var(--ease-spring);
 }
 
 /* Do not animate or reserve space in the live grid. Per-frame padding caused
@@ -1614,10 +1653,10 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
    follows the panel role, so every corner tier moves together. These rules are
    kept out of the base clip rule above. */
 html [data-speed-dial-inset] {
-	transition: padding var(--search-frame-duration) var(--ease-out);
+	transition: padding var(--search-frame-duration) var(--ease-spring);
 }
 html [data-speed-dial-frame] {
-	transition: border-radius var(--search-frame-duration) var(--ease-out);
+	transition: border-radius var(--search-frame-duration) var(--ease-spring);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1836,7 +1875,7 @@ html [data-speed-dial-frame] {
    one wrapper that takes a real filter blur on open, so nothing inside stays
    crisp. Only the portaled Search (input + results) sits above it, untouched. */
 html[data-search-receding] .settings-workspace {
-	background-color: var(--background);
+	background-color: var(--search-frame-background);
 }
 html[data-search-receding] [data-speed-dial-inset] {
 	padding: var(--search-frame-inset);
@@ -1852,55 +1891,147 @@ html[data-search-receding] [data-speed-dial-frame] {
 	min-width: 0;
 	min-height: 0;
 	flex-direction: column;
-	transition: filter var(--search-frame-duration) var(--ease-out);
+	transition: filter var(--search-frame-duration) var(--ease-spring);
 }
 html[data-search-receding] .ktab-search-frame-content {
-	filter: blur(var(--search-frame-blur));
-}
-/* Tint only: the blur belongs to the wrapper above, which can reach every
-   layer. This tint inherits the frame clip and stops just below the portal. */
-[data-speed-dial-frame]::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-	z-index: var(--search-frame-veil-layer);
-	border-radius: inherit;
-	background: var(--search-frame-tint);
-	pointer-events: none;
-	opacity: 0;
-	transition: opacity var(--search-frame-duration) var(--ease-out);
-}
-html[data-search-receding] [data-speed-dial-frame]::after {
-	opacity: 1;
+	filter: blur(var(--search-frame-blur))
+		brightness(var(--search-frame-brightness));
 }
 
-/* ── Response Pulse Gradient ─────────────────────────────────────────────────
-   Theme-adaptive deep palette as a diffuse halo behind the frame: no hard
-   border stroke. A blurred gradient ring emanates from the contour and dissolves
-   into the theme's own background before the screen edges. `aura` is the broad
-   halo; `ring` is a tighter one for reuse as an edge glow elsewhere. The mask
-   keeps every pixel outside the frame content. */
+/* ── Response Pulse Gradient (Border Beam) ──────────────────────────────────
+   One rotating conic palette drives a stack of light layers. `--response-
+   pulse-angle` is registered so it interpolates smoothly, and every layer
+   reads it, so the hairline beam, the near bloom and the far mist orbit in
+   lockstep — all four sides and all four rounded corners stay lit together.
+   Colors come only from our theme tokens; the reference image informs the
+   lighting, never the palette.
+
+   Light is built the way light behaves, not like a stroke:
+   - the palette carries the hue;
+   - a separate alpha lobe carries the intensity, so the dim side of the
+     orbit fades toward transparency instead of painting a dark line;
+   - blur lives on the layer wrapper, outside the ring's hard mask, so the
+     glow feathers outward instead of being clipped into a flat band.
+
+   Every layer is a parallel offset of the contour: box, corner radius and
+   band width all derive from one gutter, and the contour keeps the same
+   `corner-shape` as the surface it outlines, so the light sits exactly on
+   the edge even through the squircle corners. */
+@property --response-pulse-angle {
+	syntax: "<angle>";
+	inherits: true;
+	initial-value: 0deg;
+}
+/* The Search frame instance: its light scales with the symmetric frame inset,
+   so the mist always dissolves inside the visible gutter. */
+[data-response-pulse-frame] {
+	--response-pulse-gutter: var(--search-frame-inset);
+	--response-pulse-inset: var(--search-frame-inset);
+}
 .ktab-response-pulse {
+	/* Light stack, from the outside in: far mist → near bloom → hairline beam.
+	   Spread and blur stay proportional to the gutter so the glow always
+	   dissolves inside the space it was given, never clipping into a hard
+	   band at the viewport edge. Declared here (not on :root) so an instance
+	   that overrides the gutter recomputes them. */
+	--response-pulse-aura-spread: calc(var(--response-pulse-gutter) * 0.34);
+	--response-pulse-aura-blur: calc(var(--response-pulse-gutter) * 0.2);
+	--response-pulse-bloom-spread: calc(var(--response-pulse-gutter) * 0.18);
+	--response-pulse-bloom-blur: calc(var(--response-pulse-gutter) * 0.1);
+	--response-pulse-beam-width: calc(var(--response-pulse-gutter) * 0.03);
+	--response-pulse-beam-blur: calc(var(--response-pulse-gutter) * 0.008);
+	--response-pulse-palette: conic-gradient(
+		from calc(var(--response-pulse-angle) + 45deg) in oklch,
+		var(--response-pulse-stops)
+	);
+	--response-pulse-core: conic-gradient(
+		from var(--response-pulse-angle),
+		var(--response-pulse-core-tint) 0deg,
+		var(--response-pulse-core-tint-soft) 20deg,
+		rgb(255 255 255 / 0) 56deg,
+		rgb(255 255 255 / 0) 304deg,
+		var(--response-pulse-core-tint-soft) 340deg,
+		var(--response-pulse-core-tint) 360deg
+	);
+	/* The travelling light: a single hot point with a long, even tail. The
+	   floor keeps the far side visible, so the contour never reads broken. */
+	--response-pulse-lobe: conic-gradient(
+		from var(--response-pulse-angle),
+		rgb(255 255 255 / 1) 0deg,
+		rgb(255 255 255 / calc((1 + var(--response-pulse-floor)) / 2)) 48deg,
+		rgb(255 255 255 / var(--response-pulse-floor)) 116deg,
+		rgb(255 255 255 / calc(var(--response-pulse-floor) * 0.94)) 180deg,
+		rgb(255 255 255 / var(--response-pulse-floor)) 244deg,
+		rgb(255 255 255 / calc((1 + var(--response-pulse-floor)) / 2)) 312deg,
+		rgb(255 255 255 / 1) 360deg
+	);
 	position: absolute;
 	inset: 0;
 	z-index: var(--search-frame-pulse-layer);
 	pointer-events: none;
 	opacity: 0;
+	/* The intensity lobe masks the whole group, not each blurred layer: a mask
+	   clips to its element's box, so masking the blurred wrapper would cut the
+	   glow off at the wrapper edge instead of letting it fade out. */
+	-webkit-mask-image: var(--response-pulse-lobe);
+	mask-image: var(--response-pulse-lobe);
 	transition: opacity var(--search-frame-duration) var(--ease-out);
+	animation: response-pulse-orbit var(--response-pulse-orbit-duration) linear
+		infinite;
 }
 .ktab-response-pulse[data-active="true"],
 html[data-search-receding] [data-response-pulse-frame] {
 	opacity: 1;
 }
-.ktab-response-pulse-glow {
+/* Shared light-layer geometry: fill the box, sit the band on the contour and
+   blur across it. The band is centred on the contour, so the peak of the glow
+   lands exactly on the edge and decays outward from there — a band that sits
+   fully outside would read as a second, detached tube behind the beam. */
+.ktab-response-pulse-aura,
+.ktab-response-pulse-bloom,
+.ktab-response-pulse-beam {
+	--response-pulse-band: var(--response-pulse-beam-width);
+	--response-pulse-shift: var(--response-pulse-beam-width);
+	--response-pulse-layer-blur: var(--response-pulse-beam-blur);
+	--response-pulse-layer-opacity: var(--response-pulse-beam-opacity);
+	--response-pulse-layer-saturate: 1;
 	position: absolute;
-	inset: calc(var(--search-frame-inset) - var(--response-pulse-glow-spread));
-	display: block;
-	padding: var(--response-pulse-glow-spread);
-	border-radius: calc(var(--shape-panel) + var(--response-pulse-glow-spread));
-	background: linear-gradient(115deg, var(--response-pulse-stops));
-	background-size: 300% 300%;
-	filter: blur(var(--response-pulse-glow-blur));
+	inset: calc(var(--response-pulse-inset) - var(--response-pulse-shift));
+	filter: blur(var(--response-pulse-layer-blur))
+		saturate(var(--response-pulse-layer-saturate));
+	opacity: var(--response-pulse-layer-opacity);
+}
+/* Far mist: the ambient bloom that dissolves into the solid theme background. */
+.ktab-response-pulse-aura {
+	--response-pulse-band: var(--response-pulse-aura-spread);
+	--response-pulse-shift: calc(var(--response-pulse-aura-spread) / 2);
+	--response-pulse-layer-blur: var(--response-pulse-aura-blur);
+	--response-pulse-layer-opacity: var(--response-pulse-aura-opacity);
+	--response-pulse-layer-saturate: 1.2;
+}
+/* Near bloom: the light immediately around the edge, where a real glow is
+   densest. It gives the hairline its sense of emission. */
+.ktab-response-pulse-bloom {
+	--response-pulse-band: var(--response-pulse-bloom-spread);
+	--response-pulse-shift: calc(var(--response-pulse-bloom-spread) / 2);
+	--response-pulse-layer-blur: var(--response-pulse-bloom-blur);
+	--response-pulse-layer-opacity: var(--response-pulse-bloom-opacity);
+}
+/* The masked ring lives inside the blurred wrapper, so its soft edge survives.
+   Radius and corner shape match the surface it outlines, shifted out by the
+   layer's own offset, which is what keeps the beam seated on a squircle
+   contour through the corners. */
+.ktab-response-pulse-ring {
+	position: absolute;
+	inset: 0;
+	padding: var(--response-pulse-band);
+	border-radius: calc(
+		var(--response-pulse-radius) +
+		var(--response-pulse-shift)
+	);
+	corner-shape: squircle;
+	background-image: var(--response-pulse-core), var(--response-pulse-palette);
+	background-blend-mode: var(--response-pulse-core-blend);
 	-webkit-mask:
 		linear-gradient(#000 0 0) content-box,
 		linear-gradient(#000 0 0);
@@ -1909,44 +2040,49 @@ html[data-search-receding] [data-response-pulse-frame] {
 		linear-gradient(#000 0 0) content-box,
 		linear-gradient(#000 0 0);
 	mask-composite: exclude;
-	animation:
-		response-pulse-flow var(--response-pulse-flow-duration) ease-in-out infinite,
-		response-pulse-breathe var(--response-pulse-breathe-duration) ease-in-out
-			infinite;
 }
-.ktab-response-pulse--ring .ktab-response-pulse-glow {
-	inset: var(--search-frame-inset);
-	padding: var(--response-pulse-glow-spread);
-	border-radius: var(--shape-panel);
-	filter: blur(calc(var(--response-pulse-glow-blur) / 2));
+/* Hot core: the palette is a deep material, so the brightest point gets its
+   own near-white sheen. Dark theme only — on white it would read as a gap. */
+.ktab-response-pulse-specular {
+	background-image: conic-gradient(
+		from var(--response-pulse-angle) in oklch,
+		rgb(255 255 255 / 0.95) 0deg,
+		rgb(255 255 255 / 0.45) 16deg,
+		rgb(255 255 255 / 0) 50deg,
+		rgb(255 255 255 / 0) 310deg,
+		rgb(255 255 255 / 0.45) 344deg,
+		rgb(255 255 255 / 0.95) 360deg
+	);
+	background-blend-mode: normal;
+	opacity: var(--response-pulse-specular-opacity);
 }
-@keyframes response-pulse-flow {
-	0%,
-	100% {
-		background-position: 0% 50%;
-	}
-	50% {
-		background-position: 100% 50%;
+@supports not (corner-shape: squircle) {
+	.ktab-response-pulse-ring {
+		border-radius: calc(
+			var(--response-pulse-radius-fallback) +
+			var(--response-pulse-shift)
+		);
 	}
 }
-@keyframes response-pulse-breathe {
-	0%,
-	100% {
-		opacity: 0.5;
-	}
-	50% {
-		opacity: 0.9;
+/* Far mist stays pure palette: the white-hot core belongs to the light source,
+   not to the fog it lights, or the haze washes out to grey. */
+.ktab-response-pulse-aura .ktab-response-pulse-ring {
+	background-image: var(--response-pulse-palette);
+	background-blend-mode: normal;
+}
+@keyframes response-pulse-orbit {
+	to {
+		--response-pulse-angle: 360deg;
 	}
 }
 @media (prefers-reduced-motion: reduce) {
 	html [data-speed-dial-inset],
 	html [data-speed-dial-frame],
 	.ktab-search-frame-content,
-	.ktab-response-pulse,
-	[data-speed-dial-frame]::after {
+	.ktab-response-pulse {
 		transition: none;
 	}
-	.ktab-response-pulse-glow {
+	.ktab-response-pulse {
 		animation: none;
 	}
 }

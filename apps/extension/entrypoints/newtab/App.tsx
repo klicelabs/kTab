@@ -1309,8 +1309,9 @@ export default function App() {
 						<SettingsMotionSidebar />
 					</div>
 
-					{/* Above the frame so the thin line sits on its contour; both
-					    layers are masked to keep color off the frame's content. */}
+					{/* The light sits beneath the framed surface: a hairline beam on
+					    the contour, a near bloom and a far mist, all driven by one
+					    orbiting angle so they travel together. */}
 					<ResponsePulseGradient
 						variant="aura"
 						data-response-pulse-frame="true"
