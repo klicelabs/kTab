@@ -1,6 +1,17 @@
 @import "@ktab/ui/globals.css";
 @source "../node_modules/streamdown/dist/*.js";
 
+/* Landing typography. next/font exposes the families as CSS variables on
+   <body> (see app/layout.tsx); here they become the theme's sans and
+   heading fonts. The extension keeps the system stack — this override is
+   web-only, scoped to this stylesheet's build. */
+@theme inline {
+	--font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+	--font-heading:
+		var(--font-instrument-sans), var(--font-inter), ui-sans-serif, system-ui,
+		sans-serif;
+}
+
 /* =========================================================
    kTab landing — foundations
    =========================================================
@@ -33,6 +44,9 @@
 	/* The landing's brand accent. Deeper than the product's default
 	   blue so white ink holds on it in both themes. */
 	--landing-accent: oklch(0.47 0.17 262.44);
+
+	/* Non-heading copy: one neutral gray for every sentence on the page. */
+	--landing-muted: oklch(0.55 0 0);
 
 	/* Landing rhythm. One container width, one gutter, one section gap. */
 	--landing-container: 76rem;
@@ -96,12 +110,14 @@ body {
 /* =========================================================
    Type scale
    =========================================================
-   The product ships the system stack (SF Pro / Segoe UI Variable);
-   the landing keeps it and earns hierarchy from weight, tracking
-   and scale instead of a second family. */
+   The landing loads Inter (body) and Instrument Sans (display
+   headings) through next/font; the product itself keeps the
+   system stack. Hierarchy still comes from weight, tracking and
+   scale, now across the two families. */
 
 /* The page statement. Set once per page. */
 @utility landing-display {
+	font-family: var(--font-heading);
 	font-size: clamp(2.75rem, 1.5rem + 6vw, 5.5rem);
 	line-height: 1.02;
 	letter-spacing: -0.042em;
@@ -111,6 +127,7 @@ body {
 
 /* Section statement. */
 @utility landing-h2 {
+	font-family: var(--font-heading);
 	font-size: clamp(1.9rem, 1.35rem + 2.4vw, 2.9rem);
 	line-height: 1.08;
 	letter-spacing: -0.032em;
@@ -120,6 +137,7 @@ body {
 
 /* Tile / card statement. */
 @utility landing-h3 {
+	font-family: var(--font-heading);
 	font-size: 1.05rem;
 	line-height: 1.35;
 	letter-spacing: -0.014em;
@@ -131,7 +149,7 @@ body {
 	font-size: clamp(1.0625rem, 1rem + 0.35vw, 1.1875rem);
 	line-height: 1.65;
 	letter-spacing: -0.006em;
-	color: var(--muted-foreground);
+	color: var(--landing-muted);
 	text-wrap: pretty;
 }
 
@@ -139,7 +157,7 @@ body {
 	font-size: 0.9375rem;
 	line-height: 1.6;
 	letter-spacing: -0.004em;
-	color: var(--muted-foreground);
+	color: var(--landing-muted);
 }
 
 /* Section eyebrow — quiet, never a shout. */

@@ -15,7 +15,7 @@ export function SiteFooter() {
 						height={22}
 						className="ktab-squircle rounded-[6px]"
 					/>
-					<span className="font-semibold text-[13px] tracking-[-0.02em]">
+					<span className="font-heading font-semibold text-[13px] tracking-[-0.02em]">
 						kTab
 					</span>
 					<span className="text-[13px] text-muted-foreground">

@@ -116,7 +116,7 @@ export function SiteNav() {
 					<span
 						id={NAV_NAME_SLOT_ID}
 						aria-hidden
-						className="pointer-events-none invisible absolute top-1/2 left-[48px] -translate-y-1/2 whitespace-nowrap font-semibold text-[15px] tracking-[-0.02em]"
+						className="pointer-events-none invisible absolute top-1/2 left-[48px] -translate-y-1/2 whitespace-nowrap font-heading font-semibold text-[15px] tracking-[-0.02em]"
 					>
 						kTab
 					</span>
@@ -146,7 +146,7 @@ export function SiteNav() {
 								</motion.span>
 								<motion.span
 									style={{ opacity: navLogoOpacity }}
-									className="font-semibold text-[15px] tracking-[-0.02em]"
+									className="font-heading font-semibold text-[15px] tracking-[-0.02em]"
 								>
 									kTab
 								</motion.span>

@@ -2,8 +2,13 @@
 
 import { ktabShape } from "@ktab/ui/lib/shapes";
 import { motion } from "motion/react";
-import type { CSSProperties } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 
+import {
+	BROWSER_NAMES,
+	type ResolvedBrowser,
+	resolveBrowser,
+} from "@/lib/browser";
 import { GITHUB_URL } from "@/lib/install";
 import { SOCIAL_PROOF } from "@/lib/social-proof";
 import { BrandTile } from "./brand-tile";
@@ -26,12 +31,19 @@ import {
 
    On scroll the mark flies into the navbar (logo-flight.ts). */
 
-/** The platform row: the four browsers kTab targets, in launch order. */
-const PLATFORMS: ReadonlyArray<{ id: BrowserGlyphId; name: string }> = [
-	{ id: "chrome", name: "Chrome" },
-	{ id: "firefox", name: "Firefox" },
-	{ id: "edge", name: "Edge" },
-	{ id: "safari", name: "Safari" },
+/**
+ * The platform row: the four browsers kTab targets, in launch order, each
+ * glyph in its own brand color (Simple Icons' published palette).
+ */
+const PLATFORMS: ReadonlyArray<{
+	id: BrowserGlyphId;
+	name: string;
+	tint: string;
+}> = [
+	{ id: "chrome", name: "Chrome", tint: "text-[#4285F4]" },
+	{ id: "firefox", name: "Firefox", tint: "text-[#FF7139]" },
+	{ id: "edge", name: "Edge", tint: "text-[#0078D4]" },
+	{ id: "safari", name: "Safari", tint: "text-[#006CFF]" },
 ];
 
 export function Hero() {
@@ -43,6 +55,25 @@ export function Hero() {
 		opacity: nameOpacity,
 		zIndex: nameZIndex,
 	} = useHeroNameFlight();
+	const [resolved, setResolved] = useState<ResolvedBrowser | null>(null);
+
+	// Detection runs in an effect (never during render) so server and first
+	// client paint agree; the button then names the visitor's browser.
+	useEffect(() => {
+		setResolved(resolveBrowser());
+	}, []);
+
+	// Only browsers that can actually take the extension get named — Safari
+	// has no listing and other engines fall back to the generic label.
+	const ctaBrowser =
+		resolved?.selected === "chrome" ||
+		resolved?.selected === "firefox" ||
+		resolved?.selected === "edge"
+			? resolved.selected
+			: null;
+	const ctaLabel = ctaBrowser
+		? `Install kTab for ${BROWSER_NAMES[ctaBrowser]}`
+		: "Install kTab";
 
 	return (
 		<section
@@ -54,7 +85,10 @@ export function Hero() {
 				    On scroll it flies into the navbar's logo slot (see
 				    logo-flight.ts). The wordmark rides under it and docks
 				    beside the mark. */}
-				<div id={HERO_LOGO_FLIGHT_ID} className="relative mx-auto h-20 w-20">
+				<div
+					id={HERO_LOGO_FLIGHT_ID}
+					className="relative mx-auto h-[106px] w-[106px]"
+				>
 					<motion.div
 						style={armed ? { x, scale, opacity, zIndex } : { zIndex: 0 }}
 						className="absolute inset-0"
@@ -63,7 +97,7 @@ export function Hero() {
 							className="wake-scale relative flex h-full w-full items-center justify-center"
 							style={{ "--wake-delay": "0s" } as CSSProperties}
 						>
-							<BrandTile size={80} />
+							<BrandTile size={106} />
 						</div>
 					</motion.div>
 				</div>
@@ -78,7 +112,7 @@ export function Hero() {
 				>
 					<span
 						id={HERO_NAME_FLIGHT_ID}
-						className="inline-block font-semibold text-[17px] tracking-[-0.02em]"
+						className="inline-block font-heading font-semibold text-[17px] tracking-[-0.02em]"
 					>
 						<motion.span
 							style={
@@ -100,7 +134,7 @@ export function Hero() {
 
 				<h1
 					id="hero-title"
-					className="wake mx-auto mt-5 text-center font-semibold text-3xl leading-[1.12] tracking-tight sm:text-4xl md:text-5xl"
+					className="wake mx-auto mt-5 text-center font-heading font-semibold text-3xl leading-[1.12] tracking-tight sm:text-4xl md:text-5xl"
 					style={{ "--wake-delay": "0.06s" } as CSSProperties}
 				>
 					The start page <br className="max-sm:hidden" />
@@ -109,7 +143,7 @@ export function Hero() {
 
 				{/* The subhead stays narrower than the headline's longest line. */}
 				<p
-					className="wake mx-auto mt-4 max-w-[52ch] text-center text-lg text-zinc-400 leading-[1.6]"
+					className="wake mx-auto mt-4 max-w-[52ch] text-center text-(--landing-muted) text-lg leading-[1.6]"
 					style={{ "--wake-delay": "0.12s" } as CSSProperties}
 				>
 					kTab replaces the blank new tab with a fast, intentional space for
@@ -126,13 +160,21 @@ export function Hero() {
 						href={GITHUB_URL}
 						target="_blank"
 						rel="noreferrer"
-						className="inline-flex h-11 items-center rounded-full bg-(--landing-accent) px-6 font-medium text-[14.5px] text-white transition-[transform,opacity] duration-150 ease-out hover:opacity-90 active:scale-[0.96]"
+						className="inline-flex h-11 min-w-[15.5rem] items-center justify-center gap-2 rounded-full bg-(--landing-accent) px-6 font-medium text-[14.5px] text-white transition-[transform,opacity] duration-150 ease-out hover:opacity-90 active:scale-[0.96]"
 						style={{
 							boxShadow:
 								"0 12px 30px -10px color-mix(in oklch, var(--landing-accent) 55%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.22)",
 						}}
 					>
-						Install kTab
+						{/* The detected browser rides in the button once known. The
+						    glyph slot stays reserved and the label keeps one width, so
+						    hydration and browser differences never shift the row. */}
+						<span className="inline-flex size-4 items-center justify-center">
+							{ctaBrowser ? (
+								<BrowserGlyph id={ctaBrowser} className="size-4" />
+							) : null}
+						</span>
+						<span>{ctaLabel}</span>
 					</a>
 					<a
 						href="#product"
@@ -162,7 +204,7 @@ export function Hero() {
 					className="wake mt-4 flex flex-col items-center gap-2.5"
 					style={{ "--wake-delay": "0.22s" } as CSSProperties}
 				>
-					<p className="flex flex-wrap items-center justify-center gap-x-1.5 text-[12.5px] text-white/45">
+					<p className="flex flex-wrap items-center justify-center gap-x-1.5 text-(--landing-muted) text-[12.5px]">
 						{/* Five filled stars, drawn in SVG so no system font can fall
 						    back to an outline glyph. The viewBox is 1:1 with the rendered
 						    12px height and the stars step by 12 integer units, so every
@@ -174,7 +216,7 @@ export function Hero() {
 							viewBox="0 0 60 12"
 							fill="currentColor"
 							shapeRendering="geometricPrecision"
-							className="h-3 w-[60px] text-white/55"
+							className="h-3 w-[60px] text-[#fbbc04]"
 						>
 							{[0, 1, 2, 3, 4].map((index) => (
 								<path
@@ -193,13 +235,13 @@ export function Hero() {
 					</p>
 					<ul
 						aria-label="Supported browsers"
-						className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[12.5px] text-white/45"
+						className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-(--landing-muted) text-[12.5px]"
 					>
 						{PLATFORMS.map((platform) => (
 							<li key={platform.id} className="flex items-center gap-1.5">
 								<BrowserGlyph
 									id={platform.id}
-									className="size-3.5 text-white/50"
+									className={`size-3.5 ${platform.tint}`}
 								/>
 								{platform.name}
 							</li>

@@ -179,6 +179,10 @@ export function useNavLogoOpacity() {
  * Whether the mark has effectively docked: the pill expands to fit the
  * logo and wordmark from here on. A boolean state (not a motion value)
  * because it drives grid expansion, and it flips once per direction.
+ *
+ * The flight only exists on the home page — every other route has no
+ * hero to launch from, and reduced motion never launches at all. Both
+ * count as docked so the navbar always shows the mark there.
  */
 export function useNavDocked() {
 	const reduce = useReducedMotion();
@@ -188,11 +192,11 @@ export function useNavDocked() {
 
 	const distance = geometry?.distance ?? 1;
 	useMotionValueEvent(scrollY, "change", (value) => {
-		const next = geometry !== null && !reduce && value > distance * 0.72;
+		const next = geometry === null || reduce || value > distance * 0.72;
 		setDocked((prev) => (prev === next ? prev : next));
 	});
 	useLayoutEffect(() => {
-		setDocked(geometry !== null && !reduce && scrollY.get() > distance * 0.72);
+		setDocked(geometry === null || reduce || scrollY.get() > distance * 0.72);
 	}, [distance, geometry, reduce, scrollY]);
 
 	return docked;

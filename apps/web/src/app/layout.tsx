@@ -1,7 +1,23 @@
 import type { Metadata, Viewport } from "next";
+import { Instrument_Sans, Inter } from "next/font/google";
 
 import "../index.css";
 import Providers from "@/components/providers";
+
+/* Body copy runs Inter; display headings and the wordmark run
+   Instrument Sans. Both load through next/font, which exposes each
+   family as a CSS variable consumed by the theme in index.css. */
+const inter = Inter({
+	subsets: ["latin"],
+	variable: "--font-inter",
+	display: "swap",
+});
+
+const instrumentSans = Instrument_Sans({
+	subsets: ["latin"],
+	variable: "--font-instrument-sans",
+	display: "swap",
+});
 
 const title = "kTab — The start page your browser was missing";
 const description =
@@ -49,7 +65,9 @@ export default function RootLayout({
 		<html lang="en" suppressHydrationWarning>
 			{/* Font smoothing lives here once, on the root, as the kTab interface
           does — never per component. */}
-			<body className="antialiased">
+			<body
+				className={`${inter.variable} ${instrumentSans.variable} antialiased`}
+			>
 				<Providers>{children}</Providers>
 			</body>
 		</html>
