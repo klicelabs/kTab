@@ -7,6 +7,7 @@ import {
 	useScroll,
 	useTransform,
 } from "motion/react";
+import { usePathname } from "next/navigation";
 import { useLayoutEffect, useState } from "react";
 
 /* =========================================================
@@ -182,13 +183,18 @@ export function useNavLogoOpacity() {
  *
  * The flight only exists on the home page — every other route has no
  * hero to launch from, and reduced motion never launches at all. Both
- * count as docked so the navbar always shows the mark there.
+ * count as docked so the navbar always shows the mark there. Starting
+ * from the route matters: the site nav remounts on navigation, and an
+ * initial `false` would paint the slot collapsed and replay the expand
+ * animation on every page switch. Off the home page the mark never
+ * leaves, so it starts docked and never flips.
  */
 export function useNavDocked() {
+	const pathname = usePathname();
 	const reduce = useReducedMotion();
 	const geometry = usePairGeometry(HERO_LOGO_FLIGHT_ID, NAV_LOGO_SLOT_ID, 80);
 	const { scrollY } = useScroll();
-	const [docked, setDocked] = useState(false);
+	const [docked, setDocked] = useState(pathname !== "/");
 
 	const distance = geometry?.distance ?? 1;
 	useMotionValueEvent(scrollY, "change", (value) => {
