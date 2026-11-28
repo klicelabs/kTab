@@ -139,7 +139,7 @@ export function SiteNav() {
 					<Link
 						href="/"
 						aria-label="kTab home"
-						className="flex items-center rounded-full pr-1.5 pl-0.5 font-brand font-semibold text-[15px] tracking-[-0.01em]"
+						className="flex items-center rounded-full pr-1.5 pl-0.5 font-brand font-semibold text-[13.5px] tracking-[-0.01em]"
 					>
 						kTab
 					</Link>
