@@ -5,7 +5,9 @@ import { motion } from "motion/react";
 import type { CSSProperties } from "react";
 
 import { GITHUB_URL } from "@/lib/install";
+import { SOCIAL_PROOF } from "@/lib/social-proof";
 import { BrandTile } from "./brand-tile";
+import { BrowserGlyph, type BrowserGlyphId } from "./browser-icons";
 import {
 	HERO_LOGO_FLIGHT_ID,
 	HERO_NAME_FLIGHT_ID,
@@ -19,10 +21,18 @@ import {
    A deliberate dark stage in both themes — pure graphite, the
    accent only on the action. The composition is compact by
    design, like the product itself: mark and name, statement,
-   subhead, one action, one honest note — and a real dashboard
-   screenshot peeking at the fold.
+   subhead, one action, then two quiet lines (proof, platforms)
+   — and a real dashboard screenshot peeking at the fold.
 
    On scroll the mark flies into the navbar (logo-flight.ts). */
+
+/** The platform row: the four browsers kTab targets, in launch order. */
+const PLATFORMS: ReadonlyArray<{ id: BrowserGlyphId; name: string }> = [
+	{ id: "chrome", name: "Chrome" },
+	{ id: "firefox", name: "Firefox" },
+	{ id: "edge", name: "Edge" },
+	{ id: "safari", name: "Safari" },
+];
 
 export function Hero() {
 	const { armed, x, scale, opacity, zIndex } = useHeroLogoFlight();
@@ -90,23 +100,24 @@ export function Hero() {
 
 				<h1
 					id="hero-title"
-					className="wake mx-auto mt-5 max-w-[22ch] text-center font-semibold text-[clamp(2.25rem,1.1rem+2.6vw,3.5rem)] leading-[1.06] tracking-[-0.03em]"
+					className="wake mx-auto mt-5 text-center font-semibold text-3xl leading-[1.12] tracking-tight sm:text-4xl md:text-5xl"
 					style={{ "--wake-delay": "0.06s" } as CSSProperties}
 				>
-					Your new tab,
-					<br />
-					finally yours.
+					The start page <br className="max-sm:hidden" />
+					your browser was missing.
 				</h1>
 
+				{/* The subhead stays narrower than the headline's longest line. */}
 				<p
-					className="wake mx-auto mt-4 max-w-[52ch] text-center text-[clamp(1.03125rem,1rem+0.2vw,1.15625rem)] text-white/64 leading-[1.55] tracking-[-0.005em]"
+					className="wake mx-auto mt-4 max-w-[52ch] text-center text-lg text-zinc-400 leading-[1.6]"
 					style={{ "--wake-delay": "0.12s" } as CSSProperties}
 				>
-					Organize your favorite sites with folders, custom wallpapers,
-					and instant search—all stored locally on your device.
+					kTab replaces the blank new tab with a fast, intentional space for
+					your daily links, folders, and widgets—engineered to run locally at
+					native speed.
 				</p>
 
-				{/* One action, one way back, one honest note. */}
+				{/* One action, one way back. Proof and platforms sit quietly below. */}
 				<div
 					className="wake mt-7 flex flex-wrap items-center justify-center gap-3"
 					style={{ "--wake-delay": "0.18s" } as CSSProperties}
@@ -121,7 +132,7 @@ export function Hero() {
 								"0 12px 30px -10px color-mix(in oklch, var(--landing-accent) 55%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.22)",
 						}}
 					>
-						Get kTab
+						Install kTab
 					</a>
 					<a
 						href="#product"
@@ -144,12 +155,57 @@ export function Hero() {
 					</a>
 				</div>
 
-				<p
-					className="wake mt-3 text-center text-[12.5px] text-white/45"
+				{/* Proof and platforms, one quiet line each. The rating is a
+				    placeholder until the store listing is live — see
+				    lib/social-proof.ts for the single value to flip. */}
+				<div
+					className="wake mt-4 flex flex-col items-center gap-2.5"
 					style={{ "--wake-delay": "0.22s" } as CSSProperties}
 				>
-					Free · No account required · Chrome & Firefox
-				</p>
+					<p className="flex flex-wrap items-center justify-center gap-x-1.5 text-[12.5px] text-white/45">
+						{/* Five filled stars, drawn in SVG so no system font can fall
+						    back to an outline glyph. The viewBox is 1:1 with the rendered
+						    12px height and the stars step by 12 integer units, so every
+						    star rasterizes identically instead of drifting onto
+						    different subpixels. */}
+						{/* biome-ignore lint/a11y/noSvgWithoutTitle: decorative, the rating text conveys the value */}
+						<svg
+							aria-hidden
+							viewBox="0 0 60 12"
+							fill="currentColor"
+							shapeRendering="geometricPrecision"
+							className="h-3 w-[60px] text-white/55"
+						>
+							{[0, 1, 2, 3, 4].map((index) => (
+								<path
+									key={index}
+									transform={`translate(${index * 12} 0)`}
+									d="M6 8.635 9.09 10.5l-.82-3.515L11 4.62l-3.595-.305L6 1 4.595 4.315 1 4.62l2.73 2.365L2.91 10.5z"
+								/>
+							))}
+						</svg>
+						<span>
+							<span className="font-medium text-white/60">
+								{SOCIAL_PROOF.rating}
+							</span>{" "}
+							on {SOCIAL_PROOF.store} · Free · No account required
+						</span>
+					</p>
+					<ul
+						aria-label="Supported browsers"
+						className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[12.5px] text-white/45"
+					>
+						{PLATFORMS.map((platform) => (
+							<li key={platform.id} className="flex items-center gap-1.5">
+								<BrowserGlyph
+									id={platform.id}
+									className="size-3.5 text-white/50"
+								/>
+								{platform.name}
+							</li>
+						))}
+					</ul>
+				</div>
 
 				{/* The real product, peeking at the fold. */}
 				<figure

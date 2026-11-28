@@ -182,7 +182,7 @@ export function SiteNav() {
 								"inline-flex h-8.5 items-center rounded-full bg-(--landing-accent) px-4 font-medium text-[13px] text-white transition-[transform,opacity] duration-150 ease-out hover:opacity-90 active:scale-[0.96]"
 							}
 						>
-							Get kTab
+							Install kTab
 						</a>
 						<button
 							ref={menuButtonRef}

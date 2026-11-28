@@ -22,7 +22,7 @@ export function Download() {
 							id="download-title"
 							className="landing-h2 max-w-[20ch] text-foreground"
 						>
-							Bring kTab home.
+							Add kTab to your browser.
 						</h2>
 						<p className="landing-lede max-w-[46ch]">
 							Free, local, and built in the open. It replaces your new tab in
