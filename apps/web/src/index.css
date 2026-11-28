@@ -10,6 +10,9 @@
 	--font-heading:
 		var(--font-instrument-sans), var(--font-inter), ui-sans-serif, system-ui,
 		sans-serif;
+	--font-brand:
+		var(--font-space-grotesk), var(--font-inter), ui-sans-serif, system-ui,
+		sans-serif;
 }
 
 /* =========================================================

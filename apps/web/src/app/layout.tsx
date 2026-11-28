@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Instrument_Sans, Inter } from "next/font/google";
+import { Instrument_Sans, Inter, Space_Grotesk } from "next/font/google";
 
 import "../index.css";
 import Providers from "@/components/providers";
 
-/* Body copy runs Inter; display headings and the wordmark run
-   Instrument Sans. Both load through next/font, which exposes each
-   family as a CSS variable consumed by the theme in index.css. */
+/* Body copy runs Inter; display headings run Instrument Sans; the
+   navbar wordmark runs Space Grotesk — the brand face. All load
+   through next/font, which exposes each family as a CSS variable
+   consumed by the theme in index.css. */
 const inter = Inter({
 	subsets: ["latin"],
 	variable: "--font-inter",
@@ -16,6 +17,12 @@ const inter = Inter({
 const instrumentSans = Instrument_Sans({
 	subsets: ["latin"],
 	variable: "--font-instrument-sans",
+	display: "swap",
+});
+
+const spaceGrotesk = Space_Grotesk({
+	subsets: ["latin"],
+	variable: "--font-space-grotesk",
 	display: "swap",
 });
 
@@ -66,7 +73,7 @@ export default function RootLayout({
 			{/* Font smoothing lives here once, on the root, as the kTab interface
           does — never per component. */}
 			<body
-				className={`${inter.variable} ${instrumentSans.variable} antialiased`}
+				className={`${inter.variable} ${instrumentSans.variable} ${spaceGrotesk.variable} antialiased`}
 			>
 				<Providers>{children}</Providers>
 			</body>

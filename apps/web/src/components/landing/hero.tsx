@@ -13,23 +13,20 @@ import {
 import { GITHUB_URL } from "@/lib/install";
 import { SOCIAL_PROOF } from "@/lib/social-proof";
 import { BrandTile } from "./brand-tile";
-import {
-	HERO_LOGO_FLIGHT_ID,
-	HERO_NAME_FLIGHT_ID,
-	useHeroLogoFlight,
-	useHeroNameFlight,
-} from "./logo-flight";
+import { HERO_LOGO_FLIGHT_ID, useHeroLogoFlight } from "./logo-flight";
 
 /* =========================================================
    The hero.
    =========================================================
    A deliberate dark stage in both themes — pure graphite, the
    accent only on the action. The composition is compact by
-   design, like the product itself: mark and name, statement,
+   design, like the product itself: the mark, statement,
    subhead, one action, then two quiet lines (proof, platforms)
    — and a real dashboard screenshot peeking at the fold.
 
-   On scroll the mark flies into the navbar (logo-flight.ts). */
+   The wordmark never appears here — it lives permanently in the
+   navbar. On scroll the mark alone flies into the navbar
+   (logo-flight.ts) and docks beside it. */
 
 /**
  * The platform row: the four browsers kTab targets, in launch order, with
@@ -44,13 +41,6 @@ const PLATFORMS: ReadonlyArray<{ id: BrowserId; name: string }> = [
 
 export function Hero() {
 	const { armed, x, scale, opacity, zIndex } = useHeroLogoFlight();
-	const {
-		armed: nameArmed,
-		x: nameX,
-		scale: nameScale,
-		opacity: nameOpacity,
-		zIndex: nameZIndex,
-	} = useHeroNameFlight();
 	const [resolved, setResolved] = useState<ResolvedBrowser | null>(null);
 
 	// Detection runs in an effect (never during render) so server and first
@@ -77,10 +67,10 @@ export function Hero() {
 			aria-labelledby="hero-title"
 		>
 			<div className="relative mx-auto w-full max-w-(--landing-container) px-(--landing-gutter)">
-				{/* The mark: the symbol sits on the product's own icon tile.
-				    On scroll it flies into the navbar's logo slot (see
-				    logo-flight.ts). The wordmark rides under it and docks
-				    beside the mark. */}
+				{/* The mark: the symbol sits on the product's own icon tile —
+				    the only element with the flight. On scroll it flies into
+				    the navbar's logo slot (see logo-flight.ts) and docks
+				    beside the wordmark that lives there. */}
 				<div
 					id={HERO_LOGO_FLIGHT_ID}
 					className="relative mx-auto h-[106px] w-[106px]"
@@ -96,36 +86,6 @@ export function Hero() {
 							<BrandTile size={106} />
 						</div>
 					</motion.div>
-				</div>
-
-				{/* The wordmark makes the same trip as the mark: it flies to the
-				    navbar beside it, shrinking 17px → 15px on arrival. The id
-				    lives on a text-width span (the wrapper is full-width), and
-				    the flight layer rides inside it. */}
-				<div
-					className="wake mt-3 text-center"
-					style={{ "--wake-delay": "0.02s" } as CSSProperties}
-				>
-					<span
-						id={HERO_NAME_FLIGHT_ID}
-						className="inline-block font-heading font-semibold text-[17px] tracking-[-0.02em]"
-					>
-						<motion.span
-							style={
-								nameArmed
-									? {
-											x: nameX,
-											scale: nameScale,
-											opacity: nameOpacity,
-											zIndex: nameZIndex,
-										}
-									: { zIndex: 0 }
-							}
-							className="inline-block"
-						>
-							kTab
-						</motion.span>
-					</span>
 				</div>
 
 				<h1

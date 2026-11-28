@@ -28,8 +28,6 @@ import { useLayoutEffect, useState } from "react";
 
 export const HERO_LOGO_FLIGHT_ID = "hero-logo-flight";
 export const NAV_LOGO_SLOT_ID = "nav-logo-slot";
-export const HERO_NAME_FLIGHT_ID = "hero-name-flight";
-export const NAV_NAME_SLOT_ID = "nav-name-slot";
 
 interface FlightGeometry {
 	/** Horizontal offset from the hero source to the nav target. */
@@ -120,40 +118,8 @@ export function useHeroLogoFlight() {
 	};
 }
 
-/**
- * The wordmark makes the same trip, from under the hero tile to beside
- * the nav mark. It travels its own measured distance (it starts lower
- * than the tile, so it arrives a touch later) and fades out as it
- * docks.
- */
-export function useHeroNameFlight() {
-	const reduce = useReducedMotion();
-	const geometry = usePairGeometry(HERO_NAME_FLIGHT_ID, NAV_NAME_SLOT_ID, 60);
-	const { scrollY } = useScroll();
-
-	const distance = geometry?.distance ?? 1;
-	const progress = useTransform(scrollY, [0, distance], [0, 1], {
-		clamp: true,
-	});
-	const x = useTransform(progress, (t) => t * (geometry?.dx ?? 0));
-	const scale = useTransform(
-		progress,
-		[0, 1],
-		[1, geometry?.arrivalScale ?? 1],
-	);
-	const opacity = useTransform(progress, [0.85, 1], [1, 0]);
-	const zIndex = useTransform(progress, [0, 0.01, 0.99, 1], [0, 60, 60, 0]);
-
-	return {
-		armed: geometry !== null && !reduce,
-		x,
-		scale,
-		opacity,
-		zIndex,
-	};
-}
-
-/** The nav mark and wordmark stay hidden until the flying pair docks. */
+/** The nav mark stays hidden until the flight docks; the wordmark never
+    leaves the pill. */
 export function useNavLogoOpacity() {
 	const reduce = useReducedMotion();
 	const geometry = usePairGeometry(HERO_LOGO_FLIGHT_ID, NAV_LOGO_SLOT_ID, 80);
@@ -178,7 +144,7 @@ export function useNavLogoOpacity() {
 
 /**
  * Whether the mark has effectively docked: the pill expands to fit the
- * logo and wordmark from here on. A boolean state (not a motion value)
+ * mark beside the wordmark from here on. A boolean state (not a motion value)
  * because it drives grid expansion, and it flips once per direction.
  *
  * The flight only exists on the home page — every other route has no

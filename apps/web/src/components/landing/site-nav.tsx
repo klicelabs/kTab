@@ -11,7 +11,6 @@ import { GITHUB_URL } from "@/lib/install";
 import { BrandTile } from "./brand-tile";
 import {
 	NAV_LOGO_SLOT_ID,
-	NAV_NAME_SLOT_ID,
 	useNavDocked,
 	useNavLogoOpacity,
 } from "./logo-flight";
@@ -105,21 +104,14 @@ export function SiteNav() {
 				>
 					{/* The flight's measuring ruler: sits exactly where the mark
 					    will dock (left padding, vertically centered) and is never
-					    collapsed, so the geometry stays measurable while the real
-					    slot is width-zero. The name ruler mirrors it at the slot's
-					    right edge plus the link gap. */}
+					    collapsed, so the geometry stays measurable while the mark
+					    slot is width-zero. The wordmark lives here permanently,
+					    right of the slot. */}
 					<span
 						id={NAV_LOGO_SLOT_ID}
 						aria-hidden
 						className="pointer-events-none absolute top-1/2 left-[14px] flex size-6.5 -translate-y-1/2"
 					/>
-					<span
-						id={NAV_NAME_SLOT_ID}
-						aria-hidden
-						className="pointer-events-none invisible absolute top-1/2 left-[48px] -translate-y-1/2 whitespace-nowrap font-heading font-semibold text-[15px] tracking-[-0.02em]"
-					>
-						kTab
-					</span>
 
 					{/* The landing pad for the hero's flying mark. Collapsed to
 					    zero width while the mark lives in the hero; the grid
@@ -131,28 +123,26 @@ export function SiteNav() {
 						style={{ gridTemplateColumns: docked ? "1fr" : "0fr" }}
 					>
 						<div className="min-w-0 overflow-hidden">
-							<Link
-								href="/"
-								tabIndex={docked ? 0 : -1}
-								aria-hidden={!docked}
-								aria-label="kTab home"
-								className="flex items-center gap-2 whitespace-nowrap rounded-full pr-2 pl-0.5"
+							<motion.span
+								style={{ opacity: navLogoOpacity }}
+								className="flex pr-1 pl-0.5"
 							>
-								<motion.span
-									style={{ opacity: navLogoOpacity }}
-									className="flex"
-								>
-									<BrandTile size={26} elevated={false} />
-								</motion.span>
-								<motion.span
-									style={{ opacity: navLogoOpacity }}
-									className="font-heading font-semibold text-[15px] tracking-[-0.02em]"
-								>
-									kTab
-								</motion.span>
-							</Link>
+								<BrandTile size={26} elevated={false} />
+							</motion.span>
 						</div>
 					</div>
+
+					{/* The wordmark never flies: it lives in the pill on every
+					    page, in the brand face. On the home page's top the mark is
+					    still down in the hero, so the pill reads wordmark-first
+					    until the mark docks beside it. */}
+					<Link
+						href="/"
+						aria-label="kTab home"
+						className="flex items-center rounded-full pr-1.5 pl-0.5 font-brand font-semibold text-[15px] tracking-[-0.01em]"
+					>
+						kTab
+					</Link>
 
 					<nav aria-label="Sections" className="hidden sm:block">
 						{links}
