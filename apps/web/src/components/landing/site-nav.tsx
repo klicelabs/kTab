@@ -193,6 +193,7 @@ export function SiteNav() {
 							onClick={() => setMenuOpen((prev) => !prev)}
 							className="flex size-8 items-center justify-center rounded-full transition-colors duration-150 hover:bg-white/[0.1] sm:hidden"
 						>
+							{/* biome-ignore lint/a11y/noSvgWithoutTitle: decorative icon */}
 							<svg
 								viewBox="0 0 20 20"
 								aria-hidden

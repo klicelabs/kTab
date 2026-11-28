@@ -6,9 +6,12 @@ export interface DemoSite {
 }
 
 /**
- * Demo cards use the same icon service kTab paints first (DuckDuckGo ip3),
- * and a deterministic hue per domain for the fallback face — exactly how the
- * product degrades when a screenshot is not available yet. Nothing here is a
+ * Demo cards paint the official brand logos from SVGL (https://svgl.app),
+ * bundled at /logos by scripts/fetch-svgl-icons.mjs so the stage never
+ * waits on the network. Domains the library does not cover fall back to
+ * the DuckDuckGo favicon service kTab paints first. A deterministic hue
+ * per domain keeps the fallback face stable — exactly how the product
+ * degrades when a screenshot is not available yet. Nothing here is a
  * drawn imitation of a screenshot.
  */
 export const DEMO_SITES: readonly DemoSite[] = [
@@ -36,8 +39,25 @@ export const DEMO_FOLDERS = [
 
 export type DemoFolderId = (typeof DEMO_FOLDERS)[number]["id"];
 
+/** Domains with a bundled SVGL logo at /logos; anything else falls back to favicons. */
+const SVGL_LOGOS: Record<string, string> = {
+	"figma.com": "figma",
+	"linear.app": "linear",
+	"github.com": "github",
+	"vercel.com": "vercel",
+	"notion.so": "notion",
+	"spotify.com": "spotify",
+	"arc.net": "arc",
+	"bun.sh": "bun",
+	"npmjs.com": "npm",
+	"vite.dev": "vite",
+};
+
 export function siteIconUrl(domain: string): string {
-	return `https://icons.duckduckgo.com/ip3/${domain}.ico`;
+	const logo = SVGL_LOGOS[domain];
+	return logo
+		? `/logos/${logo}.svg`
+		: `https://icons.duckduckgo.com/ip3/${domain}.ico`;
 }
 
 /** Stable hue per domain, so a card's face never changes between renders. */

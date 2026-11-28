@@ -6,13 +6,13 @@ import { type CSSProperties, useEffect, useState } from "react";
 
 import {
 	BROWSER_NAMES,
+	type BrowserId,
 	type ResolvedBrowser,
 	resolveBrowser,
 } from "@/lib/browser";
 import { GITHUB_URL } from "@/lib/install";
 import { SOCIAL_PROOF } from "@/lib/social-proof";
 import { BrandTile } from "./brand-tile";
-import { BrowserGlyph, type BrowserGlyphId } from "./browser-icons";
 import {
 	HERO_LOGO_FLIGHT_ID,
 	HERO_NAME_FLIGHT_ID,
@@ -32,18 +32,14 @@ import {
    On scroll the mark flies into the navbar (logo-flight.ts). */
 
 /**
- * The platform row: the four browsers kTab targets, in launch order, each
- * glyph in its own brand color (Simple Icons' published palette).
+ * The platform row: the four browsers kTab targets, in launch order, with
+ * their official marks bundled from SVGL (scripts/fetch-svgl-icons.mjs).
  */
-const PLATFORMS: ReadonlyArray<{
-	id: BrowserGlyphId;
-	name: string;
-	tint: string;
-}> = [
-	{ id: "chrome", name: "Chrome", tint: "text-[#4285F4]" },
-	{ id: "firefox", name: "Firefox", tint: "text-[#FF7139]" },
-	{ id: "edge", name: "Edge", tint: "text-[#0078D4]" },
-	{ id: "safari", name: "Safari", tint: "text-[#006CFF]" },
+const PLATFORMS: ReadonlyArray<{ id: BrowserId; name: string }> = [
+	{ id: "chrome", name: "Chrome" },
+	{ id: "firefox", name: "Firefox" },
+	{ id: "edge", name: "Edge" },
+	{ id: "safari", name: "Safari" },
 ];
 
 export function Hero() {
@@ -171,7 +167,15 @@ export function Hero() {
 						    hydration and browser differences never shift the row. */}
 						<span className="inline-flex size-4 items-center justify-center">
 							{ctaBrowser ? (
-								<BrowserGlyph id={ctaBrowser} className="size-4" />
+								// biome-ignore lint/performance/noImgElement: bundled brand mark, fixed size
+								<img
+									src={`/logos/${ctaBrowser}.svg`}
+									alt=""
+									width={16}
+									height={16}
+									className="size-4"
+									draggable={false}
+								/>
 							) : null}
 						</span>
 						<span>{ctaLabel}</span>
@@ -239,9 +243,14 @@ export function Hero() {
 					>
 						{PLATFORMS.map((platform) => (
 							<li key={platform.id} className="flex items-center gap-1.5">
-								<BrowserGlyph
-									id={platform.id}
-									className={`size-3.5 ${platform.tint}`}
+								{/* biome-ignore lint/performance/noImgElement: bundled brand mark, fixed size */}
+								<img
+									src={`/logos/${platform.id}.svg`}
+									alt=""
+									width={14}
+									height={14}
+									className="size-3.5"
+									draggable={false}
 								/>
 								{platform.name}
 							</li>
