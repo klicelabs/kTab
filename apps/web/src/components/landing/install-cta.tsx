@@ -70,7 +70,7 @@ export function InstallCta({
 					className={cn(
 						"group/cta inline-flex h-12 items-center justify-center gap-2 rounded-full px-7 font-medium text-[15px]",
 						"transition-[background-color,color,transform,box-shadow] duration-150 ease-out",
-						"active:scale-[0.96] enabled:active:scale-[0.96]",
+						"active:scale-[0.96] active:scale-[0.96]",
 						onPhoto
 							? "bg-white text-black shadow-[0_10px_30px_-10px_rgb(0_0_0/0.55)] hover:bg-white/92"
 							: "bg-foreground text-background shadow-floating hover:bg-foreground/90",

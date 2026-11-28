@@ -1,17 +1,16 @@
-import { DownloadSection } from "@/components/landing/download-section";
-import { Features, PrivacySection } from "@/components/landing/features";
+import { Download } from "@/components/landing/download";
+import { FeaturesBento } from "@/components/landing/features-bento";
 import { Hero } from "@/components/landing/hero";
-import {
-	CustomizeSection,
-	ProductShowcase,
-} from "@/components/landing/showcase";
+import { LiveDashboard } from "@/components/landing/live-dashboard";
+import { Performance } from "@/components/landing/performance";
+import { Personalize } from "@/components/landing/personalize";
+import { Privacy } from "@/components/landing/privacy";
 import { SiteFooter } from "@/components/landing/site-footer";
 import { SiteNav } from "@/components/landing/site-nav";
-import { SocialProof } from "@/components/landing/social-proof";
 
 export default function Home() {
 	return (
-		<>
+		<div id="top">
 			<a
 				href="#main"
 				className="sr-only z-[60] rounded-full bg-foreground px-4 py-2 font-medium text-background text-sm focus:not-sr-only focus:fixed focus:top-4 focus:left-4"
@@ -23,15 +22,15 @@ export default function Home() {
 
 			<main id="main">
 				<Hero />
-				<ProductShowcase />
-				<Features />
-				<CustomizeSection />
-				<PrivacySection />
-				<SocialProof />
-				<DownloadSection />
+				<LiveDashboard />
+				<FeaturesBento />
+				<Personalize />
+				<Performance />
+				<Privacy />
+				<Download />
 			</main>
 
 			<SiteFooter />
-		</>
+		</div>
 	);
 }

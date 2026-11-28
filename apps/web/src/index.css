@@ -2,51 +2,73 @@
 @source "../node_modules/streamdown/dist/*.js";
 
 /* =========================================================
-   kTab landing — the product's corner scale, mirrored
+   kTab landing — foundations
    =========================================================
-   packages/ui shape roles read these variables; the extension
-   defines them in apps/extension/src/styles/tokens.css. The
-   landing page ships the same "soft" tier (the shipped default)
-   so every squircle here is the geometry of the real product.
+   The page extends the product's own design system: the corner
+   scale from apps/extension/src/styles/tokens.css (the shipped
+   "soft" tier), the machined Flat material and Liquid Glass from
+   packages/ui, and the shared motion vocabulary (expo-out curves,
+   transform/opacity only, exits faster than entrances).
+
    Chromium renders corner-shape: squircle from the radius; the
    paired fallback keeps Gecko calibrated. */
 :root {
-	--shape-panel: 28px;
-	--shape-panel-fallback: 17px;
-	--shape-section: 22px;
-	--shape-section-fallback: 13px;
-	--shape-surface: 18px;
-	--shape-surface-fallback: 11px;
-	--shape-card: 18px;
-	--shape-card-fallback: 10px;
-	--shape-control: 16px;
-	--shape-control-fallback: 10px;
-	--shape-pill: 14px;
-	--shape-pill-fallback: 9px;
-	--shape-thumb: 12px;
-	--shape-thumb-fallback: 7px;
+	--shape-panel: 32px;
+	--shape-panel-fallback: 19px;
+	--shape-section: 26px;
+	--shape-section-fallback: 16px;
+	--shape-surface: 22px;
+	--shape-surface-fallback: 13px;
+	--shape-card: 22px;
+	--shape-card-fallback: 13px;
+	--shape-control: 18px;
+	--shape-control-fallback: 11px;
+	--shape-pill: 16px;
+	--shape-pill-fallback: 10px;
+	--shape-thumb: 14px;
+	--shape-thumb-fallback: 8px;
+	--shape-search-collapsed: 26px;
 	--ktab-toolbar-radius: 9999px;
+
+	/* The landing's brand accent. Deeper than the product's default
+	   blue so white ink holds on it in both themes. */
+	--landing-accent: oklch(0.47 0.17 262.44);
 
 	/* Landing rhythm. One container width, one gutter, one section gap. */
 	--landing-container: 76rem;
 	--landing-gutter: clamp(1.25rem, 4vw, 2.5rem);
 	--landing-section-gap: clamp(5rem, 9vw, 8rem);
 	--landing-nav-height: 3.5rem;
+	--landing-nav-inset: 1.25rem;
 	/* Ink shadow for text that sits on a photograph, never on a surface. */
 	--landing-on-photo-shadow:
 		0 1px 2px rgb(0 0 0 / 0.22), 0 8px 32px rgb(0 0 0 / 0.18);
 }
 
+/* The dashboard is a keyboard-and-mouse surface; the landing page
+   carries the same rule as the product: the default arrow cursor
+   everywhere, on every element. */
+*,
+*::before,
+*::after {
+	cursor: default;
+}
+
 /* Sticky chrome must never hide an anchored heading or a focused control. */
 html {
 	scroll-behavior: smooth;
-	scroll-padding-block-start: calc(var(--landing-nav-height) + 2rem);
+	scroll-padding-block-start: calc(var(--landing-nav-height) + 3rem);
 }
 
 @media (prefers-reduced-motion: reduce) {
 	html {
 		scroll-behavior: auto;
 	}
+}
+
+body {
+	-webkit-tap-highlight-color: transparent;
+	text-rendering: optimizeLegibility;
 }
 
 /* =========================================================
@@ -69,6 +91,64 @@ html {
 
 ::selection {
 	background: color-mix(in oklch, var(--foreground) 16%, transparent);
+}
+
+/* =========================================================
+   Type scale
+   =========================================================
+   The product ships the system stack (SF Pro / Segoe UI Variable);
+   the landing keeps it and earns hierarchy from weight, tracking
+   and scale instead of a second family. */
+
+/* The page statement. Set once per page. */
+@utility landing-display {
+	font-size: clamp(2.75rem, 1.5rem + 6vw, 5.5rem);
+	line-height: 1.02;
+	letter-spacing: -0.042em;
+	font-weight: 640;
+	text-wrap: balance;
+}
+
+/* Section statement. */
+@utility landing-h2 {
+	font-size: clamp(1.9rem, 1.35rem + 2.4vw, 2.9rem);
+	line-height: 1.08;
+	letter-spacing: -0.032em;
+	font-weight: 620;
+	text-wrap: balance;
+}
+
+/* Tile / card statement. */
+@utility landing-h3 {
+	font-size: 1.05rem;
+	line-height: 1.35;
+	letter-spacing: -0.014em;
+	font-weight: 600;
+}
+
+/* Body copy. */
+@utility landing-lede {
+	font-size: clamp(1.0625rem, 1rem + 0.35vw, 1.1875rem);
+	line-height: 1.65;
+	letter-spacing: -0.006em;
+	color: var(--muted-foreground);
+	text-wrap: pretty;
+}
+
+@utility landing-body {
+	font-size: 0.9375rem;
+	line-height: 1.6;
+	letter-spacing: -0.004em;
+	color: var(--muted-foreground);
+}
+
+/* Section eyebrow — quiet, never a shout. */
+@utility landing-eyebrow {
+	font-size: 0.8125rem;
+	line-height: 1.4;
+	letter-spacing: 0.006em;
+	font-weight: 500;
+	color: var(--muted-foreground);
 }
 
 /* =========================================================
@@ -97,7 +177,7 @@ html {
 	);
 }
 
-/* The hero's photographic ink — a white that stays white over a photo
+/* The wallpaper-stage ink — a white that stays white over a photo
    instead of inheriting the page foreground. */
 @utility ink-on-photo {
 	color: var(--foreground-on-wallpaper);
@@ -108,3 +188,149 @@ html {
 	color: var(--foreground-on-wallpaper-muted);
 	text-shadow: var(--landing-on-photo-shadow);
 }
+
+/* A deliberate dark band (privacy) that holds its own values in both
+   themes, the way the product's dark graphite ladder does. */
+.landing-dark {
+	background: #111111;
+	color: #f2f2f2;
+	--landing-dark-ink-muted: rgb(255 255 255 / 0.64);
+	--landing-dark-edge: rgb(255 255 255 / 0.1);
+	--landing-dark-card: #1c1c1c;
+}
+
+/* =========================================================
+   Motion — the shared vocabulary as keyframes
+   =========================================================
+   All compositor-friendly (transform / opacity). Loops live here
+   so they run off the main thread; scripted demos toggle classes
+   instead of animating style properties. */
+
+/* The product's wake choreography: rise 10px, settle, fade in. */
+@keyframes landing-wake {
+	from {
+		opacity: 0;
+		transform: translateY(10px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+@keyframes landing-wake-scale {
+	from {
+		opacity: 0;
+		transform: translateY(14px) scale(0.985);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
+
+/* Ambient drift for floating satellites. Small, slow, linear-ish. */
+@keyframes landing-float {
+	0%,
+	100% {
+		transform: translateY(0);
+	}
+	50% {
+		transform: translateY(-5px);
+	}
+}
+
+/* The slow drift on Rest mode's wallpaper. */
+@keyframes landing-kenburns {
+	from {
+		transform: scale(1);
+	}
+	to {
+		transform: scale(1.07);
+	}
+}
+
+.kenburns {
+	animation: landing-kenburns 26s ease-in-out infinite alternate;
+}
+
+/* Thumbnail shimmer — the product's own 1800 ms loading cycle. */
+@keyframes landing-shimmer {
+	from {
+		transform: translateX(-100%);
+	}
+	to {
+		transform: translateX(100%);
+	}
+}
+
+@keyframes landing-blink {
+	0%,
+	45% {
+		opacity: 1;
+	}
+	50%,
+	95% {
+		opacity: 0;
+	}
+}
+
+/* SVG draw-on with pathLength="1" normalization. */
+@keyframes landing-draw {
+	to {
+		stroke-dashoffset: 0;
+	}
+}
+
+/* One-shot entrance for stage elements that appear as part of a
+   scripted beat (a popover, a saved card). */
+@keyframes landing-arrive {
+	from {
+		opacity: 0;
+		transform: translateY(8px) scale(0.96);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
+
+.wake {
+	animation: landing-wake var(--wake-duration, 0.42s)
+		var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)) both;
+	animation-delay: var(--wake-delay, 0s);
+}
+
+.wake-scale {
+	animation: landing-wake-scale var(--wake-duration, 0.5s)
+		var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)) both;
+	animation-delay: var(--wake-delay, 0s);
+}
+
+.arrive {
+	animation: landing-arrive 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Reduced motion: loops and scripted travel stop; opacity fades may
+   remain. Posters (the settled frame) are always the resting state. */
+@media (prefers-reduced-motion: reduce) {
+	.wake,
+	.wake-scale,
+	.arrive,
+	.kenburns,
+	.landing-float-loop,
+	.landing-shimmer-loop {
+		animation-duration: 0.01s !important;
+		animation-delay: 0s !important;
+	}
+	.kenburns {
+		animation: none !important;
+	}
+}
+
+.landing-float-loop {
+	animation: landing-float 7s ease-in-out infinite;
+	animation-delay: var(--float-delay, 0s);
+}
+
+/* touch: force recompile */

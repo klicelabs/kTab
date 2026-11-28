@@ -3,9 +3,9 @@ import type { Metadata, Viewport } from "next";
 import "../index.css";
 import Providers from "@/components/providers";
 
-const title = "kTab — Your browser, at home";
+const title = "kTab — Your new tab, finally yours";
 const description =
-	"kTab turns every new tab into a calm, personal dashboard. Real screenshots, nested folders, and complete control — local-first, with no account required.";
+	"Organize your favorite sites with folders, custom wallpapers, and instant search—all stored locally on your device. Free, with no account required.";
 
 export const metadata: Metadata = {
 	title,

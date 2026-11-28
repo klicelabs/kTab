@@ -54,7 +54,7 @@ export const DEMO_WALLPAPERS = [
 	{
 		id: "matterhorn",
 		label: "Matterhorn at dusk",
-		src: "/wallpapers/matterhorn-at-dusk.jpg",
+		src: "/wallpapers/matterhorn-at-dusk.avif",
 	},
 	{
 		id: "blue-moon",
@@ -70,5 +70,15 @@ export const DEMO_WALLPAPERS = [
 		id: "purple-summit",
 		label: "Purple mountain summit",
 		src: "/wallpapers/purple-mountain-summit.avif",
+	},
+	{
+		id: "alpine-lake",
+		label: "Alpine lake sunbeams",
+		src: "/wallpapers/alpine-lake-sunbeams.avif",
+	},
+	{
+		id: "tokyo",
+		label: "Tokyo skyline",
+		src: "/wallpapers/tokyo-skyline.avif",
 	},
 ] as const;
