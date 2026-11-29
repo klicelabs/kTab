@@ -32,8 +32,16 @@ export interface MediaAudioOutputDevice {
 	label: string;
 }
 
+export interface MediaProgress {
+	currentTime: number;
+	duration: number;
+	playing: boolean;
+}
+
 type MediaPageRequest =
 	| { type: "control"; action: MediaControlAction }
+	| { type: "progress" }
+	| { type: "seek"; fraction: number }
 	| { type: "list-outputs" }
 	| { type: "request-output-labels" }
 	| { type: "set-output"; deviceId: string };
@@ -56,6 +64,28 @@ export async function mediaPageRequest(
 				Boolean(element.currentSrc) || Number.isFinite(element.duration),
 		) ??
 		null;
+
+	if (request.type === "progress") {
+		if (!media || !Number.isFinite(media.duration) || media.duration <= 0) {
+			return null;
+		}
+		return {
+			currentTime: media.currentTime,
+			duration: media.duration,
+			playing: !media.paused && !media.ended,
+		};
+	}
+
+	if (request.type === "seek") {
+		if (!media || !Number.isFinite(media.duration) || media.duration <= 0) {
+			return false;
+		}
+		media.currentTime = Math.min(
+			media.duration,
+			Math.max(0, request.fraction * media.duration),
+		);
+		return true;
+	}
 
 	if (request.type === "list-outputs") {
 		const mediaDevices = navigator.mediaDevices;
@@ -353,6 +383,37 @@ export async function controlMediaSession(
 	action: MediaControlAction,
 ): Promise<boolean> {
 	return (await executeMediaPage(tabId, { type: "control", action })) === true;
+}
+
+/** Playback position of the page's media element; null when nothing is seekable. */
+export async function readMediaSessionProgress(
+	tabId: number,
+): Promise<MediaProgress | null> {
+	const result = await executeMediaPage(tabId, { type: "progress" });
+	if (typeof result !== "object" || result === null) return null;
+	const record = result as Partial<MediaProgress>;
+	return typeof record.currentTime === "number" &&
+		typeof record.duration === "number" &&
+		typeof record.playing === "boolean"
+		? {
+				currentTime: record.currentTime,
+				duration: record.duration,
+				playing: record.playing,
+			}
+		: null;
+}
+
+/** Seek the page's media element to a 0–1 fraction of its duration. */
+export async function seekMediaSession(
+	tabId: number,
+	fraction: number,
+): Promise<boolean> {
+	return (
+		(await executeMediaPage(tabId, {
+			type: "seek",
+			fraction: Math.min(1, Math.max(0, fraction)),
+		})) === true
+	);
 }
 
 /** Read a page MediaSession artwork URL once after an explicit user click. */

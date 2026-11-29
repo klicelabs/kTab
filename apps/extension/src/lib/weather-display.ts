@@ -15,6 +15,25 @@ export interface WeatherAtmosphere {
 	condition: WeatherConditionTone;
 }
 
+export function weatherConditionAtmosphere(
+	code: number,
+	windSpeedKmh = 0,
+): WeatherConditionTone {
+	return code >= 95
+		? "storm"
+		: code >= 71 && code <= 86
+			? "snow"
+			: code >= 51 && code <= 82
+				? "rain"
+				: code === 45 || code === 48
+					? "fog"
+					: windSpeedKmh >= 35
+						? "wind"
+						: code >= 1 && code <= 3
+							? "clouds"
+							: "clear";
+}
+
 function localParts(
 	date: Date,
 	timezone?: string | null,
@@ -67,22 +86,13 @@ export function weatherAtmosphere(
 				: reading.isDay
 					? "day"
 					: "night";
-	const code = reading.weatherCode;
-	const condition: WeatherConditionTone =
-		code >= 95
-			? "storm"
-			: code >= 71 && code <= 86
-				? "snow"
-				: code >= 51 && code <= 82
-					? "rain"
-					: code === 45 || code === 48
-						? "fog"
-						: (reading.windSpeedKmh ?? 0) >= 35
-							? "wind"
-							: code >= 1 && code <= 3
-								? "clouds"
-								: "clear";
-	return { time, condition };
+	return {
+		time,
+		condition: weatherConditionAtmosphere(
+			reading.weatherCode,
+			reading.windSpeedKmh ?? 0,
+		),
+	};
 }
 
 function timeKey(date: Date, timezone?: string | null): string {

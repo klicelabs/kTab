@@ -250,7 +250,10 @@ export async function getWeatherCache(): Promise<CachedWeather | null> {
 				typeof reading?.temperatureC === "number" &&
 				Number.isFinite(reading.temperatureC) &&
 				Number.isInteger(reading.weatherCode) &&
-				typeof reading.isDay === "boolean"
+				typeof reading.isDay === "boolean" &&
+				// Entries cached before the 7-day forecast existed have no `daily`; drop them so the next refresh fetches it.
+				Array.isArray(reading.daily) &&
+				reading.daily.length > 0
 				? value
 				: null,
 		);

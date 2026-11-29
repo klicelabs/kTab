@@ -1782,6 +1782,41 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	flex-direction: column;
 	gap: var(--speed-dial-home-stack-gap);
 }
+
+/* Search recession: the whole Home frame (toolbar, widgets, dial) eases back
+   while a veil blurs it. Transform and a veil, not a filter on the frame: a
+   filter on an ancestor would break the glass panels' backdrop-filter. The veil
+   sits above the content and toolbar layers and below the Search surface (80). */
+[data-speed-dial-frame] {
+	transform-origin: 50% 40%;
+	transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html[data-search-receding] [data-speed-dial-frame] {
+	transform: scale(0.975);
+}
+html::after {
+	content: "";
+	position: fixed;
+	inset: 0;
+	z-index: 75;
+	pointer-events: none;
+	opacity: 0;
+	backdrop-filter: blur(3px);
+	-webkit-backdrop-filter: blur(3px);
+	transition: opacity 240ms ease-out;
+}
+html[data-search-receding]::after {
+	opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+	[data-speed-dial-frame],
+	html::after {
+		transition: none;
+	}
+	html[data-search-receding] [data-speed-dial-frame] {
+		transform: none;
+	}
+}
 /* The main Search reserves a stable slot in the hero. Its expanded surface is
    anchored to this box and can overlap the functional content below without
    changing the document geometry. */
@@ -2226,6 +2261,15 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	max-width: min(356px, calc(100vw - 32px));
 }
 
+/* Floating forecast panel: sized by its content and overlaid on the grid, so it never reflows the widget row. */
+.dashboard-widget-card[data-widget-size="tall"] {
+	width: 356px;
+	max-width: min(356px, calc(100vw - 32px));
+	height: auto;
+	min-height: 0;
+	max-height: none;
+}
+
 .dashboard-widget-muted {
 	color: var(--flat-ink-muted);
 }
@@ -2236,7 +2280,7 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 
 .dashboard-widget-card[data-widget-appearance="atmospheric"]
 	.dashboard-widget-muted,
-.dashboard-widget-card[data-widget-appearance="album-blur"]
+.dashboard-widget-card[data-widget-appearance="album-blur"][data-photo-backed]
 	.dashboard-widget-muted {
 	color: rgb(255 255 255 / 0.76);
 }

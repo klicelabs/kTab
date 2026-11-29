@@ -57,7 +57,7 @@ test("renders the expanded forecast card without provider branding", () => {
 	expect(markup).not.toContain("Open-Meteo");
 	expect(markup).toContain('data-widget-size="expanded"');
 	expect(markup).toContain('data-widget-appearance="flat"');
-	expect(markup).toContain("H:29° L:21°");
+	expect(markup).toContain("H:29° · L:21°");
 	expect(markup).toContain('alt=""');
 });
 
