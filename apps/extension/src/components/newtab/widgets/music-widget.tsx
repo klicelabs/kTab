@@ -25,14 +25,18 @@ import {
 	type MediaOutputResult,
 	type MediaSessionSnapshot,
 	queryMediaSessions,
+	readLastMedia,
 	readMediaSessionArtwork,
 	readMediaSessionProgress,
+	rememberLastMedia,
 	requestMediaSessionOutputLabels,
+	resumeMediaSession,
 	revealMediaTab,
 	seekMediaSession,
 	setMediaSessionOutput,
 } from "../../../lib/media-session";
 import { subscribeWidgetAction } from "../../../lib/widget-actions";
+import { useMusicSessionStore } from "../../../stores/music-session-store";
 import { useSetupStore } from "../../../stores/setup-store";
 import type { MusicAppearance, WidgetSizePreference } from "../../../types";
 import { WidgetSurface } from "./widget-surface";
@@ -378,11 +382,28 @@ export function MusicWidget() {
 	}, [settings.enabled]);
 
 	useEffect(() => {
-		if (!settings.enabled) return;
+		if (!settings.enabled) {
+			setSession(null);
+			useMusicSessionStore.getState().setActive(false);
+			return;
+		}
 		let active = true;
 		const update = async () => {
-			const sessions = await queryMediaSessions(sessionTabId);
-			if (active) setSession(sessions[0] ?? null);
+			const sessions = await queryMediaSessions(
+				sessionTabId !== undefined && sessionTabId > 0
+					? sessionTabId
+					: undefined,
+			);
+			const live = sessions[0] ?? null;
+			if (!active) return;
+			useMusicSessionStore.getState().setActive(Boolean(live));
+			if (live) {
+				void rememberLastMedia(live);
+				setSession(live);
+			} else {
+				// "always" keeps the last player's cover instead of an empty grey card.
+				setSession(await readLastMedia());
+			}
 		};
 		const handleTabUpdated = (
 			_tabId: number,
@@ -415,10 +436,10 @@ export function MusicWidget() {
 			ext.tabs.onActivated.removeListener(handleTabActivated);
 			ext.tabs.onRemoved.removeListener(handleTabRemoved);
 		};
-	}, [sessionTabId, settings.enabled]);
+	}, [sessionTabId, settings.enabled, settings.visibility]);
 
 	useEffect(() => {
-		if (!settings.enabled || sessionTabId === undefined) return;
+		if (!settings.enabled || !sessionTabId || sessionTabId < 0) return;
 		let active = true;
 		let timer: number | undefined;
 		// Playback position is read only from the tab's media element, and the
@@ -453,24 +474,46 @@ export function MusicWidget() {
 		};
 	}, [sessionTabId, settings.enabled]);
 
-	if (!settings.enabled) return null;
+	if (
+		!settings.enabled ||
+		(settings.visibility === "active" && !session)
+	)
+		return null;
 
 	async function control(action: MediaControlAction) {
 		if (!session || busyAction) return;
 		setBusyAction(action);
-		await controlMediaSession(session.tabId, action);
-		const sessions = await queryMediaSessions(session.tabId);
-		setSession(sessions[0] ?? null);
+		if (
+			action === "play" &&
+			session.tabId < 0 &&
+			!(await resumeMediaSession(session))
+		) {
+			setBusyAction(null);
+			return;
+		}
+		if (session.tabId > 0) {
+			await controlMediaSession(session.tabId, action);
+		}
+		const sessions = await queryMediaSessions(
+			session.tabId > 0 ? session.tabId : undefined,
+		);
+		if (sessions[0]) {
+			setSession(sessions[0]);
+		} else if (action === "play") {
+			// The reopened tab may not be audible yet; keep the saved cover visible.
+			setSession(await readLastMedia());
+		}
 		setBusyAction(null);
 	}
 	async function loadArtwork(tabId: number) {
 		const artwork = await readMediaSessionArtwork(tabId);
 		if (!artwork) return;
-		setSession((current) =>
-			current?.tabId === tabId
-				? { ...current, artwork, artworkSource: "media-session" }
-				: current,
-		);
+		setSession((current) => {
+			if (current?.tabId !== tabId) return current;
+			const next = { ...current, artwork, artworkSource: "media-session" as const };
+			void rememberLastMedia(next);
+			return next;
+		});
 	}
 	return (
 		<MusicWidgetView

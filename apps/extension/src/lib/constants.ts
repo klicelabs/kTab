@@ -326,7 +326,12 @@ export const DEFAULT_SETTINGS: Settings = {
 	},
 	widgets: {
 		order: ["weather", "music", "market", "github"],
-		music: { enabled: true, appearance: "album-blur", size: "expanded" },
+		music: {
+			enabled: true,
+			appearance: "album-blur",
+			size: "expanded",
+			visibility: "always",
+		},
 		market: {
 			enabled: true,
 			appearance: "oled",

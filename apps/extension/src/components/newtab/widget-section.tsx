@@ -24,6 +24,7 @@ import { glassDropdownItem, glassMenu } from "../../lib/glass";
 import { cn } from "../../lib/utils";
 import { requestWidgetAction } from "../../lib/widget-actions";
 import { moveWidget } from "../../lib/widget-order";
+import { useMusicSessionStore } from "../../stores/music-session-store";
 import { useSetupStore } from "../../stores/setup-store";
 import type {
 	DashboardWidgetId,
@@ -100,6 +101,7 @@ interface WidgetPointerDrag {
 export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 	const widgetSettings = useSetupStore((state) => state.settings.widgets);
 	const weatherSettings = useSetupStore((state) => state.settings.weather);
+	const musicActive = useMusicSessionStore((state) => state.active);
 	const updateSettings = useSetupStore((state) => state.updateSettings);
 	const { isLiquid, resolvedDark } = useAppearance();
 	const reducedMotion = useReducedMotion() ?? false;
@@ -124,6 +126,13 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 			weatherSettings.display === "widget");
 	const visibleItems = items.filter((item) => {
 		if (item.id === "weather") return weatherVisible;
+		if (
+			item.id === "music" &&
+			widgetSettings.music.visibility === "active" &&
+			!musicActive
+		) {
+			return false;
+		}
 		return widgetSettings[item.id].enabled;
 	});
 	const visibleIds = new Set(visibleItems.map((item) => item.id));

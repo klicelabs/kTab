@@ -168,6 +168,7 @@ export interface WeatherSettings {
 export type WidgetAppearance = "glass" | "flat" | "oled";
 export type WeatherAppearance = WidgetAppearance | "atmospheric";
 export type MusicAppearance = WidgetAppearance | "album-blur";
+export type MusicWidgetVisibility = "always" | "active";
 export type WidgetSizePreference = "compact" | "expanded";
 export type DashboardWidgetId = "weather" | "music" | "market" | "github";
 export type GitHubHeatmapPalette =
@@ -181,6 +182,8 @@ export interface MusicWidgetSettings {
 	enabled: boolean;
 	appearance: MusicAppearance;
 	size: WidgetSizePreference;
+	/** always: keep the card with the last cover when silent; active: hide it while silent. */
+	visibility: MusicWidgetVisibility;
 }
 
 export interface MarketWidgetSettings {

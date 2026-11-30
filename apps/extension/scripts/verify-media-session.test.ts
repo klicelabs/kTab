@@ -3,8 +3,11 @@ import {
 	controlMediaSession,
 	enumerateMediaSessionOutputs,
 	queryMediaSessions,
+	readLastMedia,
 	readMediaSessionArtwork,
+	rememberLastMedia,
 	requestMediaSessionOutputLabels,
+	resumeMediaSession,
 	setMediaSessionOutput,
 } from "../src/lib/media-session";
 
@@ -312,4 +315,73 @@ test("requests output labels only on demand and stops the permission stream", as
 		{ tabId: 21, world: "MAIN", args: [{ type: "list-outputs" }] },
 		{ tabId: 21, world: "MAIN", args: [{ type: "request-output-labels" }] },
 	]);
+});
+
+test("remembers the last player and restores its cover after a restart", async () => {
+	const store = new Map<string, string>();
+	installBrowserApi({
+		storage: {
+			local: {
+				set: async (items: Record<string, unknown>) => {
+					for (const [key, value] of Object.entries(items)) {
+						if (typeof value === "string") store.set(key, value);
+					}
+				},
+				get: async (key: string) => {
+					const value = store.get(key);
+					return value === undefined ? {} : { [key]: value };
+				},
+			},
+		},
+	});
+	await rememberLastMedia({
+		tabId: 9,
+		updatedAt: 1234,
+		title: "Design playlist",
+		artist: "player.example",
+		album: "",
+		artwork: "https://cdn.example/cover.jpg",
+		artworkSource: "youtube",
+		playing: true,
+		currentTime: 0,
+		duration: 0,
+		canNext: true,
+		canPrevious: true,
+		url: "https://player.example/watch/1",
+	});
+	expect(await readLastMedia()).toMatchObject({
+		tabId: -1,
+		title: "Design playlist",
+		artwork: "https://cdn.example/cover.jpg",
+		playing: false,
+		url: "https://player.example/watch/1",
+	});
+});
+
+test("resuming a closed player opens its saved URL instead of controlling a dead tab", async () => {
+	const opened: string[] = [];
+	installBrowserApi({
+		tabs: {
+			create: async (details: { url: string }) => {
+				opened.push(details.url);
+				return { id: 30 };
+			},
+		},
+	});
+	const ok = await resumeMediaSession({
+		tabId: -1,
+		updatedAt: 1,
+		title: "Saved track",
+		artist: "player.example",
+		album: "",
+		artwork: null,
+		playing: false,
+		currentTime: 0,
+		duration: 0,
+		canNext: true,
+		canPrevious: true,
+		url: "https://player.example/watch/1",
+	});
+	expect(ok).toBe(true);
+	expect(opened).toEqual(["https://player.example/watch/1"]);
 });

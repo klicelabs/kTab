@@ -254,6 +254,7 @@ test("widget defaults remain aligned with the requested dashboard shelf", () => 
 		enabled: true,
 		appearance: "album-blur",
 		size: "expanded",
+		visibility: "always",
 	});
 	expect(DEFAULT_SETUP.settings.weather.appearance).toBe("atmospheric");
 	expect(DEFAULT_SETUP.settings.widgets.market.appearance).toBe("oled");
