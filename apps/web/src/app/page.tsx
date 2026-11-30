@@ -1,10 +1,5 @@
-import { Download } from "@/components/landing/download";
 import { FeaturesBento } from "@/components/landing/features-bento";
 import { Hero } from "@/components/landing/hero";
-import { LiveDashboard } from "@/components/landing/live-dashboard";
-import { Performance } from "@/components/landing/performance";
-import { Personalize } from "@/components/landing/personalize";
-import { Privacy } from "@/components/landing/privacy";
 import { SiteFooter } from "@/components/landing/site-footer";
 import { SiteNav } from "@/components/landing/site-nav";
 
@@ -22,12 +17,7 @@ export default function Home() {
 
 			<main id="main">
 				<Hero />
-				<LiveDashboard />
 				<FeaturesBento />
-				<Personalize />
-				<Performance />
-				<Privacy />
-				<Download />
 			</main>
 
 			<SiteFooter />

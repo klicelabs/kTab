@@ -141,7 +141,7 @@ export function Hero() {
 						<span>{ctaLabel}</span>
 					</a>
 					<a
-						href="#product"
+						href="#features"
 						className="inline-flex h-11 items-center gap-2 rounded-full bg-white/[0.07] px-5 font-medium text-[14.5px] text-white/86 ring-1 ring-white/[0.12] transition-[background-color,transform] duration-150 ease-out hover:bg-white/[0.11] active:scale-[0.96]"
 					>
 						See it in action

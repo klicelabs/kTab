@@ -167,7 +167,9 @@ export function SiteNav() {
 							</svg>
 						</a>
 						<a
-							href="#download"
+							href={GITHUB_URL}
+							target="_blank"
+							rel="noreferrer"
 							className={
 								"inline-flex h-8.5 items-center rounded-full bg-(--landing-accent) px-4 font-medium text-[13px] text-white transition-[transform,opacity] duration-150 ease-out hover:opacity-90 active:scale-[0.96]"
 							}
