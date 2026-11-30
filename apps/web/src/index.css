@@ -132,30 +132,28 @@
 		"ss04" on;
 }
 
-/* The L2 blur layer: the original translucent sky-blue PNGs, blue in both
-   themes because the assets carry their own colour. */
-.landing-blur {
-	background-image: url("/background-blur-mobile.png");
+/* The top frame wash: the L2 sky-blue blur layered under the L1 gradient on
+   the frame itself. CSS clips both layers to the frame's radius, so the blue
+   stays inside the frame and the page gutter keeps the plain background. */
+.landing-frame-top {
+	--landing-frame-wash: linear-gradient(
+		to bottom,
+		color-mix(in oklab, var(--primary) 50%, transparent),
+		var(--background) 20%,
+		color-mix(in oklab, var(--background) 80%, transparent)
+	);
+	background-image:
+		var(--landing-frame-wash), url("/background-blur-mobile.png");
 	background-position: center top;
 	background-repeat: no-repeat;
-	background-size: cover;
+	background-size: 100% 100%, cover;
 }
 
 @media (min-width: 48rem) {
-	.landing-blur {
-		background-image: url("/background-blur-desktop.png");
+	.landing-frame-top {
+		background-image:
+			var(--landing-frame-wash), url("/background-blur-desktop.png");
 	}
-}
-
-/* The L2 layered button shadow. */
-.landing-shadow-3xl {
-	box-shadow:
-		0 100px 80px 0 rgb(0 0 0 / 0.04),
-		0 41.778px 33.422px 0 rgb(0 0 0 / 0.05),
-		0 22.336px 17.869px 0 rgb(0 0 0 / 0.06),
-		0 12.522px 10.017px 0 rgb(0 0 0 / 0.08),
-		0 6.65px 5.32px 0 rgb(0 0 0 / 0.09),
-		0 2.767px 2.214px 0 rgb(0 0 0 / 0.13);
 }
 
 /* The L1 footer closes with a giant wordmark; here it reads kTab and keeps

@@ -4,7 +4,9 @@ import type { ReactNode } from "react";
 /**
  * The L1 page frame. The top and bottom variants are the two rounded,
  * gradient-washed containers that hold the page sections; the blue wash comes
- * from the landing tokens, so the same markup stays blue in both themes.
+ * from the landing tokens, so the same markup stays blue in both themes. The
+ * top frame paints the L2 blur as its own background, so the frame radius
+ * clips it and no blue can reach the page gutter.
  */
 type FrameProps = {
 	children: ReactNode;
@@ -16,9 +18,8 @@ export function Frame({ children, variant = "top", className }: FrameProps) {
 	return (
 		<div
 			className={cn(
-				"relative mx-2.5 mt-2.5 lg:mx-4",
-				variant === "top" &&
-					"rounded-t-4xl rounded-b-2xl bg-linear-to-b from-primary/50 via-20% via-background to-background/80",
+				"relative mx-2.5 mt-2.5 lg:mx-4 lg:mt-4",
+				variant === "top" && "landing-frame-top rounded-t-4xl rounded-b-2xl",
 				variant === "bottom" &&
 					"rounded-t-2xl rounded-b-4xl bg-linear-to-b from-background via-background to-primary/50",
 				className,
