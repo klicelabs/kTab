@@ -61,19 +61,6 @@ test("enables automatic missing-thumbnail capture by default and preserves opt-o
 	});
 });
 
-test("defaults the music widget to keep the last cover and preserves active-only", () => {
-	expect(normalizeState(null).settings.widgets.music.visibility).toBe("always");
-
-	const active = structuredClone(DEFAULT_SETUP) as Record<string, unknown>;
-	const settings = active.settings as Record<string, unknown>;
-	const widgets = settings.widgets as Record<string, unknown>;
-	widgets.music = {
-		...(widgets.music as Record<string, unknown>),
-		visibility: "active",
-	};
-	expect(normalizeState(active).settings.widgets.music.visibility).toBe("active");
-});
-
 test("defaults to the soft corner scale and rejects unknown scales", () => {
 	const defaults = normalizeState(null);
 	expect(defaults.settings.cornerScale).toBe("soft");
@@ -187,12 +174,7 @@ test("migrates legacy weather cards and normalizes each widget appearance locall
 	expect(normalized.settings.weather.display).toBe("expanded");
 	expect(normalized.settings.widgets).toEqual({
 		order: ["weather", "music", "market", "github"],
-		music: {
-			enabled: true,
-			appearance: "glass",
-			size: "expanded",
-			visibility: "always",
-		},
+		music: { enabled: true, appearance: "glass", size: "expanded" },
 		market: {
 			enabled: true,
 			appearance: "oled",

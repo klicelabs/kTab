@@ -36,7 +36,6 @@ import {
 	setMediaSessionOutput,
 } from "../../../lib/media-session";
 import { subscribeWidgetAction } from "../../../lib/widget-actions";
-import { useMusicSessionStore } from "../../../stores/music-session-store";
 import { useSetupStore } from "../../../stores/setup-store";
 import type { MusicAppearance, WidgetSizePreference } from "../../../types";
 import { WidgetSurface } from "./widget-surface";
@@ -384,7 +383,6 @@ export function MusicWidget() {
 	useEffect(() => {
 		if (!settings.enabled) {
 			setSession(null);
-			useMusicSessionStore.getState().setActive(false);
 			return;
 		}
 		let active = true;
@@ -396,12 +394,11 @@ export function MusicWidget() {
 			);
 			const live = sessions[0] ?? null;
 			if (!active) return;
-			useMusicSessionStore.getState().setActive(Boolean(live));
 			if (live) {
 				void rememberLastMedia(live);
 				setSession(live);
 			} else {
-				// "always" keeps the last player's cover instead of an empty grey card.
+				// Keep the last player's cover instead of an empty grey card.
 				setSession(await readLastMedia());
 			}
 		};
@@ -436,7 +433,7 @@ export function MusicWidget() {
 			ext.tabs.onActivated.removeListener(handleTabActivated);
 			ext.tabs.onRemoved.removeListener(handleTabRemoved);
 		};
-	}, [sessionTabId, settings.enabled, settings.visibility]);
+	}, [sessionTabId, settings.enabled]);
 
 	useEffect(() => {
 		if (!settings.enabled || !sessionTabId || sessionTabId < 0) return;
@@ -474,11 +471,7 @@ export function MusicWidget() {
 		};
 	}, [sessionTabId, settings.enabled]);
 
-	if (
-		!settings.enabled ||
-		(settings.visibility === "active" && !session)
-	)
-		return null;
+	if (!settings.enabled) return null;
 
 	async function control(action: MediaControlAction) {
 		if (!session || busyAction) return;

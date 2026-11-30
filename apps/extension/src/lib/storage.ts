@@ -286,8 +286,6 @@ function normalizeSettings(
 		value: unknown,
 		fallback: "compact" | "expanded",
 	) => (value === "compact" || value === "expanded" ? value : fallback);
-	const normalizeMusicVisibility = (value: unknown) =>
-		value === "active" ? value : "always";
 	const marketTickers = Array.isArray(market.tickers)
 		? market.tickers
 				.filter((ticker): ticker is string => typeof ticker === "string")
@@ -469,7 +467,6 @@ function normalizeSettings(
 				),
 				appearance: normalizeMusicAppearance(music.appearance),
 				size: normalizeWidgetSize(music.size, defaults.widgets.music.size),
-				visibility: normalizeMusicVisibility(music.visibility),
 			},
 			market: {
 				enabled: normalizeBoolean(

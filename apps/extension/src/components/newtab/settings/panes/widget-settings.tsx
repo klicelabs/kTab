@@ -34,11 +34,6 @@ const WIDGET_SIZE_OPTIONS = [
 	{ value: "expanded", label: "Expanded" },
 ] as const;
 
-const MUSIC_VISIBILITY_OPTIONS = [
-	{ value: "always", label: "Always show last cover" },
-	{ value: "active", label: "Only while audio is active" },
-] as const;
-
 const GITHUB_PALETTE_OPTIONS = [
 	{ value: "github", label: "GitHub green" },
 	{ value: "blue", label: "Blue" },
@@ -220,13 +215,6 @@ export function WidgetSettings() {
 						value={widgets.music.size}
 						options={WIDGET_SIZE_OPTIONS}
 						onChange={(size) => updateMusic({ size })}
-					/>
-					<SelectRow
-						label="When silent"
-						icon="music"
-						value={widgets.music.visibility}
-						options={MUSIC_VISIBILITY_OPTIONS}
-						onChange={(visibility) => updateMusic({ visibility })}
 					/>
 				</SettingsExpandable>
 			</SectionCard>
