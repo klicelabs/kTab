@@ -97,14 +97,13 @@ test("the overflow uses context-menu materials and corner roles, not menu pills"
 	expect(overflowSource).not.toContain("glassFieldPill");
 	expect(overflowSource).not.toContain("glassDropdown(");
 
-	// Concentric inset: panel radius minus the ROW radius (`menuControl`),
-	// read from tokens so Discreet / Soft / Rounded keep the same optical gap.
-	// Subtracting the larger `--shape-control` would let the panel curve cut
-	// into the first/last row — that is the regression this pins down.
+	// Menu inset stays at its established value: panel section radius minus
+	// the `control` radius (4 / 6 / 8px per tier). Rows use the smaller
+	// `menuControl` role for radius and corner formula, but the padding must
+	// not grow with it — that made the menus roomier than the rest of the app.
 	const inset = glassMenuInset();
 	expect(inset).toContain("--shape-section");
-	expect(inset).toContain("--shape-menu-control");
-	expect(inset).not.toContain("--shape-control");
+	expect(inset).toContain("--shape-control");
 	expect(glassMenu(true)).toContain(inset);
 	expect(glassMenu(true)).toContain(KtabShape.section);
 	expect(glassDropdownItem(true)).toContain(KtabShape.menuControl);
@@ -187,23 +186,27 @@ test("every menu surface and the real highlight use one corner formula", () => {
 	expect(motionMenuSource).not.toContain("absolute inset-0 -z-10 rounded-lg");
 });
 
-test("the concentric inset equals panel radius minus row radius in every tier", () => {
+test("the menu inset keeps its original panel-minus-control padding in every tier", () => {
 	const formula = glassMenuInset().match(
-		/var\(--shape-section,\s*([\d.]+)px\)\s*-\s*var\(--shape-menu-control,\s*([\d.]+)px\)/,
+		/var\(--shape-section,\s*([\d.]+)px\)\s*-\s*var\(--shape-control,\s*([\d.]+)px\)/,
 	);
 	expect(formula).not.toBeNull();
 	expect(Number(formula?.[1])).toBe(22);
-	expect(Number(formula?.[2])).toBe(10);
+	expect(Number(formula?.[2])).toBe(16);
 
-	// --shape-menu-control is --radius, so the row radius is radiusPx(tier).
-	// The old --control subtraction produced 4 / 6 / 8 and clipped the rows.
+	// The padding is deliberately narrower than the row radius; widening it
+	// to section - menuControl (6 / 12 / 13px) made the menus too roomy.
 	expect({
 		discreet:
-			shapePx(tierBlock("discreet"), "--shape-section") - radiusPx("discreet"),
-		soft: shapePx(softBlock(), "--shape-section") - radiusPx("soft"),
+			shapePx(tierBlock("discreet"), "--shape-section") -
+			shapePx(tierBlock("discreet"), "--shape-control"),
+		soft:
+			shapePx(softBlock(), "--shape-section") -
+			shapePx(softBlock(), "--shape-control"),
 		rounded:
-			shapePx(tierBlock("rounded"), "--shape-section") - radiusPx("rounded"),
-	}).toEqual({ discreet: 6, soft: 12, rounded: 13 });
+			shapePx(tierBlock("rounded"), "--shape-section") -
+			shapePx(tierBlock("rounded"), "--shape-control"),
+	}).toEqual({ discreet: 4, soft: 6, rounded: 8 });
 });
 
 // ---- Rendered behaviour --------------------------------------------------
@@ -368,7 +371,7 @@ test("right-click on an overflow row opens the same actions as a visible tab", a
 	expect(surface?.className).toContain(glassMenuInset());
 	const row = document.querySelector('[data-folder-row="hidden"]');
 	expect(row?.className).toContain(KtabShape.menuControl);
-	// Same leading edge as the real menu rows: 12px from the inset surface.
+	// Same leading edge as the real menu rows: the original menu padding.
 	expect(row?.className).toContain("px-3");
 	const field = document.querySelector('input[aria-label="Search folders"]');
 	expect(field?.parentElement?.className).toContain("h-9");
