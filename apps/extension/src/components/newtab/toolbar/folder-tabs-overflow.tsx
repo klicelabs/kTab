@@ -245,9 +245,9 @@ export function FolderTabsOverflow({
 				)}
 			>
 				<div className={cn("contents")}>
-					<div className="px-0 pt-0 pb-1">
+					<div className="pb-1">
 						<InputGroup
-							className={cn("h-8 w-full min-w-0", glassField(isLiquid))}
+							className={cn("h-9 w-full min-w-0", glassField(isLiquid))}
 						>
 							{/* Leading glyph. The shared InputGroup addon owns the inset, so
 							    the icon is never hand-positioned inside the field. The
@@ -255,7 +255,7 @@ export function FolderTabsOverflow({
 							    `svg:not([class*=size-])` resize rule. */}
 							<InputGroupAddon
 								align="inline-start"
-								className="py-0 pr-0.5 pl-2.5"
+								className="py-0 pr-0.5 pl-3"
 							>
 								<Icon
 									name="search"
@@ -290,7 +290,7 @@ export function FolderTabsOverflow({
 									// Horizontal padding is driven by the group's addon
 									// rules (pl-1.5 / pr-1.5), so the icon-to-text gap
 									// and the trailing button inset stay symmetric.
-									"h-8 min-w-0 py-0 text-[13px]",
+									"h-9 min-w-0 py-0 text-[13px]",
 									isLiquid
 									? cn(glassForeground(), "placeholder:text-[var(--ktab-glass-foreground-secondary)]")
 										: "text-foreground placeholder:text-muted-foreground",

@@ -13,7 +13,7 @@ import { parseHTML } from "linkedom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { FolderTabs } from "../src/components/newtab/toolbar/folder-tabs";
-import { glassDropdownItem, glassMenu } from "../src/lib/glass";
+import { glassDropdownItem, glassMenu, glassMenuInset } from "../src/lib/glass";
 import type { Folder } from "../src/types";
 
 // ---- Shared surface contract ---------------------------------------------
@@ -62,8 +62,15 @@ test("the overflow uses context-menu materials and corner roles, not menu pills"
 	expect(overflowSource).not.toContain("glassFieldPill");
 	expect(overflowSource).not.toContain("glassDropdown(");
 
+	// Concentric inset: panel radius minus row radius, read from tokens so
+	// Discreet / Soft / Rounded all keep the same optical gap to the rows.
+	const inset = glassMenuInset();
+	expect(inset).toContain("--shape-section");
+	expect(inset).toContain("--shape-control");
+	expect(glassMenu(true)).toContain(inset);
 	expect(glassMenu(true)).toContain(KtabShape.section);
 	expect(glassDropdownItem(true)).toContain(KtabShape.control);
+	expect(overflowSource).not.toContain("px-0 pt-0");
 	// Soft, Discreet and Rounded all define both roles; the helpers read the
 	// tokens instead of pinning a radius, so the panel and its rows move with
 	// the setting exactly like every other app context menu.
@@ -236,10 +243,22 @@ test("right-click on an overflow row opens the same actions as a visible tab", a
 		'[data-morph-popover-portal] [role="dialog"]',
 	);
 	expect(surface?.className).toContain("--shape-section");
+	expect(surface?.className).toContain(glassMenuInset());
 	const row = document.querySelector('[data-folder-row="hidden"]');
 	expect(row?.className).toContain("--shape-control");
+	// Same leading edge as the real menu rows: 12px from the inset surface.
+	expect(row?.className).toContain("px-3");
+	const field = document.querySelector('input[aria-label="Search folders"]');
+	expect(field?.parentElement?.className).toContain("h-9");
+	expect(field?.parentElement?.className).toContain("--shape-control");
+	expect(
+		field?.parentElement
+			?.querySelector('[data-slot="input-group-addon"]')
+			?.className.toString(),
+	).toContain("pl-3");
 	const menu = document.querySelector('[role="menu"]');
 	expect(menu?.className).toContain("--shape-section");
+	expect(menu?.className).toContain(glassMenuInset());
 
 	expect(menuLabels()).toEqual(EXPECTED_ACTIONS);
 	const overflowLabels = menuLabels();

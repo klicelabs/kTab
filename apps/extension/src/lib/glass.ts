@@ -360,8 +360,18 @@ export function glassDropdownItemPill(
  * not introduce a second glass recipe or backdrop layer.
  * Flat mode: the existing solid popover surface and elevation.
  */
+/**
+ * Menu inset that keeps a control-radius row concentric with the
+ * section-radius panel: outer radius minus inner radius. Reading both tokens
+ * makes every corner tier (Discreet / Soft / Rounded) keep the same optical
+ * gap, so the panel never cuts into the first or last row.
+ */
+export function glassMenuInset(): string {
+	return "p-[calc(var(--shape-section,22px)-var(--shape-control,16px))]";
+}
+
 export function glassMenu(isLiquid: boolean, resolvedDark = true): string {
-	const layout = cn("min-w-44 p-1", glassShape("section"));
+	const layout = cn("min-w-44", glassMenuInset(), glassShape("section"));
 
 	if (isLiquid) {
 		return cn(layout, glassMaterial(true, "menu", "dense"), glassForeground());
