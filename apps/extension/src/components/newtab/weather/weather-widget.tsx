@@ -42,6 +42,18 @@ const BASE_HEIGHT = 172;
 const BASE_COMPACT_WIDTH = 172;
 const FLOATING_HEIGHT = 400;
 
+/** Collapsed panel geometry: keep its centre on the base widget's centre. */
+export function weatherMorphGeometry(baseWidth: number, panelWidth: number) {
+	const scaleX = panelWidth > 0 ? baseWidth / panelWidth : 1;
+	const scaleY = BASE_HEIGHT / FLOATING_HEIGHT;
+	return {
+		dx: (baseWidth - panelWidth) / 2,
+		dy: (BASE_HEIGHT - FLOATING_HEIGHT) / 2,
+		scaleX,
+		scaleY,
+	};
+}
+
 // The exit curve is the time-reverse of the project's --ease-in-out, so the
 // card returns along exactly the path it grew.
 const MORPH_EASE = [0.77, 0, 0.175, 1] as const;
@@ -471,19 +483,19 @@ export function WeatherWidgetView({
 		);
 	};
 
-	// The floating panel grows from the base widget's exact bounds; both are
-	// anchored at the same top-left corner, so only the scale ratio is needed.
+	// The floating panel grows from the centre of the base widget: both start
+	// with the same centre, then scale out towards all four sides. Offsetting
+	// the collapsed box by the difference in half-widths / half-heights keeps
+	// that centre aligned while transform-origin stays at the panel's centre.
 	const viewportWidth =
 		typeof window === "undefined"
 			? Number.POSITIVE_INFINITY
 			: window.innerWidth;
 	const panelWidth = Math.min(FLOATING_WIDTH, viewportWidth - VIEWPORT_MARGIN);
-	const collapsedScaleX =
-		panelWidth > 0
-			? (expanded ? panelWidth : BASE_COMPACT_WIDTH) / panelWidth
-			: 1;
-	// Start and end at the widget itself; shift only applies to the open card.
-	const collapsedTransform = `translateX(0px) scale(${collapsedScaleX}, ${BASE_HEIGHT / FLOATING_HEIGHT})`;
+	const baseWidth = expanded ? panelWidth : BASE_COMPACT_WIDTH;
+	const { dx, dy, scaleX, scaleY } = weatherMorphGeometry(baseWidth, panelWidth);
+	const collapsedTransform = `translate(${dx}px, ${dy}px) scale(${scaleX}, ${scaleY})`;
+	// Shift only applies to the open card, to keep it inside the viewport.
 	const expandedTransform = `translateX(${shift}px) scale(1, 1)`;
 
 	return (
@@ -609,7 +621,7 @@ export function WeatherWidgetView({
 							transform: { duration: MORPH_DURATION, ease: MORPH_EASE },
 							opacity: { duration: FADE_DURATION, ease: FADE_EASE },
 						}}
-						className="absolute top-0 left-0 z-50 origin-top-left outline-none"
+						className="absolute top-0 left-0 z-50 origin-center outline-none"
 					>
 						<WidgetSurface
 							name="weather"
