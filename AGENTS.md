@@ -1,39 +1,74 @@
 # Agent Rules
 
-kTab is a local-only MV3 browser dashboard (newtab replacement). React + TypeScript + WXT, Zustand, Tailwind. Pre-launch; targets Chrome Web Store + Firefox AMO. Read current versions from the package manifests and `wxt.config.ts`.
+kTab is a local-only MV3 browser dashboard (newtab replacement), pre-launch for Chrome Web Store and Firefox AMO. `apps/extension` is the product: React 19.2.4, TypeScript 5.9.3, WXT 0.20.27, Zustand 5, Tailwind 4.3.2, Base UI 1.6 and motion 13.2. Bun 1.3.13 drives the workspace through Turborepo 2.10.2; Biome 2.5 is the root linter. Manifests and `wxt.config.ts` are the version source of truth — read them instead of trusting this summary.
 
-## Stack
+## Setup and map
 
-React/react-dom 19.2.4, zustand ^5.0.0, motion ^13.2.0, Base UI ^1.6.0, tailwind 4.3.2, typescript 5.9.3, wxt 0.20.27, bun 1.3.13, turbo 2.10.2, Biome (root). No test runner dependency — `bun test` is builtin.
+- From the root: `bun install --frozen-lockfile` (Bun version pinned in `package.json`).
+- `apps/extension/` — `entrypoints/` (newtab, popup, background worker), `src/` (components, stores, lib, hooks, services, styles), `scripts/` (product tests and bench harnesses).
+- `packages/ui/` — shared primitives, theme tokens and corner geometry; `packages/db/` — empty Drizzle scaffold; `packages/env/` and `packages/config/` — shared config.
+- `apps/web/` — Next.js landing page. `apps/fumadocs/` — docs site. `docs/` — PRODUCT.md, ARCHITECTURE.md, DECISIONS.md and `perf/` only.
 
 ## Commands
 
-Run in `apps/extension/`:
+Run from `apps/extension/`:
 
-- `bun run dev` — WXT dev, port 5555 strict. `bun run dev:firefox` for Firefox.
-- `bun run build` — Chrome production build to `.output/chrome-mv3`. Before performance measurements, preserve existing release archives, then use `bunx wxt clean` and rebuild.
-- `bun run compile` — `tsc --noEmit`. Must pass before commit.
-- `bun test --isolate scripts/` — product tests (`bun:test`), with each file's globals isolated. Must pass before commit.
-- `bun run zip` — Chrome store artifact. `bun run zip:firefox` for AMO; it creates both `ktab-<version>-firefox.zip` and `ktab-<version>-sources.zip` under `.output`. Submit both files to Firefox AMO.
+- `bun run dev` — WXT dev on strict port 5555; load `.output/chrome-mv3-dev` unpacked. `bun run dev:firefox` for Firefox.
+- `bun run build` — Chrome MV3 production build to `.output/chrome-mv3`. Before a performance measurement, preserve existing release archives, run `bunx wxt clean`, then rebuild.
+- `bun run compile` — `tsc --noEmit`.
+- `bun run zip` / `bun run zip:firefox` — store artifacts. Firefox creates both `ktab-<version>-firefox.zip` and `ktab-<version>-sources.zip` under `.output`; AMO needs both.
 
-Run at root: `bun run check` (read-only Biome); `bun run check:write` applies formatting/fixes intentionally. Existing lint debt is not a passing check: report it and keep cleanup scoped. There is no `bun run check` or `bun run test` inside `apps/extension`.
+From the root: `bun run check` (read-only Biome) and `bun run check:write` (applies fixes intentionally). There is no `check` or `test` script inside `apps/extension`.
+
+## Testing
+
+- Product tests live in `apps/extension/scripts/verify-*.test.ts` and run with `bun test --isolate scripts/` (`bun:test` is built into Bun; no test-runner dependency). Each file's globals stay isolated.
+- Add a behavior test for every new feature and every fixed regression.
+- `scripts/bench-*.mjs` are diagnostic benchmarks, not tests or CI; see `apps/extension/scripts/README.md`.
+- `compile`, product tests and the Chrome build must pass before committing product changes. Run `git diff --check` too. Report failures accurately; existing Biome debt stays reported and cleanup stays scoped to the task. GitHub's `extension-checks` job repeats compile, tests and the Chrome build.
 
 ## Dev output freshness
 
-- After product code changes, ensure both Chrome outputs are current: `apps/extension/.output/chrome-mv3` and `apps/extension/.output/chrome-mv3-dev`. Documentation-only changes do not need another product build.
-- Refresh production output with `bun run build` from `apps/extension/`. Refresh dev output with `bun run dev` from the same directory, wait for its successful build, and let its watcher rebuild after source changes.
-- Keep the dev server running between tasks on strict port 5555; if it is stopped, start it hidden and wait for the initial build. Leave it running when the task ends. Both directories are generated, ignored, and must not be committed. The separate legacy-looking `apps/extension/dev/.output` is not produced by these commands.
+- After product code changes, refresh both Chrome outputs: `.output/chrome-mv3` with `bun run build` and `.output/chrome-mv3-dev` with `bun run dev` (wait for the first build, leave the watcher running). Documentation-only changes need no product build.
+- Keep the dev server running between tasks; restart it hidden if stopped. Both output directories are generated, ignored and never committed. The legacy-looking `apps/extension/dev/.output` is not produced by these commands.
 
-## Directory map
+## UI rules
 
-- `apps/extension/` — the product. `entrypoints/` (newtab, popup, background worker), `src/` (components, stores, lib, hooks, services, styles), `scripts/` (verify-*.test.ts + bench harnesses).
-- `apps/web/` — Next.js (backend/landing target, unused). `apps/fumadocs/` — docs site.
-- `packages/ui/` — shared primitives. `packages/db/` — empty Drizzle scaffold. `packages/env/`, `packages/config/` — shared config.
-- `docs/` — PRODUCT, ARCHITECTURE, DECISIONS, perf/. Nothing else belongs there.
+- Squircle geometry for every rounded surface: use a `KtabShape` role from `packages/ui/src/lib/shapes.ts` or `.ktab-squircle`. They pair `corner-shape: squircle` with the calibrated `--shape-*-fallback` for engines without support for it. Put new radii in the shared `--shape-*` scale instead of ad-hoc `rounded-*` values. True capsules and circles (toolbar pills, `rounded-full`) remain the documented exceptions in `shapes.ts`.
+- In `apps/extension` only, keep the default arrow cursor on every element — buttons, links, tiles, menu rows and text fields included. `tokens.css` enforces it globally; `cursor: pointer` is the one style that must never appear. The landing page and docs do not carry this rule.
+
+## Workflow
+
+1. Inspect `git status`, the current branch and worktrees before editing. Stage explicit paths; preserve unrelated work and other threads' files.
+2. Isolate each task in a short-lived branch from approved `main`: `feat/`, `fix/`, `chore/`, `docs/`, `perf/`, `polish/` or `refactor/` plus a short English name. Branch from another task's head only for a declared dependency, and merge in dependency order. Use a worktree only for genuinely concurrent work; prefer the native worktree tool, verify the directory is ignored, and clean it up in the same task. `probe/` and `perf/probe-*` are temporary and never merge.
+3. Keep at most two task branches open: one being worked on and one awaiting João's review. Before starting a third, finish, merge or park one. Parked work goes to an `archive/` or `checkpoint/` tag and its branch is deleted — the tag is the memory, the branch list stays readable.
+4. Commit in focused Conventional Commits in English (`feat|fix|ui|refactor|i18n|chore|docs|perf(<scope>): <description>`, present tense, under 72 chars, no emojis). Run the checks in Testing before each commit.
+5. Present the branch, commits, behavior change, checks and limitations, then wait for João's explicit approval. Passing checks or an approved plan is not merge approval; material new changes need renewed review.
+6. A task is done when its approved branch is merged into `main`, verified and deleted — or deliberately parked as a tag. Finish that in the same session instead of leaving reviewed work in a branch. Pushes, releases and store submissions follow João's authorization.
+
+## Release
+
+Routine tasks update Chrome builds only. Keep the current version; create no ZIP, tag, version bump or store submission until João explicitly authorizes a release. Firefox builds are requested when needed for cross-browser validation or release.
+
+For an authorized release:
+
+1. Bump semver in `apps/extension/package.json`.
+2. Tag `vX.Y.Z` with an annotated message.
+3. `bun run zip` and `bun run zip:firefox`.
+4. Submit both Firefox archives plus the Chrome ZIP to CWS and AMO.
+5. `git push origin main --tags`.
+6. After verifying the new archives, remove older local extension/source ZIPs, per João's preference. Published store versions change only when explicitly requested.
+
+## Guardrails
+
+- Keep generated outputs, browser data, benchmark results, local agent state, `.env` files and secrets out of commits. `CONTRIBUTING.md` holds the human contributor flow and public-release checklist.
+- Run builds outside any sandbox; the extension loads from `.output/`.
+- Never run `git repack`, `git gc` or `git prune` in this repository — destructive cleanup can take `.git/objects` with it.
+- Origin is `klicelabs/ktab`, not the old fork; no force-push.
 
 ## Docs
 
-Reference, not required reading. Consult on demand.
+Reference, not required reading. Reach for these only when the question matches:
 
 | Question | File |
 |---|---|
@@ -41,41 +76,3 @@ Reference, not required reading. Consult on demand.
 | Stack, data model, storage, MV3 specifics | `docs/ARCHITECTURE.md` |
 | Open decisions (backend, AI, billing, budget, i18n) | `docs/DECISIONS.md` |
 | Performance history and constraints | `docs/perf/diagnosis.md` |
-
-## UI rules
-
-- Always the default arrow cursor, on everything — never `cursor: pointer` (buttons, links, tiles, menu rows and text fields included). This is João's standing rule; `tokens.css` enforces it globally.
-
-## Workflow
-
-1. Inspect `git status`, the active branch and pending work before editing. Preserve unrelated work; stage explicit paths. Commit completed prior work only when authorized. Never use `git add .` to collect other tasks.
-2. Create a new branch for every task before editing: `feat/`, `fix/`, `chore/`, `docs/`, `perf/`, `polish/`, or `refactor/` plus a short English name. Start from approved `main`. When a task depends on an unmerged task, branch from its committed head, state the dependency, and merge in dependency order. Independent concurrent tasks use separate worktrees. Temporary `probe/` and `perf/probe-*` branches never merge.
-3. Keep one task per branch and commits focused. Conventional Commits in English: `feat|fix|ui|refactor|i18n|chore|docs|perf(<scope>): <description>`, present tense, <72 chars, no emojis.
-4. Before committing product changes, run `bun test --isolate scripts/`, `bun run compile`, and `bun run build` from `apps/extension/`; inspect the diff and `git diff --check`. Add meaningful behavior tests for new functionality or regressions. Refresh the dev output and leave its watcher on strict port 5555. Report any failing check accurately. The GitHub `extension-checks` job repeats compile, tests and Chrome build.
-5. Present the concrete branch, commit(s), behavior changes, checks and limitations for review. Wait for João's explicit approval of that result before merging. An agent's own review, passing tests, or approval of a plan is not merge approval. New material changes require renewed review.
-6. After approval, merge the reviewed head into `main`, verify the merge result and required checks, then delete only the merged task branch. Pushes, releases and store submissions follow the user's authorization; no force-push.
-
-Generated outputs, browser data, benchmark results, local agent state and secrets stay out of commits. See `CONTRIBUTING.md` for the human contributor flow and public-release checklist.
-
-## Release
-
-Routine tasks update Chrome builds only. Keep the existing version; create no ZIP, tag, version bump or store submission until João explicitly requests or authorizes a release. Firefox builds are requested when needed for cross-browser validation or release.
-
-For an authorized release:
-
-1. Bump semver in `apps/extension/package.json`.
-2. `git tag -a vX.Y.Z -m "..."`.
-3. `bun run zip` (+ `:firefox`).
-4. Submit CWS + AMO.
-5. `git push origin main --tags`.
-6. After verifying the new archives, remove older local extension/source ZIPs, per João's preference. Published store versions are changed only when explicitly requested.
-
-## Env traps
-
-- Never run `git repack`, `gc`, or `prune`. If `CODEBUDDY_SAFE_DELETE_ENABLED=1`, deletions route to Recycle Bin and can empty `.git/objects`.
-- Builds must run outside any sandbox; the extension loads from `.output/`.
-- Origin is `klicelabs/ktab`, not the old fork. No force-push.
-
-## Benchmark scripts
-
-`apps/extension/scripts/bench-*.mjs` are diagnostic tooling — not tests, not CI, not maintained as a suite. See `apps/extension/scripts/README.md`.
