@@ -1,6 +1,6 @@
 "use client";
 
-import { ktabShape } from "@ktab/ui/lib/shapes";
+import { Copy, PanelLeft, Plus, Share, ShieldCheck } from "lucide-react";
 import { motion } from "motion/react";
 import { type CSSProperties, useEffect, useState } from "react";
 
@@ -90,7 +90,7 @@ export function Hero() {
 
 				<h1
 					id="hero-title"
-					className="wake mx-auto mt-5 text-center font-heading font-semibold text-3xl leading-[1.12] tracking-tight sm:text-4xl md:text-5xl"
+					className="wake mx-auto mt-6 text-balance text-center font-heading font-semibold text-3xl leading-[1.12] tracking-tight sm:text-4xl md:text-5xl"
 					style={{ "--wake-delay": "0.06s" } as CSSProperties}
 				>
 					The start page <br className="max-sm:hidden" />
@@ -99,7 +99,7 @@ export function Hero() {
 
 				{/* The subhead stays narrower than the headline's longest line. */}
 				<p
-					className="wake mx-auto mt-4 max-w-[52ch] text-center text-(--landing-muted) text-lg leading-[1.6]"
+					className="wake mx-auto mt-4 max-w-[52ch] text-pretty text-center text-(--landing-muted) text-lg leading-[1.6]"
 					style={{ "--wake-delay": "0.12s" } as CSSProperties}
 				>
 					kTab replaces the blank new tab with a fast, intentional space for
@@ -168,7 +168,7 @@ export function Hero() {
 					className="wake mt-4 flex flex-col items-center gap-2.5"
 					style={{ "--wake-delay": "0.22s" } as CSSProperties}
 				>
-					<p className="flex flex-wrap items-center justify-center gap-x-1.5 text-(--landing-muted) text-[12.5px]">
+					<p className="flex flex-wrap items-center justify-center gap-x-1.5 text-(--landing-muted) text-[13px]">
 						{/* Five filled stars, drawn in SVG so no system font can fall
 						    back to an outline glyph. The viewBox is 1:1 with the rendered
 						    12px height and the stars step by 12 integer units, so every
@@ -199,7 +199,7 @@ export function Hero() {
 					</p>
 					<ul
 						aria-label="Supported browsers"
-						className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-(--landing-muted) text-[12.5px]"
+						className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-(--landing-muted) text-[13px]"
 					>
 						{PLATFORMS.map((platform) => (
 							<li key={platform.id} className="flex items-center gap-1.5">
@@ -218,7 +218,10 @@ export function Hero() {
 					</ul>
 				</div>
 
-				{/* The real product, peeking at the fold. */}
+				{/* The real product, in a Safari window, peeking at the fold. The
+				    chrome is drawn to macOS proportions — a 52px toolbar, 12px
+				    traffic lights 8px apart, the address in a centered pill — and
+				    the page fills the body edge to edge. */}
 				<figure
 					className="wake-scale relative mx-auto mt-12 w-full max-w-[calc(100vw-(2*var(--landing-gutter)))]"
 					style={
@@ -229,18 +232,48 @@ export function Hero() {
 					}
 				>
 					<div
-						className={`overflow-hidden ring-1 ring-white/12 ${ktabShape("panel")}`}
+						className="overflow-hidden rounded-[10px] bg-[#2a2a2c]"
 						style={{ boxShadow: "var(--elevation-dialog)" }}
 					>
-						{/* biome-ignore lint/performance/noImgElement: real screenshot in a stage composition */}
-						<img
-							src="/shots/visual-cards-app.png"
-							alt="The kTab dashboard: a glass toolbar with folders, the clock and greeting, search, app icons, and cards with real page screenshots on a nebula wallpaper."
-							width={1274}
-							height={782}
-							className="block h-auto w-full"
-							draggable={false}
-						/>
+						<div className="relative h-[52px] bg-[#2a2a2c] px-4">
+							<div className="flex h-full items-center gap-4">
+								<div className="flex items-center gap-2">
+									<span className="size-3 rounded-full bg-[#ff5f57] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.12)]" />
+									<span className="size-3 rounded-full bg-[#febc2e] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.12)]" />
+									<span className="size-3 rounded-full bg-[#28c840] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.12)]" />
+								</div>
+								<PanelLeft aria-hidden className="size-4 text-white/50" />
+							</div>
+							<div className="absolute top-1/2 left-1/2 flex h-7 w-[min(46%,520px)] -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-1.5 rounded-full bg-white/[0.08] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]">
+								<ShieldCheck
+									aria-hidden
+									className="size-3 shrink-0 text-white/40"
+								/>
+								<span className="truncate text-[12px] text-white/55">
+									github.com/klicelabs/kTab
+								</span>
+							</div>
+							<div className="absolute top-1/2 right-4 flex -translate-y-1/2 items-center gap-4 text-white/50">
+								<Share aria-hidden className="size-4" />
+								<Plus aria-hidden className="size-4" />
+								<Copy aria-hidden className="size-4" />
+							</div>
+						</div>
+						<div className="relative border-white/[0.08] border-t">
+							{/* biome-ignore lint/performance/noImgElement: real screenshot in a stage composition */}
+							<img
+								src="/shots/visual-cards-app.avif"
+								alt="The kTab dashboard in a Safari window: a glass toolbar with folders, the clock and greeting, search, app icons, and cards with real page screenshots on a nebula wallpaper."
+								width={1274}
+								height={782}
+								className="block h-auto w-full"
+								draggable={false}
+							/>
+							<div
+								aria-hidden
+								className="pointer-events-none absolute inset-0 shadow-[inset_0_0_0_1px_oklch(1_0_0/0.08)]"
+							/>
+						</div>
 					</div>
 				</figure>
 			</div>
