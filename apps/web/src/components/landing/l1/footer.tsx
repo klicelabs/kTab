@@ -8,8 +8,8 @@ const navigation = [
 	{ name: "Features", href: "/#feature-modern-teams" },
 	{ name: "What's New", href: "/whats-new" },
 	{ name: "Blog", href: "/blog" },
-	{ name: "Pricing", href: "/#pricing" },
-	{ name: "FAQ", href: "/#faq" },
+	{ name: "Pricing", href: "/pricing" },
+	{ name: "FAQ", href: "/faq" },
 ] as const;
 
 export function LandingFooter() {

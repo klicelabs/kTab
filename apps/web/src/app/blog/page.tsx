@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
-import { ComingSoon } from "@/components/landing/coming-soon";
+import { LandingEmptyPage } from "@/components/landing/l1/empty-page";
+import { LandingPageShell } from "@/components/landing/l1/page-shell";
 
 export const metadata: Metadata = {
 	title: "Blog — kTab",
@@ -10,9 +11,12 @@ export const metadata: Metadata = {
 
 export default function BlogPage() {
 	return (
-		<ComingSoon
-			title="Blog"
-			description="Notes on building a calm, local-first browser dashboard. The blog opens with the first public release."
-		/>
+		<LandingPageShell>
+			<LandingEmptyPage
+				title="Blog"
+				description="Notes on building a calm, local-first browser dashboard."
+				emptyTitle="The blog opens with the first public release."
+			/>
+		</LandingPageShell>
 	);
 }

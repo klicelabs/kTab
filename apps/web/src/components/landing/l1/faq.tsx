@@ -56,15 +56,17 @@ const categories = [
 	},
 ];
 
-export function FAQ() {
+export function FAQ({ headerTag = "h2" }: { headerTag?: "h1" | "h2" }) {
+	const Heading = headerTag;
+
 	return (
 		<section id="faq" className="py-28 lg:py-32">
 			<div className="container max-w-5xl">
 				<div className="mx-auto grid gap-16 lg:grid-cols-2">
 					<div className="space-y-4">
-						<h2 className="text-2xl tracking-tight md:text-4xl lg:text-5xl">
+						<Heading className="text-2xl tracking-tight md:text-4xl lg:text-5xl">
 							Got questions?
-						</h2>
+						</Heading>
 						<p className="max-w-md text-muted-foreground leading-snug lg:mx-auto">
 							If you can't find what you're looking for,{" "}
 							<a

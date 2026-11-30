@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
-import { ComingSoon } from "@/components/landing/coming-soon";
+import { LandingEmptyPage } from "@/components/landing/l1/empty-page";
+import { LandingPageShell } from "@/components/landing/l1/page-shell";
 
 export const metadata: Metadata = {
 	title: "What's new — kTab",
@@ -10,9 +11,12 @@ export const metadata: Metadata = {
 
 export default function WhatsNewPage() {
 	return (
-		<ComingSoon
-			title="What's new"
-			description="Every improvement to kTab, documented as it ships. The changelog opens with the first public release."
-		/>
+		<LandingPageShell>
+			<LandingEmptyPage
+				title="What's new"
+				description="Every improvement to kTab, documented as it ships."
+				emptyTitle="The changelog opens with the first public release."
+			/>
+		</LandingPageShell>
 	);
 }

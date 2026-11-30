@@ -1,18 +1,18 @@
 import type { Metadata } from "next";
 
-import { ComingSoon } from "@/components/landing/coming-soon";
+import { LandingPageShell } from "@/components/landing/l1/page-shell";
+import { Pricing } from "@/components/landing/l1/pricing";
 
 export const metadata: Metadata = {
 	title: "Pricing — kTab",
 	description:
-		"kTab is free. The pricing page documents what that means when the first public release ships.",
+		"kTab is free and local. Here is what that means today, and what may come later.",
 };
 
 export default function PricingPage() {
 	return (
-		<ComingSoon
-			title="Pricing"
-			description="kTab is free. This page documents what that means when the first public release ships."
-		/>
+		<LandingPageShell>
+			<Pricing variant="page" />
+		</LandingPageShell>
 	);
 }

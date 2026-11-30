@@ -66,16 +66,21 @@ const buttonBase =
 const buttonDefault = "bg-primary text-primary-foreground";
 const buttonOutline = "border-border border";
 
-export function Pricing() {
+export function Pricing({
+	variant = "section",
+}: {
+	variant?: "section" | "page";
+}) {
 	const [showPlanned, setShowPlanned] = useState(true);
+	const Heading = variant === "page" ? "h1" : "h2";
 
 	return (
 		<section id="pricing" className="py-28 lg:py-32">
 			<div className="container max-w-5xl">
 				<div className="space-y-4 text-center">
-					<h2 className="text-2xl tracking-tight md:text-4xl lg:text-5xl">
+					<Heading className="text-2xl tracking-tight md:text-4xl lg:text-5xl">
 						Pricing
-					</h2>
+					</Heading>
 					<p className="mx-auto max-w-xl text-balance text-muted-foreground leading-snug">
 						kTab is free and local. Here is what that means today, and what may
 						come later.

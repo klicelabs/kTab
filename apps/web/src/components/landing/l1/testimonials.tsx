@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@ktab/ui/lib/utils";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import Image from "next/image";
 import { useRef } from "react";
@@ -28,7 +29,7 @@ const items = [
 	{ title: "Ready in a second", image: "/l1/testimonials/kundo-marta.webp" },
 ];
 
-export function Testimonials() {
+export function Testimonials({ bleed = true }: { bleed?: boolean }) {
 	const trackRef = useRef<HTMLDivElement | null>(null);
 
 	const slide = (direction: 1 | -1) => {
@@ -61,7 +62,12 @@ export function Testimonials() {
 						</a>
 					</div>
 
-					<div className="relative mt-8 -mr-[max(3rem,calc((100vw-80rem)/2+3rem))] md:mt-12 lg:mt-20">
+					<div
+						className={cn(
+							"relative mt-8 md:mt-12 lg:mt-20",
+							bleed && "-mr-[max(3rem,calc((100vw-80rem)/2+3rem))]",
+						)}
+					>
 						<div
 							ref={trackRef}
 							className="scrollbar-none flex snap-x gap-4 overflow-x-auto pb-2"

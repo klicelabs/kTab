@@ -4,6 +4,7 @@ import { cn } from "@ktab/ui/lib/utils";
 import { Menu, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { GITHUB_URL } from "@/lib/install";
@@ -16,11 +17,44 @@ import { GITHUB_URL } from "@/lib/install";
 const NAV_ITEMS = [
 	{ label: "What's New", href: "/whats-new" },
 	{ label: "Blog", href: "/blog" },
-	{ label: "Pricing", href: "/#pricing" },
-	{ label: "FAQ", href: "/#faq" },
+	{ label: "Pricing", href: "/pricing" },
+	{ label: "FAQ", href: "/faq" },
 ] as const;
 
+/**
+ * The kTab lockup: the symbol sits directly on the navbar, with no plate or
+ * container, so the mark and the wordmark read as one object.
+ */
+function Wordmark() {
+	return (
+		<span className="flex items-center gap-1.5">
+			{/* biome-ignore lint/performance/noImgElement: fixed-size brand mark */}
+			<img
+				src="/brand/ktab-symbol.svg"
+				alt=""
+				width={28}
+				height={24}
+				className="h-6 w-auto shrink-0"
+				draggable={false}
+			/>
+			<span className="font-medium font-sans text-[24px] leading-none tracking-[-0.05em]">
+				kTab
+			</span>
+		</span>
+	);
+}
+
+/** One source for the navbar's current-page treatment, shared by both maps. */
+function navItemState(pathname: string, href: string) {
+	const active = pathname === href;
+	return {
+		current: active ? ("page" as const) : undefined,
+		tone: active ? "font-medium text-foreground" : "text-foreground/80",
+	};
+}
+
 export function LandingNav() {
+	const pathname = usePathname();
 	const [menuOpen, setMenuOpen] = useState(false);
 	const menuButtonRef = useRef<HTMLButtonElement | null>(null);
 
@@ -45,30 +79,36 @@ export function LandingNav() {
 				<Link
 					href="/"
 					aria-label="kTab home"
+					aria-current={pathname === "/" ? "page" : undefined}
 					className="flex shrink-0 items-center text-foreground"
 				>
-					<span className="font-medium font-sans text-[24px] leading-none tracking-[-0.05em]">
-						kTab
-					</span>
+					<Wordmark />
 				</Link>
 
 				<div className="flex items-center gap-8">
-					{NAV_ITEMS.map((item) => (
-						<Link
-							key={item.href}
-							href={item.href}
-							className="text-foreground/80 text-sm transition-opacity duration-150 hover:opacity-70"
-						>
-							{item.label}
-						</Link>
-					))}
+					{NAV_ITEMS.map((item) => {
+						const state = navItemState(pathname, item.href);
+						return (
+							<Link
+								key={item.href}
+								href={item.href}
+								aria-current={state.current}
+								className={cn(
+									"text-sm transition-opacity duration-150 hover:opacity-70",
+									state.tone,
+								)}
+							>
+								{item.label}
+							</Link>
+						);
+					})}
 				</div>
 
 				<a
 					href={GITHUB_URL}
 					target="_blank"
 					rel="noreferrer"
-					className="landing-shadow-3xl inline-flex h-9 items-center rounded-full bg-foreground px-4 font-medium text-background text-sm transition-opacity duration-150 hover:opacity-90"
+					className="inline-flex h-9 items-center rounded-full bg-foreground px-4 font-medium text-background text-sm transition-opacity duration-150 hover:opacity-90"
 				>
 					Get kTab
 				</a>
@@ -78,10 +118,13 @@ export function LandingNav() {
 				aria-label="Main, mobile"
 				className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-6 py-5 md:hidden"
 			>
-				<Link href="/" aria-label="kTab home" className="text-foreground">
-					<span className="font-medium font-sans text-[24px] leading-none tracking-[-0.05em]">
-						kTab
-					</span>
+				<Link
+					href="/"
+					aria-label="kTab home"
+					aria-current={pathname === "/" ? "page" : undefined}
+					className="text-foreground"
+				>
+					<Wordmark />
 				</Link>
 				<button
 					ref={menuButtonRef}
@@ -106,19 +149,23 @@ export function LandingNav() {
 						transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
 						className="absolute inset-x-3 top-18 z-30 flex flex-col gap-1 rounded-2xl border bg-background/95 p-4 shadow-lg backdrop-blur-md"
 					>
-						{NAV_ITEMS.map((item) => (
-							<Link
-								key={item.href}
-								href={item.href}
-								onClick={() => setMenuOpen(false)}
-								className={cn(
-									"rounded-md px-3 py-2.5 font-medium text-base text-foreground",
-									"hover:bg-muted/60",
-								)}
-							>
-								{item.label}
-							</Link>
-						))}
+						{NAV_ITEMS.map((item) => {
+							const state = navItemState(pathname, item.href);
+							return (
+								<Link
+									key={item.href}
+									href={item.href}
+									aria-current={state.current}
+									onClick={() => setMenuOpen(false)}
+									className={cn(
+										"rounded-md px-3 py-2.5 text-base hover:bg-muted/60",
+										state.tone,
+									)}
+								>
+									{item.label}
+								</Link>
+							);
+						})}
 						<a
 							href={GITHUB_URL}
 							target="_blank"
