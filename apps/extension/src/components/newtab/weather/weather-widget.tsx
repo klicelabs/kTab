@@ -5,7 +5,6 @@ import {
 	type KeyboardEvent,
 	type MouseEvent,
 	useEffect,
-	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -42,6 +41,8 @@ const BASE_HEIGHT = 172;
 const BASE_COMPACT_WIDTH = 172;
 const FLOATING_HEIGHT = 400;
 
+type MorphOffset = { x: number; y: number };
+
 /** Collapsed panel geometry: keep its centre on the base widget's centre. */
 export function weatherMorphGeometry(baseWidth: number, panelWidth: number) {
 	const scaleX = panelWidth > 0 ? baseWidth / panelWidth : 1;
@@ -51,6 +52,51 @@ export function weatherMorphGeometry(baseWidth: number, panelWidth: number) {
 		dy: (BASE_HEIGHT - FLOATING_HEIGHT) / 2,
 		scaleX,
 		scaleY,
+	};
+}
+
+/**
+ * Translate that puts the forecast panel's centre on the widget's centre,
+ * clamped so the card stays inside the viewport. Both morph states use it, so
+ * the centre never moves during the animation.
+ */
+export function weatherViewportOffset(
+	anchor: DOMRect,
+	panelWidth: number,
+	panelHeight: number,
+	viewportWidth: number,
+	viewportHeight: number,
+): MorphOffset {
+	const centreX = anchor.left + anchor.width / 2;
+	const centreY = anchor.top + anchor.height / 2;
+	const clamp = (value: number, min: number, max: number) =>
+		max <= min ? min : Math.min(Math.max(value, min), max);
+	return {
+		x:
+			clamp(
+				centreX - panelWidth / 2,
+				VIEWPORT_MARGIN,
+				viewportWidth - VIEWPORT_MARGIN - panelWidth,
+			) - anchor.left,
+		y:
+			clamp(
+				centreY - panelHeight / 2,
+				VIEWPORT_MARGIN,
+				viewportHeight - VIEWPORT_MARGIN - panelHeight,
+			) - anchor.top,
+	};
+}
+
+/** The two morph states share one translate, so scaling grows about one centre. */
+export function weatherMorphTransforms(
+	offset: MorphOffset,
+	scaleX: number,
+	scaleY: number,
+) {
+	const translate = `translate(${offset.x}px, ${offset.y}px)`;
+	return {
+		collapsed: `${translate} scale(${scaleX}, ${scaleY})`,
+		expanded: `${translate} scale(1, 1)`,
 	};
 }
 
@@ -157,7 +203,13 @@ export function WeatherWidgetView({
 	const canAnimate = useWeatherMotionAllowed();
 	const [now, setNow] = useState(() => new Date());
 	const [floating, setFloating] = useState(false);
-	const [shift, setShift] = useState(0);
+	const [morphOffset, setMorphOffset] = useState<MorphOffset | null>(null);
+	const viewportWidth =
+		typeof window === "undefined" ? Number.POSITIVE_INFINITY : window.innerWidth;
+	const panelWidth = Math.min(
+		FLOATING_WIDTH,
+		viewportWidth - VIEWPORT_MARGIN * 2,
+	);
 	const [selectedDate, setSelectedDate] = useState<string | null>(null);
 	const anchorRef = useRef<HTMLDivElement>(null);
 	const panelRef = useRef<HTMLDivElement>(null);
@@ -176,23 +228,6 @@ export function WeatherWidgetView({
 		restoreFocusRef.current = true;
 		setFloating(false);
 	};
-
-	// Keep the floating card anchored to the widget without pushing the layout.
-	useLayoutEffect(() => {
-		const anchor = anchorRef.current;
-		if (!floating || !anchor) {
-			setShift(0);
-			return;
-		}
-		const { left } = anchor.getBoundingClientRect();
-		const overflow =
-			left + FLOATING_WIDTH - (window.innerWidth - VIEWPORT_MARGIN);
-		setShift(
-			overflow > 0
-				? -Math.min(overflow, Math.max(0, left - VIEWPORT_MARGIN))
-				: 0,
-		);
-	}, [floating]);
 
 	useEffect(() => {
 		if (!floating) return;
@@ -277,20 +312,37 @@ export function WeatherWidgetView({
 	}
 	const secondaryInk = "dashboard-widget-muted";
 
+	// Measure before opening so the first animation frame already has the
+	// final centre; changing it after mount would move the card mid-morph.
+	const openFloating = () => {
+		const anchor = anchorRef.current;
+		setMorphOffset(
+			anchor
+				? weatherViewportOffset(
+						anchor.getBoundingClientRect(),
+						panelWidth,
+						FLOATING_HEIGHT,
+						window.innerWidth,
+						window.innerHeight,
+					)
+				: null,
+		);
+		setFloating(true);
+	};
 	const toggleFloating = (event: MouseEvent<HTMLElement>) => {
 		if ((event.target as HTMLElement).closest("button")) return;
 		if (floating) {
 			closeFloating();
 			return;
 		}
-		setFloating(true);
+		openFloating();
 	};
 	const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
 		if (event.target !== event.currentTarget) return;
 		if (event.key !== "Enter" && event.key !== " ") return;
 		event.preventDefault();
 		if (floating) closeFloating();
-		else setFloating(true);
+		else openFloating();
 	};
 
 	// The panel's own pointerdown runs before the window dismisses an open
@@ -483,20 +535,12 @@ export function WeatherWidgetView({
 		);
 	};
 
-	// The floating panel grows from the centre of the base widget: both start
-	// with the same centre, then scale out towards all four sides. Offsetting
-	// the collapsed box by the difference in half-widths / half-heights keeps
-	// that centre aligned while transform-origin stays at the panel's centre.
-	const viewportWidth =
-		typeof window === "undefined"
-			? Number.POSITIVE_INFINITY
-			: window.innerWidth;
-	const panelWidth = Math.min(FLOATING_WIDTH, viewportWidth - VIEWPORT_MARGIN);
+	// Both morph states share one centre-aligned translate, so the panel scales
+	// out towards all four sides from the widget's centre and back on close.
 	const baseWidth = expanded ? panelWidth : BASE_COMPACT_WIDTH;
 	const { dx, dy, scaleX, scaleY } = weatherMorphGeometry(baseWidth, panelWidth);
-	const collapsedTransform = `translate(${dx}px, ${dy}px) scale(${scaleX}, ${scaleY})`;
-	// Shift only applies to the open card, to keep it inside the viewport.
-	const expandedTransform = `translateX(${shift}px) scale(1, 1)`;
+	const { collapsed: collapsedTransform, expanded: expandedTransform } =
+		weatherMorphTransforms(morphOffset ?? { x: dx, y: dy }, scaleX, scaleY);
 
 	return (
 		<div ref={anchorRef} className="relative flex shrink-0">
