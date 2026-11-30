@@ -1,17 +1,18 @@
+"use client";
+
 import { cn } from "@ktab/ui/lib/utils";
+import { motion, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
-import { SectionHeading } from "./section-heading";
-import { IconsDemo } from "./stage/demos/icons-demo";
-import { ImportDemo } from "./stage/demos/import-demo";
-import { RestDemo } from "./stage/demos/rest-demo";
-import { SaveDemo } from "./stage/demos/save-demo";
-import { SearchDemo } from "./stage/demos/search-demo";
-import { SwitcherDemo } from "./stage/demos/switcher-demo";
+import {
+	SavePreview,
+	SearchPreview,
+	WallpaperPreview,
+} from "./stage/demos/bento-previews";
+import { FolderScene } from "./stage/demos/folder-scene";
 
 /**
- * The feature bento. Every tile demonstrates one real behavior; the
- * dark tile is the switcher, because dark glass is that feature's
- * actual material.
+ * Five features, five different pictures. Folders lead; the other tiles
+ * contrast UI, photography and a statement instead of repeating windows.
  */
 export function FeaturesBento() {
 	return (
@@ -21,73 +22,52 @@ export function FeaturesBento() {
 			aria-labelledby="features-title"
 		>
 			<div className="mx-auto w-full max-w-(--landing-container) px-(--landing-gutter)">
-				<SectionHeading
-					eyebrow="Features"
-					title="Small surface, considered everywhere."
-					description="Everything below ships in the extension today."
-					id="features-title"
-				/>
+				<div className="max-w-[680px]">
+					<h2 id="features-title" className="landing-h2 text-foreground">
+						Less hunting. More finding.
+					</h2>
+					<p className="landing-lede mt-5 max-w-[48ch]">
+						Your everyday pages, organized your way and ready when a new tab
+						opens.
+					</p>
+				</div>
 
-				<div className="mt-12 grid gap-4 md:grid-cols-3">
+				<div className="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
 					<BentoTile
+						title="A place for every page."
+						body="Drag cards into folders, nest what belongs together, and undo a move in one step."
 						className="md:col-span-2"
-						title="Save without leaving the page."
-						body="Press Alt+Shift+D on any page and it lands on your dashboard."
+						index={0}
 					>
-						<SaveDemo />
+						<FolderScene />
 					</BentoTile>
 
 					<BentoTile
-						title="Cards or icons, one switch."
-						body="Icon mode turns saved sites into app-style icons, and folders show a hint of what is inside."
+						title="Find it as you type."
+						body="Search titles, URLs and folder paths on your device. Ctrl+K gets you there."
+						index={1}
 					>
-						<IconsDemo />
+						<SearchPreview />
 					</BentoTile>
 
 					<BentoTile
-						title="Search that lives on your device."
-						body="Titles, URLs, and folder paths match as you type. Ctrl+K opens it anywhere."
+						title="Make it feel like home."
+						body="Choose a wallpaper or add your own. Switch between visual cards and app-style icons."
+						className="md:col-span-2 lg:col-span-1 lg:row-span-2"
+						index={2}
 					>
-						<SearchDemo />
+						<WallpaperPreview />
 					</BentoTile>
 
 					<BentoTile
-						dark
-						title="Switch tabs from the keyboard."
-						body="A configurable hotkey opens your recent tabs with live previews, always in dark glass."
+						title="Save before you move on."
+						body="One shortcut keeps the page and its preview. Choose the folder, then get back to what you were doing."
+						index={3}
 					>
-						<SwitcherDemo />
+						<SavePreview />
 					</BentoTile>
 
-					<BentoTile
-						title="Bring your bookmarks over."
-						body="On first run, kTab imports the bookmarks file from Chromium or Firefox and fills in screenshots as you visit."
-					>
-						<ImportDemo />
-					</BentoTile>
-
-					<BentoTile
-						className="md:col-span-2"
-						title="A moment of quiet."
-						body="Rest mode dims everything but the wallpaper, the clock, and one way back."
-					>
-						<RestDemo />
-					</BentoTile>
-
-					<BentoTile title="Keyboard first." bare>
-						<ul className="flex flex-col gap-1">
-							<ShortcutRow
-								keys="Alt + Shift + D"
-								label="Save the page you are on"
-							/>
-							<ShortcutRow keys="Ctrl + K" label="Search your dashboard" />
-							<ShortcutRow keys="Alt + Q" label="Jump between tabs" />
-						</ul>
-						<p className="mt-3 text-[12px] text-muted-foreground">
-							Hotkeys are configurable in settings; on macOS the modifier is
-							Cmd.
-						</p>
-					</BentoTile>
+					<PrivacyTile index={4} />
 				</div>
 			</div>
 		</section>
@@ -97,62 +77,90 @@ export function FeaturesBento() {
 function BentoTile({
 	title,
 	body,
-	dark,
-	bare,
 	className,
+	index,
 	children,
 }: {
 	title: string;
-	body?: string;
-	dark?: boolean;
-	/** Skip the default tile surface: the tile renders plain content. */
-	bare?: boolean;
+	body: string;
 	className?: string;
+	index: number;
 	children: ReactNode;
 }) {
+	const reducedMotion = useReducedMotion();
+
 	return (
-		<div
+		<motion.article
+			initial={false}
+			whileInView={{
+				opacity: 1,
+				transform: "translateY(0px)",
+			}}
+			viewport={{ once: true, amount: 0.15 }}
+			transition={{
+				duration: reducedMotion ? 0 : 0.45,
+				delay: reducedMotion ? 0 : index * 0.07,
+				ease: [0.23, 1, 0.32, 1],
+			}}
+			style={{
+				opacity: 0,
+				transform: reducedMotion ? "none" : "translateY(12px)",
+			}}
 			className={cn(
-				"ktab-squircle flex flex-col overflow-hidden rounded-(--shape-panel) [--squircle-r:var(--shape-panel-fallback,17px)]",
-				dark
-					? "bg-[#161616] ring-1 ring-white/[0.08]"
-					: "bg-[oklch(0.985_0.001_286)] ring-1 ring-black/[0.07] dark:bg-card dark:ring-white/[0.08]",
+				"ktab-squircle flex flex-col overflow-hidden rounded-(--shape-section) bg-(--landing-card) [--squircle-r:var(--shape-section-fallback)]",
 				className,
 			)}
 		>
-			<div className={cn("px-6 pt-5", dark ? "pb-4" : "pb-2")}>
-				<h3
-					className={cn("landing-h3", dark ? "text-white" : "text-foreground")}
-				>
-					{title}
-				</h3>
-				{body ? (
-					<p
-						className={cn(
-							"landing-body mt-1.5 max-w-[46ch]",
-							dark && "text-white/64",
-						)}
-					>
-						{body}
-					</p>
-				) : null}
+			<div className="px-6 pt-6 sm:px-7">
+				<h3 className="landing-h3 text-foreground">{title}</h3>
+				<p className="landing-body mt-2 max-w-[48ch]">{body}</p>
 			</div>
-			{bare ? (
-				<div className="px-6 pt-3 pb-6">{children}</div>
-			) : (
-				<div className="mt-auto">{children}</div>
-			)}
-		</div>
+			{children}
+		</motion.article>
 	);
 }
 
-function ShortcutRow({ keys, label }: { keys: string; label: string }) {
+function PrivacyTile({ index }: { index: number }) {
+	const reducedMotion = useReducedMotion();
+
 	return (
-		<li className="ktab-squircle flex items-center gap-3 rounded-(--shape-control) px-2.5 py-2 transition-colors duration-150 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]">
-			<kbd className="ktab-squircle inline-flex h-7 min-w-24 items-center justify-center rounded-[7px] bg-white px-2 font-medium font-mono text-[11px] text-black/70 shadow-[0_2px_0_rgb(0_0_0/0.08)] ring-1 ring-black/[0.09] [--squircle-r:4px] dark:bg-white/[0.08] dark:text-white/80 dark:shadow-none dark:ring-white/[0.12]">
-				{keys}
-			</kbd>
-			<span className="text-[13px] text-muted-foreground">{label}</span>
-		</li>
+		<motion.article
+			initial={false}
+			whileInView={{ opacity: 1, transform: "translateY(0px)" }}
+			viewport={{ once: true, amount: 0.15 }}
+			transition={{
+				duration: reducedMotion ? 0 : 0.45,
+				delay: reducedMotion ? 0 : index * 0.07,
+				ease: [0.23, 1, 0.32, 1],
+			}}
+			style={{
+				opacity: 0,
+				transform: reducedMotion ? "none" : "translateY(12px)",
+			}}
+			className="ktab-squircle relative flex min-h-[280px] flex-col justify-between overflow-hidden rounded-(--shape-section) bg-foreground p-6 text-background [--squircle-r:var(--shape-section-fallback)] sm:p-7"
+		>
+			{/* biome-ignore lint/a11y/noSvgWithoutTitle: decorative folder diagram */}
+			<svg
+				aria-hidden
+				viewBox="0 0 320 120"
+				className="absolute top-7 right-5 w-[52%] max-w-[190px] text-background/14"
+				fill="none"
+				stroke="currentColor"
+				strokeWidth="1.5"
+			>
+				<path d="M20 80h66m48 0h66m48 0h52" />
+				<path d="M86 80V46h48v34m66 0V20h48v60" />
+				<rect x="12" y="70" width="24" height="24" rx="7" />
+				<rect x="112" y="24" width="24" height="24" rx="7" />
+				<rect x="236" y="8" width="24" height="24" rx="7" />
+				<rect x="272" y="70" width="24" height="24" rx="7" />
+			</svg>
+			<div className="relative mt-auto pt-24">
+				<h3 className="landing-h3 max-w-[14ch]">Your dashboard stays yours.</h3>
+				<p className="mt-2 max-w-[32ch] text-[15px] text-background/72 leading-[1.6]">
+					No account. No ads. Your pages and folders stay on your device.
+				</p>
+			</div>
+		</motion.article>
 	);
 }
