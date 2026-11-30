@@ -1,29 +1,15 @@
 import type { Metadata, Viewport } from "next";
-import { Instrument_Sans, Inter, Unbounded } from "next/font/google";
+import { Inter } from "next/font/google";
 
 import "../index.css";
 import Providers from "@/components/providers";
 
-/* Body copy runs Inter; display headings run Instrument Sans; the
-   navbar wordmark runs Unbounded — the brand face, a wide geometric
-   skeleton that reads as a logotype next to the two workhorse
-   families. All load through next/font, which exposes each family as
-   a CSS variable consumed by the theme in index.css. */
+/* One family across the site: Inter, the L2 face. Sizes and weights still
+   follow the L1 hierarchy, set by the template's own classes and the
+   landing-l1 tokens in index.css. */
 const inter = Inter({
 	subsets: ["latin"],
 	variable: "--font-inter",
-	display: "swap",
-});
-
-const instrumentSans = Instrument_Sans({
-	subsets: ["latin"],
-	variable: "--font-instrument-sans",
-	display: "swap",
-});
-
-const unbounded = Unbounded({
-	subsets: ["latin"],
-	variable: "--font-unbounded",
 	display: "swap",
 });
 
@@ -60,7 +46,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
 	themeColor: [
 		{ media: "(prefers-color-scheme: light)", color: "#ffffff" },
-		{ media: "(prefers-color-scheme: dark)", color: "#171717" },
+		{ media: "(prefers-color-scheme: dark)", color: "#1b2532" },
 	],
 };
 
@@ -73,9 +59,7 @@ export default function RootLayout({
 		<html lang="en" suppressHydrationWarning>
 			{/* Font smoothing lives here once, on the root, as the kTab interface
           does — never per component. */}
-			<body
-				className={`${inter.variable} ${instrumentSans.variable} ${unbounded.variable} antialiased`}
-			>
+			<body className={`${inter.variable} antialiased`}>
 				<Providers>{children}</Providers>
 			</body>
 		</html>

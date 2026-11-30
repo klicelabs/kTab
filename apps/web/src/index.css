@@ -6,13 +6,11 @@
    heading fonts. The extension keeps the system stack — this override is
    web-only, scoped to this stylesheet's build. */
 @theme inline {
+	/* The landing runs the L2 face end to end. Sizes, weights and hierarchy
+	   stay with the L1 template; only the family comes from the L2. */
 	--font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-	--font-heading:
-		var(--font-instrument-sans), var(--font-inter), ui-sans-serif, system-ui,
-		sans-serif;
-	--font-brand:
-		var(--font-unbounded), var(--font-inter), ui-sans-serif, system-ui,
-		sans-serif;
+	--font-heading: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+	--font-brand: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
 /* =========================================================
@@ -26,7 +24,20 @@
 
    Chromium renders corner-shape: squircle from the radius; the
    paired fallback keeps Gecko calibrated. */
+/* =========================================================
+   Landing palette — this website only
+   =========================================================
+   The extension and packages/ui keep their own theme tokens. These
+   landing-local aliases apply the chosen neutrals without changing
+   the product's shared design system. OKLCH is the source of truth;
+   the hex values in the brief are their exact sRGB equivalents. */
 :root {
+	--landing-background: oklch(100% 0 89.9);
+	--landing-card: oklch(96.72% 0 89.9);
+	--background: var(--landing-background);
+	--card: var(--landing-card);
+	--landing-muted: oklch(42% 0 89.9);
+
 	--shape-panel: 32px;
 	--shape-panel-fallback: 19px;
 	--shape-section: 26px;
@@ -48,9 +59,6 @@
 	   blue so white ink holds on it in both themes. */
 	--landing-accent: oklch(0.47 0.17 262.44);
 
-	/* Non-heading copy: one neutral gray for every sentence on the page. */
-	--landing-muted: oklch(0.55 0 0);
-
 	/* Landing rhythm. One container width, one gutter, one section gap. */
 	--landing-container: 76rem;
 	--landing-gutter: clamp(1.25rem, 4vw, 2.5rem);
@@ -62,13 +70,118 @@
 		0 1px 2px rgb(0 0 0 / 0.22), 0 8px 32px rgb(0 0 0 / 0.18);
 }
 
-/* The dashboard is a keyboard-and-mouse surface; the landing page
-   carries the same rule as the product: the default arrow cursor
-   everywhere, on every element. */
-*,
-*::before,
-*::after {
-	cursor: default;
+.dark {
+	--landing-background: oklch(18.22% 0 89.9);
+	--landing-card: oklch(22.21% 0 89.9);
+	--landing-muted: oklch(72% 0 89.9);
+}
+
+/* =========================================================
+   L1 frame + L2 sky blue
+   =========================================================
+   The L1 section structure reads the shadcn tokens. These aliases keep the
+   template's spacing and hierarchy but replace its cream with the L2 sky
+   blue, including in dark mode — the L1 dark grey never takes over. */
+.landing-l1 {
+	--background: oklch(1 0 0);
+	--foreground: oklch(0.21 0.012 250);
+	--card: oklch(1 0 0);
+	--card-foreground: var(--foreground);
+	/* Approximately #2a91ff, the blue sampled from the L2 blur assets. */
+	--primary: oklch(0.68 0.17 250);
+	--primary-foreground: oklch(1 0 0);
+	--muted: oklch(0.965 0.012 245);
+	--muted-foreground: oklch(0.54 0.015 250);
+	--border: oklch(0.91 0.01 245);
+	--input: oklch(0.91 0.01 245);
+	--radius: 0.5rem;
+	font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+.dark .landing-l1 {
+	--background: oklch(0.17 0.015 250);
+	--foreground: oklch(0.96 0 0);
+	--card: oklch(0.22 0.02 250);
+	--card-foreground: var(--foreground);
+	--primary: oklch(0.71 0.16 250);
+	--primary-foreground: oklch(0.15 0.02 250);
+	--muted: oklch(0.26 0.02 250);
+	--muted-foreground: oklch(0.78 0.012 250);
+	--border: oklch(1 0 0 / 0.12);
+	--input: oklch(1 0 0 / 0.16);
+}
+
+/* The L1 container: 1220px with a 1.5rem gutter, overriding Tailwind's
+   breakpoint container only inside the landing page. */
+.landing-l1 .container {
+	width: 100%;
+	max-width: 1220px;
+	margin-inline: auto;
+	padding-inline: 1.5rem;
+}
+
+/* L1 display faces, now set in the L2 family. */
+.landing-l1 .font-display,
+.landing-l1 h1,
+.landing-l1 h2 {
+	font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+	font-weight: 600;
+	font-feature-settings:
+		"ss02" on,
+		"ss03" on,
+		"ss04" on;
+}
+
+/* The L2 blur layer: the original translucent sky-blue PNGs, blue in both
+   themes because the assets carry their own colour. */
+.landing-blur {
+	background-image: url("/background-blur-mobile.png");
+	background-position: center top;
+	background-repeat: no-repeat;
+	background-size: cover;
+}
+
+@media (min-width: 48rem) {
+	.landing-blur {
+		background-image: url("/background-blur-desktop.png");
+	}
+}
+
+/* The L2 layered button shadow. */
+.landing-shadow-3xl {
+	box-shadow:
+		0 100px 80px 0 rgb(0 0 0 / 0.04),
+		0 41.778px 33.422px 0 rgb(0 0 0 / 0.05),
+		0 22.336px 17.869px 0 rgb(0 0 0 / 0.06),
+		0 12.522px 10.017px 0 rgb(0 0 0 / 0.08),
+		0 6.65px 5.32px 0 rgb(0 0 0 / 0.09),
+		0 2.767px 2.214px 0 rgb(0 0 0 / 0.13);
+}
+
+/* The L1 footer closes with a giant wordmark; here it reads kTab and keeps
+   the template's top-to-bottom fade, in sky blue. */
+.landing-wordmark {
+	background-image: linear-gradient(
+		to bottom,
+		var(--primary),
+		color-mix(in oklch, var(--primary) 35%, transparent)
+	);
+	background-clip: text;
+	-webkit-background-clip: text;
+	font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+	font-size: clamp(5rem, 20vw, 17rem);
+	font-weight: 600;
+	letter-spacing: -0.075em;
+	line-height: 0.8;
+	color: transparent;
+}
+
+.scrollbar-none {
+	scrollbar-width: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+	display: none;
 }
 
 /* Sticky chrome must never hide an anchored heading or a focused control. */
@@ -141,10 +254,10 @@ body {
 /* Tile / card statement. */
 @utility landing-h3 {
 	font-family: var(--font-heading);
-	font-size: 1.05rem;
-	line-height: 1.35;
-	letter-spacing: -0.014em;
-	font-weight: 600;
+	font-size: 1.25rem;
+	line-height: 1.3;
+	letter-spacing: -0.02em;
+	font-weight: 620;
 }
 
 /* Body copy. */
@@ -163,13 +276,101 @@ body {
 	color: var(--landing-muted);
 }
 
-/* Section eyebrow — quiet, never a shout. */
-@utility landing-eyebrow {
-	font-size: 0.8125rem;
-	line-height: 1.4;
-	letter-spacing: 0.006em;
+/* =========================================================
+   Bento illustrations
+   =========================================================
+   Their surfaces follow the shared squircle roles. Capsules stay
+   reserved for the layout switch; everything else uses KtabShape. */
+
+.bento-visual {
+	--demo-ink: oklch(25% 0 89.9);
+	--demo-ink-muted: oklch(48% 0 89.9);
+	--demo-surface: oklch(100% 0 89.9);
+	--demo-line: rgb(0 0 0 / 0.08);
+	--demo-hover: rgb(0 0 0 / 0.045);
+}
+
+.dark .bento-visual {
+	--demo-ink: oklch(95% 0 89.9);
+	--demo-ink-muted: oklch(75% 0 89.9);
+	--demo-surface: oklch(28% 0 89.9);
+	--demo-line: rgb(255 255 255 / 0.1);
+	--demo-hover: rgb(255 255 255 / 0.065);
+}
+
+.demo-panel {
+	background: var(--demo-surface);
+	color: var(--demo-ink);
+	box-shadow: 0 16px 40px -24px rgb(0 0 0 / 0.3);
+}
+
+.demo-control {
+	min-height: 36px;
+	transition:
+		background-color 160ms ease,
+		color 160ms ease,
+		transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.demo-control:active {
+	transform: scale(0.97);
+}
+
+.demo-key {
+	display: inline-flex;
+	min-height: 24px;
+	align-items: center;
+	justify-content: center;
+	border: 1px solid var(--demo-line);
+	border-bottom-width: 2px;
+	border-radius: 6px;
+	padding-inline: 7px;
+	color: var(--demo-ink-muted);
+	font-size: 11px;
 	font-weight: 500;
-	color: var(--muted-foreground);
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+}
+
+.folder-drop-card {
+	box-shadow: 0 20px 36px -20px rgb(0 0 0 / 0.5);
+}
+
+.folder-path-line {
+	stroke-dasharray: 1;
+	stroke-dashoffset: 0;
+}
+
+.wallpaper-choice {
+	transition:
+		transform 160ms cubic-bezier(0.23, 1, 0.32, 1),
+		box-shadow 160ms ease;
+}
+
+.wallpaper-choice:active {
+	transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.demo-control:hover {
+		background-color: var(--demo-hover);
+	}
+
+	.wallpaper-choice:hover {
+		transform: translateY(-2px);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.demo-control,
+	.wallpaper-choice {
+		transition-property: background-color, color, box-shadow;
+	}
+
+	.demo-control:active,
+	.wallpaper-choice:active {
+		transform: none;
+	}
 }
 
 /* =========================================================
