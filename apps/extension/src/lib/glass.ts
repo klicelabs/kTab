@@ -361,13 +361,15 @@ export function glassDropdownItemPill(
  * Flat mode: the existing solid popover surface and elevation.
  */
 /**
- * Menu inset that keeps a control-radius row concentric with the
- * section-radius panel: outer radius minus inner radius. Reading both tokens
- * makes every corner tier (Discreet / Soft / Rounded) keep the same optical
- * gap, so the panel never cuts into the first or last row.
+ * Menu inset that keeps a row concentric with its panel: the OUTER panel
+ * radius minus the row radius. Rows and the inset field use `menuControl`
+ * (the motion menu's `rounded-lg` = --radius), not the larger `control` role —
+ * subtracting the wrong one leaves the panel curve cutting into the first and
+ * last row. Reading both tokens keeps the optical gap identical in Discreet /
+ * Soft / Rounded, and every menu surface shares the app's squircle formula.
  */
 export function glassMenuInset(): string {
-	return "p-[calc(var(--shape-section,22px)-var(--shape-control,16px))]";
+	return "p-[calc(var(--shape-section,22px)-var(--shape-menu-control,10px))]";
 }
 
 export function glassMenu(isLiquid: boolean, resolvedDark = true): string {

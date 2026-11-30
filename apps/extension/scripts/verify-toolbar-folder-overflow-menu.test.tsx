@@ -43,6 +43,15 @@ const uiGlobals = readFileSync(
 	new URL("../../../packages/ui/src/styles/globals.css", import.meta.url),
 	"utf8",
 );
+// The real context menu's active pill is painted here, not by a kTab glass
+// helper. Its corner formula must agree with the rows kTab passes in.
+const motionMenuSource = readFileSync(
+	new URL(
+		"../../../packages/ui/src/components/motion/context-menu.tsx",
+		import.meta.url,
+	),
+	"utf8",
+);
 
 function tierBlock(name: "discreet" | "rounded"): string {
 	const start = tokens.indexOf(`:root[data-ktab-corner="${name}"]`);
@@ -65,6 +74,13 @@ function radiusPx(tier: "discreet" | "soft" | "rounded"): number {
 	return Math.round(Number.parseFloat(match?.[1] ?? "0") * 16);
 }
 
+/** A literal px shape token (e.g. --shape-section) for a tier. */
+function shapePx(block: string, token: string): number {
+	const match = block.match(new RegExp(`${token}:\\s*([\\d.]+)px`));
+	expect(match).not.toBeNull();
+	return Number.parseFloat(match?.[1] ?? "0");
+}
+
 test("both toolbar surfaces use the one extracted folder menu", () => {
 	expect(sharedSource).toContain("ContextMenuContent");
 	expect(sharedSource.match(/<ContextMenuItem/g)?.length).toBe(7);
@@ -81,11 +97,14 @@ test("the overflow uses context-menu materials and corner roles, not menu pills"
 	expect(overflowSource).not.toContain("glassFieldPill");
 	expect(overflowSource).not.toContain("glassDropdown(");
 
-	// Concentric inset: panel radius minus row radius, read from tokens so
-	// Discreet / Soft / Rounded all keep the same optical gap to the rows.
+	// Concentric inset: panel radius minus the ROW radius (`menuControl`),
+	// read from tokens so Discreet / Soft / Rounded keep the same optical gap.
+	// Subtracting the larger `--shape-control` would let the panel curve cut
+	// into the first/last row — that is the regression this pins down.
 	const inset = glassMenuInset();
 	expect(inset).toContain("--shape-section");
-	expect(inset).toContain("--shape-control");
+	expect(inset).toContain("--shape-menu-control");
+	expect(inset).not.toContain("--shape-control");
 	expect(glassMenu(true)).toContain(inset);
 	expect(glassMenu(true)).toContain(KtabShape.section);
 	expect(glassDropdownItem(true)).toContain(KtabShape.menuControl);
@@ -139,6 +158,52 @@ test("the field and menu rows resolve to one computed radius in all three tiers"
 		expect(block).toContain("--shape-section:");
 		expect(block).toContain("--shape-control:");
 	}
+});
+
+test("every menu surface and the real highlight use one corner formula", () => {
+	// `corner-shape` is NOT inherited: a bare `rounded-lg` pill computes to
+	// superellipse(1) while every kTab menu surface is squircle —
+	// superellipse(2). The highlight must opt into the row's role so the real
+	// context menu and the overflow match at the SAME radius in every tier.
+	for (const classes of [glassMenu(true), glassMenu(false)]) {
+		expect(classes).toContain("ktab-squircle");
+		expect(classes).toContain(KtabShape.section);
+	}
+	for (const classes of [
+		glassDropdownItem(true),
+		glassDropdownItem(false),
+		glassField(true),
+		glassField(false),
+	]) {
+		expect(classes).toContain("ktab-squircle");
+		expect(classes).toContain(KtabShape.menuControl);
+	}
+	expect(KtabShape.section).toContain("--shape-section");
+	expect(KtabShape.menuControl).toContain("--shape-menu-control");
+
+	// Both the item pill and the submenu-trigger pill use the row role, never a
+	// bare rounded-lg, so no highlight silently falls back to plain round.
+	expect(motionMenuSource.match(/KtabShape\.menuControl/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+	expect(motionMenuSource).not.toContain("absolute inset-0 -z-10 rounded-lg");
+});
+
+test("the concentric inset equals panel radius minus row radius in every tier", () => {
+	const formula = glassMenuInset().match(
+		/var\(--shape-section,\s*([\d.]+)px\)\s*-\s*var\(--shape-menu-control,\s*([\d.]+)px\)/,
+	);
+	expect(formula).not.toBeNull();
+	expect(Number(formula?.[1])).toBe(22);
+	expect(Number(formula?.[2])).toBe(10);
+
+	// --shape-menu-control is --radius, so the row radius is radiusPx(tier).
+	// The old --control subtraction produced 4 / 6 / 8 and clipped the rows.
+	expect({
+		discreet:
+			shapePx(tierBlock("discreet"), "--shape-section") - radiusPx("discreet"),
+		soft: shapePx(softBlock(), "--shape-section") - radiusPx("soft"),
+		rounded:
+			shapePx(tierBlock("rounded"), "--shape-section") - radiusPx("rounded"),
+	}).toEqual({ discreet: 6, soft: 12, rounded: 13 });
 });
 
 // ---- Rendered behaviour --------------------------------------------------

@@ -3,6 +3,7 @@
 // beui.dev/components/motion/context-menu
 
 import { EASE_OUT, SPRING_LAYOUT, SPRING_PANEL } from "@ktab/ui/lib/ease";
+import { KtabShape } from "@ktab/ui/lib/shapes";
 import { holdSelection, TOUCH_GESTURE_CONTENT_CLASS } from "@ktab/ui/lib/touch";
 import { cn } from "@ktab/ui/lib/utils";
 import { Check, ChevronRight } from "lucide-react";
@@ -658,7 +659,14 @@ function ContextMenuItemBase({
 				<motion.span
 					layoutId={`${context.menuId}-active`}
 					className={cn(
-						"absolute inset-0 -z-10 rounded-lg",
+						// `corner-shape` is NOT inherited. A bare `rounded-lg` pill
+						// therefore renders as superellipse(1) while the menu rows
+						// render squircle (superellipse(2)): the visible highlight
+						// reads as a different menu at an identical radius. Opt into
+						// the row's role so surface, rows and highlight share BOTH the
+						// radius and the corner formula in every corner tier.
+						"absolute inset-0 -z-10",
+						KtabShape.menuControl,
 						tone === "destructive"
 							? "bg-destructive/10"
 							: "bg-[var(--ktab-accent)]",
@@ -854,7 +862,10 @@ export function ContextMenuSubTrigger({
 			{active ? (
 				<motion.span
 					layoutId={`${parent.menuId}-active`}
-					className="absolute inset-0 -z-10 rounded-lg bg-[var(--ktab-accent)]"
+					className={cn(
+						"absolute inset-0 -z-10 bg-[var(--ktab-accent)]",
+						KtabShape.menuControl,
+					)}
 					transition={parent.reduce ? { duration: 0 } : SPRING_LAYOUT}
 				/>
 			) : null}
