@@ -3,6 +3,7 @@ import {
 	InputGroupAddon,
 	InputGroupInput,
 } from "@ktab/ui/components/input-group";
+import { ContextMenuTrigger } from "@ktab/ui/components/motion/context-menu";
 import {
 	MorphPopover,
 	MorphPopoverContent,
@@ -12,14 +13,14 @@ import { Icon } from "@ktab/ui/icons/icon";
 import { flatControl } from "@ktab/ui/lib/surface";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { resolveDragRef, setActiveDrag } from "../../../lib/dnd";
-import { buildRenameEntry } from "../../../lib/history-capture";
 import {
-	glassDropdown,
-	glassDropdownItemPill,
-	glassFieldPill,
+	glassDropdownItem,
+	glassField,
 	glassForeground,
+	glassMenu,
 	glassText,
 } from "../../../lib/glass";
+import { buildRenameEntry } from "../../../lib/history-capture";
 import { cn } from "../../../lib/utils";
 import { useHistoryStore } from "../../../stores/history-store";
 import { useRenameStore } from "../../../stores/rename-store";
@@ -27,6 +28,7 @@ import { useSetupStore } from "../../../stores/setup-store";
 import type { Folder } from "../../../types";
 import { InlineRenameInput } from "../../shared/inline-rename-input";
 import { useAppearance } from "../appearance-provider";
+import { FolderContextMenu } from "./folder-context-menu";
 import { ToolbarIconButton } from "./toolbar-icon-button";
 
 interface FolderTabsOverflowProps {
@@ -36,6 +38,8 @@ interface FolderTabsOverflowProps {
 	onAddFolder: (name: string) => string;
 	onDropCards?: (cardId: string, folderId: string) => void;
 	onMoveFolders?: (folderId: string, targetFolderId: string) => void;
+	onNewSubfolder?: (parentId: string) => void;
+	onDeleteFolder?: (id: string) => void;
 	canNestFolder?: (folderId: string, targetFolderId: string) => boolean;
 }
 
@@ -54,6 +58,8 @@ export function FolderTabsOverflow({
 	onAddFolder,
 	onDropCards,
 	onMoveFolders,
+	onNewSubfolder,
+	onDeleteFolder,
 	canNestFolder,
 }: FolderTabsOverflowProps) {
 	const { isLiquid, resolvedDark } = useAppearance();
@@ -133,6 +139,36 @@ export function FolderTabsOverflow({
 		setJustCreatedId(null);
 	}, []);
 
+	// The folder menu portals to <body>, so its rows are "outside" this popover.
+	// Without this guard the popover would dismiss on the pointerdown that
+	// selects a menu item, unmounting the menu before its action can run. Only
+	// presses inside a context menu are ignored; any other outside press still
+	// closes the dropdown as usual.
+	const contextMenuPress = useRef(false);
+	useEffect(() => {
+		if (!open) return;
+		const mark = (event: PointerEvent) => {
+			const target = event.target as Element | null;
+			contextMenuPress.current = !!target?.closest?.(
+				"[data-context-menu-portal]",
+			);
+			queueMicrotask(() => {
+				contextMenuPress.current = false;
+			});
+		};
+		window.addEventListener("pointerdown", mark, true);
+		return () => window.removeEventListener("pointerdown", mark, true);
+	}, [open]);
+
+	const handleOpenChange = useCallback(
+		(next: boolean) => {
+			if (!next && contextMenuPress.current) return;
+			if (next) setOpen(true);
+			else closeMenu();
+		},
+		[closeMenu],
+	);
+
 	function handleRowDragOver(folder: Folder) {
 		return (e: React.DragEvent) => {
 			const dragged = resolveDragRef(e);
@@ -186,10 +222,7 @@ export function FolderTabsOverflow({
 	}, [open]);
 
 	return (
-		<MorphPopover
-			open={open}
-			onOpenChange={(next) => (next ? setOpen(true) : closeMenu())}
-		>
+		<MorphPopover open={open} onOpenChange={handleOpenChange}>
 			<MorphPopoverTrigger>
 				<span className="inline-flex">
 					<ToolbarIconButton
@@ -207,17 +240,14 @@ export function FolderTabsOverflow({
 				align="end"
 				sideOffset={6}
 				className={cn(
-					glassDropdown(isLiquid, resolvedDark),
+					glassMenu(isLiquid, resolvedDark),
 					"flex max-h-[260px] w-52 min-w-0 max-w-[calc(100vw-1.5rem)] flex-col",
 				)}
 			>
 				<div className={cn("contents")}>
-					<div className="px-1.5 pt-1.5 pb-1">
+					<div className="px-0 pt-0 pb-1">
 						<InputGroup
-							className={cn(
-								"h-8 w-full min-w-0 rounded-full",
-								glassFieldPill(isLiquid),
-							)}
+							className={cn("h-8 w-full min-w-0", glassField(isLiquid))}
 						>
 							{/* Leading glyph. The shared InputGroup addon owns the inset, so
 							    the icon is never hand-positioned inside the field. The
@@ -326,7 +356,7 @@ export function FolderTabsOverflow({
 										key={folder.id}
 										className={cn(
 											"flex w-full items-center gap-2",
-											glassDropdownItemPill(isLiquid, resolvedDark),
+											glassDropdownItem(isLiquid, resolvedDark),
 										)}
 									>
 										<Icon
@@ -357,48 +387,76 @@ export function FolderTabsOverflow({
 										/>
 									</div>
 								) : (
-									<button
+									<FolderContextMenu
 										key={folder.id}
-										type="button"
-										data-folder-row={folder.id}
-										onClick={() => handleSelect(folder.id)}
-										onDragOver={handleRowDragOver(folder)}
-										onDragLeave={() =>
-											setDropId((prev) => (prev === folder.id ? null : prev))
-										}
-										onDrop={handleRowDrop(folder)}
-										className={cn(
-											"flex w-full items-center gap-2",
-											glassDropdownItemPill(isLiquid, resolvedDark),
-											folder.id === activeRootId
-												? isLiquid
-											? "bg-foreground/10"
-													: "bg-muted"
-												: "",
-											dropId === folder.id &&
-												(isLiquid
-											? cn("bg-foreground/15 ring-1 ring-foreground/30", glassForeground())
-													: "bg-accent text-accent-foreground ring-1 ring-ring"),
-											justCreatedId === folder.id &&
-												(isLiquid
-											? cn("bg-foreground/10 ring-1 ring-foreground/25", glassForeground())
-													: "bg-accent/70 text-accent-foreground ring-1 ring-ring/40"),
-										)}
+										folder={folder}
+										isLiquid={isLiquid}
+										resolvedDark={resolvedDark}
+										isActiveLocation={folder.id === activeRootId}
+										onSelectFolder={handleSelect}
+										onNewRootFolder={enterCreateMode}
+										onNewSubfolder={onNewSubfolder}
+										onDeleteFolder={onDeleteFolder}
 									>
-										<Icon
-											name="folder"
-											size={14}
-											className={cn("shrink-0", isLiquid && glassForeground())}
-										/>
-										<span className="truncate">{folder.name}</span>
-										{folder.id === activeRootId && (
-											<Icon
-												name="check"
-												size={13}
-											className={cn("ml-auto shrink-0", isLiquid && glassForeground())}
-											/>
-										)}
-									</button>
+										<ContextMenuTrigger>
+											<button
+												type="button"
+												data-local-context-menu
+												data-folder-row={folder.id}
+												onClick={() => handleSelect(folder.id)}
+												onDragOver={handleRowDragOver(folder)}
+												onDragLeave={() =>
+													setDropId((prev) =>
+														prev === folder.id ? null : prev,
+													)
+												}
+												onDrop={handleRowDrop(folder)}
+												className={cn(
+													"flex w-full items-center gap-2",
+													glassDropdownItem(isLiquid, resolvedDark),
+													folder.id === activeRootId
+														? isLiquid
+															? "bg-foreground/10"
+															: "bg-muted"
+														: "",
+													dropId === folder.id &&
+														(isLiquid
+															? cn(
+																	"bg-foreground/15 ring-1 ring-foreground/30",
+																	glassForeground(),
+																)
+															: "bg-accent text-accent-foreground ring-1 ring-ring"),
+													justCreatedId === folder.id &&
+														(isLiquid
+															? cn(
+																	"bg-foreground/10 ring-1 ring-foreground/25",
+																	glassForeground(),
+																)
+															: "bg-accent/70 text-accent-foreground ring-1 ring-ring/40"),
+												)}
+											>
+												<Icon
+													name="folder"
+													size={14}
+													className={cn(
+														"shrink-0",
+														isLiquid && glassForeground(),
+													)}
+												/>
+												<span className="truncate">{folder.name}</span>
+												{folder.id === activeRootId && (
+													<Icon
+														name="check"
+														size={13}
+														className={cn(
+															"ml-auto shrink-0",
+															isLiquid && glassForeground(),
+														)}
+													/>
+												)}
+											</button>
+										</ContextMenuTrigger>
+									</FolderContextMenu>
 								),
 							)
 						)}

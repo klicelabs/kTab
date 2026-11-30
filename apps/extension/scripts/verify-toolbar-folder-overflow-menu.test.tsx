@@ -1,0 +1,281 @@
+/**
+ * Folder overflow menu parity.
+ *
+ * The hidden-folder "⋯" panel is a context menu: it must share the folder
+ * menu's surface/row roles and its full action set, including right-click on
+ * a row. Run: cd apps/extension && bun test --isolate scripts/
+ */
+
+import { afterEach, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { KtabShape } from "@ktab/ui/lib/shapes";
+import { parseHTML } from "linkedom";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { FolderTabs } from "../src/components/newtab/toolbar/folder-tabs";
+import { glassDropdownItem, glassMenu } from "../src/lib/glass";
+import type { Folder } from "../src/types";
+
+// ---- Shared surface contract ---------------------------------------------
+
+const toolbar = new URL("../src/components/newtab/toolbar/", import.meta.url);
+const sharedSource = readFileSync(
+	new URL("folder-context-menu.tsx", toolbar),
+	"utf8",
+);
+const tabsSource = readFileSync(new URL("folder-tabs.tsx", toolbar), "utf8");
+const overflowSource = readFileSync(
+	new URL("folder-tabs-overflow.tsx", toolbar),
+	"utf8",
+);
+const tokens = readFileSync(
+	new URL("../src/styles/tokens.css", import.meta.url),
+	"utf8",
+);
+
+function tierBlock(name: "discreet" | "rounded"): string {
+	const start = tokens.indexOf(`:root[data-ktab-corner="${name}"]`);
+	expect(start).toBeGreaterThan(-1);
+	const next = tokens.indexOf(":root[data-ktab-corner=", start + 1);
+	return tokens.slice(start, next === -1 ? undefined : next);
+}
+
+function softBlock(): string {
+	const match = tokens.match(/:root\s*\{[^}]*--shape-panel[^}]*\}/);
+	expect(match).not.toBeNull();
+	return match?.[0] ?? "";
+}
+
+test("both toolbar surfaces use the one extracted folder menu", () => {
+	expect(sharedSource).toContain("ContextMenuContent");
+	expect(sharedSource.match(/<ContextMenuItem/g)?.length).toBe(7);
+	expect(tabsSource).toContain("FolderContextMenu");
+	expect(tabsSource).not.toContain("ContextMenuContent");
+	expect(overflowSource).toContain("FolderContextMenu");
+	expect(overflowSource).toContain("ContextMenuTrigger");
+});
+
+test("the overflow uses context-menu materials and corner roles, not menu pills", () => {
+	expect(overflowSource).toContain("glassMenu(isLiquid, resolvedDark)");
+	expect(overflowSource).toContain("glassDropdownItem(isLiquid, resolvedDark)");
+	expect(overflowSource).not.toContain("glassDropdownItemPill");
+	expect(overflowSource).not.toContain("glassFieldPill");
+	expect(overflowSource).not.toContain("glassDropdown(");
+
+	expect(glassMenu(true)).toContain(KtabShape.section);
+	expect(glassDropdownItem(true)).toContain(KtabShape.control);
+	// Soft, Discreet and Rounded all define both roles; the helpers read the
+	// tokens instead of pinning a radius, so the panel and its rows move with
+	// the setting exactly like every other app context menu.
+	for (const block of [
+		softBlock(),
+		tierBlock("discreet"),
+		tierBlock("rounded"),
+	]) {
+		expect(block).toContain("--shape-section:");
+		expect(block).toContain("--shape-control:");
+	}
+});
+
+// ---- Rendered behaviour --------------------------------------------------
+
+const { window } = parseHTML(
+	"<!doctype html><html><body><div id='app'></div></body></html>",
+);
+const raf = (callback: FrameRequestCallback) =>
+	setTimeout(() => callback(Date.now()), 0) as unknown as number;
+
+Object.assign(globalThis, {
+	window,
+	document: window.document,
+	self: window,
+	navigator: window.navigator,
+	HTMLElement: window.HTMLElement,
+	Element: window.Element,
+	Node: window.Node,
+	Event: window.Event,
+	requestAnimationFrame: raf,
+	cancelAnimationFrame: (id: number) => clearTimeout(id),
+	ResizeObserver: class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	},
+	getComputedStyle: () => ({ getPropertyValue: () => "" }),
+	matchMedia: () => ({
+		matches: false,
+		addEventListener() {},
+		removeEventListener() {},
+	}),
+});
+Object.defineProperty(window, "innerWidth", {
+	configurable: true,
+	value: 1000,
+});
+Object.defineProperty(window, "innerHeight", {
+	configurable: true,
+	value: 1000,
+});
+// linkedom has no layout: menu positioning divides by rects, so give every
+// element a finite box instead of letting NaN reach a style property.
+window.HTMLElement.prototype.getBoundingClientRect = () =>
+	({
+		left: 0,
+		top: 0,
+		right: 200,
+		bottom: 40,
+		width: 200,
+		height: 40,
+		x: 0,
+		y: 0,
+		toJSON: () => ({}),
+	}) as DOMRect;
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const FOLDERS: Folder[] = [
+	{ id: "visible", name: "Visible", parentId: null, order: 0 },
+	{ id: "hidden", name: "Hidden", parentId: null, order: 1 },
+];
+const EXPECTED_ACTIONS = [
+	"Open",
+	"New Folder",
+	"New subfolder",
+	"Rename",
+	"Select",
+	"Move to…",
+	"Delete",
+];
+
+let root: Root | null = null;
+let calls: string[] = [];
+
+afterEach(() => {
+	act(() => root?.unmount());
+	root = null;
+	document.body.innerHTML = "<div id='app'></div>";
+});
+
+function Harness() {
+	return (
+		<FolderTabs
+			folders={FOLDERS.slice(0, 1)}
+			hiddenFolders={FOLDERS.slice(1)}
+			activeRootId="visible"
+			activeFolderId="hidden"
+			navigationDirection="forward"
+			onAddFolder={(name) => `created:${name}`}
+			onSelectFolder={(id) => calls.push(`select:${id}`)}
+			onNewRootFolder={() => calls.push("new-root")}
+			onNewSubfolder={(id) => calls.push(`sub:${id}`)}
+			onDeleteFolder={(id) => calls.push(`delete:${id}`)}
+		/>
+	);
+}
+
+async function mount() {
+	calls = [];
+	const mountPoint = document.getElementById("app");
+	if (!mountPoint) throw new Error("test mount missing");
+	root = createRoot(mountPoint);
+	await act(async () => {
+		root?.render(<Harness />);
+	});
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function dispatch(element: Element, type: string) {
+	const event = new window.Event(type, { bubbles: true, cancelable: true });
+	Object.defineProperties(event, {
+		clientX: { value: 40 },
+		clientY: { value: 40 },
+	});
+	element.dispatchEvent(event);
+}
+
+function menuLabels(): string[] {
+	return Array.from(
+		document.querySelectorAll(
+			'[role="menu"] button[data-context-menu-item="true"]',
+		),
+	).map((item) => (item.textContent ?? "").trim());
+}
+
+function menuItem(label: string): HTMLElement {
+	const item = Array.from(
+		document.querySelectorAll<HTMLElement>(
+			'[role="menu"] button[data-context-menu-item="true"]',
+		),
+	).find((button) => (button.textContent ?? "").trim() === label);
+	if (!item) throw new Error(`menu item ${label} missing`);
+	return item;
+}
+
+async function openOverflowMenu() {
+	const trigger = document.querySelector('[aria-label="More folders"]');
+	if (!trigger) throw new Error("overflow trigger missing");
+	await act(async () => {
+		dispatch(trigger, "click");
+		await tick();
+	});
+	const row = document.querySelector('[data-folder-row="hidden"]');
+	if (!row) throw new Error("overflow folder row missing");
+	await act(async () => {
+		dispatch(row, "contextmenu");
+		await tick();
+	});
+}
+
+test("right-click on an overflow row opens the same actions as a visible tab", async () => {
+	await mount();
+	await openOverflowMenu();
+
+	// The dropdown itself is now the context-menu surface, and its rows use
+	// the control corner role — both tier-aware, both runtime-verified here.
+	const surface = document.querySelector(
+		'[data-morph-popover-portal] [role="dialog"]',
+	);
+	expect(surface?.className).toContain("--shape-section");
+	const row = document.querySelector('[data-folder-row="hidden"]');
+	expect(row?.className).toContain("--shape-control");
+	const menu = document.querySelector('[role="menu"]');
+	expect(menu?.className).toContain("--shape-section");
+
+	expect(menuLabels()).toEqual(EXPECTED_ACTIONS);
+	const overflowLabels = menuLabels();
+
+	// Dismiss the menu (a press outside it), then compare with a visible tab.
+	await act(async () => {
+		dispatch(document.body, "pointerdown");
+		await tick();
+	});
+	expect(document.querySelector('[role="menu"]')).toBeNull();
+
+	const tab = document.querySelector('[data-tab-id="visible"]');
+	if (!tab) throw new Error("visible tab missing");
+	await act(async () => {
+		dispatch(tab, "contextmenu");
+		await tick();
+	});
+	expect(menuLabels()).toEqual(overflowLabels);
+});
+
+test("an overflow row menu action survives the popover's outside-press dismissal", async () => {
+	await mount();
+	await openOverflowMenu();
+
+	const deleteItem = menuItem("Delete");
+	// A press on the portalled menu is outside the popover DOM. The popover
+	// must ignore it, or the menu unmounts before its click can run.
+	await act(async () => {
+		dispatch(deleteItem, "pointerdown");
+		await tick();
+	});
+	expect(document.querySelector('[role="menu"]')).not.toBeNull();
+
+	await act(async () => {
+		dispatch(deleteItem, "click");
+		await tick();
+	});
+	expect(calls).toContain("delete:hidden");
+});

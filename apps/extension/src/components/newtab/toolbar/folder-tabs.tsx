@@ -1,10 +1,4 @@
-import {
-	ContextMenu,
-	ContextMenuContent,
-	ContextMenuItem,
-	ContextMenuSeparator,
-	ContextMenuTrigger,
-} from "@ktab/ui/components/motion/context-menu";
+import { ContextMenuTrigger } from "@ktab/ui/components/motion/context-menu";
 import {
 	Tabs,
 	TabsList,
@@ -23,12 +17,7 @@ import {
 	tabGapIndex,
 } from "../../../lib/dnd";
 import { resolveDragGroup } from "../../../lib/drag-group";
-import {
-	glassDropdownItem,
-	glassFocusRing,
-	glassForeground,
-	glassMenu,
-} from "../../../lib/glass";
+import { glassFocusRing, glassForeground } from "../../../lib/glass";
 import {
 	beginGestureCapture,
 	buildRenameEntry,
@@ -40,7 +29,6 @@ import type { NavigationDirection } from "../../../lib/navigation";
 import { TOOLBAR, TOOLBAR_ICON } from "../../../lib/toolbar-tokens";
 import { cn } from "../../../lib/utils";
 import { useHistoryStore } from "../../../stores/history-store";
-import { useMoveDialogStore } from "../../../stores/move-dialog-store";
 import { useRenameStore } from "../../../stores/rename-store";
 import { useSelectionStore } from "../../../stores/selection-store";
 import {
@@ -50,6 +38,7 @@ import {
 import type { Folder } from "../../../types";
 import { InlineRenameInput } from "../../shared/inline-rename-input";
 import { useAppearance } from "../appearance-provider";
+import { FolderContextMenu } from "./folder-context-menu";
 import { FolderTabsOverflow } from "./folder-tabs-overflow";
 import { GlassSurface } from "./glass-surface";
 
@@ -425,6 +414,8 @@ export function FolderTabs({
 					onAddFolder={onAddFolder}
 					onDropCards={onDropCards}
 					onMoveFolders={onMoveFolders}
+					onNewSubfolder={onNewSubfolder}
+					onDeleteFolder={onDeleteFolder}
 					canNestFolder={canNestFolder}
 				/>
 			)}
@@ -501,9 +492,7 @@ function FolderTab({
 	}, [onIntentClear, spring]);
 
 	const editing = useRenameStore((s) => s.isEditing("folder", folder.id));
-	const beginRename = useRenameStore((s) => s.begin);
 	const cancelRename = useRenameStore((s) => s.cancel);
-	const openMoveDialog = useMoveDialogStore((s) => s.open);
 
 	function handleCommitRename(name: string) {
 		const store = useSetupStore.getState();
@@ -615,7 +604,16 @@ function FolderTab({
 	}
 
 	return (
-		<ContextMenu>
+		<FolderContextMenu
+			folder={folder}
+			isLiquid={isLiquid}
+			resolvedDark={resolvedDark}
+			isActiveLocation={isActiveLocation}
+			onSelectFolder={onSelectFolder}
+			onNewRootFolder={onNewRootFolder}
+			onNewSubfolder={onNewSubfolder}
+			onDeleteFolder={onDeleteFolder}
+		>
 			<TabsTrigger
 				value={folder.id}
 				className={cn(
@@ -648,87 +646,6 @@ function FolderTab({
 					</ContextMenuTrigger>
 				}
 			/>
-
-			<ContextMenuContent className={glassMenu(isLiquid, resolvedDark)}>
-				{/* Open is a no-op on the viewed location: remove it entirely
-				    (identity by id, never by label) rather than disabling. */}
-				{!isActiveLocation && (
-					<ContextMenuItem
-						className={glassDropdownItem(isLiquid, resolvedDark, {
-							pillOwned: true,
-						})}
-						onSelect={() => onSelectFolder(folder.id)}
-					>
-						<Icon name="folder" size={14} />
-						Open
-					</ContextMenuItem>
-				)}
-				<ContextMenuItem
-					className={glassDropdownItem(isLiquid, resolvedDark, {
-						pillOwned: true,
-					})}
-					onSelect={onNewRootFolder}
-				>
-					<Icon name="folder-plus" size={14} />
-					New Folder
-				</ContextMenuItem>
-				<ContextMenuItem
-					className={glassDropdownItem(isLiquid, resolvedDark, {
-						pillOwned: true,
-					})}
-					onSelect={() => onNewSubfolder?.(folder.id)}
-				>
-					<Icon name="folder-plus" size={14} />
-					New subfolder
-				</ContextMenuItem>
-				<ContextMenuItem
-					className={glassDropdownItem(isLiquid, resolvedDark, {
-						pillOwned: true,
-					})}
-					onSelect={() => beginRename({ kind: "folder", id: folder.id })}
-				>
-					<Icon name="pencil" size={14} />
-					Rename
-				</ContextMenuItem>
-				<ContextMenuItem
-					className={glassDropdownItem(isLiquid, resolvedDark, {
-						pillOwned: true,
-					})}
-					onSelect={() =>
-						useSelectionStore
-							.getState()
-							.toggle({ id: folder.id, kind: "folder", sourceId: null })
-					}
-				>
-					<Icon name="check-square" size={14} />
-					Select
-				</ContextMenuItem>
-				<ContextMenuItem
-					className={glassDropdownItem(isLiquid, resolvedDark, {
-						pillOwned: true,
-					})}
-					onSelect={() => {
-						const selected = useSelectionStore.getState().selectedIds;
-						openMoveDialog(
-							selected.includes(folder.id) ? selected : [folder.id],
-						);
-					}}
-				>
-					<Icon name="folder" size={14} />
-					Move to…
-				</ContextMenuItem>
-				<ContextMenuSeparator />
-				<ContextMenuItem
-					className={glassDropdownItem(isLiquid, resolvedDark, {
-						pillOwned: true,
-					})}
-					tone="destructive"
-					onSelect={() => onDeleteFolder?.(folder.id)}
-				>
-					<Icon name="trash" size={14} />
-					Delete
-				</ContextMenuItem>
-			</ContextMenuContent>
-		</ContextMenu>
+		</FolderContextMenu>
 	);
 }
