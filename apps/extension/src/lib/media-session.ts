@@ -595,9 +595,7 @@ export async function resumeMediaSession(
 	const url = safeMediaUrl(session.url);
 	if (!url) return false;
 	try {
-		// Open the player in the background: the dashboard stays put and the
-		// page can start audio without stealing focus.
-		await ext.tabs.create({ url, active: false });
+		await ext.tabs.create({ url });
 		return true;
 	} catch {
 		return false;
