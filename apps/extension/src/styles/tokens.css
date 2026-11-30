@@ -96,6 +96,11 @@ html.dark body {
 	--shape-card-fallback: 10px;
 	--shape-control: 16px;
 	--shape-control-fallback: 10px;
+	/* Quiet menu controls (rows + inset field) follow the motion menu's
+	   `rounded-lg` = `--radius`, so both compute to the same radius in every
+	   tier. The Gecko fallback keeps the calibrated squircle match (≈60%). */
+	--shape-menu-control: var(--radius);
+	--shape-menu-control-fallback: calc(var(--radius) * 0.6);
 	--shape-pill: 14px;
 	--shape-pill-fallback: 9px;
 	--shape-thumb: 12px;

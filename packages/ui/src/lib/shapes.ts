@@ -25,6 +25,14 @@ export const KtabShape = {
 	card: "ktab-squircle rounded-[var(--shape-card,18px)] [--squircle-r:var(--shape-card-fallback,10px)]",
 	control:
 		"ktab-squircle rounded-[var(--shape-control,16px)] [--squircle-r:var(--shape-control-fallback,10px)]",
+	/**
+	 * Quiet controls INSIDE a menu surface: rows and the inset search/create
+	 * field. Tracks the same corner tier as the motion menu's active row
+	 * (`rounded-lg` = `--radius`), so a field of this role and a context-menu
+	 * row compute to the identical radius in Discreet / Soft / Rounded.
+	 */
+	menuControl:
+		"ktab-squircle rounded-[var(--shape-menu-control,10px)] [--squircle-r:var(--shape-menu-control-fallback,6px)]",
 	thumbnail:
 		"ktab-squircle rounded-[var(--shape-thumb,12px)] [--squircle-r:var(--shape-thumb-fallback,7px)]",
 	/** Small badges and segmented controls. */

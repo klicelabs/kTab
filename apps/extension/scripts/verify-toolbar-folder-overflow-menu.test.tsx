@@ -13,7 +13,12 @@ import { parseHTML } from "linkedom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { FolderTabs } from "../src/components/newtab/toolbar/folder-tabs";
-import { glassDropdownItem, glassMenu, glassMenuInset } from "../src/lib/glass";
+import {
+	glassDropdownItem,
+	glassField,
+	glassMenu,
+	glassMenuInset,
+} from "../src/lib/glass";
 import type { Folder } from "../src/types";
 
 // ---- Shared surface contract ---------------------------------------------
@@ -32,6 +37,12 @@ const tokens = readFileSync(
 	new URL("../src/styles/tokens.css", import.meta.url),
 	"utf8",
 );
+// Soft inherits --radius from the shared UI globals; the other two tiers
+// remap it in tokens.css. The menu-control role reads that same variable.
+const uiGlobals = readFileSync(
+	new URL("../../../packages/ui/src/styles/globals.css", import.meta.url),
+	"utf8",
+);
 
 function tierBlock(name: "discreet" | "rounded"): string {
 	const start = tokens.indexOf(`:root[data-ktab-corner="${name}"]`);
@@ -44,6 +55,14 @@ function softBlock(): string {
 	const match = tokens.match(/:root\s*\{[^}]*--shape-panel[^}]*\}/);
 	expect(match).not.toBeNull();
 	return match?.[0] ?? "";
+}
+
+/** Effective --radius for a tier, in px (1rem = 16px). */
+function radiusPx(tier: "discreet" | "soft" | "rounded"): number {
+	const block = tier === "soft" ? uiGlobals : tierBlock(tier);
+	const match = block.match(/--radius:\s*([\d.]+)rem/);
+	expect(match).not.toBeNull();
+	return Math.round(Number.parseFloat(match?.[1] ?? "0") * 16);
 }
 
 test("both toolbar surfaces use the one extracted folder menu", () => {
@@ -69,7 +88,8 @@ test("the overflow uses context-menu materials and corner roles, not menu pills"
 	expect(inset).toContain("--shape-control");
 	expect(glassMenu(true)).toContain(inset);
 	expect(glassMenu(true)).toContain(KtabShape.section);
-	expect(glassDropdownItem(true)).toContain(KtabShape.control);
+	expect(glassDropdownItem(true)).toContain(KtabShape.menuControl);
+	expect(glassField(true)).toContain(KtabShape.menuControl);
 	expect(overflowSource).not.toContain("px-0 pt-0");
 	// Soft, Discreet and Rounded all define both roles; the helpers read the
 	// tokens instead of pinning a radius, so the panel and its rows move with
@@ -79,6 +99,43 @@ test("the overflow uses context-menu materials and corner roles, not menu pills"
 		tierBlock("discreet"),
 		tierBlock("rounded"),
 	]) {
+		expect(block).toContain("--shape-section:");
+		expect(block).toContain("--shape-control:");
+	}
+});
+
+test("the field and menu rows resolve to one computed radius in all three tiers", () => {
+	// Both surfaces go through the same shape role — the field must never win
+	// a rounder utility from InputGroup's base `rounded-4xl`, nor fall back to
+	// a capsule class. The role is shared, not a local override on the field.
+	const surfaces = [
+		glassField(true),
+		glassField(false),
+		glassDropdownItem(true),
+		glassDropdownItem(false),
+	];
+	const radiusClass = KtabShape.menuControl.match(/rounded-\[[^\]]+\]/)?.[0];
+	expect(radiusClass).toBeTruthy();
+	for (const classes of surfaces) {
+		expect(classes).toContain(KtabShape.menuControl);
+		expect(classes).toContain(radiusClass ?? "");
+		expect(classes).not.toMatch(/rounded-(?:full|4xl|lg|xl)\b/);
+	}
+
+	// The role's radius token is the same --radius the motion menu's active
+	// row uses (`rounded-lg` = --radius), so field, row and highlighted row
+	// share one number per tier. Verified in Brave: 6 / 10 / 15 px.
+	expect(tokens).toContain("--shape-menu-control: var(--radius)");
+	expect(uiGlobals).toContain("--radius-lg: var(--radius)");
+	expect({
+		discreet: radiusPx("discreet"),
+		soft: radiusPx("soft"),
+		rounded: radiusPx("rounded"),
+	}).toEqual({ discreet: 6, soft: 10, rounded: 15 });
+
+	// Every tier still defines both shell roles so panel and rows track
+	// together; the concentric inset keeps reading them, not a pinned value.
+	for (const block of [softBlock(), tierBlock("discreet"), tierBlock("rounded")]) {
 		expect(block).toContain("--shape-section:");
 		expect(block).toContain("--shape-control:");
 	}
@@ -245,12 +302,19 @@ test("right-click on an overflow row opens the same actions as a visible tab", a
 	expect(surface?.className).toContain("--shape-section");
 	expect(surface?.className).toContain(glassMenuInset());
 	const row = document.querySelector('[data-folder-row="hidden"]');
-	expect(row?.className).toContain("--shape-control");
+	expect(row?.className).toContain(KtabShape.menuControl);
 	// Same leading edge as the real menu rows: 12px from the inset surface.
 	expect(row?.className).toContain("px-3");
 	const field = document.querySelector('input[aria-label="Search folders"]');
 	expect(field?.parentElement?.className).toContain("h-9");
-	expect(field?.parentElement?.className).toContain("--shape-control");
+	expect(field?.parentElement?.className).toContain(KtabShape.menuControl);
+	expect(field?.parentElement?.className).not.toMatch(
+		/rounded-(?:full|4xl|lg|xl)\b/,
+	);
+	const menuRow = document.querySelector(
+		'[role="menu"] button[data-context-menu-item="true"]',
+	);
+	expect(menuRow?.className).toContain(KtabShape.menuControl);
 	expect(
 		field?.parentElement
 			?.querySelector('[data-slot="input-group-addon"]')
