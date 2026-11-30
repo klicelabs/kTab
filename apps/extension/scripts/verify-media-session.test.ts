@@ -358,12 +358,12 @@ test("remembers the last player and restores its cover after a restart", async (
 	});
 });
 
-test("resuming a closed player opens its saved URL instead of controlling a dead tab", async () => {
-	const opened: string[] = [];
+test("resuming a closed player opens its saved URL in the background", async () => {
+	const opened: Array<{ url: string; active?: boolean }> = [];
 	installBrowserApi({
 		tabs: {
-			create: async (details: { url: string }) => {
-				opened.push(details.url);
+			create: async (details: { url: string; active?: boolean }) => {
+				opened.push(details);
 				return { id: 30 };
 			},
 		},
@@ -383,5 +383,7 @@ test("resuming a closed player opens its saved URL instead of controlling a dead
 		url: "https://player.example/watch/1",
 	});
 	expect(ok).toBe(true);
-	expect(opened).toEqual(["https://player.example/watch/1"]);
+	expect(opened).toEqual([
+		{ url: "https://player.example/watch/1", active: false },
+	]);
 });
