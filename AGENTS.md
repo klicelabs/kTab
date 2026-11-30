@@ -27,6 +27,17 @@ From the root: `bun run check` (read-only Biome) and `bun run check:write` (appl
 - `scripts/bench-*.mjs` are diagnostic benchmarks, not tests or CI; see `apps/extension/scripts/README.md`.
 - `compile`, product tests and the Chrome build must pass before committing product changes. Run `git diff --check` too. Report failures accurately; existing Biome debt stays reported and cleanup stays scoped to the task. GitHub's `extension-checks` job repeats compile, tests and the Chrome build.
 
+## Code quality
+
+- Search before adding: constants, types, helpers, hooks, components, styles and motion values usually exist already. Import them; a second copy is a bug, not a convenience. Shared UI, tokens, material and motion live in `@ktab/ui/`; product logic in `apps/extension/src/lib/` and `src/services/`; state in `src/stores/`; cross-view UI in `src/components/shared/`.
+- Keep one owner per behavior: setup writes go through `src/lib/storage.ts`, IndexedDB mutations through the shared write lock, thumbnail capture through the background queue, and icon verdicts through `src/lib/icon-resolver.ts`. Join the existing route rather than opening a parallel one; `docs/ARCHITECTURE.md` is the map, so read it before changing storage, state, capture or search.
+- Extract on the second duplication, not the first use: put the shared version in the nearest module above both callers, switch every caller and delete the original. Do not leave a wrapper that only forwards.
+- Design deep modules: a small interface with substantial behavior behind it. The interface includes types, invariants, error modes and required order, and tests cross that same interface. Accept dependencies instead of creating them inside; return results instead of mutating caller state. Introduce a new abstraction only when a second concrete implementation exists.
+- Never store derived state. Compute it from the owning store — folders, cards and `itemOrder` in `useSetupStore`, session-only UI in `src/stores/` — and keep structural mutations atomic. Keep a mirror only where `docs/ARCHITECTURE.md` documents one.
+- Use named values over literals: `--shape-*` and `--radius` for corners, `packages/ui/src/lib/motion.ts` and `ease.ts` for timing, `src/lib/constants.ts` for product limits and `cn()` from `@ktab/ui/lib/utils` for conditional classes. A new raw duration, easing, radius or limit needs a reason in a comment.
+- Use one name per concept and follow the vocabulary already in code and `docs/ARCHITECTURE.md` (setup, card, folder, thumbnail, shape role). Rename at the source instead of adding an alias, and avoid catch-alls like data, info, temp or helper.
+- Refactor in the same commit as the change that needs it: update every caller of a shared module, remove dead exports, and update the relevant doc when a contract changes. Reuse fixtures from `scripts/fixtures/` and test through the module's interface, asserting behavior rather than internal shape.
+
 ## Dev output freshness
 
 - After product code changes, refresh both Chrome outputs: `.output/chrome-mv3` with `bun run build` and `.output/chrome-mv3-dev` with `bun run dev` (wait for the first build, leave the watcher running). Documentation-only changes need no product build.
