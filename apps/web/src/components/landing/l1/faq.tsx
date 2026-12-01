@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 
 import { GITHUB_ISSUES_URL } from "@/lib/install";
+import { SectionWash } from "./section-wash";
 
 const questions = [
 	{
@@ -56,10 +57,7 @@ export function FAQ({ headerTag = "h2" }: { headerTag?: "h1" | "h2" }) {
 			aria-labelledby="faq-title"
 		>
 			{/* The approved blue corner wash stays on this section. */}
-			<div
-				aria-hidden
-				className="landing-hero-wash pointer-events-none absolute inset-x-0 top-0 -z-10"
-			/>
+			<SectionWash variant="soft" />
 
 			<div className="container max-w-5xl">
 				<div className="landing-section-head max-w-2xl">

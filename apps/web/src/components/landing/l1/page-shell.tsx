@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { LandingFooter } from "./footer";
 import { Frame } from "./frame";
-import { LandingNav, LandingNavSpacer } from "./nav";
+import { LandingNav } from "./nav";
 
 /** The shared skip link, so every landing route starts the same way. */
 export function LandingSkipLink() {
@@ -17,8 +17,10 @@ export function LandingSkipLink() {
 
 /**
  * The chrome shared by every secondary landing route: the same frame, navbar
- * and footer as the home, wrapped around one page's content. The footer sits
- * outside the frame, exactly as it does on the home.
+ * and footer as the home, wrapped around one page's content. Each route's
+ * first tile starts at the frame's top edge and reserves the navbar's height
+ * itself (see `.landing-page-frame`), so the corner wash can begin under the
+ * transparent navbar exactly as it does on the home hero.
  */
 export function LandingPageShell({ children }: { children: ReactNode }) {
 	return (
@@ -26,16 +28,7 @@ export function LandingPageShell({ children }: { children: ReactNode }) {
 			<LandingSkipLink />
 			<LandingNav />
 			<main id="main" className="relative flex-1">
-				<Frame>
-					<div className="relative isolate">
-						{/* The same corner wash as the home hero, so every
-						    secondary route reads as one surface family. */}
-						<div
-							aria-hidden
-							className="landing-hero-wash pointer-events-none absolute inset-x-0 top-0 -z-10 rounded-t-4xl"
-						/>
-						<LandingNavSpacer />
-					</div>
+				<Frame variant="hero" className="landing-page-frame">
 					{children}
 				</Frame>
 			</main>

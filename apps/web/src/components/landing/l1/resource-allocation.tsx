@@ -10,64 +10,68 @@ type ItemSpec = {
 	alt: string;
 	width: number;
 	height: number;
+	position?: "left" | "center";
 };
 
 /** The original two-row, dashed-line grid is unchanged; only the copy and the
- *  six real product captures are new. */
+ *  captures are new. Captures are capped at one height so a wide strip and a
+ *  tall panel read as one set instead of two scales. */
 const topItems: ItemSpec[] = [
 	{
-		title: "Open to your own space.",
+		title: "Your own first screen.",
 		description:
-			"The first thing you see is yours: your links, your folders, your wallpaper.",
-		image: "/landing/assets/component-app-icons-dark.webp",
-		alt: "App icons for Google, YouTube, Gmail, GitHub, ChatGPT, Wikipedia, Spotify and Reddit on the kTab start page.",
-		width: 700,
-		height: 110,
+			"Wallpaper, clock and greeting: chosen once, waiting every morning.",
+		image: "/landing/assets/joao/main-page.png",
+		alt: "The kTab start page with a dark wallpaper, app icons, widgets and page cards.",
+		width: 1891,
+		height: 877,
 	},
 	{
-		title: "See the page before you open it.",
-		description:
-			"Cards carry a real capture of the site, so recognition is instant.",
-		image: "/landing/assets/component-cards-dark.webp",
-		alt: "Six kTab cards showing real captures of Apple, GitHub, Figma, Notion, YouTube and Spotify.",
-		width: 1100,
-		height: 230,
+		title: "A card that shows the site.",
+		description: "Live captures make a page recognisable before you open it.",
+		image: "/landing/assets/joao/cards-strip.png",
+		alt: "A row of kTab page cards showing live captures of saved websites.",
+		width: 1530,
+		height: 153,
+		position: "left",
 	},
 	{
-		title: "Put things where they belong.",
-		description: "Drag a link into a folder, then into a folder inside it.",
-		image: "/landing/assets/component-folders-nested-dark.webp",
-		alt: "The Work folder open on the kTab dashboard, showing the nested Design folder.",
-		width: 1440,
-		height: 900,
+		title: "Home, work, reading.",
+		description:
+			"Three spaces, one click apart, each left exactly as you left it.",
+		image: "/landing/assets/joao/switch-tabs.png",
+		alt: "The kTab folder bar with Home, Work and Reading spaces and a new-folder control.",
+		width: 1887,
+		height: 865,
 	},
 ];
 
 const bottomItems: ItemSpec[] = [
 	{
-		title: "Find it without hunting.",
-		description: "Search titles and addresses, or just start typing.",
-		image: "/landing/assets/component-search-dark.webp",
-		alt: "The frosted kTab search field over a dark macOS wallpaper.",
-		width: 618,
-		height: 57,
-	},
-	{
-		title: "Keep the day in view.",
-		description: "A small clock and the things you follow sit with your links.",
-		image: "/landing/assets/component-clock-dark.webp",
-		alt: "The large kTab clock and date over a dark macOS wallpaper.",
-		width: 360,
-		height: 220,
-	},
-	{
-		title: "Nothing leaves your device.",
+		title: "A folder inside a folder.",
 		description:
-			"Your dashboard is stored locally. No account, no sync, no wait.",
-		image: "/landing/assets/component-settings-dark.webp",
-		alt: "The kTab settings panel with General, Appearance, Wallpaper, Widgets, Search, Bookmarks and Advanced panes.",
-		width: 1440,
-		height: 900,
+			"Drop a second folder in when a subject grows its own branches.",
+		image: "/landing/assets/joao/subfolders.png",
+		alt: "Nested kTab folders with their saved page cards inside.",
+		width: 436,
+		height: 192,
+		position: "left",
+	},
+	{
+		title: "Save without leaving.",
+		description: "One gesture files the page where it belongs.",
+		image: "/landing/assets/joao/save-website.png",
+		alt: "The kTab save panel over a website, with a folder picker and a Save page button.",
+		width: 583,
+		height: 468,
+	},
+	{
+		title: "Settings that stay here.",
+		description: "Appearance, wallpaper and bookmarks kept on this device.",
+		image: "/landing/assets/joao/settings-panel.png",
+		alt: "The kTab settings panel with General, Appearance, Wallpaper, Widgets, Search and Bookmarks panes.",
+		width: 1889,
+		height: 878,
 	},
 ];
 
@@ -75,8 +79,13 @@ export function ResourceAllocation() {
 	return (
 		<section
 			id="resource-allocation"
-			className="landing-section landing-tile-light overflow-hidden"
+			className="landing-section landing-tile-light relative isolate overflow-hidden"
 		>
+			{/* The signature blue gradient at the end of this frame. It is a
+			    child of the tile so it paints above the pure white / pure
+			    black surface, never underneath it. */}
+			<div aria-hidden className="landing-wash-bottom-layer -z-10" />
+
 			<div>
 				<h2 className="landing-title container mx-auto text-center">
 					Your day, organized from the first page.
@@ -129,15 +138,18 @@ function Item({ item, isLast }: { item: ItemSpec; isLast?: boolean }) {
 				</p>
 			</div>
 
-			<div className="image-container mt-[var(--landing-image-air)] flex items-end">
-				<LandingImage
-					src={item.image}
-					alt={item.alt}
-					width={item.width}
-					height={item.height}
-					sizes="(max-width: 768px) 90vw, 30vw"
-					className="w-full object-contain object-left-bottom"
-				/>
+			<div className="mt-[var(--landing-image-air)] w-full">
+				<div className="h-[clamp(180px,20vw,240px)] w-full overflow-hidden">
+					<LandingImage
+						src={item.image}
+						alt={item.alt}
+						width={item.width}
+						height={item.height}
+						sizes="(max-width: 768px) 90vw, 30vw"
+						wrapperClassName="h-full w-full"
+						className={`h-full w-full object-cover ${item.position === "left" ? "object-left" : "object-center"}`}
+					/>
+				</div>
 			</div>
 
 			{!isLast ? (

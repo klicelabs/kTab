@@ -2,24 +2,28 @@ import { Check } from "lucide-react";
 import type { CSSProperties } from "react";
 
 import { InstallCtaLink } from "./install-cta";
+import { SectionWash } from "./section-wash";
 
 type Feature = { label: string; planned?: boolean };
 
 type Plan = {
 	name: string;
 	price: string;
+	priceNote: string;
 	positioning: string;
 	features: Feature[];
 	cta: "install" | "route";
 	delay: string;
 };
 
-/** Free exists today. Plus and Pro are direction only: no price, no trial, no
- *  checkout, and every future capability carries its own honest label. */
+/** Free exists today. Plus and Pro show illustrative prices for direction
+ *  only: no trial, no checkout and no entitlement system. Every planned
+ *  capability keeps its own honest label. */
 const plans: Plan[] = [
 	{
 		name: "Free",
 		price: "$0",
+		priceNote: "available now",
 		positioning: "Everything kTab does today, on your device.",
 		features: [
 			{ label: "Cards with real page captures" },
@@ -35,7 +39,8 @@ const plans: Plan[] = [
 	},
 	{
 		name: "Plus",
-		price: "Coming soon",
+		price: "$8",
+		priceNote: "per month · planned",
 		positioning: "Your space, everywhere you work.",
 		features: [
 			{ label: "Everything in Free" },
@@ -49,7 +54,8 @@ const plans: Plan[] = [
 	},
 	{
 		name: "Pro",
-		price: "Coming soon",
+		price: "$16",
+		priceNote: "per month · planned",
 		positioning: "An assistant layer that suggests, never acts.",
 		features: [
 			{ label: "Everything in Plus", planned: true },
@@ -72,9 +78,11 @@ export function Pricing({
 	return (
 		<section
 			id="pricing"
-			className={`landing-section landing-tile-parchment ${variant === "page" ? "pt-[var(--landing-section-space)]" : ""}`}
+			className={`landing-section landing-tile-parchment relative isolate overflow-hidden ${variant === "page" ? "pt-[var(--landing-section-space)]" : ""}`}
 			aria-labelledby="pricing-title"
 		>
+			{variant === "page" ? <SectionWash variant="soft" /> : null}
+
 			<div className="container max-w-6xl">
 				<div className="landing-section-head text-center">
 					<Heading id="pricing-title" className="landing-title">
@@ -97,10 +105,9 @@ export function Pricing({
 								<h3 className="landing-card-title text-foreground">
 									{plan.name}
 								</h3>
-								<p
-									className={`mt-2 ${plan.price === "Coming soon" ? "landing-caption" : "landing-body-copy"}`}
-								>
-									{plan.price}
+								<p className="landing-plan-price mt-2 text-foreground">
+									{plan.price} ·{" "}
+									<span className="landing-caption">{plan.priceNote}</span>
 								</p>
 							</div>
 
@@ -137,8 +144,8 @@ export function Pricing({
 				</div>
 
 				<p className="landing-caption mx-auto mt-8 max-w-[62ch] text-center">
-					Free is available now. Plus and Pro are planned — no prices, accounts
-					or payments exist today.
+					Free is available now. Plus and Pro prices are illustrative — billing
+					is not active, and no accounts, checkout or payments exist today.
 				</p>
 			</div>
 		</section>

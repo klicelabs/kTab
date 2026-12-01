@@ -4,6 +4,8 @@ import Image from "next/image";
 
 import { InstallCtaLink } from "./install-cta";
 import { LandingImage } from "./landing-image";
+import { LandingNavSpacer } from "./nav";
+import { SectionWash } from "./section-wash";
 
 /** Decorative avatars: no user count or rating is implied. */
 const AVATARS = [1, 2, 3, 4] as const;
@@ -15,15 +17,16 @@ const SUPPORTED = [
 	{ id: "edge", name: "Edge" },
 ] as const;
 
-const WALLPAPER_SIZES =
-	"(max-width: 640px) 100vw, (max-width: 1220px) 100vw, 1172px";
-
 export function Hero() {
 	return (
 		<section
-			className="landing-section landing-tile-light"
+			className="landing-section landing-tile-light relative isolate overflow-hidden"
 			aria-labelledby="l1-hero-title"
 		>
+			<SectionWash />
+
+			<LandingNavSpacer />
+
 			<div className="container flex flex-col items-center">
 				<div className="flex flex-col items-center gap-6 text-center">
 					<div className="inline-flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-full border border-border/60 bg-background/60 py-1 pr-2.5 pl-2.5">
@@ -46,7 +49,7 @@ export function Hero() {
 							viewBox="0 0 60 12"
 							fill="currentColor"
 							shapeRendering="geometricPrecision"
-							className="h-3 w-[60px] shrink-0 text-foreground"
+							className="landing-badge-star h-3 w-[60px] shrink-0"
 						>
 							{[0, 1, 2, 3, 4].map((index) => (
 								<path
@@ -106,39 +109,18 @@ export function Hero() {
 					</div>
 				</div>
 
-				{/* The product stage uses the committed macOS flow wallpapers at
-				    three widths; the dashboard rests on them with the one
-				    permitted product shadow. */}
-				<div className="relative mt-[var(--landing-image-air)] w-full overflow-hidden rounded-lg bg-[#1d1d1f]">
-					{/* biome-ignore lint/performance/noImgElement: explicit responsive srcset, decorative */}
-					<img
-						aria-hidden
-						alt=""
-						className="landing-wallpaper landing-wallpaper-light"
-						src="/landing/assets/wallpapers/macos-flow-light-1440.webp"
-						srcSet="/landing/assets/wallpapers/macos-flow-light-1440.webp 1440w, /landing/assets/wallpapers/macos-flow-light-1920.webp 1920w, /landing/assets/wallpapers/macos-flow-light-2560.webp 2560w"
-						sizes={WALLPAPER_SIZES}
+				{/* A bare mockup frame: a neutral border, no fill, no padding.
+				    The only thing inside is the product screenshot. */}
+				<div className="landing-mockup-frame mx-auto mt-[var(--landing-image-air)] w-full max-w-[1100px] overflow-hidden rounded-xl">
+					<LandingImage
+						src="/landing/assets/joao/main-page-w-glass.png"
+						alt="The kTab start page with a large clock, search field, app icons, glass widgets and real page cards over a dark wallpaper."
+						width={1894}
+						height={883}
+						priority
+						sizes="(max-width: 1220px) 100vw, 1100px"
+						className="landing-hero-shot w-full"
 					/>
-					{/* biome-ignore lint/performance/noImgElement: explicit responsive srcset, decorative */}
-					<img
-						aria-hidden
-						alt=""
-						className="landing-wallpaper landing-wallpaper-dark"
-						src="/landing/assets/wallpapers/macos-flow-dark-1440.webp"
-						srcSet="/landing/assets/wallpapers/macos-flow-dark-1440.webp 1440w, /landing/assets/wallpapers/macos-flow-dark-1920.webp 1920w, /landing/assets/wallpapers/macos-flow-dark-2560.webp 2560w"
-						sizes={WALLPAPER_SIZES}
-					/>
-					<div className="relative z-10 p-4 sm:p-6 lg:p-8">
-						<LandingImage
-							src="/landing/assets/dashboard-full-dark.webp"
-							alt="The full kTab dashboard: Home, Work and Reading folders, a clock, search, music and market widgets, and six real page cards."
-							width={1440}
-							height={1250}
-							priority
-							sizes="(max-width: 1220px) 100vw, 1172px"
-							className="landing-hero-shot landing-product-shadow w-full rounded-sm"
-						/>
-					</div>
 				</div>
 			</div>
 		</section>

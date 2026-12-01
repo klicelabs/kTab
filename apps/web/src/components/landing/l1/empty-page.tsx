@@ -1,6 +1,7 @@
 import { ArrowUpRight } from "lucide-react";
 
 import { GITHUB_URL } from "@/lib/install";
+import { SectionWash } from "./section-wash";
 
 /**
  * The honest empty state shared by Blog and What's new. It states what the
@@ -16,7 +17,8 @@ export function LandingEmptyPage({
 	emptyTitle: string;
 }) {
 	return (
-		<section className="landing-section landing-tile-light">
+		<section className="landing-section landing-tile-light relative isolate overflow-hidden">
+			<SectionWash variant="soft" />
 			<div className="container">
 				<div className="mx-auto max-w-3xl">
 					<h1 className="landing-title">{title}</h1>

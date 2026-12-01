@@ -24,12 +24,12 @@ export function LandingImage({
 	className?: string;
 	wrapperClassName?: string;
 }) {
-	const fallback = src.replace(/\.webp$/, ".png");
+	const isWebp = src.endsWith(".webp");
+	const fallback = isWebp ? src.replace(/\.webp$/, ".png") : src;
 
 	return (
-		// biome-ignore lint/performance/noImgElement: WebP with a real PNG fallback, fixed intrinsic size
 		<picture className={cn("block", wrapperClassName)}>
-			<source srcSet={src} type="image/webp" />
+			{isWebp ? <source srcSet={src} type="image/webp" /> : null}
 			<img
 				src={fallback}
 				alt={alt}

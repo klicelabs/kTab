@@ -2,7 +2,7 @@
 
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useReducedMotion } from "motion/react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 import { LandingImage } from "./landing-image";
 
@@ -15,82 +15,96 @@ type Panel = {
 	fit: "cover" | "contain";
 };
 
-/** Seven real captures, no portraits and no invented quotes. The track is a
- *  native scroll-snap row: momentum belongs to the browser, captions stay
- *  pinned beside their panel, and the circular controls are secondary. */
+/** Seven real captures. The track is a native scroll-snap
+ *  row: momentum belongs to the browser, each caption sits with its panel,
+ *  and the only controls are a quiet pair of steps below the row. Captions
+ *  describe a moment of use; the mechanics are told by the sections above. */
 const panels: Panel[] = [
 	{
-		caption: "A quiet first screen",
-		src: "/landing/assets/hero-dark.webp",
-		alt: "The kTab start page with a dark macOS wallpaper, folders, a frosted search field, widgets and real page cards.",
-		width: 1440,
-		height: 900,
+		caption: "The first open",
+		src: "/landing/assets/joao/main-page.png",
+		alt: "The kTab start page with a large clock, app icons, widgets and page cards over a dark wallpaper.",
+		width: 1891,
+		height: 877,
 		fit: "cover",
 	},
 	{
-		caption: "Folders within folders",
-		src: "/landing/assets/component-folders-nested-dark.webp",
-		alt: "The Work folder open on the kTab dashboard, showing the nested Design folder.",
-		width: 1440,
-		height: 900,
+		caption: "Folder by folder",
+		src: "/landing/assets/joao/subfolders.png",
+		alt: "Nested kTab folders with their saved page cards inside.",
+		width: 436,
+		height: 192,
+		fit: "contain",
+	},
+	{
+		caption: "The capture does the remembering",
+		src: "/landing/assets/joao/cards-strip.png",
+		alt: "A row of kTab page cards showing live captures of saved websites.",
+		width: 1530,
+		height: 153,
+		fit: "contain",
+	},
+	{
+		caption: "Say the first letters",
+		src: "/landing/assets/joao/clock-search.png",
+		alt: "The kTab clock above a frosted search field with a saved page suggestion.",
+		width: 770,
+		height: 270,
+		fit: "contain",
+	},
+	{
+		caption: "A glance, then back to work",
+		src: "/landing/assets/joao/widgets.png",
+		alt: "kTab widgets showing weather, music playback, market quotes and a habit grid.",
+		width: 787,
+		height: 217,
+		fit: "contain",
+	},
+	{
+		caption: "Every switch, in reach",
+		src: "/landing/assets/joao/settings-panel.png",
+		alt: "The kTab settings panel with General, Appearance, Wallpaper, Widgets, Search and Bookmarks panes.",
+		width: 1889,
+		height: 878,
 		fit: "cover",
 	},
 	{
-		caption: "Cards you recognise",
-		src: "/landing/assets/component-cards-dark.webp",
-		alt: "Six kTab cards showing real captures of Apple, GitHub, Figma, Notion, YouTube and Spotify.",
-		width: 1100,
-		height: 230,
-		fit: "contain",
-	},
-	{
-		caption: "Search that stays put",
-		src: "/landing/assets/component-search-dark.webp",
-		alt: "The frosted kTab search field over a dark macOS wallpaper.",
-		width: 618,
-		height: 57,
-		fit: "contain",
-	},
-	{
-		caption: "Your day, in view",
-		src: "/landing/assets/component-widgets-dark.webp",
-		alt: "kTab widgets: music playback and a market watch list with sparkline charts.",
-		width: 790,
-		height: 200,
-		fit: "contain",
-	},
-	{
-		caption: "Local, from the first open",
-		src: "/landing/assets/component-settings-dark.webp",
-		alt: "The kTab settings panel with General, Appearance, Wallpaper, Widgets, Search, Bookmarks and Advanced panes.",
-		width: 1440,
-		height: 900,
-		fit: "cover",
-	},
-	{
-		caption: "Save in one gesture",
-		src: "/landing/assets/component-popup-save-dark.webp",
-		alt: "The kTab save popup: new folder and save, with a page preview and a folder picker.",
-		width: 420,
-		height: 620,
+		caption: "Filed on the way out",
+		src: "/landing/assets/joao/save-website.png",
+		alt: "The kTab save panel over a website, with a folder picker and a Save page button.",
+		width: 583,
+		height: 468,
 		fit: "contain",
 	},
 ];
 
-const WALLPAPER_SIZES =
-	"(max-width: 640px) 100vw, (max-width: 1220px) 100vw, 1172px";
-
 export function StoryPanels() {
 	const trackRef = useRef<HTMLDivElement | null>(null);
 	const reduceMotion = useReducedMotion();
+	const [active, setActive] = useState(0);
+
+	const step = () => {
+		const track = trackRef.current;
+		const panel = track?.querySelector<HTMLElement>("[data-panel]");
+		if (!track || !panel) return panel?.offsetWidth ?? 0;
+		const gap = Number.parseFloat(getComputedStyle(track).columnGap || "0");
+		return panel.offsetWidth + gap;
+	};
 
 	const slide = (direction: 1 | -1) => {
 		const track = trackRef.current;
 		if (!track) return;
 		track.scrollBy({
-			left: direction * Math.min(track.clientWidth * 0.8, 680),
+			left: direction * step(),
 			behavior: reduceMotion ? "auto" : "smooth",
 		});
+	};
+
+	const onScroll = () => {
+		const track = trackRef.current;
+		if (!track) return;
+		const index = Math.round(track.scrollLeft / step());
+		setActive(Math.min(panels.length - 1, Math.max(0, index)));
 	};
 
 	return (
@@ -99,25 +113,6 @@ export function StoryPanels() {
 			className="landing-section landing-tile-dark relative isolate overflow-hidden"
 			aria-labelledby="details-title"
 		>
-			<div aria-hidden className="pointer-events-none absolute inset-0 -z-10 opacity-15">
-				{/* biome-ignore lint/performance/noImgElement: explicit responsive srcset, decorative */}
-				<img
-					alt=""
-					className="landing-wallpaper landing-wallpaper-light"
-					src="/landing/assets/wallpapers/macos-flow-light-1440.webp"
-					srcSet="/landing/assets/wallpapers/macos-flow-light-1440.webp 1440w, /landing/assets/wallpapers/macos-flow-light-1920.webp 1920w, /landing/assets/wallpapers/macos-flow-light-2560.webp 2560w"
-					sizes={WALLPAPER_SIZES}
-				/>
-				{/* biome-ignore lint/performance/noImgElement: explicit responsive srcset, decorative */}
-				<img
-					alt=""
-					className="landing-wallpaper landing-wallpaper-dark"
-					src="/landing/assets/wallpapers/macos-flow-dark-1440.webp"
-					srcSet="/landing/assets/wallpapers/macos-flow-dark-1440.webp 1440w, /landing/assets/wallpapers/macos-flow-dark-1920.webp 1920w, /landing/assets/wallpapers/macos-flow-dark-2560.webp 2560w"
-					sizes={WALLPAPER_SIZES}
-				/>
-			</div>
-
 			<div className="container">
 				<div className="landing-section-head max-w-2xl">
 					<h2 id="details-title" className="landing-title">
@@ -129,7 +124,7 @@ export function StoryPanels() {
 					</p>
 					<a
 						href="/#feature-modern-teams"
-						className="mt-6 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-foreground underline underline-offset-4"
+						className="mt-6 inline-flex min-h-11 items-center gap-2 font-medium text-foreground text-sm underline underline-offset-4"
 					>
 						See the product <ArrowRight aria-hidden className="size-4" />
 					</a>
@@ -137,54 +132,68 @@ export function StoryPanels() {
 			</div>
 
 			<div className="relative">
-				<div
+				<section
 					ref={trackRef}
-					role="region"
+					onScroll={onScroll}
 					aria-label="Product details"
-					tabIndex={0}
-					className="landing-story-track scrollbar-none flex gap-5 overflow-x-auto px-6 pb-2 focus-visible:outline-2 focus-visible:outline-offset-2"
+					className="landing-story-track scrollbar-none flex gap-6 overflow-x-auto pb-4"
 				>
 					{panels.map((panel) => (
 						<article
 							key={panel.caption}
-							className="landing-story-panel relative w-[82vw] shrink-0 sm:w-[60vw] lg:w-[40vw] xl:w-[34vw]"
+							data-panel
+							className="landing-story-panel w-[88vw] shrink-0 sm:w-[78vw] lg:w-[64vw] xl:w-[56vw] xl:max-w-[860px]"
 						>
-							<div className="relative h-[300px] overflow-hidden rounded-lg bg-white/5 lg:h-[380px]">
+							<div className="flex h-[clamp(200px,34vw,500px)] items-center justify-center overflow-hidden rounded-[18px]">
 								<LandingImage
 									src={panel.src}
 									alt={panel.alt}
 									width={panel.width}
 									height={panel.height}
-									sizes="(max-width: 640px) 82vw, (max-width: 1024px) 60vw, 34vw"
-									wrapperClassName="flex h-full w-full items-center justify-center"
-									className={panel.fit === "cover" ? "h-full w-full object-cover" : "w-[86%] object-contain"}
+									sizes="(max-width: 640px) 88vw, (max-width: 1024px) 78vw, 56vw"
+									wrapperClassName="h-full w-full"
+									className={
+										panel.fit === "cover"
+											? "h-full w-full object-cover"
+											: "h-full w-full object-contain"
+									}
 								/>
 							</div>
-							<div className="landing-story-caption z-10 -mt-10 ml-6 w-[calc(100%-3rem)] max-w-md rounded-lg border border-white/10 bg-[#1d1d1f]/90 p-5 backdrop-blur-md">
-								<h3 className="landing-card-title text-white">{panel.caption}</h3>
+							<div className="flex items-baseline justify-between gap-6 pt-5">
+								<h3 className="landing-card-title text-white">
+									{panel.caption}
+								</h3>
 							</div>
 						</article>
 					))}
-				</div>
+				</section>
 
-				{/* Circular controls float over the imagery, never before it. */}
-				<div className="absolute right-8 bottom-24 z-20 flex gap-2">
-					<button
-						type="button"
-						onClick={() => slide(-1)}
-						aria-label="Previous panel"
-						className="flex size-11 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md transition-opacity hover:opacity-80"
-					>
-						<ArrowLeft className="size-5" />
-					</button>
-					<button
-						type="button"
-						onClick={() => slide(1)}
-						aria-label="Next panel"
-						className="flex size-11 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md transition-opacity hover:opacity-80"
-					>
-						<ArrowRight className="size-5" />
-					</button>
+				{/* The controls live below the row, never over the imagery. */}
+				<div className="container mt-8 flex items-center gap-4">
+					<div className="flex gap-2">
+						<button
+							type="button"
+							onClick={() => slide(-1)}
+							disabled={active === 0}
+							aria-label="Previous panel"
+							className="flex size-11 items-center justify-center rounded-full border border-white/20 text-white transition-[opacity,border-color] duration-[160ms] ease-[var(--ease-out-expo)] hover:border-white/50 disabled:opacity-30 motion-reduce:transition-none"
+						>
+							<ArrowLeft className="size-5" />
+						</button>
+						<button
+							type="button"
+							onClick={() => slide(1)}
+							disabled={active === panels.length - 1}
+							aria-label="Next panel"
+							className="flex size-11 items-center justify-center rounded-full border border-white/20 text-white transition-[opacity,border-color] duration-[160ms] ease-[var(--ease-out-expo)] hover:border-white/50 disabled:opacity-30 motion-reduce:transition-none"
+						>
+							<ArrowRight className="size-5" />
+						</button>
+					</div>
+					<span className="landing-utility-copy text-white/60 tabular-nums">
+						{String(active + 1).padStart(2, "0")} /{" "}
+						{String(panels.length).padStart(2, "0")}
+					</span>
 				</div>
 			</div>
 		</section>

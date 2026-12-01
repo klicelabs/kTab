@@ -1,36 +1,40 @@
-import { ChevronRight } from "lucide-react";
-
 import { DashedLine } from "./dashed-line";
 import { LandingImage } from "./landing-image";
 
-/** The three-card row keeps its original structure: one image per card, never
- *  a fourth, with the dashed motif and the two-column intro above it. */
+/** The three-card row keeps its original structure: one capture per card,
+ *  never a fourth, with the dashed motif and the centred intro above it.
+ *  Each capture sits whole inside an equal-height stage, so nothing is
+ *  cropped mid-word and the three captions share one baseline. */
 const items = [
 	{
-		title: "Folders that keep their place.",
+		title: "Everything in its place.",
 		description:
-			"Nest what belongs together and find it again without looking twice.",
-		image: "/landing/assets/component-folders-nested-crop-dark.webp",
-		alt: "A nested Design folder shown inside the Work folder on kTab.",
-		width: 780,
-		height: 500,
+			"Folders keep a week, a project and a reading list one step apart.",
+		image: "/landing/assets/joao/icons-subfolders.png",
+		alt: "Two kTab folders with their app icons, one nested inside the other.",
+		width: 286,
+		height: 141,
+		position: "center",
 	},
 	{
-		title: "Search, right where you need it.",
-		description: "One quiet field for your saved pages and the web.",
-		image: "/landing/assets/component-search-dark.webp",
-		alt: "The frosted kTab search field over a dark macOS wallpaper.",
-		width: 618,
-		height: 57,
+		title: "One field for everything.",
+		description:
+			"A saved page and a new address answer from the same quiet line.",
+		image: "/landing/assets/joao/tab-to-search.png",
+		alt: "The kTab search field with a saved page selected and a web suggestion below.",
+		width: 733,
+		height: 218,
+		position: "left",
 	},
 	{
-		title: "A little of today, at a glance.",
+		title: "A corner of the day.",
 		description:
-			"The clock, your music and the numbers you follow, kept small.",
-		image: "/landing/assets/component-widgets-dark.webp",
-		alt: "kTab widgets: music playback and a market watch list with sparkline charts.",
-		width: 790,
-		height: 200,
+			"Weather, music and the numbers you follow, held small at the edge.",
+		image: "/landing/assets/joao/widgets.png",
+		alt: "kTab widgets showing weather, music playback, market quotes and a habit grid.",
+		width: 787,
+		height: 217,
+		position: "left",
 	},
 ] as const;
 
@@ -38,7 +42,7 @@ export function Features() {
 	return (
 		<section
 			id="feature-modern-teams"
-			className="landing-section landing-tile-parchment"
+			className="landing-section landing-tile-light relative isolate overflow-hidden"
 		>
 			<div className="container">
 				<div className="relative flex items-center justify-center">
@@ -48,60 +52,42 @@ export function Features() {
 					</span>
 				</div>
 
-				<div className="mx-auto mt-10 grid max-w-4xl items-center gap-3 md:gap-0 lg:mt-[var(--landing-headline-air)] lg:grid-cols-2">
+				<div className="mx-auto mt-10 flex max-w-3xl flex-col items-center gap-5 text-center lg:mt-[var(--landing-headline-air)]">
 					<h2 className="landing-title">A better place to begin.</h2>
-					<p className="landing-body-copy">
-						Your browser opens somewhere you actually want to be. The things you
-						use every day are waiting, with nothing competing for your
-						attention.
+					<p className="landing-body-copy max-w-[58ch] text-balance">
+						Your browser opens somewhere you want to be. The things you use
+						every day are already there, and nothing else is asking for you.
 					</p>
 				</div>
 
-				<div className="mt-[var(--landing-image-air)] rounded-[18px] border border-border/70">
-					<div className="flex p-0 max-md:flex-col">
-						{items.map((item, index) => (
-							<div key={item.image} className="flex flex-1 max-md:flex-col">
-								<div className="flex-1 p-4 pe-0! md:p-6">
-									<div className="relative flex min-h-[180px] items-center justify-center overflow-hidden md:min-h-[210px]">
-										<LandingImage
-											src={item.image}
-											alt={item.alt}
-											width={item.width}
-											height={item.height}
-											sizes="(max-width: 768px) 90vw, 30vw"
-											className="w-full object-contain"
-										/>
-									</div>
+				<DashedLine className="mt-[var(--landing-image-air)]" />
 
-									<div className="flex items-center justify-between gap-4 pe-4 pt-4 md:pe-6 md:pt-6">
-										<div>
-											<h3 className="landing-card-title">{item.title}</h3>
-											<p className="landing-caption mt-2 max-w-[32ch]">
-												{item.description}
-											</p>
-										</div>
-										<span
-											aria-hidden
-											className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border/70"
-										>
-											<ChevronRight className="size-4" />
-										</span>
-									</div>
-								</div>
-								{index < items.length - 1 ? (
-									<>
-										<div className="relative hidden md:block">
-											<DashedLine orientation="vertical" />
-										</div>
-										<div className="relative block md:hidden">
-											<DashedLine />
-										</div>
-									</>
-								) : null}
+				<div className="grid gap-x-10 gap-y-12 py-10 md:grid-cols-3 md:py-12">
+					{items.map((item) => (
+						<article key={item.image} className="flex flex-col">
+							<div className="aspect-[2/1] overflow-hidden rounded-[18px]">
+								<LandingImage
+									src={item.image}
+									alt={item.alt}
+									width={item.width}
+									height={item.height}
+									sizes="(max-width: 768px) 90vw, 30vw"
+									wrapperClassName="h-full w-full"
+									className={`h-full w-full object-cover ${item.position === "left" ? "object-left" : "object-center"}`}
+								/>
 							</div>
-						))}
-					</div>
+
+							<h3 className="landing-card-title mt-7 text-balance">
+								{item.title}
+							</h3>
+							<p className="landing-body-copy mt-2 max-w-[34ch]">
+								{item.description}
+							</p>
+						</article>
+					))}
 				</div>
+
+				<DashedLine />
 			</div>
 		</section>
 	);

@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { SectionWash } from "./section-wash";
+
 /** The reading layout shared by Privacy and Terms, on the same type ladder as
  *  the landing. The copy stays with each page. */
 export function LegalArticle({
@@ -14,7 +16,8 @@ export function LegalArticle({
 	children: ReactNode;
 }) {
 	return (
-		<article className="landing-section landing-tile-light">
+		<article className="landing-section landing-tile-light relative isolate overflow-hidden">
+			<SectionWash variant="soft" />
 			<div className="container">
 				<div className="mx-auto max-w-3xl">
 					<h1 className="landing-title">{title}</h1>

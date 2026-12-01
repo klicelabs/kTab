@@ -136,123 +136,109 @@
 		"ss04" on;
 }
 
-/* The top frame wash: the L2 sky-blue blur layered under the L1 gradient on
-   the frame itself. CSS clips both layers to the frame's radius, so the blue
-   stays inside the frame and the page gutter keeps the plain background. */
-.landing-frame-top {
-	--landing-frame-wash: linear-gradient(
-		to bottom,
-		color-mix(in oklab, var(--primary) 50%, transparent),
-		var(--background) 20%,
-		color-mix(in oklab, var(--background) 80%, transparent)
-	);
-	background-image:
-		var(--landing-frame-wash), url("/background-blur-mobile.png");
-	background-position: center top;
-	background-repeat: no-repeat;
-	background-size:
-		100% 100%,
-		cover;
-}
-
-@media (min-width: 48rem) {
-	.landing-frame-top {
-		background-image:
-			var(--landing-frame-wash), url("/background-blur-desktop.png");
-	}
-}
-
-/* The home hero paints its own corner wash (see .landing-hero-wash), so its
-   frame keeps only the radius instead of banding the whole top edge. */
-.landing-frame-hero {
-	background-image: none;
-}
-
-/* The same corner wash, mirrored to a frame's bottom edge. The two bottom
-   corners carry the blue, the middle stays weakest, and it fades upward —
-   the inverse of the hero. It is a background layer on the frame, so the
-   frame radius clips it and it can never reach the page gutter. */
-.landing-frame-wash-bottom {
-	--bottom-wash-height: clamp(32rem, 43vw, 40rem);
-	--bottom-wash-core: 66%;
-	--bottom-wash-mid: 24%;
-	--bottom-wash-top: 10%;
-	background-image:
-		radial-gradient(
-			54% 100% at 0% 100%,
-			color-mix(in oklab, var(--primary) var(--bottom-wash-core), transparent)
-				0%,
-			color-mix(in oklab, var(--primary) var(--bottom-wash-mid), transparent)
-				46%,
-			transparent 100%
-		),
-		radial-gradient(
-			54% 100% at 100% 100%,
-			color-mix(in oklab, var(--primary) var(--bottom-wash-core), transparent)
-				0%,
-			color-mix(in oklab, var(--primary) var(--bottom-wash-mid), transparent)
-				46%,
-			transparent 100%
-		),
-		radial-gradient(
-			92% 34% at 50% 100%,
-			color-mix(in oklab, var(--primary) var(--bottom-wash-top), transparent) 0%,
-			transparent 100%
-		);
-	background-position: center bottom;
-	background-repeat: no-repeat;
-	background-size: 100% var(--bottom-wash-height);
-}
-
-/* On black the same blue only needs a rim: enough for the corners to read,
-   not enough to turn the bottom of the page into a blue field. */
-.dark .landing-frame-wash-bottom {
-	--bottom-wash-height: clamp(24rem, 30vw, 27rem);
-	--bottom-wash-core: 30%;
-	--bottom-wash-mid: 12%;
-	--bottom-wash-top: 5%;
-}
-
-/* The home hero's blue. Two corner-anchored glows carry the colour down the
-   upper side edges and leave the middle of the top edge almost flat, with a
-   whisper of the same blue across the very top to keep the band continuous.
-   The layer starts at the frame's top (behind the navbar) and fades out above
-   the screenshot; it never reaches the page gutter. The three strength
-   slots are variables so dark mode can land less of the same blue on black
-   without duplicating the geometry. */
+/* The signature blue, one geometry in four places. Each instance is two
+   glows anchored in the corners of a single edge: strongest at the corner,
+   almost gone at the middle of that edge, so the colour reads as a diagonal
+   wash instead of a band. Every copy fades out by roughly half of the
+   surface it belongs to, never reaching the copy below.
+   Strength lives in the two variables so dark mode can land less of the same
+   blue on black without duplicating the geometry. */
 .landing-hero-wash {
-	--hero-wash-height: clamp(32rem, 43vw, 40rem);
-	--hero-wash-core: 66%;
-	--hero-wash-mid: 24%;
-	--hero-wash-top: 10%;
+	--hero-wash-height: clamp(22rem, 32vw, 32rem);
+	--hero-wash-core: 68%;
+	--hero-wash-mid: 26%;
 	height: var(--hero-wash-height);
 	background-image:
 		radial-gradient(
-			54% 100% at 0% 0%,
+			58% 82% at 0% 0%,
 			color-mix(in oklab, var(--primary) var(--hero-wash-core), transparent) 0%,
-			color-mix(in oklab, var(--primary) var(--hero-wash-mid), transparent) 46%,
-			transparent 100%
+			color-mix(in oklab, var(--primary) var(--hero-wash-mid), transparent) 38%,
+			transparent 74%
 		),
 		radial-gradient(
-			54% 100% at 100% 0%,
+			58% 82% at 100% 0%,
 			color-mix(in oklab, var(--primary) var(--hero-wash-core), transparent) 0%,
-			color-mix(in oklab, var(--primary) var(--hero-wash-mid), transparent) 46%,
-			transparent 100%
-		),
-		radial-gradient(
-			92% 34% at 50% 0%,
-			color-mix(in oklab, var(--primary) var(--hero-wash-top), transparent) 0%,
-			transparent 100%
+			color-mix(in oklab, var(--primary) var(--hero-wash-mid), transparent) 38%,
+			transparent 74%
 		);
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		#000 0%,
+		#000 46%,
+		transparent 100%
+	);
+	mask-image: linear-gradient(to bottom, #000 0%, #000 46%, transparent 100%);
 }
 
 /* On black the same blue only needs a rim: enough for the corners to read,
    not enough to turn the top of the hero into a blue field. */
 .dark .landing-hero-wash {
-	--hero-wash-height: clamp(24rem, 30vw, 27rem);
-	--hero-wash-core: 30%;
+	--hero-wash-core: 34%;
+	--hero-wash-mid: 13%;
+}
+
+/* A quieter instance for the gallery intro and the FAQ: the same corners,
+   shorter and lighter, so a white tile keeps a blue detail without a tint. */
+.landing-wash-soft {
+	--hero-wash-height: clamp(14rem, 20vw, 20rem);
+	--hero-wash-core: 32%;
 	--hero-wash-mid: 12%;
-	--hero-wash-top: 5%;
+}
+
+.dark .landing-wash-soft {
+	--hero-wash-core: 16%;
+	--hero-wash-mid: 6%;
+}
+
+/* The same corners, mirrored to the bottom edge of the first frame. The layer
+   sits inside the last opaque section of that frame, so the wash is not buried
+   by the section's own surface; it carries the upward fade and never affects
+   the page content behind it. */
+.landing-wash-bottom-layer {
+	--bottom-wash-height: clamp(20rem, 28vw, 28rem);
+	--bottom-wash-core: 68%;
+	--bottom-wash-mid: 26%;
+	background-image:
+		radial-gradient(
+			48% 78% at 0% 100%,
+			color-mix(in oklab, var(--primary) var(--bottom-wash-core), transparent)
+				0%,
+			color-mix(in oklab, var(--primary) var(--bottom-wash-mid), transparent)
+				40%,
+			transparent 76%
+		),
+		radial-gradient(
+			48% 78% at 100% 100%,
+			color-mix(in oklab, var(--primary) var(--bottom-wash-core), transparent)
+				0%,
+			color-mix(in oklab, var(--primary) var(--bottom-wash-mid), transparent)
+				40%,
+			transparent 76%
+		);
+	position: absolute;
+	inset-inline: 0;
+	bottom: 0;
+	height: var(--bottom-wash-height);
+	pointer-events: none;
+	-webkit-mask-image: linear-gradient(
+		to top,
+		#000 0%,
+		#000 46%,
+		transparent 100%
+	);
+	mask-image: linear-gradient(to top, #000 0%, #000 46%, transparent 100%);
+}
+
+/* On black the bottom wash only needs a rim, like the hero. */
+.dark .landing-wash-bottom-layer {
+	--bottom-wash-core: 34%;
+	--bottom-wash-mid: 13%;
+}
+
+/* The badge's warm yellow is its one non-neutral note; it is decorative and
+   carries no rating. */
+.landing-badge-star {
+	color: #ffcc00;
 }
 
 /* The L1 footer closes with the giant wordmark, cropped by the frame. It is
@@ -688,6 +674,9 @@ body {
 /* A full-bleed tile. The colour change, never a border or a
    gradient, is the section divider. Tokens are restated so plain
    Tailwind foreground utilities inherit the tile's palette. */
+/* Every full-bleed tile is pure white in light and pure black in dark. No
+   parchment grey: the colour change and the blue corner washes are the only
+   dividers. */
 .landing-tile-light,
 .landing-tile-parchment {
 	background: #fff;
@@ -696,38 +685,46 @@ body {
 }
 
 .landing-tile-parchment {
-	background: #f5f5f7;
+	background: #fff;
 }
 
 .landing-tile-dark {
-	background: #1d1d1f;
+	background: #000;
 	color: #fff;
 	--foreground: #fff;
 	--muted-foreground: #ccc;
 }
 
-.dark .landing-tile-light {
+.dark .landing-tile-light,
+.dark .landing-tile-parchment {
 	background: #000;
 	--foreground: #f5f5f7;
 	--muted-foreground: #ccc;
 }
 
-.dark .landing-tile-parchment {
-	background: #1d1d1f;
-	--foreground: #f5f5f7;
-	--muted-foreground: #ccc;
-}
-
 .landing-frame-footer {
-	background: #f5f5f7;
+	background: #fff;
 }
 
 .dark .landing-frame-footer {
-	background: #1d1d1f;
+	background: #000;
 }
 
 .landing-section {
 	padding-block: var(--landing-section-space);
+}
+
+/* Secondary routes start their first tile at the frame's top edge and
+   reserve the floating navbar's height here, so the corner wash begins under
+   the navbar instead of stopping at a white strip above it. */
+.landing-page-frame > *:first-child {
+	padding-block-start: calc(var(--landing-section-space) + 76px);
+}
+
+@media (min-width: 48rem) {
+	.landing-page-frame > *:first-child {
+		padding-block-start: calc(var(--landing-section-space) + 84px);
+	}
 }
 
 .landing-section-head {
@@ -817,10 +814,22 @@ body {
 	}
 }
 
-/* The one shadow in the system: product imagery resting on a
-   surface. Never a card, a button or a line of text. */
-.landing-product-shadow {
-	box-shadow: 0 3px 30px rgb(0 0 0 / 0.22);
+/* The hero shot sits in a bare mockup frame: a single neutral hairline-thick
+   border, no fill and no padding. Nothing but the product screenshot lives
+   inside it. */
+.landing-mockup-frame {
+	border: 3px solid #d2d2d7;
+}
+
+.dark .landing-mockup-frame {
+	border-color: #3a3a3c;
+}
+
+.landing-plan-price {
+	font-size: 2.25rem;
+	font-weight: 600;
+	line-height: 1.1;
+	letter-spacing: -0.02em;
 }
 
 /* Wallpaper layers. Both crops come from the committed 1440 /
@@ -920,20 +929,29 @@ body {
 }
 
 /* Scroll-driven storytelling: the browser owns momentum and
-   snapping; captions stay put inside their own panel. */
+   snapping; captions stay put inside their own panel. The track begins on
+   the same vertical line as the section's heading, so the gallery lines up
+   with the page instead of hugging the frame's edge. */
 .landing-story-track {
+	--story-inset: max(1.5rem, calc((100% - 1220px) / 2 + 1.5rem));
 	scroll-snap-type: x mandatory;
-	scroll-padding-inline: 1.5rem;
+	padding-inline: var(--story-inset);
+	scroll-padding-inline: var(--story-inset);
 	overscroll-behavior-inline: contain;
+	scroll-behavior: smooth;
+	/* Nothing peeks through the page margin on the left; the next panel still
+	   peeks at the viewport edge on the right. */
+	clip-path: inset(0 0 0 var(--story-inset));
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.landing-story-track {
+		scroll-behavior: auto;
+	}
 }
 
 .landing-story-panel {
 	scroll-snap-align: start;
-}
-
-.landing-story-caption {
-	position: sticky;
-	left: 1.5rem;
 }
 
 @media (prefers-reduced-motion: reduce) {
