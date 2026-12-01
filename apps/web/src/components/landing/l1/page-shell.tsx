@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { LandingFooter } from "./footer";
 import { Frame } from "./frame";
-import { LandingNav } from "./nav";
+import { LandingNav, LandingNavSpacer } from "./nav";
 
 /** The shared skip link, so every landing route starts the same way. */
 export function LandingSkipLink() {
@@ -24,9 +24,10 @@ export function LandingPageShell({ children }: { children: ReactNode }) {
 	return (
 		<div id="top" className="landing-l1 relative flex min-h-dvh flex-col">
 			<LandingSkipLink />
+			<LandingNav />
 			<main id="main" className="relative flex-1">
 				<Frame>
-					<LandingNav />
+					<LandingNavSpacer />
 					{children}
 				</Frame>
 			</main>
