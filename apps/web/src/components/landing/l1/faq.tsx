@@ -1,108 +1,127 @@
+"use client";
+
 import { ChevronDown } from "lucide-react";
+import { useState } from "react";
 
 import { GITHUB_ISSUES_URL } from "@/lib/install";
 
-/** The L1 FAQ grid and category list, now answering questions about kTab. */
-const categories = [
+const questions = [
 	{
-		title: "Getting started",
-		questions: [
-			{
-				question: "How do I install kTab?",
-				answer:
-					"Open the project on GitHub and follow the current install instructions. Store listings are not live yet, so the repository is the one place to follow for the release.",
-			},
-			{
-				question: "Which browsers are supported?",
-				answer:
-					"Chrome, Firefox and Edge are the launch targets. Safari has no extension listing yet, so it is not supported at launch.",
-			},
-			{
-				question: "Do I need an account?",
-				answer:
-					"No. The dashboard works locally from the first open, with no sign-in.",
-			},
-		],
+		question: "Is kTab free?",
+		answer: "Yes. The dashboard is free and local, with no account and no ads.",
 	},
 	{
-		title: "Your data",
-		questions: [
-			{
-				question: "Where is my dashboard data stored?",
-				answer:
-					"On your device. kTab is local-first by design and does not send your links, folders or cards to a server.",
-			},
-			{
-				question: "Does anything leave the device?",
-				answer:
-					"Wallpaper search sends only the search text to a small public proxy. The image itself is fetched directly from Pexels.",
-			},
-		],
+		question: "Do I need an account?",
+		answer: "No. kTab works from the first open, entirely on your device.",
 	},
 	{
-		title: "Plans & support",
-		questions: [
-			{
-				question: "Is kTab free?",
-				answer:
-					"Yes. The core dashboard is free and local, with no ads and no account requirement. Sync and backup are planned, not shipped.",
-			},
-			{
-				question: "How do I report a problem?",
-				answer:
-					"Open an issue in the kTab repository and describe what you expected to happen.",
-			},
-		],
+		question: "Where is my dashboard stored?",
+		answer:
+			"On your device. Your links and folders stay local. Wallpaper search sends only a short query to a public proxy, and the image comes directly from Pexels.",
 	},
-];
+	{
+		question: "Which browsers are supported?",
+		answer: "Chrome, Firefox and Edge. Safari has no listing yet.",
+	},
+	{
+		question: "How do I install it?",
+		answer:
+			"Open the project on GitHub and follow the current install instructions. Store listings are not live yet.",
+	},
+	{
+		question: "Can I bring my bookmarks?",
+		answer:
+			"Yes. Import a bookmark HTML file from Chromium, Firefox or Vivaldi. Cards fill in as you visit.",
+	},
+	{
+		question: "What's coming later?",
+		answer:
+			"Cross-device sync, cloud backup, bento widgets, AI organization and semantic search are planned. None are available today.",
+	},
+	{
+		question: "How do I report a problem?",
+		answer:
+			"Open an issue in the kTab repository and tell us what you expected to happen.",
+	},
+] as const;
 
 export function FAQ({ headerTag = "h2" }: { headerTag?: "h1" | "h2" }) {
 	const Heading = headerTag;
+	const [openIndex, setOpenIndex] = useState<number | null>(null);
 
 	return (
-		<section id="faq" className="py-28 lg:py-32">
-			<div className="container max-w-5xl">
-				<div className="mx-auto grid gap-16 lg:grid-cols-2">
-					<div className="space-y-4">
-						<Heading className="text-2xl tracking-tight md:text-4xl lg:text-5xl">
-							Got questions?
-						</Heading>
-						<p className="max-w-md text-muted-foreground leading-snug lg:mx-auto">
-							If you can't find what you're looking for,{" "}
-							<a
-								href={GITHUB_ISSUES_URL}
-								target="_blank"
-								rel="noreferrer"
-								className="underline underline-offset-4"
-							>
-								get in touch
-							</a>
-							.
-						</p>
-					</div>
+		<section
+			id="faq"
+			className="landing-section landing-tile-light relative isolate overflow-hidden"
+			aria-labelledby="faq-title"
+		>
+			{/* The approved blue corner wash stays on this section. */}
+			<div
+				aria-hidden
+				className="landing-hero-wash pointer-events-none absolute inset-x-0 top-0 -z-10"
+			/>
 
-					<div className="grid gap-6 text-start">
-						{categories.map((category) => (
-							<div key={category.title}>
-								<h3 className="border-b py-4 text-muted-foreground">
-									{category.title}
+			<div className="container max-w-5xl">
+				<div className="landing-section-head max-w-2xl">
+					<Heading id="faq-title" className="landing-title">
+						Questions? We&apos;ve got answers.
+					</Heading>
+					<p className="landing-body-copy mt-5">
+						If something isn&apos;t here,{" "}
+						<a
+							href={GITHUB_ISSUES_URL}
+							target="_blank"
+							rel="noreferrer"
+							className="underline underline-offset-4"
+						>
+							open an issue
+						</a>{" "}
+						and we&apos;ll take a look.
+					</p>
+				</div>
+
+				{/* One column, full available width — no category grid. */}
+				<div className="flex flex-col">
+					{questions.map((item, index) => {
+						const open = openIndex === index;
+						return (
+							<div
+								key={item.question}
+								className="landing-faq-item"
+								data-open={open}
+							>
+								<h3>
+									<button
+										type="button"
+										id={`faq-trigger-${index}`}
+										aria-expanded={open}
+										aria-controls={`faq-panel-${index}`}
+										onClick={() => setOpenIndex(open ? null : index)}
+										className="landing-faq-trigger flex w-full items-center justify-between gap-6 py-5 text-left"
+									>
+										<span className="landing-card-title text-foreground">
+											{item.question}
+										</span>
+										<ChevronDown
+											aria-hidden
+											className="landing-faq-chevron size-5 shrink-0 text-muted-foreground"
+										/>
+									</button>
 								</h3>
-								<div>
-									{category.questions.map((item) => (
-										<details key={item.question} className="group border-b">
-											<summary className="flex flex-1 items-center justify-between py-4 text-left font-medium text-sm transition-all hover:underline [&::-webkit-details-marker]:hidden">
-												{item.question}
-												<ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
-											</summary>
-											<p className="overflow-hidden pb-4 text-muted-foreground text-sm">
-												{item.answer}
-											</p>
-										</details>
-									))}
-								</div>
+								<section
+									id={`faq-panel-${index}`}
+									aria-labelledby={`faq-trigger-${index}`}
+									className="landing-faq-panel"
+								>
+									<div>
+										<p className="landing-body-copy max-w-[70ch] pb-5">
+											{item.answer}
+										</p>
+									</div>
+								</section>
 							</div>
-						))}
-					</div>
+						);
+					})}
 				</div>
 			</div>
 		</section>

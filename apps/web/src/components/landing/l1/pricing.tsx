@@ -1,171 +1,145 @@
-"use client";
-
-import { Card, CardContent } from "@ktab/ui/components/card";
-import { Switch } from "@ktab/ui/components/switch";
-import { cn } from "@ktab/ui/lib/utils";
 import { Check } from "lucide-react";
-import { useState } from "react";
+import type { CSSProperties } from "react";
 
-import { GITHUB_URL } from "@/lib/install";
+import { InstallCtaLink } from "./install-cta";
 
-/**
- * The L1 three-card layout and billing switch, with honest kTab pricing:
- * the dashboard is free today; the other two cards are labelled as plans
- * that have not shipped.
- */
-const plans = [
+type Feature = { label: string; planned?: boolean };
+
+type Plan = {
+	name: string;
+	price: string;
+	positioning: string;
+	features: Feature[];
+	cta: "install" | "route";
+	delay: string;
+};
+
+/** Free exists today. Plus and Pro are direction only: no price, no trial, no
+ *  checkout, and every future capability carries its own honest label. */
+const plans: Plan[] = [
 	{
 		name: "Free",
 		price: "$0",
-		suffix: "forever",
-		description: "Free for everyone",
+		positioning: "Everything kTab does today, on your device.",
 		features: [
-			"All core dashboard features",
-			"Local by default",
-			"No account required",
-			"Chrome, Firefox, Edge & Safari",
+			{ label: "Cards with real page captures" },
+			{ label: "Nested folders" },
+			{ label: "Search across saved pages" },
+			{ label: "Wallpapers, clock and greeting" },
+			{ label: "Bookmark import" },
+			{ label: "Make the dashboard yours" },
+			{ label: "No account. No ads." },
 		],
-		highlight: false,
-		href: GITHUB_URL,
-		cta: "Get kTab",
+		cta: "install",
+		delay: "0ms",
 	},
 	{
-		name: "Sync",
-		price: "Soon",
-		suffix: "planned",
-		description: "The same space on every device",
+		name: "Plus",
+		price: "Coming soon",
+		positioning: "Your space, everywhere you work.",
 		features: [
-			"Everything in Free",
-			"Opt-in cross-device sync",
-			"Cloud backup for recovery",
-			"No ads, ever",
+			{ label: "Everything in Free" },
+			{ label: "Cross-device sync", planned: true },
+			{ label: "Cloud backup", planned: true },
+			{ label: "Higher wallpaper limits", planned: true },
+			{ label: "Bento widgets", planned: true },
 		],
-		highlight: true,
-		href: "/whats-new",
-		cta: "See what's new",
+		cta: "route",
+		delay: "60ms",
 	},
 	{
-		name: "Team",
-		price: "Later",
-		suffix: "planned",
-		description: "For people who work together",
+		name: "Pro",
+		price: "Coming soon",
+		positioning: "An assistant layer that suggests, never acts.",
 		features: [
-			"Everything in Sync",
-			"Shared folders",
-			"An optional assistant layer",
-			"Your data stays yours",
+			{ label: "Everything in Plus", planned: true },
+			{ label: "AI organization", planned: true },
+			{ label: "Semantic search", planned: true },
+			{ label: "Accept, dismiss or undo every suggestion", planned: true },
 		],
-		highlight: false,
-		href: "/whats-new",
-		cta: "See what's new",
+		cta: "route",
+		delay: "120ms",
 	},
-] as const;
-
-const buttonBase =
-	"inline-flex h-9 w-fit items-center justify-center rounded-md px-4 text-sm font-medium transition-opacity hover:opacity-90";
-const buttonDefault = "bg-foreground text-background";
-const buttonOutline = "border-border border";
+];
 
 export function Pricing({
 	variant = "section",
 }: {
 	variant?: "section" | "page";
 }) {
-	const [showPlanned, setShowPlanned] = useState(true);
 	const Heading = variant === "page" ? "h1" : "h2";
 
 	return (
-		<section id="pricing" className="py-28 lg:py-32">
-			<div className="container max-w-5xl">
-				<div className="space-y-4 text-center">
-					<Heading className="text-2xl tracking-tight md:text-4xl lg:text-5xl">
+		<section
+			id="pricing"
+			className={`landing-section landing-tile-parchment ${variant === "page" ? "pt-[var(--landing-section-space)]" : ""}`}
+			aria-labelledby="pricing-title"
+		>
+			<div className="container max-w-6xl">
+				<div className="landing-section-head text-center">
+					<Heading id="pricing-title" className="landing-title">
 						Pricing
 					</Heading>
-					<p className="mx-auto max-w-xl text-balance text-muted-foreground leading-snug">
-						kTab is free and local. Here is what that means today, and what may
-						come later.
+					<p className="landing-body-copy mx-auto mt-5 max-w-[58ch] text-balance">
+						kTab is free and local today. These three tiers describe what exists
+						now and what is still ahead.
 					</p>
 				</div>
 
-				<div className="mt-8 grid items-start gap-5 text-start md:mt-12 md:grid-cols-3 lg:mt-20">
+				<div className="grid items-start gap-5 text-start md:grid-cols-3">
 					{plans.map((plan) => (
-						<Card
+						<article
 							key={plan.name}
-							className={cn(
-								"rounded-xl border shadow-sm",
-								plan.highlight && "origin-top outline-4 outline-primary",
-								!showPlanned && plan.name !== "Free" && "hidden",
-							)}
+							className="landing-plan flex h-full flex-col gap-7 rounded-[18px] border border-border/70 p-6"
+							style={{ "--plan-delay": plan.delay } as CSSProperties}
 						>
-							<CardContent className="flex flex-col gap-7 px-6 py-5">
-								<div className="space-y-2">
-									<h3 className="font-semibold text-foreground">{plan.name}</h3>
-									<div className="space-y-1">
-										<div className="font-medium text-lg text-muted-foreground">
-											{plan.price}{" "}
-											<span className="text-muted-foreground">
-												{plan.suffix}
+							<div>
+								<h3 className="landing-card-title text-foreground">
+									{plan.name}
+								</h3>
+								<p
+									className={`mt-2 ${plan.price === "Coming soon" ? "landing-caption" : "landing-body-copy"}`}
+								>
+									{plan.price}
+								</p>
+							</div>
+
+							<p className="landing-body-copy">{plan.positioning}</p>
+
+							<ul className="flex flex-col gap-3">
+								{plan.features.map((feature) => (
+									<li
+										key={feature.label}
+										className="flex flex-wrap items-center gap-x-2 gap-y-1 text-foreground"
+									>
+										<Check aria-hidden className="size-4 shrink-0" />
+										<span className="landing-caption">{feature.label}</span>
+										{feature.planned ? (
+											<span className="landing-utility-copy rounded-full border border-border/70 px-2 py-0.5 text-muted-foreground">
+												Coming soon
 											</span>
-										</div>
-									</div>
-								</div>
+										) : null}
+									</li>
+								))}
+							</ul>
 
-								{plan.name !== "Free" ? (
-									<div className="flex items-center gap-2">
-										<Switch
-											checked={showPlanned}
-											onCheckedChange={setShowPlanned}
-											aria-label="Show planned plans"
-										/>
-										<span className="font-medium text-sm">
-											Show planned plans
-										</span>
-									</div>
+							<div className="mt-auto pt-2">
+								{plan.cta === "install" ? (
+									<InstallCtaLink />
 								) : (
-									<span className="text-muted-foreground text-sm">
-										{plan.description}
-									</span>
-								)}
-
-								<div className="space-y-3">
-									{plan.features.map((feature) => (
-										<div
-											key={feature}
-											className="flex items-center gap-1.5 text-muted-foreground"
-										>
-											<Check className="size-5 shrink-0" />
-											<span className="text-sm">{feature}</span>
-										</div>
-									))}
-								</div>
-
-								{plan.href.startsWith("http") ? (
-									<a
-										href={plan.href}
-										target="_blank"
-										rel="noreferrer"
-										className={cn(
-											buttonBase,
-											plan.highlight ? buttonDefault : buttonOutline,
-										)}
-									>
-										{plan.cta}
-									</a>
-								) : (
-									<a
-										href={plan.href}
-										className={cn(
-											buttonBase,
-											plan.highlight ? buttonDefault : buttonOutline,
-										)}
-									>
-										{plan.cta}
+									<a href="/whats-new" className="landing-cta">
+										See what&apos;s coming
 									</a>
 								)}
-							</CardContent>
-						</Card>
+							</div>
+						</article>
 					))}
 				</div>
+
+				<p className="landing-caption mx-auto mt-8 max-w-[62ch] text-center">
+					Free is available now. Plus and Pro are planned — no prices, accounts
+					or payments exist today.
+				</p>
 			</div>
 		</section>
 	);
