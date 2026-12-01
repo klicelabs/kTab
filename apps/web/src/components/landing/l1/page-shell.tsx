@@ -31,7 +31,9 @@ export function LandingPageShell({ children }: { children: ReactNode }) {
 					{children}
 				</Frame>
 			</main>
-			<LandingFooter />
+			<Frame variant="footer">
+				<LandingFooter />
+			</Frame>
 		</div>
 	);
 }

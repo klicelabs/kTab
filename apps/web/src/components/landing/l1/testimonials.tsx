@@ -75,7 +75,7 @@ export function Testimonials({ bleed = true }: { bleed?: boolean }) {
 							{items.map((item, index) => (
 								<div
 									key={`${item.image}-${index}`}
-									className="w-[80%] shrink-0 snap-start overflow-hidden rounded-xl border-none bg-muted sm:w-[60%] md:w-[40%] lg:w-[28%] xl:w-[27%]"
+									className="w-[80%] shrink-0 snap-start overflow-hidden rounded-xl border border-border bg-(--landing-card) sm:w-[60%] md:w-[40%] lg:w-[28%] xl:w-[27%]"
 								>
 									<div className="relative h-[288px] lg:h-[328px]">
 										<Image
@@ -102,7 +102,7 @@ export function Testimonials({ bleed = true }: { bleed?: boolean }) {
 								type="button"
 								onClick={() => slide(-1)}
 								aria-label="Previous cards"
-								className="flex size-14.5 items-center justify-center rounded-full bg-muted transition-colors hover:bg-muted/80 [&>svg]:size-6 lg:[&>svg]:size-8"
+								className="flex size-14.5 items-center justify-center rounded-full bg-(--landing-card) transition-opacity hover:opacity-80 [&>svg]:size-6 lg:[&>svg]:size-8"
 							>
 								<ArrowLeft />
 							</button>
@@ -110,7 +110,7 @@ export function Testimonials({ bleed = true }: { bleed?: boolean }) {
 								type="button"
 								onClick={() => slide(1)}
 								aria-label="Next cards"
-								className="flex size-14.5 items-center justify-center rounded-full bg-muted transition-colors hover:bg-muted/80 [&>svg]:size-6 lg:[&>svg]:size-8"
+								className="flex size-14.5 items-center justify-center rounded-full bg-(--landing-card) transition-opacity hover:opacity-80 [&>svg]:size-6 lg:[&>svg]:size-8"
 							>
 								<ArrowRight />
 							</button>

@@ -3,7 +3,7 @@
 import { EASE } from "@ktab/ui/lib/motion";
 import { cn } from "@ktab/ui/lib/utils";
 import { Menu, X } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -28,8 +28,24 @@ const NAV_ITEMS = [
 const DOCK_ENTER = 44;
 const DOCK_EXIT = 24;
 
-const MORPH_TRANSITION =
-	"transition-[max-width,height,padding-left,padding-right] duration-[260ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none";
+/*
+ * Width and height are the one layout exception here: the bar must reflow its
+ * text into an intrinsic-width capsule, and a transform scale would also
+ * scale the wordmark and the 1px rim. A CSS transition keeps the motion
+ * retargetable when the threshold is crossed twice.
+ *
+ * Durations are the codebase's named steps: 260ms = DURATION.panel for the
+ * dock, 220ms = DURATION.navigation for the undock. The morph uses the
+ * on-screen movement curve; opacity uses the entrance/exit curve.
+ */
+const UNDOCK_MORPH =
+	"transition-[max-width,height,padding-left,padding-right] duration-[220ms] ease-[var(--ease-out-expo)] motion-reduce:transition-none";
+const DOCK_MORPH =
+	"transition-[max-width,height,padding-left,padding-right] duration-[260ms] ease-[var(--ease-out-expo)] motion-reduce:transition-none";
+const DOCK_CONTENT =
+	"transition-[gap] duration-[220ms] delay-[40ms] ease-[var(--ease-out-expo)] motion-reduce:transition-none";
+const UNDOCK_CONTENT =
+	"transition-[gap] duration-[220ms] ease-[var(--ease-out-expo)] motion-reduce:transition-none";
 
 /**
  * The kTab lockup: the symbol sits directly on the navbar, with no plate or
@@ -72,6 +88,7 @@ export function LandingNav() {
 	const pathname = usePathname();
 	const [menuOpen, setMenuOpen] = useState(false);
 	const [docked, setDocked] = useState(false);
+	const reduceMotion = useReducedMotion();
 	const menuButtonRef = useRef<HTMLButtonElement | null>(null);
 
 	// Dock once the page has scrolled past the bar, with a dead zone so the
@@ -107,17 +124,17 @@ export function LandingNav() {
 	return (
 		<header
 			className={cn(
-				"pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center transition-[padding] duration-[260ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
+				"pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center",
 				docked ? "px-5 pt-5" : "px-2.5 pt-2.5 lg:px-4 lg:pt-4",
 			)}
 		>
 			<nav
 				aria-label="Main"
 				className={cn(
-					MORPH_TRANSITION,
 					"pointer-events-auto relative mx-auto flex w-full items-center justify-between gap-x-10",
+					docked ? DOCK_MORPH : UNDOCK_MORPH,
 					docked
-						? "h-12 max-w-[760px] gap-x-7 px-3"
+						? "h-12 max-w-[168px] gap-x-0 px-3 md:max-w-[533px]"
 						: "h-[76px] max-w-7xl px-6 py-5 md:h-[84px] md:px-8 md:py-6",
 				)}
 			>
@@ -128,15 +145,19 @@ export function LandingNav() {
 				<span
 					aria-hidden
 					className={cn(
-						"pointer-events-none absolute inset-0 rounded-full bg-white/85 shadow-[0_16px_40px_-18px_rgb(0_0_0/0.3)] ring-1 ring-black/8 transition-opacity duration-[260ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none dark:bg-[#121212]/85 dark:shadow-[0_18px_44px_-18px_rgb(0_0_0/0.8)] dark:ring-white/12",
-						docked ? "opacity-100 backdrop-blur-xl" : "opacity-0",
+						"pointer-events-none absolute inset-0 rounded-full bg-white/85 shadow-[0_16px_40px_-18px_rgb(0_0_0/0.3)] ring-1 ring-black/8 transition-opacity motion-reduce:transition-none dark:bg-[#121212]/85 dark:shadow-[0_18px_44px_-18px_rgb(0_0_0/0.8)] dark:ring-white/12",
+						docked
+							? "opacity-100 backdrop-blur-xl duration-[260ms] ease-[var(--ease-out-expo)]"
+							: "opacity-0 duration-[220ms] ease-[var(--ease-out-expo)]",
 					)}
 				/>
 
 				<div
 					className={cn(
 						"relative z-10 flex w-full items-center justify-between text-foreground",
-						docked ? "gap-x-7" : "gap-x-10",
+						docked
+							? cn("gap-x-6", DOCK_CONTENT)
+							: cn("gap-x-10", UNDOCK_CONTENT),
 					)}
 				>
 					<Link
@@ -151,7 +172,7 @@ export function LandingNav() {
 					<div
 						className={cn(
 							"hidden shrink-0 items-center md:flex",
-							docked ? "gap-1" : "gap-8",
+							docked ? cn("gap-1", DOCK_CONTENT) : cn("gap-8", UNDOCK_CONTENT),
 						)}
 					>
 						{NAV_ITEMS.map((item) => {
@@ -162,10 +183,11 @@ export function LandingNav() {
 									href={item.href}
 									aria-current={state.current}
 									className={cn(
-										"relative transition-colors duration-150",
+										"relative transition-[padding,color] duration-[220ms] ease-[var(--ease-out-expo)] motion-reduce:transition-none",
 										docked
 											? cn(
 													"px-3 py-1.5 font-medium text-[13.5px]",
+													"delay-[40ms]",
 													state.active
 														? "text-foreground"
 														: "text-foreground/64 hover:text-foreground",
@@ -182,7 +204,7 @@ export function LandingNav() {
 									{docked && state.active ? (
 										<span
 											aria-hidden
-											className="absolute bottom-0.5 left-1/2 size-1 -translate-x-1/2 rounded-full bg-(--landing-accent)"
+											className="absolute bottom-0.5 left-1/2 size-1 -translate-x-1/2 rounded-full bg-foreground"
 										/>
 									) : null}
 								</Link>
@@ -222,9 +244,9 @@ export function LandingNav() {
 				{menuOpen ? (
 					<motion.div
 						id="l1-mobile-menu"
-						initial={{ opacity: 0, y: -8 }}
-						animate={{ opacity: 1, y: 0 }}
-						exit={{ opacity: 0, y: -8 }}
+						initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+						animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+						exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
 						transition={{ duration: 0.2, ease: EASE.out }}
 						className="pointer-events-auto absolute inset-x-3 top-18 z-30 flex flex-col gap-1 rounded-2xl border bg-background/95 p-4 shadow-lg backdrop-blur-md"
 					>

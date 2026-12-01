@@ -63,7 +63,7 @@ const plans = [
 
 const buttonBase =
 	"inline-flex h-9 w-fit items-center justify-center rounded-md px-4 text-sm font-medium transition-opacity hover:opacity-90";
-const buttonDefault = "bg-primary text-primary-foreground";
+const buttonDefault = "bg-foreground text-background";
 const buttonOutline = "border-border border";
 
 export function Pricing({

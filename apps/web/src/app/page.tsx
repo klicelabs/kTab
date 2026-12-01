@@ -22,7 +22,7 @@ export default function Home() {
 			<main id="main" className="relative">
 				{/* The hero wash is anchored to the frame's top corners and fades
 				    before the logotypes. */}
-				<Frame className="landing-frame-hero">
+				<Frame className="landing-frame-hero landing-frame-wash-bottom">
 					<div className="relative isolate">
 						<div
 							aria-hidden
@@ -42,7 +42,9 @@ export default function Home() {
 				</Frame>
 			</main>
 
-			<LandingFooter />
+			<Frame variant="footer">
+				<LandingFooter />
+			</Frame>
 		</div>
 	);
 }

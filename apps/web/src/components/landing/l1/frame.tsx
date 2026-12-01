@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
  */
 type FrameProps = {
 	children: ReactNode;
-	variant?: "top" | "bottom";
+	variant?: "top" | "bottom" | "footer";
 	className?: string;
 };
 
@@ -21,7 +21,9 @@ export function Frame({ children, variant = "top", className }: FrameProps) {
 				"relative mx-2.5 mt-2.5 lg:mx-4 lg:mt-4",
 				variant === "top" && "landing-frame-top rounded-t-4xl rounded-b-2xl",
 				variant === "bottom" &&
-					"rounded-t-2xl rounded-b-4xl bg-linear-to-b from-background via-background to-primary/50",
+					"landing-frame-wash-bottom rounded-t-2xl rounded-b-4xl",
+				variant === "footer" &&
+					"overflow-hidden rounded-t-3xl rounded-b-4xl bg-background",
 				className,
 			)}
 		>

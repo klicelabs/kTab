@@ -168,6 +168,51 @@
 	background-image: none;
 }
 
+/* The same corner wash, mirrored to a frame's bottom edge. The two bottom
+   corners carry the blue, the middle stays weakest, and it fades upward —
+   the inverse of the hero. It is a background layer on the frame, so the
+   frame radius clips it and it can never reach the page gutter. */
+.landing-frame-wash-bottom {
+	--bottom-wash-height: clamp(32rem, 43vw, 40rem);
+	--bottom-wash-core: 66%;
+	--bottom-wash-mid: 24%;
+	--bottom-wash-top: 10%;
+	background-image:
+		radial-gradient(
+			54% 100% at 0% 100%,
+			color-mix(in oklab, var(--primary) var(--bottom-wash-core), transparent)
+				0%,
+			color-mix(in oklab, var(--primary) var(--bottom-wash-mid), transparent)
+				46%,
+			transparent 100%
+		),
+		radial-gradient(
+			54% 100% at 100% 100%,
+			color-mix(in oklab, var(--primary) var(--bottom-wash-core), transparent)
+				0%,
+			color-mix(in oklab, var(--primary) var(--bottom-wash-mid), transparent)
+				46%,
+			transparent 100%
+		),
+		radial-gradient(
+			92% 34% at 50% 100%,
+			color-mix(in oklab, var(--primary) var(--bottom-wash-top), transparent) 0%,
+			transparent 100%
+		);
+	background-position: center bottom;
+	background-repeat: no-repeat;
+	background-size: 100% var(--bottom-wash-height);
+}
+
+/* On black the same blue only needs a rim: enough for the corners to read,
+   not enough to turn the bottom of the page into a blue field. */
+.dark .landing-frame-wash-bottom {
+	--bottom-wash-height: clamp(24rem, 30vw, 27rem);
+	--bottom-wash-core: 30%;
+	--bottom-wash-mid: 12%;
+	--bottom-wash-top: 5%;
+}
+
 /* The home hero's blue. Two corner-anchored glows carry the colour down the
    upper side edges and leave the middle of the top edge almost flat, with a
    whisper of the same blue across the very top to keep the band continuous.
@@ -210,22 +255,32 @@
 	--hero-wash-top: 5%;
 }
 
-/* The L1 footer closes with a giant wordmark; here it reads kTab and keeps
-   the template's top-to-bottom fade, in sky blue. */
+/* The L1 footer closes with the giant wordmark, cropped by the frame. It is
+   monochrome: the theme foreground at the top fading into the surface below.
+   The size is viewport-relative so kTab spans the frame at 1440 and still
+   reads at 390, where the same crop applies. */
 .landing-wordmark {
 	background-image: linear-gradient(
 		to bottom,
-		var(--primary),
-		color-mix(in oklch, var(--primary) 35%, transparent)
+		color-mix(in oklab, var(--foreground) 82%, transparent) 0%,
+		color-mix(in oklab, var(--foreground) 45%, transparent) 55%,
+		transparent 100%
 	);
 	background-clip: text;
 	-webkit-background-clip: text;
 	font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-	font-size: clamp(5rem, 20vw, 17rem);
+	font-size: 52vw;
 	font-weight: 600;
 	letter-spacing: -0.075em;
 	line-height: 0.8;
 	color: transparent;
+}
+
+/* The visible slice of the footer wordmark. It sits flush on the frame's
+   bottom edge, so the glyphs are cropped, never floated with padding. */
+.landing-footer-wordmark {
+	height: clamp(6rem, 28vw, 28rem);
+	overflow: hidden;
 }
 
 .scrollbar-none {
