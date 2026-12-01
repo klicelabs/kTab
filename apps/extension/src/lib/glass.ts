@@ -316,7 +316,7 @@ export function glassDropdownItem(
 	resolvedDark = true,
 	opts?: { pillOwned?: boolean },
 ): string {
-	const shape = `${glassShape("control")} px-3 py-2 text-[13px] font-normal transition-colors duration-100 motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-40`;
+	const shape = `${glassShape("menuControl")} px-3 py-2 text-[13px] font-normal transition-colors duration-100 motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-40`;
 	// Pill-owned rows: the motion pill is the single background (active rows
 	// get the accent pill + accent foreground from the menu primitive; the
 	// foreground classes below still apply). Never stack a native wash under it.
@@ -362,8 +362,20 @@ export function glassDropdownItemPill(
  * not introduce a second glass recipe or backdrop layer.
  * Flat mode: the existing solid popover surface and elevation.
  */
+/**
+ * Menu inset kept at its original value: the panel's section radius minus the
+ * `control` radius. The rows use the smaller `menuControl` role for their
+ * radius and corner formula, but the inset stays at the established menu
+ * padding (4 / 6 / 8px across Discreet / Soft / Rounded) — widening it to
+ * match the row radius made the menus visibly roomier than the rest of the
+ * app, which is not wanted.
+ */
+export function glassMenuInset(): string {
+	return "p-[calc(var(--shape-section,22px)-var(--shape-control,16px))]";
+}
+
 export function glassMenu(isLiquid: boolean, resolvedDark = true): string {
-	const layout = cn("min-w-44 p-1", glassShape("section"));
+	const layout = cn("min-w-44", glassMenuInset(), glassShape("section"));
 
 	if (isLiquid) {
 		return cn(layout, glassMaterial(true, "menu", "dense"), glassForeground());
@@ -383,7 +395,7 @@ export function glassMenu(isLiquid: boolean, resolvedDark = true): string {
 export function glassField(isLiquid: boolean): string {
 	if (isLiquid) {
 		return cn(
-			glassShape("control"),
+			glassShape("menuControl"),
 			"border border-black/[0.14] bg-transparent text-[var(--ktab-glass-foreground-primary)] outline-none transition-[border-color,box-shadow] duration-150 motion-reduce:transition-none placeholder:text-[var(--ktab-glass-foreground-secondary)] dark:border-white/[0.16]",
 			"focus:border-[var(--ktab-accent)] focus:ring-1 focus:ring-[var(--ktab-accent)]/30",
 			"focus-within:border-[var(--ktab-accent)] focus-within:ring-1 focus-within:ring-[var(--ktab-accent)]/30",
@@ -391,7 +403,7 @@ export function glassField(isLiquid: boolean): string {
 		);
 	}
 	return cn(
-		glassShape("control"),
+		glassShape("menuControl"),
 		flatSunken("controlPressed"),
 		"text-flat-ink placeholder-flat-ink-muted outline-none transition-[box-shadow,color] duration-150 motion-reduce:transition-none",
 		"focus-within:ring-1 focus-within:ring-ring/35 focus:ring-1 focus:ring-ring/35",

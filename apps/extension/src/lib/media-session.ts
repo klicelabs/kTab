@@ -13,6 +13,8 @@ export interface MediaSessionSnapshot {
 	duration: number;
 	canNext: boolean;
 	canPrevious: boolean;
+	/** Tab URL, kept so a paused/last player can be resumed after a restart. */
+	url?: string;
 }
 
 export type MediaControlAction = "play" | "pause" | "next" | "previous";
@@ -32,8 +34,16 @@ export interface MediaAudioOutputDevice {
 	label: string;
 }
 
+export interface MediaProgress {
+	currentTime: number;
+	duration: number;
+	playing: boolean;
+}
+
 type MediaPageRequest =
 	| { type: "control"; action: MediaControlAction }
+	| { type: "progress" }
+	| { type: "seek"; fraction: number }
 	| { type: "list-outputs" }
 	| { type: "request-output-labels" }
 	| { type: "set-output"; deviceId: string };
@@ -56,6 +66,28 @@ export async function mediaPageRequest(
 				Boolean(element.currentSrc) || Number.isFinite(element.duration),
 		) ??
 		null;
+
+	if (request.type === "progress") {
+		if (!media || !Number.isFinite(media.duration) || media.duration <= 0) {
+			return null;
+		}
+		return {
+			currentTime: media.currentTime,
+			duration: media.duration,
+			playing: !media.paused && !media.ended,
+		};
+	}
+
+	if (request.type === "seek") {
+		if (!media || !Number.isFinite(media.duration) || media.duration <= 0) {
+			return false;
+		}
+		media.currentTime = Math.min(
+			media.duration,
+			Math.max(0, request.fraction * media.duration),
+		);
+		return true;
+	}
 
 	if (request.type === "list-outputs") {
 		const mediaDevices = navigator.mediaDevices;
@@ -290,6 +322,7 @@ function snapshotFromTab(
 		// Capabilities are attempted only after an explicit transport click.
 		canNext: true,
 		canPrevious: true,
+		url: tab.url,
 	};
 }
 
@@ -348,11 +381,56 @@ export async function queryMediaSessions(
 	}
 }
 
+/** Bring the tab that owns the current player to the front. */
+export async function revealMediaTab(tabId: number): Promise<boolean> {
+	try {
+		const tab = await ext.tabs.get(tabId);
+		if (typeof tab.windowId === "number") {
+			await ext.windows.update(tab.windowId, { focused: true });
+		}
+		await ext.tabs.update(tabId, { active: true });
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 export async function controlMediaSession(
 	tabId: number,
 	action: MediaControlAction,
 ): Promise<boolean> {
 	return (await executeMediaPage(tabId, { type: "control", action })) === true;
+}
+
+/** Playback position of the page's media element; null when nothing is seekable. */
+export async function readMediaSessionProgress(
+	tabId: number,
+): Promise<MediaProgress | null> {
+	const result = await executeMediaPage(tabId, { type: "progress" });
+	if (typeof result !== "object" || result === null) return null;
+	const record = result as Partial<MediaProgress>;
+	return typeof record.currentTime === "number" &&
+		typeof record.duration === "number" &&
+		typeof record.playing === "boolean"
+		? {
+				currentTime: record.currentTime,
+				duration: record.duration,
+				playing: record.playing,
+			}
+		: null;
+}
+
+/** Seek the page's media element to a 0–1 fraction of its duration. */
+export async function seekMediaSession(
+	tabId: number,
+	fraction: number,
+): Promise<boolean> {
+	return (
+		(await executeMediaPage(tabId, {
+			type: "seek",
+			fraction: Math.min(1, Math.max(0, fraction)),
+		})) === true
+	);
 }
 
 /** Read a page MediaSession artwork URL once after an explicit user click. */
@@ -427,4 +505,99 @@ function isMediaOutputResult(value: unknown): value is MediaOutputResult {
 		"ok" in value &&
 		typeof value.ok === "boolean"
 	);
+}
+
+const LAST_MEDIA_KEY = "ktab-last-media";
+let lastRemembered: string | null = null;
+
+function safeMediaUrl(value: unknown): string | null {
+	if (typeof value !== "string" || value.length > 2048) return null;
+	try {
+		const url = new URL(value);
+		return url.protocol === "https:" || url.protocol === "http:"
+			? url.href
+			: null;
+	} catch {
+		return null;
+	}
+}
+
+/** Keep the most recent player outside the settings envelope, like the icon cache. */
+export async function rememberLastMedia(
+	session: MediaSessionSnapshot,
+): Promise<void> {
+	const url = safeMediaUrl(session.url);
+	if (!url) return;
+	const value = JSON.stringify({
+		url,
+		title: session.title,
+		artist: session.artist,
+		artwork: session.artwork,
+		artworkSource: session.artworkSource,
+		updatedAt: session.updatedAt,
+	});
+	if (value === lastRemembered) return;
+	try {
+		await ext.storage.local.set({ [LAST_MEDIA_KEY]: value });
+		lastRemembered = value;
+	} catch {
+		// Storage quota or a denied write must never break playback controls.
+	}
+}
+
+/** Last player, used when the widget is set to keep the cover after playback stops. */
+export async function readLastMedia(): Promise<MediaSessionSnapshot | null> {
+	try {
+		const stored = (await ext.storage.local.get(LAST_MEDIA_KEY)) as Record<
+			string,
+			unknown
+		>;
+		const value = stored[LAST_MEDIA_KEY];
+		if (typeof value !== "string") return null;
+		const record = JSON.parse(value) as Record<string, unknown>;
+		const url = safeMediaUrl(record.url);
+		if (!url) return null;
+		return {
+			tabId: -1,
+			updatedAt:
+				typeof record.updatedAt === "number" ? record.updatedAt : Date.now(),
+			title: typeof record.title === "string" ? record.title : hostForTab(url),
+			artist: typeof record.artist === "string" ? record.artist : hostForTab(url),
+			album: "",
+			artwork: safeArtwork(
+				typeof record.artwork === "string" ? record.artwork : undefined,
+			),
+			artworkSource:
+				record.artworkSource === "youtube" ||
+				record.artworkSource === "favicon" ||
+				record.artworkSource === "media-session"
+					? record.artworkSource
+					: undefined,
+			playing: false,
+			currentTime: 0,
+			duration: 0,
+			canNext: true,
+			canPrevious: true,
+			url,
+		};
+	} catch {
+		return null;
+	}
+}
+
+/** Resume a live tab when possible; otherwise reopen the saved player URL. */
+export async function resumeMediaSession(
+	session: MediaSessionSnapshot,
+): Promise<boolean> {
+	if (session.tabId > 0 && (await controlMediaSession(session.tabId, "play"))) {
+		return true;
+	}
+	const url = safeMediaUrl(session.url);
+	if (!url) return false;
+	try {
+		await ext.tabs.create({ url });
+		return true;
+	} catch {
+		return false;
+	}
 }

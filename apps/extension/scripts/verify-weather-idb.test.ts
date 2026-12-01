@@ -93,10 +93,23 @@ test("upgrades retain assets and add weather and third-party widget caches", asy
 	const cached = {
 		locationKey: "-22.920,-42.510",
 		fetchedAt: 1234,
-		reading: { temperatureC: 26, weatherCode: 0, isDay: true },
+		reading: {
+			temperatureC: 26,
+			weatherCode: 0,
+			isDay: true,
+			daily: [{ date: "2026-11-12", weatherCode: 0, highC: 29.1, lowC: 20.2 }],
+		},
 	};
 	await putWeatherCache(cached);
 	expect(await getWeatherCache()).toEqual(cached);
+	// Entries cached before the 7-day forecast existed carry no `daily`; they are
+	// rejected so the next refresh fetches a complete reading.
+	await putWeatherCache({
+		locationKey: "-22.920,-42.510",
+		fetchedAt: 5678,
+		reading: { temperatureC: 26, weatherCode: 0, isDay: true },
+	});
+	expect(await getWeatherCache()).toBeNull();
 	await clearWeatherCache();
 	expect(await getWeatherCache()).toBeNull();
 	await putWidgetCache("market:^BVSP", {

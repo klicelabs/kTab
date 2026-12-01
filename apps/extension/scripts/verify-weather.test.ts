@@ -10,6 +10,7 @@ import {
 	shortWeatherCity,
 	upcomingWeatherHours,
 	weatherAtmosphere,
+	weatherCardState,
 } from "../src/lib/weather-display";
 import {
 	scheduleWeatherIdleTask,
@@ -21,6 +22,7 @@ import {
 	formatWeatherPlace,
 	searchWeatherLocations,
 } from "../src/services/open-meteo";
+import type { WeatherReading } from "../src/types";
 
 function jsonResponse(value: unknown, status = 200): Response {
 	return new Response(JSON.stringify(value), {
@@ -107,10 +109,12 @@ test("current weather requests local hourly and daily forecasts", async () => {
 				is_day: [1, 1],
 			},
 			daily: {
+				time: ["2026-11-12", "2026-11-13"],
 				sunrise: ["2026-11-12T05:54"],
 				sunset: ["2026-11-12T18:12"],
-				temperature_2m_max: [29.1],
-				temperature_2m_min: [20.2],
+				weather_code: [61, 3],
+				temperature_2m_max: [29.1, 30.4],
+				temperature_2m_min: [20.2, null],
 			},
 		});
 	};
@@ -126,6 +130,10 @@ test("current weather requests local hourly and daily forecasts", async () => {
 		highC: 29.1,
 		lowC: 20.2,
 		windSpeedKmh: 14.4,
+		daily: [
+			{ date: "2026-11-12", weatherCode: 61, highC: 29.1, lowC: 20.2 },
+			{ date: "2026-11-13", weatherCode: 3, highC: 30.4, lowC: null },
+		],
 		hourly: [
 			{
 				time: "2026-11-12T14:00",
@@ -149,9 +157,9 @@ test("current weather requests local hourly and daily forecasts", async () => {
 		"temperature_2m,weather_code,is_day",
 	);
 	expect(requestUrl?.searchParams.get("daily")).toBe(
-		"sunrise,sunset,temperature_2m_max,temperature_2m_min",
+		"sunrise,sunset,weather_code,temperature_2m_max,temperature_2m_min",
 	);
-	expect(requestUrl?.searchParams.get("forecast_days")).toBe("2");
+	expect(requestUrl?.searchParams.get("forecast_days")).toBe("7");
 	expect(requestUrl?.searchParams.get("temperature_unit")).toBe("celsius");
 	expect(requestUrl?.searchParams.get("timezone")).toBe("auto");
 });
@@ -289,4 +297,69 @@ test("uses a cancellable timer when requestIdleCallback is unavailable", () => {
 	expect(calls).toBe(1);
 	cancel();
 	expect(clearedId).toBe(23);
+});
+
+const forecastReading: WeatherReading = {
+	temperatureC: 4,
+	weatherCode: 3,
+	isDay: false,
+	timezone: "Asia/Seoul",
+	sunrise: "2026-11-12T07:10",
+	sunset: "2026-11-12T17:20",
+	highC: 11,
+	lowC: 3,
+	windSpeedKmh: 8,
+	daily: [
+		{ date: "2026-11-12", weatherCode: 3, highC: 11, lowC: 3 },
+		{ date: "2026-11-13", weatherCode: 61, highC: 13, lowC: 5 },
+		{ date: "2026-11-14", weatherCode: 0, highC: 15, lowC: 6 },
+	],
+};
+
+const forecastNow = new Date("2026-11-12T09:00:00Z");
+
+test("selecting a forecast day replaces the card temperature, condition and range", () => {
+	const current = weatherCardState(forecastReading, null, "en-US", forecastNow);
+	expect(current.temperature).toBe(4);
+	expect(current.condition?.label).toBe("Overcast");
+	expect(current.dateIndex).toBe(0);
+
+	const rainy = weatherCardState(
+		forecastReading,
+		"2026-11-13",
+		"en-US",
+		forecastNow,
+	);
+	expect(rainy.temperature).toBe(13);
+	expect(rainy.high).toBe(13);
+	expect(rainy.low).toBe(5);
+	expect(rainy.condition?.label).toBe("Light rain");
+	expect(rainy.selectedDay?.date).toBe("2026-11-13");
+});
+
+test("the selected day drives the visual atmosphere", () => {
+	const current = weatherCardState(forecastReading, null, "en-US", forecastNow);
+	const rainy = weatherCardState(
+		forecastReading,
+		"2026-11-13",
+		"en-US",
+		forecastNow,
+	);
+	expect(current.atmosphere.condition).toBe("clouds");
+	expect(rainy.atmosphere.condition).toBe("rain");
+	expect(rainy.atmosphere.time).toBe("day");
+});
+
+test("a cleared or unknown selection restores current conditions", () => {
+	const cleared = weatherCardState(forecastReading, null, "en-US", forecastNow);
+	const unknown = weatherCardState(
+		forecastReading,
+		"2099-01-01",
+		"en-US",
+		forecastNow,
+	);
+	expect(unknown.temperature).toBe(cleared.temperature);
+	expect(unknown.selectedDay).toBeNull();
+	expect(unknown.selectedIsToday).toBe(true);
+	expect(unknown.condition?.label).toBe(cleared.condition?.label);
 });

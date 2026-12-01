@@ -25,8 +25,14 @@ import {
 	type MediaOutputResult,
 	type MediaSessionSnapshot,
 	queryMediaSessions,
+	readLastMedia,
 	readMediaSessionArtwork,
+	readMediaSessionProgress,
+	rememberLastMedia,
 	requestMediaSessionOutputLabels,
+	resumeMediaSession,
+	revealMediaTab,
+	seekMediaSession,
 	setMediaSessionOutput,
 } from "../../../lib/media-session";
 import { subscribeWidgetAction } from "../../../lib/widget-actions";
@@ -352,20 +358,49 @@ export function MusicWidget() {
 	const [busyAction, setBusyAction] = useState<MediaControlAction | null>(null);
 	const [openOutputRequest, setOpenOutputRequest] = useState(0);
 	const sessionTabId = session?.tabId;
+	const sessionTabIdRef = useRef<number | undefined>(undefined);
+	sessionTabIdRef.current = sessionTabId;
 
 	useEffect(() => {
 		if (!settings.enabled) return;
-		return subscribeWidgetAction("music", "open-audio-output", () =>
+		const stopAudio = subscribeWidgetAction("music", "open-audio-output", () =>
 			setOpenOutputRequest((request) => request + 1),
 		);
+		const stopSource = subscribeWidgetAction(
+			"music",
+			"open-media-source",
+			() => {
+				const tabId = sessionTabIdRef.current;
+				if (typeof tabId === "number") void revealMediaTab(tabId);
+			},
+		);
+		return () => {
+			stopAudio();
+			stopSource();
+		};
 	}, [settings.enabled]);
 
 	useEffect(() => {
-		if (!settings.enabled) return;
+		if (!settings.enabled) {
+			setSession(null);
+			return;
+		}
 		let active = true;
 		const update = async () => {
-			const sessions = await queryMediaSessions(sessionTabId);
-			if (active) setSession(sessions[0] ?? null);
+			const sessions = await queryMediaSessions(
+				sessionTabId !== undefined && sessionTabId > 0
+					? sessionTabId
+					: undefined,
+			);
+			const live = sessions[0] ?? null;
+			if (!active) return;
+			if (live) {
+				void rememberLastMedia(live);
+				setSession(live);
+			} else {
+				// Keep the last player's cover instead of an empty grey card.
+				setSession(await readLastMedia());
+			}
 		};
 		const handleTabUpdated = (
 			_tabId: number,
@@ -400,24 +435,78 @@ export function MusicWidget() {
 		};
 	}, [sessionTabId, settings.enabled]);
 
+	useEffect(() => {
+		if (!settings.enabled || !sessionTabId || sessionTabId < 0) return;
+		let active = true;
+		let timer: number | undefined;
+		// Playback position is read only from the tab's media element, and the
+		// poll slows down while playing tabs are out of view.
+		const tick = async () => {
+			const hidden = document.visibilityState === "hidden";
+			const progress = hidden
+				? null
+				: await readMediaSessionProgress(sessionTabId);
+			if (!active) return;
+			if (progress) {
+				setSession((current) =>
+					current?.tabId === sessionTabId
+						? {
+								...current,
+								currentTime: progress.currentTime,
+								duration: progress.duration,
+								playing: progress.playing,
+							}
+						: current,
+				);
+			}
+			timer = window.setTimeout(
+				tick,
+				hidden || !progress ? 5000 : progress.playing ? 1000 : 3000,
+			);
+		};
+		void tick();
+		return () => {
+			active = false;
+			window.clearTimeout(timer);
+		};
+	}, [sessionTabId, settings.enabled]);
+
 	if (!settings.enabled) return null;
 
 	async function control(action: MediaControlAction) {
 		if (!session || busyAction) return;
 		setBusyAction(action);
-		await controlMediaSession(session.tabId, action);
-		const sessions = await queryMediaSessions(session.tabId);
-		setSession(sessions[0] ?? null);
+		if (
+			action === "play" &&
+			session.tabId < 0 &&
+			!(await resumeMediaSession(session))
+		) {
+			setBusyAction(null);
+			return;
+		}
+		if (session.tabId > 0) {
+			await controlMediaSession(session.tabId, action);
+		}
+		const sessions = await queryMediaSessions(
+			session.tabId > 0 ? session.tabId : undefined,
+		);
+		if (sessions[0]) {
+			setSession(sessions[0]);
+		} else if (action === "play") {
+			// The reopened tab may not be audible yet; keep the saved cover visible.
+			setSession(await readLastMedia());
+		}
 		setBusyAction(null);
 	}
 	async function loadArtwork(tabId: number) {
 		const artwork = await readMediaSessionArtwork(tabId);
 		if (!artwork) return;
-		setSession((current) =>
-			current?.tabId === tabId
-				? { ...current, artwork, artworkSource: "media-session" }
-				: current,
-		);
+		setSession((current) => {
+			if (current?.tabId !== tabId) return current;
+			const next = { ...current, artwork, artworkSource: "media-session" as const };
+			void rememberLastMedia(next);
+			return next;
+		});
 	}
 	return (
 		<MusicWidgetView
@@ -428,6 +517,11 @@ export function MusicWidget() {
 			busyAction={busyAction}
 			onControl={control}
 			onLoadArtwork={loadArtwork}
+			onSeek={(fraction) =>
+				session
+					? seekMediaSession(session.tabId, fraction)
+					: Promise.resolve(false)
+			}
 			onSetOutput={(deviceId) =>
 				session
 					? setMediaSessionOutput(session.tabId, deviceId)
@@ -496,6 +590,7 @@ export function MusicWidgetView({
 	busyAction,
 	onControl,
 	onLoadArtwork,
+	onSeek,
 	onSetOutput,
 }: {
 	appearance: MusicAppearance;
@@ -505,6 +600,7 @@ export function MusicWidgetView({
 	busyAction: MediaControlAction | null;
 	onControl: (action: MediaControlAction) => void | Promise<void>;
 	onLoadArtwork?: (tabId: number) => void | Promise<void>;
+	onSeek?: (fraction: number) => Promise<boolean>;
 	onSetOutput?: (deviceId: string) => Promise<MediaOutputResult>;
 }) {
 	const [artworkLoading, setArtworkLoading] = useState(false);
@@ -547,12 +643,15 @@ export function MusicWidgetView({
 			compact={compact}
 		/>
 	);
+	// Compact artwork is zoomed from the bottom edge so a baked-in letterbox
+	// bar at the top falls outside the clipped card.
 	if (compact) {
 		return (
 			<WidgetSurface
 				name="music"
 				size="compact"
 				appearance={appearance}
+				photoBacked={appearance === "album-blur" && Boolean(artwork)}
 				className="relative p-0"
 			>
 				{artwork ? (
@@ -561,7 +660,7 @@ export function MusicWidgetView({
 						alt=""
 						src={artwork}
 						referrerPolicy="no-referrer"
-						className="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover"
+						className="pointer-events-none absolute inset-0 z-0 h-full w-full origin-bottom scale-[1.18] object-cover"
 						onError={(event) => {
 							event.currentTarget.style.display = "none";
 						}}
@@ -590,19 +689,39 @@ export function MusicWidgetView({
 					</button>
 				) : null}
 				<div className="absolute top-2 right-2 z-20">{outputPicker}</div>
-				<div className="absolute inset-x-0 bottom-0 z-10 h-[48%] min-h-[76px]">
-					{artwork ? (
-						<div
-							aria-hidden="true"
-							className="absolute inset-0 bg-gradient-to-b from-transparent via-black/25 to-black/80 backdrop-blur-sm"
+				{artwork ? (
+					<div
+						aria-hidden="true"
+						className="pointer-events-none absolute inset-0 z-[1] overflow-hidden"
+					>
+						<img
+							alt=""
+							src={artwork}
+							referrerPolicy="no-referrer"
+							className="absolute inset-0 size-full scale-[1.08] object-cover blur-[10px]"
 							style={{
 								maskImage:
-									"linear-gradient(to bottom, transparent 0%, black 60%, black 100%)",
+									"linear-gradient(to bottom, transparent 0%, transparent 22%, black 72%, black 100%)",
 								WebkitMaskImage:
-									"linear-gradient(to bottom, transparent 0%, black 60%, black 100%)",
+									"linear-gradient(to bottom, transparent 0%, transparent 22%, black 72%, black 100%)",
 							}}
 						/>
-					) : null}
+						<img
+							alt=""
+							src={artwork}
+							referrerPolicy="no-referrer"
+							className="absolute inset-0 size-full scale-[1.16] object-cover blur-[24px]"
+							style={{
+								maskImage:
+									"linear-gradient(to bottom, transparent 0%, transparent 42%, black 92%, black 100%)",
+								WebkitMaskImage:
+									"linear-gradient(to bottom, transparent 0%, transparent 42%, black 92%, black 100%)",
+							}}
+						/>
+						<div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/20 to-black/80" />
+					</div>
+				) : null}
+				<div className="absolute inset-x-0 bottom-0 z-10 h-[48%] min-h-[76px]">
 					<div
 						className={`relative flex h-full flex-col items-center justify-end gap-1.5 px-3 pb-2 ${artwork ? "text-white" : ""}`}
 					>
@@ -664,6 +783,7 @@ export function MusicWidgetView({
 			name="music"
 			size={size}
 			appearance={appearance}
+			photoBacked={appearance === "album-blur" && Boolean(artwork)}
 			className="relative p-3"
 		>
 			{appearance === "album-blur" && artwork ? (
@@ -734,17 +854,26 @@ export function MusicWidgetView({
 						{hasProgress ? (
 							<div className="dashboard-widget-muted grid grid-cols-[34px_1fr_40px] items-center gap-2 text-[10px] tabular-nums">
 								<span>{formatTime(currentTime)}</span>
-								<div
-									className="dashboard-widget-track h-[4px] overflow-hidden rounded-full"
-									role="progressbar"
-									aria-label="Track progress"
-									aria-valuemin={0}
-									aria-valuemax={100}
-									aria-valuenow={Math.round(progress * 100)}
-								>
-									<div
-										className="dashboard-widget-progress-fill h-full rounded-full transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
-										style={{ width: `${progress * 100}%` }}
+								<div className="relative flex h-4 items-center rounded-full has-focus-visible:outline-2 has-focus-visible:outline-current has-focus-visible:outline-offset-2">
+									<div className="dashboard-widget-track h-[4px] w-full overflow-hidden rounded-full">
+										<div
+											className="dashboard-widget-progress-fill h-full rounded-full transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
+											style={{ width: `${progress * 100}%` }}
+										/>
+									</div>
+									<input
+										type="range"
+										aria-label="Seek"
+										min={0}
+										max={1000}
+										step={1}
+										value={Math.round(progress * 1000)}
+										disabled={!onSeek}
+										aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`}
+										onChange={(event) =>
+											void onSeek?.(Number(event.currentTarget.value) / 1000)
+										}
+										className="absolute inset-0 m-0 size-full cursor-default opacity-0"
 									/>
 								</div>
 								<span className="text-right">
@@ -755,7 +884,7 @@ export function MusicWidgetView({
 							<p className="dashboard-widget-muted flex h-[14px] items-center text-[10px]">
 								{session
 									? `${playing ? "Playing" : "Paused"} in ${session.artist}`
-									: "Play audio in another tab"}
+									: null}
 							</p>
 						)}
 

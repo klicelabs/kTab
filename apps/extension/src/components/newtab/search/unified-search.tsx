@@ -116,6 +116,16 @@ export const UnifiedSearch = forwardRef<
 	const focusVersionRef = useRef(0);
 	const phaseRef = useRef(phase);
 	phaseRef.current = phase;
+	// Recede the home content only while Search is open; removing the attribute
+	// on close lets the base transition return it to rest without a flicker.
+	useEffect(() => {
+		if (phase !== "open") return;
+		const root = document.documentElement;
+		root.dataset.searchReceding = "";
+		return () => {
+			delete root.dataset.searchReceding;
+		};
+	}, [phase]);
 	const cancelFocusReturn = useCallback(() => {
 		restoreFocusRef.current = false;
 		focusVersionRef.current += 1;

@@ -111,7 +111,10 @@ test("music widget renders now-playing metadata, timeline and transport controls
 	expect(markup).toContain("The Doors");
 	expect(markup).toContain("0:19");
 	expect(markup).toContain("−1:54");
-	expect(markup).toContain('aria-valuenow="14"');
+	expect(markup).toContain('type="range"');
+	expect(markup).toContain('aria-label="Seek"');
+	expect(markup).toContain('value="143"');
+	expect(markup).not.toContain("Play audio in another tab");
 	expect(markup).toContain('aria-label="Pause"');
 	expect(markup).toContain('aria-label="Previous track"');
 	expect(markup).toContain('aria-label="Next track"');
@@ -226,7 +229,7 @@ test("expanded weather uses a stronger forecast hierarchy", () => {
 		}),
 	);
 	expect(markup).toContain('data-widget-appearance="glass"');
-	expect(markup).toContain("text-[38px]");
+	expect(markup).toContain("text-[40px]");
 	expect(markup).toContain('width="19"');
 	expect(markup).not.toContain("weather-condition-texture");
 });
@@ -291,17 +294,24 @@ test("compact music always uses full-bleed art with a progressive blurred footer
 	expect(markup).toContain('data-widget-size="compact"');
 	expect(markup).toContain('data-widget-appearance="flat"');
 	expect(markup).toContain("object-cover");
+	// The art is zoomed from the bottom edge, so a letterbox bar baked into a
+	// media-session thumbnail is clipped away instead of reading as a border.
+	expect(markup).toContain(
+		"absolute inset-0 z-0 h-full w-full origin-bottom scale-[1.18] object-cover",
+	);
 	expect(markup).toContain("h-[48%]");
-	expect(markup).toContain("backdrop-blur-sm");
+	// Two masked blur layers fade in across the whole card, so there is no
+	// hard horizontal edge where a footer-only blur would begin.
+	expect(markup).toContain("blur-[10px]");
+	expect(markup).toContain("blur-[24px]");
 	expect(markup).toContain("bg-gradient-to-b");
 	expect(markup).toContain(
-		"mask-image:linear-gradient(to bottom, transparent 0%, black 60%, black 100%)",
+		"mask-image:linear-gradient(to bottom, transparent 0%, transparent 22%, black 72%, black 100%)",
 	);
 	expect(markup).toContain(
-		"-webkit-mask-image:linear-gradient(to bottom, transparent 0%, black 60%, black 100%)",
+		"mask-image:linear-gradient(to bottom, transparent 0%, transparent 42%, black 92%, black 100%)",
 	);
 	expect(markup).toContain("rounded-full");
-	expect(markup).not.toContain("blur-2xl");
 	expect(markup).toContain("People Are Strange");
 	expect(markup).not.toContain("The Doors");
 	expect(markup).toContain('aria-label="Previous track"');

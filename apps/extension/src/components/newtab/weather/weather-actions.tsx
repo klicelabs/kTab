@@ -7,26 +7,6 @@ export function useWeatherMotionAllowed() {
 	return useReducedMotion() === false;
 }
 
-export function WeatherPauseButton({
-	insideSurface = false,
-}: {
-	insideSurface?: boolean;
-}) {
-	const paused = useWeatherRuntimeStore((state) => state.atmospherePaused);
-	const togglePaused = useWeatherRuntimeStore(
-		(state) => state.toggleAtmospherePaused,
-	);
-	return (
-		<ToolbarIconButton
-			icon={paused ? "play" : "pause"}
-			label={paused ? "Resume weather effects" : "Pause weather effects"}
-			onClick={togglePaused}
-			active={paused}
-			insideSurface={insideSurface}
-		/>
-	);
-}
-
 export function WeatherRefreshButton({
 	insideSurface = false,
 }: {

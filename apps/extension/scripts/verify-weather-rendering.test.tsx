@@ -57,7 +57,7 @@ test("renders the expanded forecast card without provider branding", () => {
 	expect(markup).not.toContain("Open-Meteo");
 	expect(markup).toContain('data-widget-size="expanded"');
 	expect(markup).toContain('data-widget-appearance="flat"');
-	expect(markup).toContain("H:29° L:21°");
+	expect(markup).toContain("H 29° L 21°");
 	expect(markup).toContain('alt=""');
 });
 
@@ -141,4 +141,69 @@ test("offers an accessible retry action when the expanded forecast fails", () =>
 	expect(markup).toContain(
 		'aria-label="Refresh weather for São Paulo, Brazil"',
 	);
+});
+
+const forecastReading = {
+	temperatureC: 4,
+	weatherCode: 3,
+	isDay: false,
+	highC: 11,
+	lowC: 3,
+	hourly: [
+		{ time: "2026-11-12T05:00", temperatureC: 3, weatherCode: 3, isDay: false },
+		{ time: "2026-11-12T06:00", temperatureC: 4, weatherCode: 2, isDay: false },
+		{ time: "2026-11-12T07:00", temperatureC: 5, weatherCode: 1, isDay: false },
+	],
+	daily: [
+		{ date: "2026-11-12", weatherCode: 3, highC: 11, lowC: 3 },
+		{ date: "2026-11-13", weatherCode: 61, highC: 13, lowC: 5 },
+	],
+};
+
+test("the inline expanded card keeps the hourly forecast, not the daily strip", () => {
+	const markup = renderToStaticMarkup(
+		<WeatherWidgetView
+			weather={{
+				enabled: true,
+				display: "expanded",
+				appearance: "flat",
+				place: "Seoul",
+				latitude: 37.56,
+				longitude: 126.97,
+				dynamicAtmosphere: true,
+			}}
+			reading={forecastReading}
+			status="ready"
+			error={null}
+		/>,
+	);
+	expect(markup).toContain(">05<");
+	expect(markup).not.toContain("07:10");
+	expect(markup.match(/width="19"/g)?.length).toBe(6);
+	expect(markup).not.toContain(
+		'aria-label="Today: Overcast, high 11 degrees, low 3 degrees"',
+	);
+});
+
+test("weather never renders a pause control, expanded or compact", () => {
+	for (const display of ["expanded", "compact"] as const) {
+		const markup = renderToStaticMarkup(
+			<WeatherWidgetView
+				weather={{
+					enabled: true,
+					display,
+					appearance: "flat",
+					place: "Seoul",
+					latitude: 37.56,
+					longitude: 126.97,
+					dynamicAtmosphere: true,
+				}}
+				reading={forecastReading}
+				status="ready"
+				error={null}
+			/>,
+		);
+		expect(markup).not.toContain("Pause weather effects");
+		expect(markup).not.toContain("Resume weather effects");
+	}
 });

@@ -41,10 +41,18 @@ export function SettingsMotionFrame({
 }: ComponentProps<"div">) {
 	return (
 		<div {...props}>
-			<BackgroundLayer contained />
-			<WeatherRuntime />
-			<WeatherAtmosphereOverlay />
-			{children}
+			{/* One stable wrapper for every layer behind Search. The frame itself
+			    keeps its clip and geometry; only this wrapper takes the blur, so
+			    the portaled search input/results stay outside and sharp. */}
+			<div
+				className="ktab-search-frame-content"
+				data-search-frame-content="true"
+			>
+				<BackgroundLayer contained />
+				<WeatherRuntime />
+				<WeatherAtmosphereOverlay />
+				{children}
+			</div>
 		</div>
 	);
 }

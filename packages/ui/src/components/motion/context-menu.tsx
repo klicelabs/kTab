@@ -3,9 +3,10 @@
 // beui.dev/components/motion/context-menu
 
 import { EASE_OUT, SPRING_LAYOUT, SPRING_PANEL } from "@ktab/ui/lib/ease";
+import { KtabShape } from "@ktab/ui/lib/shapes";
 import { holdSelection, TOUCH_GESTURE_CONTENT_CLASS } from "@ktab/ui/lib/touch";
 import { cn } from "@ktab/ui/lib/utils";
-import { Check } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
 	cloneElement,
@@ -149,7 +150,11 @@ export function ContextMenu({
 		if (!open) return;
 
 		const onPointerDown = (event: PointerEvent) => {
-			if (!contentRef.current?.contains(event.target as Node)) setOpen(false);
+			const target = event.target as Element | null;
+			if (contentRef.current?.contains(target as Node)) return;
+			// Submenus portal to <body>; pressing inside one belongs to this menu.
+			if (target?.closest?.(`[data-context-menu-submenu="${menuId}"]`)) return;
+			setOpen(false);
 		};
 		const onWindowChange = () => setOpen(false);
 
@@ -161,7 +166,7 @@ export function ContextMenu({
 			window.removeEventListener("resize", onWindowChange);
 			window.removeEventListener("scroll", onWindowChange);
 		};
-	}, [open, setOpen]);
+	}, [open, setOpen, menuId]);
 
 	const value = useMemo<ContextMenuContextValue>(
 		() => ({
@@ -654,7 +659,14 @@ function ContextMenuItemBase({
 				<motion.span
 					layoutId={`${context.menuId}-active`}
 					className={cn(
-						"absolute inset-0 -z-10 rounded-lg",
+						// `corner-shape` is NOT inherited. A bare `rounded-lg` pill
+						// therefore renders as superellipse(1) while the menu rows
+						// render squircle (superellipse(2)): the visible highlight
+						// reads as a different menu at an identical radius. Opt into
+						// the row's role so surface, rows and highlight share BOTH the
+						// radius and the corner formula in every corner tier.
+						"absolute inset-0 -z-10",
+						KtabShape.menuControl,
 						tone === "destructive"
 							? "bg-destructive/10"
 							: "bg-[var(--ktab-accent)]",
@@ -712,6 +724,279 @@ export function ContextMenuCheckboxItem({
 			</span>
 			{children}
 		</ContextMenuItemBase>
+	);
+}
+
+interface ContextMenuSubContextValue {
+	open: boolean;
+	setOpen: (open: boolean) => void;
+	triggerId: string;
+	triggerRef: React.MutableRefObject<HTMLElement | null>;
+	contentRef: React.MutableRefObject<HTMLDivElement | null>;
+	pendingFocus: React.MutableRefObject<boolean>;
+}
+
+const ContextMenuSubContext = createContext<ContextMenuSubContextValue | null>(
+	null,
+);
+
+function useContextMenuSubContext(component: string) {
+	const context = useContext(ContextMenuSubContext);
+	if (!context) {
+		throw new Error(`${component} must be used within <ContextMenuSub>`);
+	}
+	return context;
+}
+
+const SUBMENU_GAP = 4;
+
+export interface ContextMenuSubProps {
+	children: ReactNode;
+}
+
+/**
+ * A row that opens a nested menu. The submenu is a portal sibling of the
+ * parent menu: it keeps its own active row, closes on Escape/ArrowLeft, and
+ * closes with the whole menu when an item is selected.
+ */
+export function ContextMenuSub({ children }: ContextMenuSubProps) {
+	const parent = useContextMenuContext("ContextMenuSub");
+	const [open, setOpenState] = useState(false);
+	const triggerId = useId();
+	const triggerRef = useRef<HTMLElement | null>(null);
+	const contentRef = useRef<HTMLDivElement | null>(null);
+	const pendingFocus = useRef(false);
+	const setOpen = useCallback((next: boolean) => setOpenState(next), []);
+
+	useEffect(() => {
+		if (!parent.open) setOpenState(false);
+	}, [parent.open]);
+
+	// Hovering or focusing a sibling row closes the submenu, unless focus moved
+	// into the submenu itself.
+	useEffect(() => {
+		if (!open || parent.activeId === triggerId) return;
+		if (!contentRef.current?.contains(document.activeElement)) {
+			setOpenState(false);
+		}
+	}, [open, parent.activeId, triggerId]);
+
+	const value = useMemo<ContextMenuSubContextValue>(
+		() => ({ open, setOpen, triggerId, triggerRef, contentRef, pendingFocus }),
+		[open, setOpen, triggerId],
+	);
+
+	return (
+		<ContextMenuSubContext.Provider value={value}>
+			{children}
+		</ContextMenuSubContext.Provider>
+	);
+}
+
+export interface ContextMenuSubTriggerProps {
+	children: ReactNode;
+	disabled?: boolean;
+	className?: string;
+	textValue?: string;
+}
+
+export function ContextMenuSubTrigger({
+	children,
+	disabled = false,
+	className,
+	textValue,
+}: ContextMenuSubTriggerProps) {
+	const parent = useContextMenuContext("ContextMenuSubTrigger");
+	const sub = useContextMenuSubContext("ContextMenuSubTrigger");
+	const active = parent.activeId === sub.triggerId;
+
+	const openSub = (node: HTMLElement, focusFirst: boolean) => {
+		if (focusFirst) sub.pendingFocus.current = true;
+		node.focus({ preventScroll: true });
+		sub.setOpen(true);
+	};
+
+	return (
+		<button
+			type="button"
+			id={sub.triggerId}
+			role="menuitem"
+			aria-haspopup="menu"
+			aria-expanded={sub.open}
+			disabled={disabled}
+			data-context-menu-item="true"
+			data-disabled={disabled ? "true" : undefined}
+			data-label={textValue}
+			tabIndex={-1}
+			ref={(node) => {
+				sub.triggerRef.current = node;
+			}}
+			onFocus={() => parent.setActiveId(sub.triggerId)}
+			onPointerEnter={(event) => {
+				if (!disabled && event.pointerType !== "touch")
+					openSub(event.currentTarget, false);
+			}}
+			onClick={(event) => {
+				if (!disabled) openSub(event.currentTarget, false);
+			}}
+			onKeyDown={(event) => {
+				if (disabled) return;
+				if (
+					event.key === "ArrowRight" ||
+					event.key === "Enter" ||
+					event.key === " "
+				) {
+					event.preventDefault();
+					event.stopPropagation();
+					openSub(event.currentTarget, true);
+				}
+			}}
+			className={cn(
+				"relative isolate flex w-full select-none items-center gap-2.5 rounded-lg px-2.5 py-2 text-left font-normal text-[13px] outline-none",
+				"disabled:pointer-events-none disabled:opacity-40",
+				"text-[var(--ktab-glass-foreground-primary)]",
+				className,
+				active && "text-[var(--ktab-accent-foreground)]",
+			)}
+		>
+			{active ? (
+				<motion.span
+					layoutId={`${parent.menuId}-active`}
+					className={cn(
+						"absolute inset-0 -z-10 bg-[var(--ktab-accent)]",
+						KtabShape.menuControl,
+					)}
+					transition={parent.reduce ? { duration: 0 } : SPRING_LAYOUT}
+				/>
+			) : null}
+			{children}
+			<ChevronRight
+				aria-hidden="true"
+				className="ml-auto h-3.5 w-3.5 opacity-60"
+				strokeWidth={2.2}
+			/>
+		</button>
+	);
+}
+
+export interface ContextMenuSubContentProps {
+	children: ReactNode;
+	className?: string;
+	ariaLabel?: string;
+}
+
+/**
+ * Submenu panel. Callers pass the same surface classes as the parent
+ * ContextMenuContent so both panels share one material.
+ */
+export function ContextMenuSubContent({
+	children,
+	className,
+	ariaLabel = "Submenu",
+}: ContextMenuSubContentProps) {
+	const parent = useContextMenuContext("ContextMenuSubContent");
+	const sub = useContextMenuSubContext("ContextMenuSubContent");
+	const [activeId, setActiveId] = useState<string | null>(null);
+	const [position, setPosition] = useState<MenuPoint>({ x: 0, y: 0 });
+	const menuId = useId();
+
+	useLayoutEffect(() => {
+		if (!sub.open) return;
+		const trigger = sub.triggerRef.current;
+		const content = sub.contentRef.current;
+		if (!trigger || !content) return;
+		const anchor = trigger.getBoundingClientRect();
+		const rect = content.getBoundingClientRect();
+		const fitsRight =
+			anchor.right + SUBMENU_GAP + rect.width <=
+			window.innerWidth - VIEWPORT_PADDING;
+		const x = fitsRight
+			? anchor.right + SUBMENU_GAP
+			: Math.max(VIEWPORT_PADDING, anchor.left - SUBMENU_GAP - rect.width);
+		const y = clamp(
+			anchor.top - 6,
+			VIEWPORT_PADDING,
+			Math.max(VIEWPORT_PADDING, window.innerHeight - rect.height - 8),
+		);
+		setPosition({ x, y });
+	}, [sub.open, sub.triggerRef, sub.contentRef]);
+
+	useEffect(() => {
+		if (!sub.open || !sub.pendingFocus.current) return;
+		sub.pendingFocus.current = false;
+		getEnabledItems(sub.contentRef.current)[0]?.focus({ preventScroll: true });
+	}, [sub.open, sub.pendingFocus, sub.contentRef]);
+
+	const value = useMemo<ContextMenuContextValue>(
+		() => ({
+			...parent,
+			menuId,
+			contentRef: sub.contentRef,
+			activeId,
+			setActiveId,
+		}),
+		[parent, menuId, sub.contentRef, activeId],
+	);
+
+	if (!sub.open) return null;
+
+	const moveWithin = (direction: 1 | -1) => {
+		const items = getEnabledItems(sub.contentRef.current);
+		if (items.length === 0) return;
+		const current = items.indexOf(document.activeElement as HTMLElement);
+		const next =
+			current < 0 ? 0 : (current + direction + items.length) % items.length;
+		items[next]?.focus();
+	};
+
+	const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+		// Keys handled here must not reach the parent menu's handlers.
+		if (event.key === "Tab") return;
+		event.stopPropagation();
+		if (event.key === "Escape" || event.key === "ArrowLeft") {
+			event.preventDefault();
+			sub.setOpen(false);
+			sub.triggerRef.current?.focus({ preventScroll: true });
+			return;
+		}
+		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+			event.preventDefault();
+			moveWithin(event.key === "ArrowDown" ? 1 : -1);
+			return;
+		}
+		if (event.key === "Home" || event.key === "End") {
+			event.preventDefault();
+			const items = getEnabledItems(sub.contentRef.current);
+			items[event.key === "Home" ? 0 : items.length - 1]?.focus();
+		}
+	};
+
+	return createPortal(
+		<ContextMenuContext.Provider value={value}>
+			<motion.div
+				ref={sub.contentRef}
+				id={menuId}
+				role="menu"
+				aria-label={ariaLabel}
+				data-context-menu-submenu={parent.menuId}
+				tabIndex={-1}
+				style={{ left: position.x, top: position.y }}
+				initial={parent.reduce ? false : { opacity: 0, scale: 0.97 }}
+				animate={{ opacity: 1, scale: 1 }}
+				transition={
+					parent.reduce ? { duration: 0 } : { duration: 0.14, ease: EASE_OUT }
+				}
+				onKeyDown={onKeyDown}
+				onContextMenu={(event) => event.preventDefault()}
+				className={cn(
+					"fixed z-[101] min-w-48 overflow-hidden rounded-xl p-1.5 text-[var(--ktab-glass-foreground-primary)] shadow-[0_18px_28px_rgba(0,0,0,0.2)] outline-none",
+					className,
+				)}
+			>
+				{children}
+			</motion.div>
+		</ContextMenuContext.Provider>,
+		document.body,
 	);
 }
 

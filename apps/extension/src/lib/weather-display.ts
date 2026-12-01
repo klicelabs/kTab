@@ -1,4 +1,8 @@
-import type { WeatherHour, WeatherReading } from "../types";
+import type { WeatherDay, WeatherHour, WeatherReading } from "../types";
+import {
+	describeWeatherCondition,
+	type WeatherCondition,
+} from "./weather-conditions";
 
 export type WeatherTimeTone = "night" | "dawn" | "day" | "sunset";
 export type WeatherConditionTone =
@@ -13,6 +17,25 @@ export type WeatherConditionTone =
 export interface WeatherAtmosphere {
 	time: WeatherTimeTone;
 	condition: WeatherConditionTone;
+}
+
+export function weatherConditionAtmosphere(
+	code: number,
+	windSpeedKmh?: number | null,
+): WeatherConditionTone {
+	return code >= 95
+		? "storm"
+		: code >= 71 && code <= 86
+			? "snow"
+			: code >= 51 && code <= 82
+				? "rain"
+				: code === 45 || code === 48
+					? "fog"
+					: (windSpeedKmh ?? 0) >= 35
+						? "wind"
+						: code >= 1 && code <= 3
+							? "clouds"
+							: "clear";
 }
 
 function localParts(
@@ -67,22 +90,69 @@ export function weatherAtmosphere(
 				: reading.isDay
 					? "day"
 					: "night";
-	const code = reading.weatherCode;
-	const condition: WeatherConditionTone =
-		code >= 95
-			? "storm"
-			: code >= 71 && code <= 86
-				? "snow"
-				: code >= 51 && code <= 82
-					? "rain"
-					: code === 45 || code === 48
-						? "fog"
-						: (reading.windSpeedKmh ?? 0) >= 35
-							? "wind"
-							: code >= 1 && code <= 3
-								? "clouds"
-								: "clear";
-	return { time, condition };
+	return {
+		time,
+		condition: weatherConditionAtmosphere(
+			reading.weatherCode,
+			reading.windSpeedKmh,
+		),
+	};
+}
+
+export interface WeatherCardState {
+	condition: WeatherCondition | null;
+	temperature: number | null | undefined;
+	high: number | null | undefined;
+	low: number | null | undefined;
+	date: string | null | undefined;
+	dateIndex: number;
+	atmosphere: WeatherAtmosphere;
+	selectedDay: WeatherDay | null;
+	selectedIsToday: boolean;
+}
+
+/** Derives everything the forecast card shows from the current reading and the selected day. */
+export function weatherCardState(
+	reading: WeatherReading | null,
+	selectedDate: string | null,
+	locale: string,
+	now: Date,
+): WeatherCardState {
+	const days = reading?.daily ?? [];
+	const selectedIndex = selectedDate
+		? days.findIndex((day) => day.date === selectedDate)
+		: -1;
+	const selectedDay = selectedIndex >= 0 ? days[selectedIndex] : null;
+	const selectedIsToday = !selectedDay || selectedIndex === 0;
+	const condition = selectedIsToday
+		? reading
+			? describeWeatherCondition(reading.weatherCode, reading.isDay, locale)
+			: null
+		: describeWeatherCondition(selectedDay.weatherCode, true, locale);
+	const currentAtmosphere: WeatherAtmosphere = reading
+		? weatherAtmosphere(reading, now)
+		: { time: "day", condition: "clear" };
+	const atmosphere =
+		reading && selectedDay && !selectedIsToday
+			? {
+					time: "day" as const,
+					condition: weatherConditionAtmosphere(
+						selectedDay.weatherCode,
+						reading.windSpeedKmh,
+					),
+				}
+			: currentAtmosphere;
+	return {
+		condition,
+		temperature: selectedIsToday ? reading?.temperatureC : selectedDay?.highC,
+		high: selectedDay?.highC ?? reading?.highC,
+		low: selectedDay?.lowC ?? reading?.lowC,
+		date: selectedDay?.date ?? days[0]?.date ?? reading?.currentTime,
+		dateIndex: selectedDay ? selectedIndex : 0,
+		atmosphere,
+		selectedDay,
+		selectedIsToday,
+	};
 }
 
 function timeKey(date: Date, timezone?: string | null): string {

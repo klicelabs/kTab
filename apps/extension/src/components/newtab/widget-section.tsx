@@ -2,10 +2,12 @@ import {
 	ContextMenu,
 	ContextMenuContent,
 	ContextMenuItem,
-	ContextMenuLabel,
 	ContextMenuRadioGroup,
 	ContextMenuRadioItem,
 	ContextMenuSeparator,
+	ContextMenuSub,
+	ContextMenuSubContent,
+	ContextMenuSubTrigger,
 	ContextMenuTrigger,
 } from "@ktab/ui/components/motion/context-menu";
 import { Icon } from "@ktab/ui/icons/icon";
@@ -441,49 +443,68 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 							className={cn(glassMenu(isLiquid, resolvedDark), "squircle")}
 						>
 							{!(item.id === "music" && size === "compact") ? (
-								<>
-									<ContextMenuLabel className="flex items-center gap-2.5">
+								<ContextMenuSub>
+									<ContextMenuSubTrigger className={menuItemClass}>
 										<Icon name="sparkles" size={14} aria-hidden="true" />
 										Appearance
-									</ContextMenuLabel>
-									<ContextMenuRadioGroup
-										value={appearance}
-										onValueChange={(value) => updateAppearance(item.id, value)}
+									</ContextMenuSubTrigger>
+									<ContextMenuSubContent
+										ariaLabel="Appearance"
+										className={cn(
+											glassMenu(isLiquid, resolvedDark),
+											"squircle",
+										)}
 									>
-										{APPEARANCE_OPTIONS[item.id].map((option) => (
-											<ContextMenuRadioItem
-												key={option.value}
-												value={option.value}
-												className={menuItemClass}
-											>
-												{option.label}
-											</ContextMenuRadioItem>
-										))}
-									</ContextMenuRadioGroup>
-									<ContextMenuSeparator />
-								</>
+										<ContextMenuRadioGroup
+											value={appearance}
+											onValueChange={(value) =>
+												updateAppearance(item.id, value)
+											}
+										>
+											{APPEARANCE_OPTIONS[item.id].map((option) => (
+												<ContextMenuRadioItem
+													key={option.value}
+													value={option.value}
+													className={menuItemClass}
+												>
+													{option.label}
+												</ContextMenuRadioItem>
+											))}
+										</ContextMenuRadioGroup>
+									</ContextMenuSubContent>
+								</ContextMenuSub>
 							) : null}
 
-							<ContextMenuLabel className="flex items-center gap-2.5">
-								<Icon name="layout" size={14} aria-hidden="true" />
-								Size
-							</ContextMenuLabel>
-							<ContextMenuRadioGroup
-								value={size}
-								onValueChange={(value) =>
-									updateSize(item.id, value as WidgetSizePreference)
-								}
-							>
-								<ContextMenuRadioItem value="compact" className={menuItemClass}>
-									Compact
-								</ContextMenuRadioItem>
-								<ContextMenuRadioItem
-									value="expanded"
-									className={menuItemClass}
+							<ContextMenuSub>
+								<ContextMenuSubTrigger className={menuItemClass}>
+									<Icon name="layout" size={14} aria-hidden="true" />
+									Size
+								</ContextMenuSubTrigger>
+								<ContextMenuSubContent
+									ariaLabel="Size"
+									className={cn(glassMenu(isLiquid, resolvedDark), "squircle")}
 								>
-									Expanded
-								</ContextMenuRadioItem>
-							</ContextMenuRadioGroup>
+									<ContextMenuRadioGroup
+										value={size}
+										onValueChange={(value) =>
+											updateSize(item.id, value as WidgetSizePreference)
+										}
+									>
+										<ContextMenuRadioItem
+											value="compact"
+											className={menuItemClass}
+										>
+											Compact
+										</ContextMenuRadioItem>
+										<ContextMenuRadioItem
+											value="expanded"
+											className={menuItemClass}
+										>
+											Expanded
+										</ContextMenuRadioItem>
+									</ContextMenuRadioGroup>
+								</ContextMenuSubContent>
+							</ContextMenuSub>
 
 							{item.id === "weather" ? (
 								<>
@@ -505,13 +526,24 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 								</>
 							) : null}
 							{item.id === "music" ? (
-								<ContextMenuItem
-									className={menuItemClass}
-									onSelect={() => runSpecificAction(item.id)}
-								>
-									<Icon name="headphones" size={14} aria-hidden="true" />
-									Change audio output
-								</ContextMenuItem>
+								<>
+									<ContextMenuItem
+										className={menuItemClass}
+										onSelect={() => runSpecificAction(item.id)}
+									>
+										<Icon name="headphones" size={14} aria-hidden="true" />
+										Change audio output
+									</ContextMenuItem>
+									<ContextMenuItem
+										className={menuItemClass}
+										onSelect={() =>
+											requestWidgetAction("music", "open-media-source")
+										}
+									>
+										<Icon name="external-link" size={14} aria-hidden="true" />
+										Open player tab
+									</ContextMenuItem>
+								</>
 							) : null}
 							{item.id === "market" ? (
 								<>
@@ -542,31 +574,41 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 										<Icon name="refresh" size={14} aria-hidden="true" />
 										Refresh now
 									</ContextMenuItem>
-									<ContextMenuLabel className="flex items-center gap-2.5">
-										<Icon name="palette" size={14} aria-hidden="true" />
-										Heatmap colors
-									</ContextMenuLabel>
-									<ContextMenuRadioGroup
-										value={widgetSettings.github.palette}
-										onValueChange={(value) =>
-											updateGitHubPalette(value as GitHubHeatmapPalette)
-										}
-									>
-										{GITHUB_PALETTES.map((palette) => (
-											<ContextMenuRadioItem
-												key={palette.value}
-												value={palette.value}
-												className={menuItemClass}
+									<ContextMenuSub>
+										<ContextMenuSubTrigger className={menuItemClass}>
+											<Icon name="palette" size={14} aria-hidden="true" />
+											Heatmap colors
+										</ContextMenuSubTrigger>
+										<ContextMenuSubContent
+											ariaLabel="Heatmap colors"
+											className={cn(
+												glassMenu(isLiquid, resolvedDark),
+												"squircle",
+											)}
+										>
+											<ContextMenuRadioGroup
+												value={widgetSettings.github.palette}
+												onValueChange={(value) =>
+													updateGitHubPalette(value as GitHubHeatmapPalette)
+												}
 											>
-												<span
-													aria-hidden="true"
-													className="squircle size-3 rounded-sm"
-													style={{ backgroundColor: palette.color }}
-												/>
-												{palette.label}
-											</ContextMenuRadioItem>
-										))}
-									</ContextMenuRadioGroup>
+												{GITHUB_PALETTES.map((palette) => (
+													<ContextMenuRadioItem
+														key={palette.value}
+														value={palette.value}
+														className={menuItemClass}
+													>
+														<span
+															aria-hidden="true"
+															className="squircle size-3 rounded-sm"
+															style={{ backgroundColor: palette.color }}
+														/>
+														{palette.label}
+													</ContextMenuRadioItem>
+												))}
+											</ContextMenuRadioGroup>
+										</ContextMenuSubContent>
+									</ContextMenuSub>
 								</>
 							) : null}
 

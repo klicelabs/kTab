@@ -55,7 +55,10 @@ import {
 } from "./folders/folder-preview-card";
 
 const REDUCED_GRID_TRANSITION = { duration: 0.08 } as const;
-const VIRTUALIZE_AFTER = 80;
+// Ordinary large folders (up to a few hundred cards) render in full: the
+// browser owns their scroll, so no card can be left outside the virtual
+// window after a scroll, a reload, or a folder navigation.
+const VIRTUALIZE_AFTER = 250;
 const VIRTUAL_OVERSCAN_ROWS = 3;
 
 interface CardGridMetrics {

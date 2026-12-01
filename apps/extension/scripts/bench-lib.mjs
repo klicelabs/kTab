@@ -479,6 +479,7 @@ export async function launchExtension({
 	headless = true,
 	backgroundRenderingOverrides = true,
 	nativeWindowGeometry = false,
+	executablePath,
 } = {}) {
 	if (!fs.existsSync(OUTPUT_DIR)) {
 		throw new Error(
@@ -490,6 +491,7 @@ export async function launchExtension({
 	);
 	const context = await chromium.launchPersistentContext(userDataDir, {
 		headless,
+		...(executablePath ? { executablePath } : {}),
 		// Fixed viewport emulation restores/resizes extension-created windows,
 		// invalidating minimized-window and focus probes. Native tests opt out.
 		...(nativeWindowGeometry ? { viewport: null } : {}),
