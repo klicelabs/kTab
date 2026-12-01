@@ -4,7 +4,9 @@ import { parseHTML } from "linkedom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AppearanceProvider } from "../src/components/newtab/appearance-provider";
+import { SettingsMotionSidebar } from "../src/components/newtab/settings/settings-motion-workspace";
 import { SettingsSidebar } from "../src/components/newtab/settings/settings-sidebar";
+import { settingsMotionStore } from "../src/stores/settings-motion-store";
 import { useSetupStore } from "../src/stores/setup-store";
 
 const { window } = parseHTML(
@@ -67,6 +69,11 @@ afterEach(() => {
 	act(() => root?.unmount());
 	root = null;
 	useSetupStore.setState(useSetupStore.getInitialState());
+	settingsMotionStore.setState({
+		phase: "closed",
+		pane: undefined,
+		action: undefined,
+	});
 	document.body.innerHTML = "<div id=app></div>";
 });
 
@@ -169,8 +176,11 @@ test("search filters categories and rows, then restores the panel when cleared",
 	await mountPanel();
 
 	await typeSearch("clock");
-	expect(title()).toBe("Search results");
+	expect(title()).toBe("Search Results");
 	expect(categories()).toEqual(["widgets"]);
+	expect(document.querySelector('[role="status"]')?.textContent).toContain(
+		"5 settings found",
+	);
 	const resultLabels = [
 		...document.querySelectorAll("[data-settings-search-result]"),
 	].map((element) => element.textContent);
@@ -266,4 +276,38 @@ test("sidebar follows the Flat and Glass material settings", async () => {
 	expect(surface?.getAttribute("data-glass-role")).toBe("menu");
 	expect(surface?.className).toContain("backdrop-blur");
 	expect(surface?.className).not.toContain("bg-[#f2f2f5]");
+});
+
+test("the modal makes Home inert while it is on screen", async () => {
+	settingsMotionStore.setState({
+		phase: "opening",
+		pane: "general",
+		action: undefined,
+	});
+	const mount = document.getElementById("app");
+	if (!mount) throw new Error("test mount missing");
+	root = createRoot(mount);
+	await act(async () => {
+		root?.render(
+			<AppearanceProvider>
+				<SidebarProvider>
+					<div data-speed-dial-inset="true" id="home" />
+					<SettingsMotionSidebar />
+				</SidebarProvider>
+			</AppearanceProvider>,
+		);
+	});
+	await act(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 30));
+	});
+
+	expect(document.getElementById("home")?.hasAttribute("inert")).toBe(true);
+
+	await act(async () => {
+		settingsMotionStore.setState({ phase: "closing" });
+	});
+	await act(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 20));
+	});
+	expect(document.getElementById("home")?.hasAttribute("inert")).toBe(false);
 });

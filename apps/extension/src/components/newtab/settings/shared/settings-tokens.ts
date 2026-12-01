@@ -7,11 +7,12 @@ import { KtabShape } from "@ktab/ui/lib/shapes";
  * values sit on a 2px grid, and every gap is either the *row beat* (inside a
  * card) or the *card beat* (between cards) — never an arbitrary number.
  *
- *   panel gutter   16px  px-4      → content never touches the panel edge
+ *   panel gutter   20px  px-5      → content never touches the panel edge
  *   card padding    8/6  px-2 py-1.5 → card edge to row edge
  *   row padding     6/10 px-1.5 py-2.5 → row edge to row content
  *   row height     48px  min-h-12   → one exact beat per row
- *   card gap       10px  gap-2.5    → the only separation between groups
+ *   nav row        28px  h-7        → the compact macOS category rhythm
+ *   card gap       12px  gap-3      → the only separation between groups
  *
  * Row content therefore lands on a 30px optical gutter from the panel edge,
  * and stacked rows share a single 48px rhythm.
@@ -72,11 +73,11 @@ export const SETTINGS_FOCUS_RING =
 export const SETTINGS_SIDEBAR_COLUMN =
 	"flex h-full w-[248px] shrink-0 flex-col items-stretch text-neutral-900 dark:text-neutral-100";
 export const SETTINGS_CONTENT_COLUMN =
-	"flex min-h-0 min-w-0 flex-1 flex-col bg-white text-neutral-900 dark:bg-[#1e1e1e] dark:text-neutral-100";
+	"flex min-h-0 min-w-0 flex-1 flex-col border-black/[0.08] border-l bg-white text-neutral-900 max-[760px]:border-l-0 max-[760px]:border-t dark:border-white/[0.08] dark:bg-[#1e1e1e] dark:text-neutral-100";
 
 /** Category title above a card, matching System Settings' group labels. */
 export const SETTINGS_GROUP_TITLE =
-	"text-[11px] font-semibold tracking-[0.01em] text-neutral-500 dark:text-neutral-400";
+	"text-[13px] font-semibold tracking-[0.01em] text-neutral-500 dark:text-neutral-400";
 
 /** One row per preference, split by a hairline inside every group card. */
 export const SETTINGS_CARD_DIVIDERS =

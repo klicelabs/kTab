@@ -327,7 +327,7 @@ export function SettingsSidebar({
 			/>
 			<Sidebar
 				side="left"
-				variant="inset"
+				variant="sidebar"
 				collapsible="none"
 				id="settings-sidebar"
 				role="dialog"
@@ -344,16 +344,21 @@ export function SettingsSidebar({
 				}}
 				className={cn("h-full min-h-0 min-w-0 shrink-0", glassShape("panel"))}
 			>
-				<div className="flex h-full min-h-0 w-full">
+				<div className="flex h-full min-h-0 w-full max-[760px]:flex-col">
 					<GlassSurface
 						variant="menu"
-						shape="panel"
+						shape="none"
 						shadowless
+						observeBackdrop
 						flatClassName="bg-[#f2f2f5] dark:bg-[#28282a]"
-						className={SETTINGS_SIDEBAR_COLUMN}
+						className={cn(
+							SETTINGS_SIDEBAR_COLUMN,
+							"!border-0 !shadow-none rounded-none",
+							"max-[760px]:grid max-[760px]:h-auto max-[760px]:w-full max-[760px]:grid-cols-[auto_1fr] max-[760px]:grid-rows-[auto_auto_auto]",
+						)}
 						data-settings-sidebar-column="true"
 					>
-						<div className="flex items-center gap-2 px-3 pt-3 pb-2.5">
+						<div className="flex items-center gap-2 px-3 pt-3 pb-2.5 max-[760px]:col-start-1 max-[760px]:row-start-1 max-[760px]:self-center max-[760px]:p-2">
 							<button
 								type="button"
 								onClick={handleClose}
@@ -372,7 +377,7 @@ export function SettingsSidebar({
 							/>
 						</div>
 
-						<div className="px-2.5">
+						<div className="px-2.5 max-[760px]:col-start-2 max-[760px]:row-start-1 max-[760px]:self-center max-[760px]:p-2 max-[760px]:pl-0">
 							<div className={SETTINGS_SEARCH_FIELD}>
 								<Icon
 									name="search"
@@ -397,7 +402,7 @@ export function SettingsSidebar({
 										type="button"
 										onClick={clearSearch}
 										aria-label="Clear search"
-										className="-mr-1 flex size-5 shrink-0 items-center justify-center rounded-full text-neutral-500 transition-colors hover:bg-neutral-900/10 hover:text-neutral-700 dark:text-neutral-400 dark:hover:bg-white/10 dark:hover:text-neutral-200"
+										className="-mr-1 flex size-6 shrink-0 items-center justify-center rounded-full text-[var(--ktab-glass-foreground-secondary)] transition-colors hover:bg-neutral-900/10 hover:text-[var(--ktab-glass-foreground-primary)] dark:hover:bg-white/10"
 									>
 										<Icon
 											name="x"
@@ -410,7 +415,7 @@ export function SettingsSidebar({
 							</div>
 						</div>
 
-						<div className="flex items-center gap-2.5 px-3 pt-3.5 pb-3">
+						<div className="flex items-center gap-2.5 px-3 pt-3.5 pb-3 max-[760px]:col-span-2 max-[760px]:row-start-2 max-[760px]:px-2 max-[760px]:py-1">
 							<img
 								src="/icon/128.png"
 								alt=""
@@ -429,11 +434,14 @@ export function SettingsSidebar({
 
 						<nav
 							aria-label="Settings categories"
-							className="scrollbar-hidden flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 pb-3"
+							className="scrollbar-hidden flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-2 pb-3 max-[760px]:col-span-2 max-[760px]:row-start-3 max-[760px]:flex-none max-[760px]:flex-row max-[760px]:flex-wrap max-[760px]:items-center max-[760px]:gap-1.5 max-[760px]:overflow-visible max-[760px]:px-2 max-[760px]:pt-0 max-[760px]:pb-2"
 						>
 							{searchGroups.length > 0 ? (
 								searchGroups.map((group) => (
-									<div key={group.id} className="flex flex-col gap-0.5">
+									<div
+										key={group.id}
+										className="flex flex-col gap-0.5 max-[760px]:contents"
+									>
 										{group.panes.map((pane) => {
 											const selected = pane === activePane && !isSearching;
 											const chrome = SETTINGS_CATEGORY_CHROME[pane];
@@ -448,8 +456,9 @@ export function SettingsSidebar({
 														SETTINGS_NAV_ITEM,
 														SETTINGS_RADIUS.control,
 														SETTINGS_FOCUS_RING,
+														"max-[760px]:w-auto max-[760px]:shrink-0",
 														selected
-															? "bg-[var(--ktab-accent)] text-[var(--ktab-accent-foreground)] hover:bg-[var(--ktab-accent)] dark:text-[var(--ktab-accent-foreground)] dark:hover:bg-[var(--ktab-accent)]"
+															? "bg-[var(--ktab-nav-selection)] text-[var(--ktab-nav-selection-foreground)] hover:bg-[var(--ktab-nav-selection)] dark:hover:bg-[var(--ktab-nav-selection)]"
 															: null,
 													)}
 												>
@@ -467,7 +476,7 @@ export function SettingsSidebar({
 															aria-hidden="true"
 														/>
 													</span>
-													<span className="min-w-0 flex-1 truncate">
+													<span className="min-w-0 flex-1 truncate max-[760px]:flex-none">
 														{SETTINGS_PANE_LABELS[pane]}
 													</span>
 												</button>
@@ -487,6 +496,13 @@ export function SettingsSidebar({
 						className={SETTINGS_CONTENT_COLUMN}
 						data-settings-content-column="true"
 					>
+						<p className="sr-only" role="status" aria-live="polite">
+							{isSearching
+								? searchHits.length === 1
+									? "1 setting found"
+									: `${searchHits.length} settings found`
+								: ""}
+						</p>
 						<header
 							className={cn(
 								"flex shrink-0 items-center gap-3 border-black/[0.06] border-b dark:border-white/[0.07]",
@@ -540,7 +556,7 @@ export function SettingsSidebar({
 								className="min-w-0 flex-1 truncate font-semibold text-[15px] tracking-[-0.01em]"
 								aria-live="polite"
 							>
-								{isSearching ? "Search results" : activePaneLabel}
+								{isSearching ? "Search Results" : activePaneLabel}
 							</h2>
 						</header>
 
@@ -562,8 +578,9 @@ export function SettingsSidebar({
 										{searchHits.length > 0 ? (
 											<div className="flex flex-col gap-2">
 												<p className="px-1 font-medium text-[11px] text-neutral-500 dark:text-neutral-400">
-													{searchHits.length} setting
-													{searchHits.length === 1 ? "" : "s"} found
+													{searchHits.length === 1
+														? "1 setting found"
+														: `${searchHits.length} settings found`}
 												</p>
 												<div
 													className={cn(

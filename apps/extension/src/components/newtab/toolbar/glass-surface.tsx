@@ -28,9 +28,10 @@ type GlassSurfaceProps = HTMLAttributes<HTMLDivElement> & {
 	/**
 	 * Shared corner role. Defaults per role: hero → toolbar capsule,
 	 * search → caller passes searchCollapsed/searchExpanded explicitly,
-	 * everything else → section squircle.
+	 * everything else → section squircle. `none` is for a flush column
+	 * inside an already-clipped window.
 	 */
-	shape?: GlassShape;
+	shape?: GlassShape | "none";
 	/**
 	 * Drop the Flat elevation (outer shadow) and keep only the face wash.
 	 * Toolbar clusters (Tabbar shell) opt out — they sit on the wallpaper
@@ -44,6 +45,11 @@ type GlassSurfaceProps = HTMLAttributes<HTMLDivElement> & {
 	 * recipe; it is ignored in Glass mode.
 	 */
 	flatClassName?: string;
+	/**
+	 * Gate the live backdrop on the shared visibility observer. Used by tall
+	 * surfaces that can leave the viewport; small controls keep their blur.
+	 */
+	observeBackdrop?: boolean;
 };
 
 /** Default corner role per semantic Glass role (concentricity by contract). */
@@ -85,6 +91,7 @@ export function GlassSurface({
 	shape,
 	shadowless = false,
 	flatClassName,
+	observeBackdrop = false,
 	appearanceOverride,
 	style,
 	...props
@@ -99,6 +106,15 @@ export function GlassSurface({
 		? appearanceOverride === "glass"
 		: appIsLiquid;
 	const { glassParams } = useGlassAppearance();
+	const rootRef = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (!observeBackdrop) return;
+		const element = rootRef.current;
+		if (!element) return;
+		return observeBackdropVisibility(element, (visible) => {
+			element.dataset.glassBackdrop = visible ? "active" : "idle";
+		});
+	}, [observeBackdrop]);
 	// prefers-contrast: more upgrades broad `surface` panels to the dense
 	// `menu` tier so text survives any wallpaper. Hero keeps its lens.
 	const effectiveVariant: GlassTier =
@@ -115,7 +131,7 @@ export function GlassSurface({
 			: "";
 	const surfaceClassName = cn(
 		"flex items-center",
-		glassShape(resolvedShape),
+		resolvedShape === "none" ? "rounded-none" : glassShape(resolvedShape),
 		(variant === "hero" || variant === "toolbar") && "shadow-none",
 		className,
 	);
@@ -145,6 +161,7 @@ export function GlassSurface({
 		return (
 			<LiquidGlass
 				{...props}
+				ref={rootRef}
 				blur={optics.blur}
 				refract={refract}
 				refraction={optics.refraction}
@@ -170,6 +187,7 @@ export function GlassSurface({
 	return (
 		<div
 			{...props}
+			ref={rootRef}
 			data-glass-role={variant}
 			data-glass-tone={resolvedDark ? "dark" : "light"}
 			className={cn(

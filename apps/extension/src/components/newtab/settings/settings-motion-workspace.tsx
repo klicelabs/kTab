@@ -54,6 +54,19 @@ export function SettingsMotionSidebar() {
 	const pane = useSettingsMotionStore((state) => state.pane);
 	const action = useSettingsMotionStore((state) => state.action);
 	const [prepared, setPrepared] = useState(false);
+	// A custom modal owns its background: Home must not stay focusable or
+	// readable to assistive tech while the window is on screen. Inert is
+	// removed as the close starts so focus can return to the toolbar trigger.
+	useEffect(() => {
+		const home = document.querySelector<HTMLElement>("[data-speed-dial-inset]");
+		if (!home) return;
+		if (phase === "opening" || phase === "open") {
+			home.setAttribute("inert", "");
+		} else {
+			home.removeAttribute("inert");
+		}
+		return () => home.removeAttribute("inert");
+	}, [phase]);
 	useEffect(() => {
 		if (prepared) return;
 		if (phase !== "closed") {
