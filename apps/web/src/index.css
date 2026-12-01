@@ -29,8 +29,8 @@
    =========================================================
    The extension and packages/ui keep their own theme tokens. These
    landing-local aliases apply the chosen neutrals without changing
-   the product's shared design system. OKLCH is the source of truth;
-   the hex values in the brief are their exact sRGB equivalents. */
+   the product's shared design system. OKLCH drives the light palette;
+   dark keeps the exact base and card values from the brief. */
 :root {
 	--landing-background: oklch(100% 0 89.9);
 	--landing-card: oklch(96.72% 0 89.9);
@@ -71,9 +71,11 @@
 }
 
 .dark {
-	--landing-background: oklch(18.22% 0 89.9);
-	--landing-card: oklch(22.21% 0 89.9);
-	--landing-muted: oklch(72% 0 89.9);
+	/* Pure black base. Every surface above it is lifted just enough to keep
+	   cards, chips and hairlines readable without turning the page grey. */
+	--landing-background: #000000;
+	--landing-card: #1b1b1b;
+	--landing-muted: oklch(0.76 0 89.9);
 }
 
 /* =========================================================
@@ -99,16 +101,18 @@
 }
 
 .dark .landing-l1 {
-	--background: oklch(0.17 0.015 250);
-	--foreground: oklch(0.96 0 0);
-	--card: oklch(0.22 0.02 250);
+	--background: #000000;
+	--foreground: oklch(0.97 0 0);
+	/* On pure black the card sits at #1b1b1b; the hairline border carries
+	   the separation, not a brighter face. */
+	--card: #1b1b1b;
 	--card-foreground: var(--foreground);
 	--primary: oklch(0.71 0.16 250);
 	--primary-foreground: oklch(0.15 0.02 250);
 	--muted: oklch(0.26 0.02 250);
-	--muted-foreground: oklch(0.78 0.012 250);
-	--border: oklch(1 0 0 / 0.12);
-	--input: oklch(1 0 0 / 0.16);
+	--muted-foreground: oklch(0.8 0.012 250);
+	--border: oklch(1 0 0 / 0.16);
+	--input: oklch(1 0 0 / 0.2);
 }
 
 /* The L1 container: 1220px with a 1.5rem gutter, overriding Tailwind's
@@ -146,7 +150,9 @@
 		var(--landing-frame-wash), url("/background-blur-mobile.png");
 	background-position: center top;
 	background-repeat: no-repeat;
-	background-size: 100% 100%, cover;
+	background-size:
+		100% 100%,
+		cover;
 }
 
 @media (min-width: 48rem) {
@@ -154,6 +160,54 @@
 		background-image:
 			var(--landing-frame-wash), url("/background-blur-desktop.png");
 	}
+}
+
+/* The home hero paints its own corner wash (see .landing-hero-wash), so its
+   frame keeps only the radius instead of banding the whole top edge. */
+.landing-frame-hero {
+	background-image: none;
+}
+
+/* The home hero's blue. Two corner-anchored glows carry the colour down the
+   upper side edges and leave the middle of the top edge almost flat, with a
+   whisper of the same blue across the very top to keep the band continuous.
+   The layer starts at the frame's top (behind the navbar) and fades out above
+   the screenshot; it never reaches the page gutter. The three strength
+   slots are variables so dark mode can land less of the same blue on black
+   without duplicating the geometry. */
+.landing-hero-wash {
+	--hero-wash-height: clamp(32rem, 43vw, 40rem);
+	--hero-wash-core: 66%;
+	--hero-wash-mid: 24%;
+	--hero-wash-top: 10%;
+	height: var(--hero-wash-height);
+	background-image:
+		radial-gradient(
+			54% 100% at 0% 0%,
+			color-mix(in oklab, var(--primary) var(--hero-wash-core), transparent) 0%,
+			color-mix(in oklab, var(--primary) var(--hero-wash-mid), transparent) 46%,
+			transparent 100%
+		),
+		radial-gradient(
+			54% 100% at 100% 0%,
+			color-mix(in oklab, var(--primary) var(--hero-wash-core), transparent) 0%,
+			color-mix(in oklab, var(--primary) var(--hero-wash-mid), transparent) 46%,
+			transparent 100%
+		),
+		radial-gradient(
+			92% 34% at 50% 0%,
+			color-mix(in oklab, var(--primary) var(--hero-wash-top), transparent) 0%,
+			transparent 100%
+		);
+}
+
+/* On black the same blue only needs a rim: enough for the corners to read,
+   not enough to turn the top of the hero into a blue field. */
+.dark .landing-hero-wash {
+	--hero-wash-height: clamp(24rem, 30vw, 27rem);
+	--hero-wash-core: 30%;
+	--hero-wash-mid: 12%;
+	--hero-wash-top: 5%;
 }
 
 /* The L1 footer closes with a giant wordmark; here it reads kTab and keeps

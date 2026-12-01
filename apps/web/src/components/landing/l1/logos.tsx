@@ -152,7 +152,7 @@ function LogoRow({
 							alt={`${company.name} logo`}
 							width={company.width}
 							height={company.height}
-							className="object-contain"
+							className="object-contain dark:invert"
 						/>
 					</a>
 				))}

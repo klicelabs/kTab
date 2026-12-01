@@ -16,11 +16,17 @@ export default function Home() {
 			<LandingSkipLink />
 
 			<main id="main" className="relative">
-				{/* The navbar lives inside the hero frame, so the frame starts
-				    at the top of the page instead of below a separate bar. */}
-				<Frame>
-					<LandingNav />
-					<Hero />
+				{/* The navbar and the hero share one blue block: the wash is anchored
+				    to the frame's top corners and fades before the logotypes. */}
+				<Frame className="landing-frame-hero">
+					<div className="relative isolate">
+						<div
+							aria-hidden
+							className="landing-hero-wash pointer-events-none absolute inset-x-0 top-0 -z-10 rounded-t-4xl"
+						/>
+						<LandingNav />
+						<Hero />
+					</div>
 					<Logos />
 					<Features />
 					<ResourceAllocation />
