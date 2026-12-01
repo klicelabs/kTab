@@ -28,8 +28,8 @@ import { KtabShape } from "@ktab/ui/lib/shapes";
  */
 export const SETTINGS_RADIUS = KtabShape;
 
-/** The scroll region: one vertical column, one card beat. */
-export const SETTINGS_PAGE = "flex flex-col gap-2.5";
+/** The scroll region: one vertical column, one group beat. */
+export const SETTINGS_PAGE = "flex flex-col gap-3";
 
 /** Interior of every section card. Rows add their own px on top of this. */
 export const SETTINGS_CARD = "px-2 py-1.5";
@@ -38,22 +38,17 @@ export const SETTINGS_CARD = "px-2 py-1.5";
 export const SETTINGS_ROW = "min-h-12 gap-x-3 px-1.5 py-2.5";
 
 /**
- * Inner padding for the scrollable Settings content frame. Both the root
- * navigation and every pane inherit the same all-side gutter.
- */
-export const SETTINGS_CONTENT_PADDING = "p-4";
-
-/**
- * The Settings header is the sidebar's counterpart to the Home toolbar. It
- * therefore uses the same responsive height and horizontal gutter instead of
- * the narrower content-frame inset. This keeps both toolbars on one optical
- * grid while the Settings body remains aligned to its own inset frame.
+ * Settings header. The macOS-style window keeps one compact header band above
+ * the scrolling content; its height and gutter match the Home toolbar grid.
  */
 /** Compact header band keeps the title and content frame on one short rhythm. */
 export const SETTINGS_HEADER_HEIGHT = "h-12";
 /** One horizontal grid for header chrome and the content frame below it. */
-export const SETTINGS_FRAME_INSET = "px-[var(--workspace-gutter)]";
+export const SETTINGS_FRAME_INSET = "px-5";
 export const SETTINGS_HEADER_INSET = SETTINGS_FRAME_INSET;
+
+/** Inner padding for the scrollable content, aligned to the header gutter. */
+export const SETTINGS_CONTENT_PADDING = `${SETTINGS_FRAME_INSET} py-4`;
 
 /**
  * Type roles. Light-first with dark overrides — the panel follows the app
@@ -73,9 +68,33 @@ export const SETTINGS_CONTROL_WIDTH = "w-[min(11rem,100%)]";
 export const SETTINGS_FOCUS_RING =
 	"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ktab-accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#252525]";
 
-/** Header close/back control — a quiet circular hit target. */
-export const SETTINGS_HEADER_CONTROL =
-	"inline-flex size-9 shrink-0 items-center justify-center rounded-full border-0 bg-neutral-900/[0.06] text-neutral-900 shadow-none transition-[background-color,color,transform,opacity] duration-150 ease-out hover:bg-neutral-900/[0.1] hover:text-black active:scale-[0.96] motion-reduce:transition-colors dark:bg-white/[0.12] dark:text-neutral-100 dark:hover:bg-white/[0.16] dark:hover:text-white";
+/** The floating window's two columns: a tinted sidebar and a paper content area. */
+export const SETTINGS_SIDEBAR_COLUMN =
+	"flex h-full w-[248px] shrink-0 flex-col items-stretch text-neutral-900 dark:text-neutral-100";
+export const SETTINGS_CONTENT_COLUMN =
+	"flex min-h-0 min-w-0 flex-1 flex-col bg-white text-neutral-900 dark:bg-[#1e1e1e] dark:text-neutral-100";
+
+/** Category title above a card, matching System Settings' group labels. */
+export const SETTINGS_GROUP_TITLE =
+	"text-[11px] font-semibold tracking-[0.01em] text-neutral-500 dark:text-neutral-400";
+
+/** One row per preference, split by a hairline inside every group card. */
+export const SETTINGS_CARD_DIVIDERS =
+	"[&>*+*]:border-t [&>*+*]:border-black/[0.06] dark:[&>*+*]:border-white/[0.07] [&>fieldset>*+*]:border-t [&>fieldset>*+*]:border-black/[0.06] dark:[&>fieldset>*+*]:border-white/[0.07]";
+
+/** Sidebar category row and its coloured glyph tile. */
+export const SETTINGS_NAV_ITEM =
+	"group flex h-7 w-full items-center gap-2.5 px-1.5 text-left font-medium text-[13px] text-[var(--ktab-glass-foreground-primary)] transition-colors duration-150 hover:bg-neutral-900/[0.055] dark:hover:bg-white/[0.07]";
+export const SETTINGS_NAV_TILE =
+	"flex size-[22px] shrink-0 items-center justify-center text-white";
+
+/** Search field: a true capsule, the documented exception to squircle. */
+export const SETTINGS_SEARCH_FIELD =
+	"flex h-8 w-full items-center gap-2 rounded-full bg-neutral-900/[0.055] px-3 text-[var(--ktab-glass-foreground-secondary)] transition-[background-color,box-shadow] duration-150 focus-within:bg-neutral-900/[0.08] focus-within:ring-2 focus-within:ring-[var(--ktab-accent)] focus-within:ring-offset-1 focus-within:ring-offset-[#f2f2f5] dark:bg-white/[0.08] dark:focus-within:bg-white/[0.11] dark:focus-within:ring-offset-[#28282a]";
+
+/** Split Back/Forward capsule in the content header. */
+export const SETTINGS_HISTORY_BUTTON =
+	"flex size-7 items-center justify-center rounded-full text-neutral-700 transition-[background-color,color,transform] duration-150 hover:bg-neutral-900/[0.07] active:scale-95 disabled:pointer-events-none disabled:opacity-30 dark:text-neutral-200 dark:hover:bg-white/[0.09]";
 
 export const SETTINGS_SELECT_TRIGGER = `squircle min-w-0 max-w-full ${SETTINGS_RADIUS.control} !bg-none bg-neutral-900/[0.05] text-neutral-900 shadow-none hover:!bg-none hover:bg-neutral-900/[0.08] active:scale-100 dark:bg-white/[0.06] dark:text-neutral-100 dark:hover:bg-white/[0.09]`;
 
@@ -112,20 +131,6 @@ export const SETTINGS_ACTION_DANGER =
 /** Icon-only row action — 32px hit target, revealed on row hover/focus. */
 export const SETTINGS_ICON_BUTTON =
 	"inline-flex size-8 shrink-0 items-center justify-center border-0 bg-transparent text-neutral-500 shadow-none transition-[background-color,color,transform,opacity] duration-150 hover:bg-neutral-900/[0.06] hover:text-neutral-900 active:scale-[0.94] dark:text-neutral-400 dark:hover:bg-white/[0.08] dark:hover:text-neutral-100";
-
-/**
- * The sidebar's outer workspace surface. It is intentionally quiet and
- * opaque: Settings remains Flat even while Speed Dial is Liquid Glass.
- */
-export const SETTINGS_SIDEBAR_SHELL =
-	"bg-neutral-100 text-neutral-900 dark:bg-[#252525] dark:text-neutral-100";
-
-/**
- * The inset content frame. Keeping this one tone step away from the shell
- * gives the pages a home without changing any of their existing controls.
- */
-export const SETTINGS_CONTENT_FRAME =
-	"bg-white text-neutral-900 shadow-[0_1px_0_rgb(255_255_255/0.65)] dark:bg-[#1d1d1d] dark:text-neutral-100 dark:shadow-[0_1px_0_rgb(255_255_255/0.04)]";
 
 /** Card surface — groups rows without adding visual weight. */
 export const SETTINGS_CARD_SURFACE =

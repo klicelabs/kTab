@@ -32,6 +32,7 @@ import type { CustomWallpaper, Settings } from "../../../../types";
 import { useAppearance } from "../../appearance-provider";
 import { SectionCard } from "../shared/section-card";
 import { SettingsAction } from "../shared/settings-action";
+import { SettingsGroup } from "../shared/settings-group";
 import {
 	SETTINGS_FOCUS_RING,
 	SETTINGS_PAGE,
@@ -768,179 +769,181 @@ export function WallpaperPane({ onOpenPexels }: { onOpenPexels: () => void }) {
 
 	return (
 		<div className={SETTINGS_PAGE} data-settings-wallpaper-page="true">
-			<SectionCard>
-				<div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] gap-2.5">
-					<div
-						className={cn(
-							WALLPAPER_TILE,
-							customSelected || pending
-								? TILE_SELECTED
-								: "hover:brightness-105",
-						)}
-						data-wallpaper-tile="custom-image"
-						data-wallpaper-upload="true"
-					>
-						{customWallpaper && !pending ? (
-							<>
-								<button
-									type="button"
-									onClick={handleSelectCustom}
-									aria-label={
-										customSelected
-											? "Use custom wallpaper (currently active)"
-											: "Use custom wallpaper"
-									}
-									aria-pressed={customSelected}
-									className={cn(
-										"group/custom absolute inset-0 z-0 flex flex-col justify-end text-left focus-visible:outline-none",
-										SETTINGS_FOCUS_RING,
-									)}
-								>
-									<CustomWallpaperSlotContent
-										customWallpaper={customWallpaper}
-										customPreview={customPreview}
-										pending={null}
-										interactionHint="Use custom wallpaper"
-									/>
-								</button>
+			<SettingsGroup title="Wallpaper library">
+				<SectionCard>
+					<div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] gap-2.5">
+						<div
+							className={cn(
+								WALLPAPER_TILE,
+								customSelected || pending
+									? TILE_SELECTED
+									: "hover:brightness-105",
+							)}
+							data-wallpaper-tile="custom-image"
+							data-wallpaper-upload="true"
+						>
+							{customWallpaper && !pending ? (
+								<>
+									<button
+										type="button"
+										onClick={handleSelectCustom}
+										aria-label={
+											customSelected
+												? "Use custom wallpaper (currently active)"
+												: "Use custom wallpaper"
+										}
+										aria-pressed={customSelected}
+										className={cn(
+											"group/custom absolute inset-0 z-0 flex flex-col justify-end text-left focus-visible:outline-none",
+											SETTINGS_FOCUS_RING,
+										)}
+									>
+										<CustomWallpaperSlotContent
+											customWallpaper={customWallpaper}
+											customPreview={customPreview}
+											pending={null}
+											interactionHint="Use custom wallpaper"
+										/>
+									</button>
 
+									<FileUpload
+										value={[]}
+										onValueChange={() => undefined}
+										accept={UPLOAD_ACCEPT}
+										multiple={false}
+										maxFiles={1}
+										title="Replace custom wallpaper"
+										dropzoneAriaLabel="Replace custom wallpaper"
+										browseLabel=""
+										onFilesAdded={handleFilesAdded}
+										dropzoneContent={
+											<span className="grid size-full place-items-center">
+												<Icon name="pencil" size={12} aria-hidden="true" />
+											</span>
+										}
+										className="absolute top-2 right-2 z-30 size-5 space-y-0"
+										classNames={{
+											root: "absolute top-2 right-2 size-5 space-y-0",
+											dropzone:
+												"absolute inset-0 size-5 min-h-0 !rounded-full ![corner-shape:round] border border-white/20 bg-black/50 p-0 text-white shadow-sm hover:border-white/30 hover:bg-black/65 active:scale-95 dark:border-white/20 dark:bg-black/50 [--squircle-r:999px]",
+											queue: "hidden",
+										}}
+									/>
+								</>
+							) : (
 								<FileUpload
 									value={[]}
 									onValueChange={() => undefined}
 									accept={UPLOAD_ACCEPT}
 									multiple={false}
 									maxFiles={1}
-									title="Replace custom wallpaper"
-									dropzoneAriaLabel="Replace custom wallpaper"
+									disabled={pending?.status === "confirming"}
+									title={
+										customWallpaper
+											? "Replace custom wallpaper"
+											: "Add a custom wallpaper"
+									}
+									dropzoneAriaLabel={
+										customWallpaper
+											? "Replace custom wallpaper"
+											: "Add a custom wallpaper"
+									}
 									browseLabel=""
 									onFilesAdded={handleFilesAdded}
 									dropzoneContent={
-										<span className="grid size-full place-items-center">
-											<Icon name="pencil" size={12} aria-hidden="true" />
-										</span>
+										<CustomWallpaperSlotContent
+											customWallpaper={customWallpaper}
+											customPreview={customPreview}
+											pending={pending}
+										/>
 									}
-									className="absolute top-2 right-2 z-30 size-5 space-y-0"
+									className="absolute inset-0 z-0 h-full w-full space-y-0"
 									classNames={{
-										root: "absolute top-2 right-2 size-5 space-y-0",
+										root: "absolute inset-0 h-full w-full space-y-0",
 										dropzone:
-											"absolute inset-0 size-5 min-h-0 !rounded-full ![corner-shape:round] border border-white/20 bg-black/50 p-0 text-white shadow-sm hover:border-white/30 hover:bg-black/65 active:scale-95 dark:border-white/20 dark:bg-black/50 [--squircle-r:999px]",
+											"absolute inset-0 h-full min-h-0 w-full flex-col items-center justify-center gap-0 rounded-none border-0 bg-transparent p-0 text-center shadow-none hover:border-transparent hover:bg-black/[0.04] active:scale-100 data-[dragging=true]:border-transparent data-[dragging=true]:bg-black/[0.08] dark:hover:bg-white/[0.05] dark:data-[dragging=true]:bg-white/[0.1]",
 										queue: "hidden",
 									}}
 								/>
-							</>
-						) : (
-							<FileUpload
-								value={[]}
-								onValueChange={() => undefined}
-								accept={UPLOAD_ACCEPT}
-								multiple={false}
-								maxFiles={1}
-								disabled={pending?.status === "confirming"}
-								title={
-									customWallpaper
-										? "Replace custom wallpaper"
-										: "Add a custom wallpaper"
-								}
-								dropzoneAriaLabel={
-									customWallpaper
-										? "Replace custom wallpaper"
-										: "Add a custom wallpaper"
-								}
-								browseLabel=""
-								onFilesAdded={handleFilesAdded}
-								dropzoneContent={
-									<CustomWallpaperSlotContent
-										customWallpaper={customWallpaper}
-										customPreview={customPreview}
-										pending={pending}
-									/>
-								}
-								className="absolute inset-0 z-0 h-full w-full space-y-0"
-								classNames={{
-									root: "absolute inset-0 h-full w-full space-y-0",
-									dropzone:
-										"absolute inset-0 h-full min-h-0 w-full flex-col items-center justify-center gap-0 rounded-none border-0 bg-transparent p-0 text-center shadow-none hover:border-transparent hover:bg-black/[0.04] active:scale-100 data-[dragging=true]:border-transparent data-[dragging=true]:bg-black/[0.08] dark:hover:bg-white/[0.05] dark:data-[dragging=true]:bg-white/[0.1]",
-									queue: "hidden",
-								}}
-							/>
-						)}
+							)}
 
-						{customSelected ? (
-							<span
-								className={cn(
-									"pointer-events-none absolute top-2 z-20 flex items-center justify-center rounded-full bg-[var(--ktab-accent)] text-[var(--ktab-accent-foreground)] shadow-sm",
-									customTileHasPencil ? "right-9 size-5" : "right-2 size-5",
-								)}
-							>
-								<Icon
-									name="check"
-									size={12}
-									strokeWidth={3}
-									aria-hidden="true"
-								/>
-							</span>
-						) : null}
-
-						{pending && pending.status !== "confirming" ? (
-							<button
-								type="button"
-								onClick={clearPending}
-								aria-label={`Cancel ${pending.name} upload`}
-								className={cn(
-									"absolute top-2 right-2 z-30 inline-flex size-7 items-center justify-center rounded-full bg-black/50 text-white/85 shadow-sm transition-colors hover:bg-black/75 hover:text-white",
-									SETTINGS_FOCUS_RING,
-								)}
-							>
-								<Icon name="x" size={13} aria-hidden="true" />
-							</button>
-						) : null}
-
-						{pending?.status === "ready" ? (
-							<div className="absolute inset-x-2 bottom-2 z-30">
-								<SettingsAction
-									tone="primary"
-									onClick={handleConfirmUpload}
-									className="h-7 w-full px-2 text-[11px]"
+							{customSelected ? (
+								<span
+									className={cn(
+										"pointer-events-none absolute top-2 z-20 flex items-center justify-center rounded-full bg-[var(--ktab-accent)] text-[var(--ktab-accent-foreground)] shadow-sm",
+										customTileHasPencil ? "right-9 size-5" : "right-2 size-5",
+									)}
 								>
-									Confirm
-								</SettingsAction>
-							</div>
-						) : null}
+									<Icon
+										name="check"
+										size={12}
+										strokeWidth={3}
+										aria-hidden="true"
+									/>
+								</span>
+							) : null}
 
-						{customWallpaper && !customSelected && !pending ? (
-							<button
-								type="button"
-								onClick={handleDeleteCustomImage}
-								aria-label="Delete custom wallpaper"
-								title="Delete custom wallpaper"
-								className={cn(
-									"absolute top-2 right-11 z-20 inline-flex size-7 items-center justify-center rounded-full bg-black/50 text-white/85 opacity-0 shadow-sm transition-[background-color,color,opacity] hover:bg-black/75 hover:text-white focus-visible:opacity-100 group-hover:opacity-100",
-									SETTINGS_FOCUS_RING,
-								)}
-							>
-								<Icon
-									name="trash"
-									size={13}
-									strokeWidth={2}
-									aria-hidden="true"
-								/>
-							</button>
-						) : null}
+							{pending && pending.status !== "confirming" ? (
+								<button
+									type="button"
+									onClick={clearPending}
+									aria-label={`Cancel ${pending.name} upload`}
+									className={cn(
+										"absolute top-2 right-2 z-30 inline-flex size-7 items-center justify-center rounded-full bg-black/50 text-white/85 shadow-sm transition-colors hover:bg-black/75 hover:text-white",
+										SETTINGS_FOCUS_RING,
+									)}
+								>
+									<Icon name="x" size={13} aria-hidden="true" />
+								</button>
+							) : null}
+
+							{pending?.status === "ready" ? (
+								<div className="absolute inset-x-2 bottom-2 z-30">
+									<SettingsAction
+										tone="primary"
+										onClick={handleConfirmUpload}
+										className="h-7 w-full px-2 text-[11px]"
+									>
+										Confirm
+									</SettingsAction>
+								</div>
+							) : null}
+
+							{customWallpaper && !customSelected && !pending ? (
+								<button
+									type="button"
+									onClick={handleDeleteCustomImage}
+									aria-label="Delete custom wallpaper"
+									title="Delete custom wallpaper"
+									className={cn(
+										"absolute top-2 right-11 z-20 inline-flex size-7 items-center justify-center rounded-full bg-black/50 text-white/85 opacity-0 shadow-sm transition-[background-color,color,opacity] hover:bg-black/75 hover:text-white focus-visible:opacity-100 group-hover:opacity-100",
+										SETTINGS_FOCUS_RING,
+									)}
+								>
+									<Icon
+										name="trash"
+										size={13}
+										strokeWidth={2}
+										aria-hidden="true"
+									/>
+								</button>
+							) : null}
+						</div>
+
+						<PexelsSourceTile selected={pexelsSelected} onOpen={onOpenPexels} />
+
+						{libraryItems.map((item) => (
+							<WallpaperTile
+								key={`${item.kind}-${item.id}`}
+								item={item}
+								selected={isSelected(item)}
+								onSelect={handleSelect}
+								onColorChange={handleSolidColor}
+							/>
+						))}
 					</div>
-
-					<PexelsSourceTile selected={pexelsSelected} onOpen={onOpenPexels} />
-
-					{libraryItems.map((item) => (
-						<WallpaperTile
-							key={`${item.kind}-${item.id}`}
-							item={item}
-							selected={isSelected(item)}
-							onSelect={handleSelect}
-							onColorChange={handleSolidColor}
-						/>
-					))}
-				</div>
-			</SectionCard>
+				</SectionCard>
+			</SettingsGroup>
 
 			{/* Solid colour has no row of its own: the library tile IS the control
 			(see WallpaperTile), so a picker here would set the same value twice. */}

@@ -131,7 +131,7 @@ test("wallpaper uses the original Home frame and a single squircle clip througho
 	}
 });
 
-test("Settings toolbar shares Home toolbar geometry", () => {
+test("Settings header shares one grid with the content gutter", () => {
 	const sidebar = readFileSync(
 		new URL(
 			"../src/components/newtab/settings/settings-sidebar.tsx",
@@ -151,13 +151,18 @@ test("Settings toolbar shares Home toolbar geometry", () => {
 		'export const SETTINGS_HEADER_HEIGHT = "h-12"',
 	);
 	expect(settingsTokens).toContain(
-		'export const SETTINGS_FRAME_INSET = "px-[var(--workspace-gutter)]"',
+		'export const SETTINGS_FRAME_INSET = "px-5"',
 	);
 	expect(settingsTokens).toContain(
 		"export const SETTINGS_HEADER_INSET = SETTINGS_FRAME_INSET",
 	);
+	expect(settingsTokens).toMatch(
+		/export const SETTINGS_CONTENT_PADDING = `\$\{SETTINGS_FRAME_INSET\} py-4`/,
+	);
 	expect(sidebar).toContain("SETTINGS_HEADER_HEIGHT,");
 	expect(sidebar).toContain("SETTINGS_HEADER_INSET,");
-	expect(sidebar).toContain("SETTINGS_FRAME_INSET,");
-	expect(sidebar).toContain('"flex shrink-0 items-center gap-3",');
+	expect(sidebar).toContain("SETTINGS_CONTENT_PADDING,");
+	expect(sidebar).toContain(
+		'"flex shrink-0 items-center gap-3 border-black/[0.06] border-b dark:border-white/[0.07]",',
+	);
 });

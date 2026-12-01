@@ -1,7 +1,6 @@
 import { SidebarProvider } from "@ktab/ui/components/sidebar";
 import {
 	type ComponentProps,
-	type CSSProperties,
 	type ReactNode,
 	startTransition,
 	useCallback,
@@ -30,14 +29,7 @@ export function SettingsMotionWorkspace({
 		// SidebarProvider is intentionally uncontrolled here. Its generic open
 		// context wraps Home; changing it would propagate through the full grid.
 		// Only the sibling Settings panel subscribes to its motion phase.
-		<SidebarProvider
-			style={
-				{
-					"--sidebar-width": "var(--settings-sidebar-width)",
-				} as CSSProperties
-			}
-			className="settings-workspace relative h-screen min-h-screen w-screen min-w-0 overflow-hidden bg-neutral-100 dark:bg-[#252525]"
-		>
+		<SidebarProvider className="settings-workspace relative h-screen min-h-screen w-screen min-w-0 overflow-hidden bg-neutral-100 dark:bg-[#252525]">
 			{children}
 		</SidebarProvider>
 	);

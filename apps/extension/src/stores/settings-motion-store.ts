@@ -37,7 +37,9 @@ export const useSettingsMotionStore = create<SettingsMotionState>((set) => ({
 	open: (pane, action) =>
 		set((state) => ({
 			phase: state.phase === "open" ? "open" : "opening",
-			pane,
+			// A plain toolbar open keeps the last visited pane, macOS-style.
+			// Deep links still replace it with their requested pane.
+			pane: pane ?? state.pane,
 			action,
 		})),
 	close: () =>

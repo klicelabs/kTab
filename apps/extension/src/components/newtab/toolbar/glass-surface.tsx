@@ -15,9 +15,9 @@ import {
 	glassShape,
 	glassTierVariant,
 } from "../../../lib/glass";
-import type { WidgetAppearance } from "../../../types";
 import { cn } from "../../../lib/utils";
 import { observeBackdropVisibility } from "../../../lib/visible-backdrops";
+import type { WidgetAppearance } from "../../../types";
 import { useAppearance, useGlassAppearance } from "../appearance-provider";
 
 type GlassSurfaceProps = HTMLAttributes<HTMLDivElement> & {
@@ -38,6 +38,12 @@ type GlassSurfaceProps = HTMLAttributes<HTMLDivElement> & {
 	 * the Search overlay keep the default elevation.
 	 */
 	shadowless?: boolean;
+	/**
+	 * Flat-only face tint. Large structured panels (the Settings sidebar)
+	 * keep their opaque product tone without duplicating the Flat or Glass
+	 * recipe; it is ignored in Glass mode.
+	 */
+	flatClassName?: string;
 };
 
 /** Default corner role per semantic Glass role (concentricity by contract). */
@@ -78,6 +84,7 @@ export function GlassSurface({
 	variant = "hero",
 	shape,
 	shadowless = false,
+	flatClassName,
 	appearanceOverride,
 	style,
 	...props
@@ -169,6 +176,7 @@ export function GlassSurface({
 				surfaceClassName,
 				flatSurface("floating"),
 				shadowless && "shadow-none",
+				flatClassName,
 			)}
 			style={style}
 		>

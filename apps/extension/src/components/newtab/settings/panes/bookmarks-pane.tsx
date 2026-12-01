@@ -64,6 +64,7 @@ import { SettingRow } from "../shared/setting-row";
 import { SettingsAction, SettingsIconButton } from "../shared/settings-action";
 import { SettingsExpandable } from "../shared/settings-expandable";
 import { SettingsEmpty } from "../shared/settings-feedback";
+import { SettingsGroup } from "../shared/settings-group";
 import {
 	SETTINGS_CONTROL_WIDTH,
 	SETTINGS_FOCUS_RING,
@@ -1057,8 +1058,10 @@ export function BookmarksPane({ initialAction }: BookmarksPaneProps) {
 				)}
 			</SectionCard>
 
-			{/* 3 — How previews are captured. */}
-			<BookmarkPreviewSettings />
+			<SettingsGroup title="Previews">
+				{/* 3 — How previews are captured. */}
+				<BookmarkPreviewSettings />
+			</SettingsGroup>
 
 			{/* 4 — Moving content in and out. */}
 			<SectionCard>

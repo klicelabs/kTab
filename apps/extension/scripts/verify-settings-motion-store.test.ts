@@ -64,6 +64,24 @@ test("uses one reversible phase path for open and close", () => {
 	});
 });
 
+test("reopening without a pane keeps the last visited pane", () => {
+	const store = settingsMotionStore.getState();
+	store.open("appearance");
+	store.finishOpen();
+	store.close();
+	store.finishClose();
+	expect(settingsMotionStore.getState().pane).toBe("appearance");
+
+	store.open();
+	expect(settingsMotionStore.getState()).toMatchObject({
+		phase: "opening",
+		pane: "appearance",
+	});
+	store.finishOpen();
+	store.close();
+	store.finishClose();
+});
+
 test("keeps Settings mounted through its exit", () => {
 	settingsMotionStore.getState().open();
 	expect(isSettingsLayoutOpen(settingsMotionStore.getState().phase)).toBe(true);

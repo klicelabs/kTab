@@ -23,6 +23,8 @@ interface SettingRowProps {
 	tooltip?: ReactNode;
 	/** Align the label column with the top of a tall control. */
 	align?: "center" | "start";
+	/** Stack the control under the label when the window is narrow. */
+	stackOnNarrow?: boolean;
 }
 
 /**
@@ -47,6 +49,7 @@ export function SettingRow({
 	description,
 	tooltip,
 	align = "center",
+	stackOnNarrow = false,
 }: SettingRowProps) {
 	const labelId = useId();
 
@@ -57,6 +60,7 @@ export function SettingRow({
 				role="group"
 				className={cn(
 					"m-0 grid min-w-0 grid-cols-[minmax(0,1fr)_auto] border-0",
+					stackOnNarrow && "max-[760px]:grid-cols-1 max-[760px]:gap-y-2",
 					SETTINGS_ROW,
 					align === "center" ? "items-center" : "items-start",
 					className,
@@ -79,7 +83,13 @@ export function SettingRow({
 						</SettingsLabel>
 					</span>
 				</div>
-				<div className="flex min-w-0 shrink-0 items-center gap-2 justify-self-end">
+				<div
+					className={cn(
+						"flex min-w-0 shrink-0 items-center gap-2 justify-self-end",
+						stackOnNarrow &&
+							"max-[760px]:w-full max-[760px]:justify-self-stretch",
+					)}
+				>
 					{children}
 				</div>
 			</div>

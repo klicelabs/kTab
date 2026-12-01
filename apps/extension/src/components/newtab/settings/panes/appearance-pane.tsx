@@ -1,4 +1,3 @@
-import { Icon } from "@ktab/ui/icons/icon";
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { ACCENT_OPTIONS } from "../../../../lib/accent";
@@ -18,7 +17,6 @@ import { SectionCard } from "../shared/section-card";
 import { SegmentedControl } from "../shared/segmented-control";
 import { SettingRow } from "../shared/setting-row";
 import { SettingsExpandable } from "../shared/settings-expandable";
-import { SettingsLabel } from "../shared/settings-label";
 import {
 	SETTINGS_FOCUS_RING,
 	SETTINGS_PAGE,
@@ -193,119 +191,122 @@ export function AppearancePane({ onOpenWallpaper }: AppearancePaneProps) {
 		<div className={SETTINGS_PAGE}>
 			{/* Theme */}
 			<SectionCard>
-				<fieldset className="m-0 border-0 px-1.5 py-2.5" aria-label="Theme">
-					<div className="flex items-center gap-2.5">
-						<Icon
-							name="sun-moon"
-							size={16}
-							strokeWidth={1.75}
-							className="shrink-0 text-neutral-400"
-							aria-hidden="true"
-						/>
-						<SettingsLabel>Theme</SettingsLabel>
-					</div>
-					<div className="mt-3 grid grid-cols-3 gap-2.5">
-						{MODE_OPTIONS.map((mode) => {
-							const selected = colorScheme === mode.value;
-							return (
-								<div
-									key={mode.value}
-									className="flex min-w-0 flex-col items-center gap-2"
-								>
-									<button
-										type="button"
-										onClick={() => updateSettings({ colorScheme: mode.value })}
-										aria-label={mode.ariaLabel}
-										aria-pressed={selected}
-										className={cn("group w-full", SETTINGS_FOCUS_RING)}
+				<SettingRow
+					label="Appearance"
+					icon="sun-moon"
+					align="start"
+					stackOnNarrow
+					tooltip="Light, dark, or follow the system."
+				>
+					<fieldset
+						className="m-0 w-[19rem] max-w-full border-0 p-0"
+						aria-label="Appearance"
+					>
+						<div className="grid w-full grid-cols-3 gap-2">
+							{MODE_OPTIONS.map((mode) => {
+								const selected = colorScheme === mode.value;
+								return (
+									<div
+										key={mode.value}
+										className="flex min-w-0 flex-col items-center gap-2"
 									>
-										<div
-											className={cn(
-												"squircle relative aspect-[1.35] w-full overflow-hidden border p-1.5 shadow-none transition-[filter,box-shadow] duration-150 group-hover:brightness-105 motion-reduce:transition-none dark:border-white/10",
-												SETTINGS_RADIUS.surface,
-												mode.shell,
-												selected &&
-													"ring-2 ring-[var(--ktab-accent)] ring-offset-2 ring-offset-white dark:ring-offset-[#252525]",
-											)}
-										>
-											{mode.value === "auto" ? (
-												<div
-													className={cn(
-														"squircle grid h-full grid-cols-2 gap-1.5 overflow-hidden bg-neutral-100",
-														SETTINGS_RADIUS.thumbnail,
-													)}
-												>
-													<div className="bg-neutral-100 p-1.5">
-														<div className="h-2.5 w-4/5 rounded-full bg-white" />
-														<div className="mt-2 h-1.5 w-full rounded-full bg-neutral-300" />
-														<div className="mt-1.5 h-1.5 w-3/4 rounded-full bg-neutral-300" />
-													</div>
-													<div className="bg-neutral-900 p-1.5">
-														<div className="h-2.5 w-4/5 rounded-full bg-neutral-800" />
-														<div className="mt-2 h-1.5 w-full rounded-full bg-neutral-700" />
-														<div className="mt-1.5 h-1.5 w-3/4 rounded-full bg-neutral-700" />
-													</div>
-												</div>
-											) : (
-												<div
-													className={cn(
-														"squircle h-full p-1.5",
-														SETTINGS_RADIUS.thumbnail,
-														mode.panel,
-													)}
-												>
-													<div
-														className={cn(
-															"h-2.5 w-4/5 rounded-full",
-															mode.content,
-														)}
-													/>
-													<div
-														className={cn(
-															"mt-2 h-1.5 w-full rounded-full",
-															mode.content,
-														)}
-													/>
-													<div
-														className={cn(
-															"mt-1.5 h-1.5 w-3/4 rounded-full",
-															mode.content,
-														)}
-													/>
-												</div>
-											)}
-										</div>
-									</button>
-									{selected ? (
-										<motion.span
-											layoutId="settings-theme-label"
-											transition={
-												reduceMotion
-													? { duration: 0 }
-													: { duration: 0.18, ease: "easeOut" }
+										<button
+											type="button"
+											onClick={() =>
+												updateSettings({ colorScheme: mode.value })
 											}
-											className={cn(
-												SETTINGS_RADIUS.pill,
-												"bg-[var(--ktab-accent)] px-2.5 py-1 font-medium text-[11px] text-[var(--ktab-accent-foreground)] leading-none",
-											)}
+											aria-label={mode.ariaLabel}
+											aria-pressed={selected}
+											className={cn("group w-full", SETTINGS_FOCUS_RING)}
 										>
-											{mode.label}
-										</motion.span>
-									) : (
-										<span
-											className={cn(
-												SETTINGS_RADIUS.pill,
-												"bg-neutral-900/[0.06] px-2.5 py-1 font-medium text-[11px] text-neutral-500 leading-none dark:bg-white/[0.08] dark:text-neutral-400",
-											)}
-										>
-											{mode.label}
-										</span>
-									)}
-								</div>
-							);
-						})}
-					</div>
-				</fieldset>
+											<div
+												className={cn(
+													"squircle relative aspect-[1.35] w-full overflow-hidden border p-1.5 shadow-none transition-[filter,box-shadow] duration-150 group-hover:brightness-105 motion-reduce:transition-none dark:border-white/10",
+													SETTINGS_RADIUS.surface,
+													mode.shell,
+													selected &&
+														"ring-2 ring-[var(--ktab-accent)] ring-offset-2 ring-offset-white dark:ring-offset-[#1e1e1e]",
+												)}
+											>
+												{mode.value === "auto" ? (
+													<div
+														className={cn(
+															"squircle grid h-full grid-cols-2 gap-1.5 overflow-hidden bg-neutral-100",
+															SETTINGS_RADIUS.thumbnail,
+														)}
+													>
+														<div className="bg-neutral-100 p-1.5">
+															<div className="h-2.5 w-4/5 rounded-full bg-white" />
+															<div className="mt-2 h-1.5 w-full rounded-full bg-neutral-300" />
+															<div className="mt-1.5 h-1.5 w-3/4 rounded-full bg-neutral-300" />
+														</div>
+														<div className="bg-neutral-900 p-1.5">
+															<div className="h-2.5 w-4/5 rounded-full bg-neutral-800" />
+															<div className="mt-2 h-1.5 w-full rounded-full bg-neutral-700" />
+															<div className="mt-1.5 h-1.5 w-3/4 rounded-full bg-neutral-700" />
+														</div>
+													</div>
+												) : (
+													<div
+														className={cn(
+															"squircle h-full p-1.5",
+															SETTINGS_RADIUS.thumbnail,
+															mode.panel,
+														)}
+													>
+														<div
+															className={cn(
+																"h-2.5 w-4/5 rounded-full",
+																mode.content,
+															)}
+														/>
+														<div
+															className={cn(
+																"mt-2 h-1.5 w-full rounded-full",
+																mode.content,
+															)}
+														/>
+														<div
+															className={cn(
+																"mt-1.5 h-1.5 w-3/4 rounded-full",
+																mode.content,
+															)}
+														/>
+													</div>
+												)}
+											</div>
+										</button>
+										{selected ? (
+											<motion.span
+												layoutId="settings-theme-label"
+												transition={
+													reduceMotion
+														? { duration: 0 }
+														: { duration: 0.18, ease: "easeOut" }
+												}
+												className={cn(
+													SETTINGS_RADIUS.pill,
+													"bg-[var(--ktab-accent)] px-2.5 py-1 font-medium text-[11px] text-[var(--ktab-accent-foreground)] leading-none",
+												)}
+											>
+												{mode.label}
+											</motion.span>
+										) : (
+											<span
+												className={cn(
+													SETTINGS_RADIUS.pill,
+													"bg-neutral-900/[0.06] px-2.5 py-1 font-medium text-[11px] text-neutral-500 leading-none dark:bg-white/[0.08] dark:text-neutral-400",
+												)}
+											>
+												{mode.label}
+											</span>
+										)}
+									</div>
+								);
+							})}
+						</div>
+					</fieldset>
+				</SettingRow>
 
 				<SettingRow label="Accent color" icon="palette">
 					<div className="flex items-center gap-2">
@@ -323,7 +324,7 @@ export function AppearancePane({ onOpenWallpaper }: AppearancePaneProps) {
 										"size-6 rounded-full p-0.5 transition-[box-shadow,transform] duration-150 hover:scale-105 active:scale-95 motion-reduce:transition-none",
 										SETTINGS_FOCUS_RING,
 										selected &&
-											"ring-2 ring-[var(--ktab-accent)] ring-offset-1 ring-offset-white dark:ring-offset-[#252525]",
+											"ring-2 ring-[var(--ktab-accent)] ring-offset-1 ring-offset-white dark:ring-offset-[#1e1e1e]",
 									)}
 								>
 									<span
@@ -339,7 +340,7 @@ export function AppearancePane({ onOpenWallpaper }: AppearancePaneProps) {
 				<SettingRow
 					label="Material"
 					icon="glass-water"
-					tooltip="Glass picks up the wallpaper; Flat stays opaque. Settings itself stays flat."
+					tooltip="Glass picks up the wallpaper; Flat stays opaque."
 				>
 					<SegmentedControl
 						label="Material"
@@ -380,18 +381,14 @@ export function AppearancePane({ onOpenWallpaper }: AppearancePaneProps) {
 			inside the image, pencil opens the library), and the background
 			effects that modify it live in the same card. */}
 			<SectionCard>
-				<div className="px-1.5 py-2.5">
-					<div className="flex items-center gap-2.5">
-						<Icon
-							name="image"
-							size={16}
-							strokeWidth={1.75}
-							className="shrink-0 text-neutral-400"
-							aria-hidden="true"
-						/>
-						<SettingsLabel>Wallpaper</SettingsLabel>
-					</div>
-					<div className="relative mt-3">
+				<SettingRow
+					label="Wallpaper"
+					icon="image"
+					align="start"
+					stackOnNarrow
+					tooltip="The background behind your tiles and widgets."
+				>
+					<div className="relative w-[18rem] max-w-full">
 						<button
 							type="button"
 							onClick={onOpenWallpaper}
@@ -422,26 +419,10 @@ export function AppearancePane({ onOpenWallpaper }: AppearancePaneProps) {
 								aria-hidden="true"
 								className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/55 to-transparent"
 							/>
-							<span className="pointer-events-none absolute inset-x-0 top-1/2 mt-12 flex -translate-y-1/2 justify-center truncate px-3 text-center font-medium text-[12px] text-white drop-shadow-sm">
+							<span className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center truncate px-9 text-center font-medium text-[12px] text-white drop-shadow-sm">
 								{getCurrentWallpaperLabel(bg)}
 							</span>
 						</button>
-						{/* A single, larger direct-background glass control keeps the
-						preview legible without turning it into a miniature browser. */}
-						<div
-							inert
-							aria-hidden="true"
-							className="pointer-events-none absolute inset-0"
-						>
-							<div className="absolute inset-0 flex items-center justify-center">
-								<ToolbarIconButton
-									size="large"
-									icon="image"
-									label="Gallery"
-									onClick={() => undefined}
-								/>
-							</div>
-						</div>
 						<div className="absolute top-2 right-2 z-10">
 							<ToolbarIconButton
 								icon="pencil"
@@ -450,7 +431,7 @@ export function AppearancePane({ onOpenWallpaper }: AppearancePaneProps) {
 							/>
 						</div>
 					</div>
-				</div>
+				</SettingRow>
 
 				{/* Glass intensity belongs directly after the preview so the
 				material control reads before the wallpaper image adjustments. */}
