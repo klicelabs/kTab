@@ -1,4 +1,7 @@
-import { LiquidGlass } from "@ktab/ui/components/liquid-glass";
+import {
+	LiquidGlass,
+	MAX_LIQUID_GLASS_BLUR,
+} from "@ktab/ui/components/liquid-glass";
 import { glassVariantStyles } from "@ktab/ui/lib/glass-variants";
 import { flatSurface } from "@ktab/ui/lib/surface";
 import {
@@ -60,6 +63,7 @@ const ROLE_SHAPE: Record<GlassTier, GlassShape> = {
 	nested: "control",
 	search: "searchExpanded",
 	menu: "section",
+	sidebar: "section",
 	tooltip: "control",
 	// The launcher tile pane carries the icon's own squircle (the icon radius
 	// plus the pane padding), so it starts from the surface role and the
@@ -154,15 +158,18 @@ export function GlassSurface({
 				</ViewportGlassTile>
 			);
 		const refract = glassVariant === "liquid-refract";
-		const optics = glassLiquidProps(
-			glassParams,
-			glassVariant === "liquid-menu" ? "dense" : "clear",
-		);
+		const denseTier =
+			glassVariant === "liquid-menu" || glassVariant === "liquid-sidebar";
+		const optics = glassLiquidProps(glassParams, denseTier ? "dense" : "clear");
 		return (
 			<LiquidGlass
 				{...props}
 				ref={rootRef}
-				blur={optics.blur}
+				blur={
+					glassVariant === "liquid-sidebar"
+						? MAX_LIQUID_GLASS_BLUR
+						: optics.blur
+				}
 				refract={refract}
 				refraction={optics.refraction}
 				saturation={optics.saturation}

@@ -35,6 +35,7 @@ export type FrostGlassVariant =
 	| "liquid"
 	| "liquid-menu"
 	| "liquid-refract"
+	| "liquid-sidebar"
 	| "liquid-tile";
 export type FrostGlassVariantProp = { glassVariant?: FrostGlassVariant };
 /** `regular` is the clear material; `dense` is reserved for content-heavy UI. */
@@ -116,6 +117,22 @@ export const liquidTileStyles = [
 	"shadow-[inset_0_1px_0_0_rgba(255,255,255,0.20),0_6px_16px_-12px_rgba(0,0,0,0.45)] dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12),0_8px_20px_-14px_rgba(0,0,0,0.7)]",
 ].join(" ");
 
+/**
+ * Frosted sidebar column. The Settings window's left rail reads as a panel,
+ * not clear glass: the blur sits at the library ceiling and the veil stays
+ * opaque enough that a busy wallpaper only hints through. The 3% intensity
+ * span keeps the global slider meaningful without moving any other surface.
+ *
+ *   Light: 62% → 65% white
+ *   Dark:  47% → 50% black
+ */
+export const liquidSidebarStyles = [
+	"backdrop-blur-[12px] backdrop-saturate-[var(--ktab-glass-saturation-dense)] backdrop-brightness-[var(--ktab-glass-brightness-dense)]",
+	"bg-[color-mix(in_srgb,white_calc(62%+var(--ktab-glass-intensity)*3%),transparent)] dark:bg-[color-mix(in_srgb,black_calc(47%+var(--ktab-glass-intensity)*3%),transparent)]",
+	LIQUID_GLASS_BASE,
+	LIQUID_GLASS_BEVEL,
+].join(" ");
+
 export const glassVariantStyles: Record<FrostGlassVariant, string> = {
 	clear: [
 		"backdrop-blur-[2px] backdrop-saturate-[1.9]",
@@ -143,6 +160,7 @@ export const glassVariantStyles: Record<FrostGlassVariant, string> = {
 	// Preserve the named menu variant as the dense member of the same family.
 	"liquid-menu": liquidGlassStyles.dense,
 	"liquid-refract": "",
+	"liquid-sidebar": liquidSidebarStyles,
 	// Launcher tile pane: discreet, intensity-parametric, part of the family.
 	"liquid-tile": liquidTileStyles,
 };

@@ -346,7 +346,7 @@ export function SettingsSidebar({
 			>
 				<div className="flex h-full min-h-0 w-full max-[760px]:flex-col">
 					<GlassSurface
-						variant="menu"
+						variant="sidebar"
 						shape="none"
 						shadowless
 						observeBackdrop

@@ -261,7 +261,7 @@ test("sidebar follows the Flat and Glass material settings", async () => {
 	}));
 	await mountPanel();
 	let surface = document.querySelector("[data-settings-sidebar-column]");
-	expect(surface?.getAttribute("data-glass-role")).toBe("menu");
+	expect(surface?.getAttribute("data-glass-role")).toBe("sidebar");
 	expect(surface?.className).toContain("bg-[#f2f2f5]");
 	expect(surface?.className).not.toContain("backdrop-blur");
 
@@ -273,7 +273,7 @@ test("sidebar follows the Flat and Glass material settings", async () => {
 	}));
 	await mountPanel();
 	surface = document.querySelector("[data-settings-sidebar-column]");
-	expect(surface?.getAttribute("data-glass-role")).toBe("menu");
+	expect(surface?.getAttribute("data-glass-role")).toBe("sidebar");
 	expect(surface?.className).toContain("backdrop-blur");
 	expect(surface?.className).not.toContain("bg-[#f2f2f5]");
 });
