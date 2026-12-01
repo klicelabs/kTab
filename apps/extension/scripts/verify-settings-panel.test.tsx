@@ -1,0 +1,269 @@
+import { afterEach, expect, test } from "bun:test";
+import { SidebarProvider } from "@ktab/ui/components/sidebar";
+import { parseHTML } from "linkedom";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { AppearanceProvider } from "../src/components/newtab/appearance-provider";
+import { SettingsSidebar } from "../src/components/newtab/settings/settings-sidebar";
+import { useSetupStore } from "../src/stores/setup-store";
+
+const { window } = parseHTML(
+	"<!doctype html><html><body><div id=app></div></body></html>",
+);
+
+Object.assign(globalThis, {
+	window,
+	document: window.document,
+	self: window,
+	navigator: window.navigator,
+	HTMLElement: window.HTMLElement,
+	HTMLInputElement: window.HTMLInputElement,
+	Element: window.Element,
+	Node: window.Node,
+	Event: window.Event,
+	ResizeObserver: class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	},
+	MouseEvent: class extends window.Event {
+		detail: number;
+		constructor(type: string, init: { detail?: number } = {}) {
+			super(type, init);
+			this.detail = init.detail ?? 0;
+		}
+	},
+	getComputedStyle: () => ({ getPropertyValue: () => "" }),
+	matchMedia: () => ({
+		matches: true,
+		addEventListener() {},
+		removeEventListener() {},
+	}),
+	requestAnimationFrame: (callback: FrameRequestCallback) =>
+		setTimeout(() => callback(Date.now()), 0),
+	cancelAnimationFrame: (id: number) => clearTimeout(id),
+});
+
+// Tab switcher reads its own storage keys when General mounts.
+Object.assign(globalThis, {
+	chrome: {
+		storage: {
+			local: {
+				get: async () => ({}),
+				set: async () => undefined,
+				remove: async () => undefined,
+			},
+			onChanged: { addListener() {}, removeListener() {} },
+		},
+	},
+});
+
+window.HTMLElement.prototype.scrollTo = () => undefined;
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | null = null;
+
+afterEach(() => {
+	act(() => root?.unmount());
+	root = null;
+	useSetupStore.setState(useSetupStore.getInitialState());
+	document.body.innerHTML = "<div id=app></div>";
+});
+
+async function mountPanel(
+	onClose: () => void = () => undefined,
+	initialPane: "appearance" | "general" = "appearance",
+) {
+	const mount = document.getElementById("app");
+	if (!mount) throw new Error("test mount missing");
+	root = createRoot(mount);
+	await act(async () => {
+		root?.render(
+			<AppearanceProvider>
+				<SidebarProvider>
+					<SettingsSidebar open onClose={onClose} initialPane={initialPane} />
+				</SidebarProvider>
+			</AppearanceProvider>,
+		);
+	});
+	await act(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 40));
+	});
+}
+
+async function click(selector: string) {
+	const element = document.querySelector(selector);
+	if (!element) throw new Error(`Missing control: ${selector}`);
+	await act(async () => {
+		element.dispatchEvent(
+			new window.MouseEvent("click", { bubbles: true, cancelable: true }),
+		);
+	});
+	await act(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 20));
+	});
+}
+
+async function typeSearch(value: string) {
+	const input = document.querySelector(
+		"[data-settings-search-input]",
+	) as HTMLInputElement | null;
+	if (!input) throw new Error("search input missing");
+	const setValue = Object.getOwnPropertyDescriptor(
+		window.HTMLInputElement.prototype,
+		"value",
+	)?.set;
+	await act(async () => {
+		setValue?.call(input, value);
+		input.dispatchEvent(new window.Event("input", { bubbles: true }));
+	});
+	await act(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 20));
+	});
+}
+
+function title() {
+	return document.getElementById("settings-panel-title")?.textContent;
+}
+
+function categories() {
+	return [...document.querySelectorAll("[data-settings-category]")].map(
+		(element) => element.getAttribute("data-settings-category"),
+	);
+}
+
+test("categories switch panes and Back/Forward drive the same history", async () => {
+	await mountPanel();
+
+	expect(title()).toBe("Appearance");
+	expect(categories()).toHaveLength(7);
+	expect(
+		document
+			.querySelector('[data-settings-category="appearance"]')
+			?.getAttribute("aria-current"),
+	).toBe("page");
+	expect(
+		(document.querySelector('[aria-label="Back"]') as HTMLButtonElement | null)
+			?.disabled,
+	).toBe(true);
+
+	await click('[data-settings-category="wallpaper"]');
+	expect(title()).toBe("Wallpaper");
+	expect(
+		document.querySelector('[aria-label="Back to Appearance"]'),
+	).not.toBeNull();
+
+	await click('[aria-label="Back to Appearance"]');
+	expect(title()).toBe("Appearance");
+	expect(document.querySelector('[aria-label="Go forward"]')).not.toBeNull();
+
+	await click('[aria-label="Go forward"]');
+	expect(title()).toBe("Wallpaper");
+	expect(
+		(document.querySelector('[aria-label="Go forward"]') as HTMLButtonElement)
+			.disabled,
+	).toBe(true);
+});
+
+test("search filters categories and rows, then restores the panel when cleared", async () => {
+	await mountPanel();
+
+	await typeSearch("clock");
+	expect(title()).toBe("Search results");
+	expect(categories()).toEqual(["widgets"]);
+	const resultLabels = [
+		...document.querySelectorAll("[data-settings-search-result]"),
+	].map((element) => element.textContent);
+	expect(resultLabels.some((label) => label?.includes("Clock"))).toBe(true);
+
+	await typeSearch("zzzz");
+	expect(document.body.textContent).toContain("No settings found");
+	expect(categories()).toHaveLength(0);
+
+	await click('[aria-label="Clear search"]');
+	expect(title()).toBe("Appearance");
+	expect(categories()).toHaveLength(7);
+	expect(document.querySelector("[data-settings-search-input]")).not.toBeNull();
+});
+
+test("red closes the panel and Escape closes it too", async () => {
+	let closes = 0;
+	await mountPanel(() => {
+		closes += 1;
+	});
+
+	await click("[data-settings-close]");
+	expect(closes).toBe(1);
+
+	await act(async () => {
+		const escapeEvent = new window.Event("keydown", {
+			bubbles: true,
+			cancelable: true,
+		});
+		Object.defineProperty(escapeEvent, "key", { value: "Escape" });
+		document.dispatchEvent(escapeEvent);
+	});
+	expect(closes).toBe(2);
+});
+
+test("only the red traffic light is interactive", async () => {
+	await mountPanel();
+
+	const hiddenLights = document.querySelectorAll(
+		"[data-settings-sidebar-column] span[aria-hidden='true']",
+	);
+	expect(hiddenLights.length).toBeGreaterThanOrEqual(2);
+	expect(
+		document.querySelector("[data-settings-close]")?.getAttribute("aria-label"),
+	).toBe("Close settings");
+});
+
+test("search for seconds lands on Widgets and Back returns to the previous pane", async () => {
+	await mountPanel();
+
+	await typeSearch("seconds");
+	expect(categories()).toEqual(["widgets"]);
+	expect(
+		document.querySelector('[data-settings-category="widgets"]'),
+	).not.toBeNull();
+
+	await click('[data-settings-search-result="widgets"]');
+	expect(title()).toBe("Widgets");
+	expect(document.body.textContent).toContain("Show seconds");
+
+	await click('[aria-label="Back to Appearance"]');
+	expect(title()).toBe("Appearance");
+});
+
+test("General no longer owns clock, date or greeting rows", async () => {
+	await mountPanel(() => undefined, "general");
+
+	expect(title()).toBe("General");
+	expect(document.body.textContent).toContain("Display style");
+	expect(document.body.textContent).not.toContain("Show seconds");
+	expect(document.body.textContent).not.toContain("24-hour time");
+	expect(document.body.textContent).not.toContain("Your name");
+});
+
+test("sidebar follows the Flat and Glass material settings", async () => {
+	useSetupStore.setState((state) => ({
+		settings: { ...state.settings, appearanceMode: "classic" },
+	}));
+	await mountPanel();
+	let surface = document.querySelector("[data-settings-sidebar-column]");
+	expect(surface?.getAttribute("data-glass-role")).toBe("menu");
+	expect(surface?.className).toContain("bg-[#f2f2f5]");
+	expect(surface?.className).not.toContain("backdrop-blur");
+
+	await act(async () => root?.unmount());
+	root = null;
+	document.body.innerHTML = "<div id=app></div>";
+	useSetupStore.setState((state) => ({
+		settings: { ...state.settings, appearanceMode: "liquid" },
+	}));
+	await mountPanel();
+	surface = document.querySelector("[data-settings-sidebar-column]");
+	expect(surface?.getAttribute("data-glass-role")).toBe("menu");
+	expect(surface?.className).toContain("backdrop-blur");
+	expect(surface?.className).not.toContain("bg-[#f2f2f5]");
+});
