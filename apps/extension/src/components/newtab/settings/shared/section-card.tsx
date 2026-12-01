@@ -4,6 +4,7 @@ import { glassShape } from "../../../../lib/glass";
 import { cn } from "../../../../lib/utils";
 import {
 	SETTINGS_CARD,
+	SETTINGS_CARD_DIVIDERS,
 	SETTINGS_CARD_SURFACE,
 	SETTINGS_CARD_SURFACE_DANGER,
 } from "./settings-tokens";
@@ -16,9 +17,9 @@ interface SectionCardProps {
 }
 
 /**
- * One top-level group of related preferences. Its radius intentionally matches
- * the sidebar content frame; controls and thumbnails inside it use smaller
- * radius tokens, keeping the nesting legible without per-page tuning.
+ * One top-level group of related preferences, modelled on a System Settings
+ * group: a quiet tinted container, the section corner role, and one hairline
+ * between each pair of rows.
  */
 export function SectionCard({
 	children,
@@ -28,9 +29,10 @@ export function SectionCard({
 	return (
 		<div
 			className={cn(
-				glassShape("panel"),
-				"relative overflow-visible shadow-none",
+				glassShape("section"),
+				"relative overflow-hidden shadow-none",
 				SETTINGS_CARD,
+				SETTINGS_CARD_DIVIDERS,
 				tone === "danger"
 					? SETTINGS_CARD_SURFACE_DANGER
 					: SETTINGS_CARD_SURFACE,

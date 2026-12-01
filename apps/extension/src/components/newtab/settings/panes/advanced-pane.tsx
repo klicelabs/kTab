@@ -21,6 +21,7 @@ import { useAppearance } from "../../appearance-provider";
 import { SectionCard } from "../shared/section-card";
 import { SettingRow } from "../shared/setting-row";
 import { SettingsAction } from "../shared/settings-action";
+import { SettingsGroup } from "../shared/settings-group";
 import { SETTINGS_PAGE, SETTINGS_RADIUS } from "../shared/settings-tokens";
 import { IconProviderSettings } from "./icon-provider-settings";
 
@@ -78,96 +79,104 @@ export function AdvancedPane({ onCloseParent }: AdvancedPaneProps) {
 
 	return (
 		<div className={SETTINGS_PAGE}>
-			<SectionCard>
-				<div className="grid grid-cols-3 divide-x divide-white/[0.06] p-1.5">
-					{stats.map((stat) => (
-						<div key={stat.label} className="flex flex-col gap-1.5 px-2 py-1">
-							<span className="flex items-center gap-2 text-[12px] text-neutral-500 leading-[1.35] dark:text-neutral-400">
-								<Icon
-									name={stat.icon}
-									size={15}
-									strokeWidth={1.75}
-									className="shrink-0 text-neutral-400 dark:text-neutral-500"
-									aria-hidden="true"
-								/>
-								<span className="truncate">{stat.label}</span>
-							</span>
-							<span className="font-semibold text-[17px] text-neutral-900 tabular-nums leading-none dark:text-neutral-100">
-								{stat.value}
-							</span>
-						</div>
-					))}
-				</div>
-			</SectionCard>
-
-			<IconProviderSettings />
-
-			{/* Developer seed (development builds only — tree-shaken from prod) */}
-			{import.meta.env.DEV ? (
+			<SettingsGroup title="Storage">
 				<SectionCard>
+					<div className="grid grid-cols-3 divide-x divide-white/[0.06] p-1.5">
+						{stats.map((stat) => (
+							<div key={stat.label} className="flex flex-col gap-1.5 px-2 py-1">
+								<span className="flex items-center gap-2 text-[12px] text-neutral-500 leading-[1.35] dark:text-neutral-400">
+									<Icon
+										name={stat.icon}
+										size={15}
+										strokeWidth={1.75}
+										className="shrink-0 text-neutral-400 dark:text-neutral-500"
+										aria-hidden="true"
+									/>
+									<span className="truncate">{stat.label}</span>
+								</span>
+								<span className="font-semibold text-[17px] text-neutral-900 tabular-nums leading-none dark:text-neutral-100">
+									{stat.value}
+								</span>
+							</div>
+						))}
+					</div>
+				</SectionCard>
+			</SettingsGroup>
+
+			<SettingsGroup title="Site icons">
+				<IconProviderSettings />
+			</SettingsGroup>
+
+			{import.meta.env.DEV ? (
+				/* Developer seed (development builds only — tree-shaken from prod) */
+				<SettingsGroup title="Development">
+					<SectionCard>
+						<SettingRow
+							label="Development data"
+							icon="database"
+							tooltip="Local fixtures."
+						>
+							<SettingsAction
+								onClick={async () => {
+									try {
+										const seed = await import("../../../../dev/seed");
+										await seed.seedDevData();
+										toast.success("Seed data loaded.");
+									} catch (err) {
+										toast.error("Seed failed", {
+											description:
+												err instanceof Error
+													? err.message
+													: "Could not load seed.",
+										});
+									}
+								}}
+							>
+								Load seed
+							</SettingsAction>
+							<SettingsAction
+								onClick={async () => {
+									try {
+										const seed = await import("../../../../dev/seed");
+										await seed.resetDevData();
+										toast.success("Seed data cleared.");
+									} catch (err) {
+										toast.error("Clear failed", {
+											description:
+												err instanceof Error
+													? err.message
+													: "Could not clear seed.",
+										});
+									}
+								}}
+							>
+								Clear
+							</SettingsAction>
+						</SettingRow>
+					</SectionCard>
+				</SettingsGroup>
+			) : null}
+
+			<SettingsGroup title="Reset">
+				<SectionCard tone="danger">
 					<SettingRow
-						label="Development data"
-						icon="database"
-						tooltip="Local fixtures."
+						label={
+							<span className="text-red-600 dark:text-red-400">
+								Reset everything
+							</span>
+						}
+						icon="alert"
+						tooltip="Deletes everything. Can't be undone."
 					>
 						<SettingsAction
-							onClick={async () => {
-								try {
-									const seed = await import("../../../../dev/seed");
-									await seed.seedDevData();
-									toast.success("Seed data loaded.");
-								} catch (err) {
-									toast.error("Seed failed", {
-										description:
-											err instanceof Error
-												? err.message
-												: "Could not load seed.",
-									});
-								}
-							}}
+							tone="danger"
+							onClick={() => setConfirmResetOpen(true)}
 						>
-							Load seed
-						</SettingsAction>
-						<SettingsAction
-							onClick={async () => {
-								try {
-									const seed = await import("../../../../dev/seed");
-									await seed.resetDevData();
-									toast.success("Seed data cleared.");
-								} catch (err) {
-									toast.error("Clear failed", {
-										description:
-											err instanceof Error
-												? err.message
-												: "Could not clear seed.",
-									});
-								}
-							}}
-						>
-							Clear
+							Reset…
 						</SettingsAction>
 					</SettingRow>
 				</SectionCard>
-			) : null}
-
-			<SectionCard tone="danger">
-				<SettingRow
-					label={
-						<span className="text-red-600 dark:text-red-400">
-							Reset everything
-						</span>
-					}
-					icon="alert"
-					tooltip="Deletes everything. Can't be undone."
-				>
-					<SettingsAction
-						tone="danger"
-						onClick={() => setConfirmResetOpen(true)}
-					>
-						Reset…
-					</SettingsAction>
-				</SettingRow>
-			</SectionCard>
+			</SettingsGroup>
 
 			<Dialog open={confirmResetOpen} onOpenChange={setConfirmResetOpen}>
 				<DialogContent

@@ -1,4 +1,7 @@
-import { LiquidGlass } from "@ktab/ui/components/liquid-glass";
+import {
+	LiquidGlass,
+	MAX_LIQUID_GLASS_BLUR,
+} from "@ktab/ui/components/liquid-glass";
 import { glassVariantStyles } from "@ktab/ui/lib/glass-variants";
 import { flatSurface } from "@ktab/ui/lib/surface";
 import {
@@ -15,9 +18,9 @@ import {
 	glassShape,
 	glassTierVariant,
 } from "../../../lib/glass";
-import type { WidgetAppearance } from "../../../types";
 import { cn } from "../../../lib/utils";
 import { observeBackdropVisibility } from "../../../lib/visible-backdrops";
+import type { WidgetAppearance } from "../../../types";
 import { useAppearance, useGlassAppearance } from "../appearance-provider";
 
 type GlassSurfaceProps = HTMLAttributes<HTMLDivElement> & {
@@ -28,9 +31,10 @@ type GlassSurfaceProps = HTMLAttributes<HTMLDivElement> & {
 	/**
 	 * Shared corner role. Defaults per role: hero → toolbar capsule,
 	 * search → caller passes searchCollapsed/searchExpanded explicitly,
-	 * everything else → section squircle.
+	 * everything else → section squircle. `none` is for a flush column
+	 * inside an already-clipped window.
 	 */
-	shape?: GlassShape;
+	shape?: GlassShape | "none";
 	/**
 	 * Drop the Flat elevation (outer shadow) and keep only the face wash.
 	 * Toolbar clusters (Tabbar shell) opt out — they sit on the wallpaper
@@ -38,6 +42,17 @@ type GlassSurfaceProps = HTMLAttributes<HTMLDivElement> & {
 	 * the Search overlay keep the default elevation.
 	 */
 	shadowless?: boolean;
+	/**
+	 * Flat-only face tint. Large structured panels (the Settings sidebar)
+	 * keep their opaque product tone without duplicating the Flat or Glass
+	 * recipe; it is ignored in Glass mode.
+	 */
+	flatClassName?: string;
+	/**
+	 * Gate the live backdrop on the shared visibility observer. Used by tall
+	 * surfaces that can leave the viewport; small controls keep their blur.
+	 */
+	observeBackdrop?: boolean;
 };
 
 /** Default corner role per semantic Glass role (concentricity by contract). */
@@ -48,6 +63,7 @@ const ROLE_SHAPE: Record<GlassTier, GlassShape> = {
 	nested: "control",
 	search: "searchExpanded",
 	menu: "section",
+	sidebar: "section",
 	tooltip: "control",
 	// The launcher tile pane carries the icon's own squircle (the icon radius
 	// plus the pane padding), so it starts from the surface role and the
@@ -78,6 +94,8 @@ export function GlassSurface({
 	variant = "hero",
 	shape,
 	shadowless = false,
+	flatClassName,
+	observeBackdrop = false,
 	appearanceOverride,
 	style,
 	...props
@@ -92,6 +110,15 @@ export function GlassSurface({
 		? appearanceOverride === "glass"
 		: appIsLiquid;
 	const { glassParams } = useGlassAppearance();
+	const rootRef = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (!observeBackdrop) return;
+		const element = rootRef.current;
+		if (!element) return;
+		return observeBackdropVisibility(element, (visible) => {
+			element.dataset.glassBackdrop = visible ? "active" : "idle";
+		});
+	}, [observeBackdrop]);
 	// prefers-contrast: more upgrades broad `surface` panels to the dense
 	// `menu` tier so text survives any wallpaper. Hero keeps its lens.
 	const effectiveVariant: GlassTier =
@@ -108,7 +135,7 @@ export function GlassSurface({
 			: "";
 	const surfaceClassName = cn(
 		"flex items-center",
-		glassShape(resolvedShape),
+		resolvedShape === "none" ? "rounded-none" : glassShape(resolvedShape),
 		(variant === "hero" || variant === "toolbar") && "shadow-none",
 		className,
 	);
@@ -131,14 +158,18 @@ export function GlassSurface({
 				</ViewportGlassTile>
 			);
 		const refract = glassVariant === "liquid-refract";
-		const optics = glassLiquidProps(
-			glassParams,
-			glassVariant === "liquid-menu" ? "dense" : "clear",
-		);
+		const denseTier =
+			glassVariant === "liquid-menu" || glassVariant === "liquid-sidebar";
+		const optics = glassLiquidProps(glassParams, denseTier ? "dense" : "clear");
 		return (
 			<LiquidGlass
 				{...props}
-				blur={optics.blur}
+				ref={rootRef}
+				blur={
+					glassVariant === "liquid-sidebar"
+						? MAX_LIQUID_GLASS_BLUR
+						: optics.blur
+				}
 				refract={refract}
 				refraction={optics.refraction}
 				saturation={optics.saturation}
@@ -163,12 +194,14 @@ export function GlassSurface({
 	return (
 		<div
 			{...props}
+			ref={rootRef}
 			data-glass-role={variant}
 			data-glass-tone={resolvedDark ? "dark" : "light"}
 			className={cn(
 				surfaceClassName,
 				flatSurface("floating"),
 				shadowless && "shadow-none",
+				flatClassName,
 			)}
 			style={style}
 		>

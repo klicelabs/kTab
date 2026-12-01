@@ -2,9 +2,9 @@ import {
 	glassVariantStyles,
 	type LiquidGlassDensity,
 } from "@ktab/ui/lib/glass-variants";
+import { type KtabShapeName, ktabShape } from "@ktab/ui/lib/shapes";
 import type { FlatElevation } from "@ktab/ui/lib/surface";
 import { flatSunken, flatSurface } from "@ktab/ui/lib/surface";
-import { ktabShape, type KtabShapeName } from "@ktab/ui/lib/shapes";
 import { cn } from "./utils";
 
 export type GlassShape = KtabShapeName;
@@ -41,6 +41,7 @@ export type GlassTier =
 	| "nested"
 	| "search"
 	| "menu"
+	| "sidebar"
 	| "tooltip"
 	| "tile";
 
@@ -51,6 +52,7 @@ const GLASS_TIER_VARIANTS = {
 	nested: "subtle",
 	search: "liquid-menu",
 	menu: "liquid-menu",
+	sidebar: "liquid-sidebar",
 	tooltip: "liquid-menu",
 	tile: "liquid-tile",
 } as const;

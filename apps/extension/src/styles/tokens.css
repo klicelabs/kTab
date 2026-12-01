@@ -20,6 +20,10 @@ html.dark body {
 	--ktab-accent: #007aff;
 	--ktab-accent-foreground: #ffffff;
 	--ktab-accent-rgb: 0 122 255;
+	/* Fixed System Settings selection blue. Decoupled from the accent so the
+	   white category label keeps 4.5:1 for every accent choice. */
+	--ktab-nav-selection: #0066cc;
+	--ktab-nav-selection-foreground: #ffffff;
 	/* Liquid Glass intensity 0 (Ultra Clear) … 1 (Fully Tinted). The provider
 	   overwrites this at runtime; the default matches the calibrated middle
 	   (60) so first paint already uses the intended density. */
@@ -202,6 +206,8 @@ html.dark body {
 }
 .dark {
 	--apple-blue: var(--ktab-accent);
+	--ktab-nav-selection: #0077d7;
+	--ktab-nav-selection-foreground: #ffffff;
 	--liquid-glass-toolbar-foreground-active: var(
 		--ktab-glass-foreground-primary
 	);
@@ -1508,19 +1514,16 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	display: none;
 }
 
-/* Settings sidebar scroll region.
-   The scrollbar itself is hidden (see the `scrollbar-hidden` utility applied
-   alongside this class) so the controls keep the full padding box. Wheel,
-   trackpad, keyboard and touch scrolling all still work, and
-   `overscroll-behavior` keeps a scroll from escaping the inner frame. */
+/* Settings window.
+   One floating, centered System Settings-style window over a dimmed Home.
+   Only this layer and its backdrop move; Home's layout and wallpaper stay
+   byte-identical through open/close. */
 .settings-workspace {
 	/* Toolbar/sidebar layers are local to the workspace. Body-portaled
 	   controls (selects, menus, tooltips, dialogs) must paint above them.
 	   Isolation establishes that boundary without transforming their anchors. */
 	isolation: isolate;
-	--settings-sidebar-width: clamp(360px, 29vw, 408px);
-	--workspace-gutter: 8px;
-	/* The drawer travels on its own layer; Home never changes size. */
+	/* The window travels on its own layer; Home never changes size. */
 	--workspace-motion-duration: 280ms;
 	--workspace-motion-ease: var(--ease-drawer);
 }
@@ -1534,13 +1537,12 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 
 [data-settings-sidebar-slot] {
 	position: absolute;
-	inset-block: var(--workspace-gutter);
-	right: var(--workspace-gutter);
+	inset: 0;
 	z-index: var(--speed-dial-layer-app-toolbar);
-	width: min(
-		var(--settings-sidebar-width),
-		calc(100% - 2 * var(--workspace-gutter))
-	);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
 	contain: layout paint;
 	pointer-events: none;
 }
@@ -1548,25 +1550,68 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	pointer-events: auto;
 }
 
-/* Only this constant-size surface moves. CSS transform transitions run on
-   the compositor and retarget from their current position on reversal. */
-[data-settings-sidebar-slot] > [data-slot="sidebar"] {
+/* The backdrop owns outside clicks. It is a button for pointer semantics but
+   never enters the tab order; the window's focus loop stays inside the panel. */
+[data-settings-backdrop] {
+	position: absolute;
+	inset: 0;
 	width: 100%;
-	transform: translate3d(100%, 0, 0);
-	transition: transform var(--workspace-motion-duration)
+	height: 100%;
+	margin: 0;
+	border: 0;
+	border-radius: 0;
+	background: rgb(0 0 0 / 0.22);
+	opacity: 0;
+	transition: opacity var(--workspace-motion-duration)
 		var(--workspace-motion-ease);
 }
 [data-settings-sidebar-slot][data-settings-open="true"]
-	> [data-slot="sidebar"] {
-	transform: translate3d(0, 0, 0);
+	> [data-settings-backdrop] {
+	opacity: 1;
+}
+.dark [data-settings-backdrop],
+[data-settings-sidebar-slot] .dark [data-settings-backdrop] {
+	background: rgb(0 0 0 / 0.42);
 }
 
-/* An open before idle preparation mounts the panel cold. Give its first frame the
-   same off-canvas starting position as the existing close transition. */
+/* The window itself: one constant-size surface that scales and fades from the
+   center. A fixed footprint keeps every pane's measurement stable. */
+[data-settings-sidebar-slot] > [data-slot="sidebar"] {
+	width: min(900px, 100%);
+	height: min(640px, 100%);
+	max-height: 100%;
+	overflow: hidden;
+	opacity: 0;
+	transform: translate3d(0, 12px, 0) scale(0.98);
+	transform-origin: 50% 50%;
+	box-shadow:
+		0 0 0 0.5px rgb(0 0 0 / 0.12),
+		0 28px 80px rgb(0 0 0 / 0.34),
+		0 2px 8px rgb(0 0 0 / 0.16);
+	transition:
+		opacity var(--workspace-motion-duration) var(--workspace-motion-ease),
+		transform var(--workspace-motion-duration) var(--workspace-motion-ease);
+}
+[data-settings-sidebar-slot][data-settings-open="true"]
+	> [data-slot="sidebar"] {
+	opacity: 1;
+	transform: translate3d(0, 0, 0) scale(1);
+}
+
+.dark [data-settings-sidebar-slot] > [data-slot="sidebar"] {
+	box-shadow:
+		0 0 0 0.5px rgb(255 255 255 / 0.1),
+		0 28px 90px rgb(0 0 0 / 0.6),
+		0 2px 10px rgb(0 0 0 / 0.35);
+}
+
+/* An open before idle preparation mounts the panel cold. Give its first frame
+   the same off-position as the existing open transition. */
 @starting-style {
 	[data-settings-sidebar-slot][data-settings-open="true"]
 		> [data-slot="sidebar"] {
-		transform: translate3d(100%, 0, 0);
+		opacity: 0;
+		transform: translate3d(0, 12px, 0) scale(0.98);
 	}
 }
 
@@ -1575,11 +1620,38 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	border-radius: 0;
 }
 
+@media (max-width: 760px) {
+	[data-settings-sidebar-slot] {
+		padding: 12px;
+	}
+	[data-settings-sidebar-slot] > [data-slot="sidebar"] {
+		width: 100%;
+		height: 100%;
+	}
+	[data-settings-sidebar-column] {
+		width: 100%;
+		height: auto;
+	}
+}
+
+@media (max-width: 560px) {
+	[data-settings-sidebar-slot] {
+		padding: 8px;
+	}
+}
+
+/* A tall glass sidebar only pays for a live backdrop while it is on screen. */
+[data-settings-sidebar-column][data-glass-backdrop="idle"] {
+	-webkit-backdrop-filter: none !important;
+	backdrop-filter: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.settings-workspace,
 	[data-settings-workspace-panels],
 	[data-settings-sidebar-slot],
 	[data-speed-dial-frame],
+	[data-settings-backdrop],
 	[data-settings-sidebar-slot] > [data-slot="sidebar"] {
 		transition: none;
 		transform: none;
