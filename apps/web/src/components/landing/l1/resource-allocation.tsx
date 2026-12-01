@@ -1,107 +1,73 @@
 import { cn } from "@ktab/ui/lib/utils";
-import Image from "next/image";
 
 import { DashedLine } from "./dashed-line";
+import { LandingImage } from "./landing-image";
 
-type ImageSpec = { src: string; alt: string; width: number; height: number };
 type ItemSpec = {
 	title: string;
 	description: string;
-	images: ImageSpec[];
-	className: string;
-	fade: string[];
+	image: string;
+	alt: string;
+	width: number;
+	height: number;
 };
 
-const logo = (name: string, alt: string): ImageSpec => ({
-	src: `/l1/logos/${name}.svg`,
-	alt,
-	width: 48,
-	height: 48,
-});
-
+/** The original two-row, dashed-line grid is unchanged; only the copy and the
+ *  six real product captures are new. */
 const topItems: ItemSpec[] = [
 	{
-		title: "One place for what matters.",
+		title: "Open to your own space.",
 		description:
-			"Keep the links you open every day close, without another app to manage.",
-		images: [
-			{
-				src: "/l1/resource-allocation/templates.webp",
-				alt: "Dashboard card layout",
-				width: 495,
-				height: 186,
-			},
-		],
-		className:
-			"flex-1 [&>.title-container]:mb-5 md:[&>.title-container]:mb-8 xl:[&>.image-container]:translate-x-6 [&>.image-container]:translate-x-2",
-		fade: [""],
+			"The first thing you see is yours: your links, your folders, your wallpaper.",
+		image: "/landing/assets/component-app-icons-dark.webp",
+		alt: "App icons for Google, YouTube, Gmail, GitHub, ChatGPT, Wikipedia, Spotify and Reddit on the kTab start page.",
+		width: 700,
+		height: 110,
 	},
 	{
-		title: "Works with what you use.",
+		title: "See the page before you open it.",
 		description:
-			"Chrome, Firefox, Edge and Safari all get the same calm start page.",
-		images: [
-			logo("jira", "Jira logo"),
-			logo("excel", "Excel logo"),
-			logo("notion", "Notion logo"),
-			logo("word", "Word logo"),
-			logo("monday", "Monday logo"),
-			logo("drive", "Google Drive logo"),
-			logo("jira", "Jira logo"),
-			logo("asana", "Asana logo"),
-		],
-		className:
-			"flex-1 [&>.title-container]:mb-5 md:[&>.title-container]:mb-8 md:[&>.title-container]:translate-x-2 xl:[&>.title-container]:translate-x-4 [&>.title-container]:translate-x-0",
-		fade: [],
+			"Cards carry a real capture of the site, so recognition is instant.",
+		image: "/landing/assets/component-cards-dark.webp",
+		alt: "Six kTab cards showing real captures of Apple, GitHub, Figma, Notion, YouTube and Spotify.",
+		width: 1100,
+		height: 230,
+	},
+	{
+		title: "Put things where they belong.",
+		description: "Drag a link into a folder, then into a folder inside it.",
+		image: "/landing/assets/component-folders-nested-dark.webp",
+		alt: "The Work folder open on the kTab dashboard, showing the nested Design folder.",
+		width: 1440,
+		height: 900,
 	},
 ];
 
 const bottomItems: ItemSpec[] = [
 	{
-		title: "Quiet by default.",
-		description: "No feeds, no ads, no noise competing for your attention.",
-		images: [
-			{
-				src: "/l1/resource-allocation/graveyard.webp",
-				alt: "A calm empty dashboard",
-				width: 305,
-				height: 280,
-			},
-		],
-		className:
-			"[&>.title-container]:mb-5 md:[&>.title-container]:mb-8 xl:[&>.image-container]:translate-x-6 [&>.image-container]:translate-x-2",
-		fade: ["bottom"],
+		title: "Find it without hunting.",
+		description: "Search titles and addresses, or just start typing.",
+		image: "/landing/assets/component-search-dark.webp",
+		alt: "The frosted kTab search field over a dark macOS wallpaper.",
+		width: 618,
+		height: 57,
 	},
 	{
-		title: "Find it when you need it.",
+		title: "Keep the day in view.",
+		description: "A small clock and the things you follow sit with your links.",
+		image: "/landing/assets/component-clock-dark.webp",
+		alt: "The large kTab clock and date over a dark macOS wallpaper.",
+		width: 360,
+		height: 220,
+	},
+	{
+		title: "Nothing leaves your device.",
 		description:
-			"Search saved links by title or URL without leaving the new tab.",
-		images: [
-			{
-				src: "/l1/resource-allocation/discussions.webp",
-				alt: "Search results in the dashboard",
-				width: 320,
-				height: 103,
-			},
-		],
-		className:
-			"justify-normal [&>.title-container]:mb-5 md:[&>.title-container]:mb-0 [&>.image-container]:flex-1 md:[&>.image-container]:place-items-center md:[&>.image-container]:-translate-y-3",
-		fade: [""],
-	},
-	{
-		title: "Personal in seconds.",
-		description: "Wallpapers, clock and cards that make the space yours.",
-		images: [
-			{
-				src: "/l1/resource-allocation/notifications.webp",
-				alt: "Wallpaper choices in the dashboard",
-				width: 305,
-				height: 280,
-			},
-		],
-		className:
-			"[&>.title-container]:mb-5 md:[&>.title-container]:mb-8 xl:[&>.image-container]:translate-x-6 [&>.image-container]:translate-x-2",
-		fade: ["bottom"],
+			"Your dashboard is stored locally. No account, no sync, no wait.",
+		image: "/landing/assets/component-settings-dark.webp",
+		alt: "The kTab settings panel with General, Appearance, Wallpaper, Widgets, Search, Bookmarks and Advanced panes.",
+		width: 1440,
+		height: 900,
 	},
 ];
 
@@ -109,20 +75,17 @@ export function ResourceAllocation() {
 	return (
 		<section
 			id="resource-allocation"
-			className="overflow-hidden pb-28 lg:pb-32"
+			className="landing-section landing-tile-light overflow-hidden"
 		>
 			<div>
-				<h2 className="container text-balance text-center text-3xl tracking-tight sm:text-4xl md:text-5xl lg:text-6xl">
-					Your day, organized from the first tab.
+				<h2 className="landing-title container mx-auto text-center">
+					Your day, organized from the first page.
 				</h2>
 
-				<div className="mt-8 md:mt-12 lg:mt-20">
-					<DashedLine
-						orientation="horizontal"
-						className="container scale-x-105"
-					/>
+				<div className="mt-[var(--landing-image-air)]">
+					<DashedLine className="container scale-x-105" />
 
-					<div className="container relative flex max-md:flex-col">
+					<div className="container grid max-w-7xl md:grid-cols-3">
 						{topItems.map((item, index) => (
 							<Item
 								key={item.title}
@@ -131,122 +94,61 @@ export function ResourceAllocation() {
 							/>
 						))}
 					</div>
-					<DashedLine
-						orientation="horizontal"
-						className="container max-w-7xl scale-x-110"
-					/>
 
-					<div className="container relative grid max-w-7xl md:grid-cols-3">
+					<DashedLine className="container max-w-7xl scale-x-110" />
+
+					<div className="container grid max-w-7xl md:grid-cols-3">
 						{bottomItems.map((item, index) => (
 							<Item
 								key={item.title}
 								item={item}
 								isLast={index === bottomItems.length - 1}
-								className="md:pb-0"
 							/>
 						))}
 					</div>
 				</div>
-				<DashedLine
-					orientation="horizontal"
-					className="container max-w-7xl scale-x-110"
-				/>
+				<DashedLine className="container max-w-7xl scale-x-110" />
 			</div>
 		</section>
 	);
 }
 
-function Item({
-	item,
-	isLast,
-	className,
-}: {
-	item: ItemSpec;
-	isLast?: boolean;
-	className?: string;
-}) {
+function Item({ item, isLast }: { item: ItemSpec; isLast?: boolean }) {
 	return (
 		<div
 			className={cn(
-				"relative flex flex-col justify-between px-0 py-6 md:px-6 md:py-8",
-				className,
-				item.className,
+				"relative flex min-h-[22rem] flex-col justify-between px-0 py-6 md:px-6 md:py-8",
 			)}
 		>
-			<div className="title-container text-balance">
-				<h3 className="inline font-semibold">{item.title} </h3>
-				<span className="text-muted-foreground"> {item.description}</span>
+			<div className="text-balance">
+				<h3 className="landing-card-title font-semibold text-foreground">
+					{item.title}
+				</h3>
+				<p className="landing-body-copy mt-2 max-w-[38ch]">
+					{item.description}
+				</p>
 			</div>
 
-			{item.fade.includes("bottom") && (
-				<div className="absolute inset-0 z-10 bg-linear-to-t from-muted/80 via-transparent to-transparent md:hidden" />
-			)}
-			{item.images.length > 4 ? (
-				<div className="relative overflow-hidden">
-					<div className="flex flex-col gap-5">
-						<div className="flex translate-x-4 justify-end gap-5">
-							{item.images.slice(0, 4).map((image, index) => (
-								<div
-									key={`${image.src}-${index}`}
-									className="grid aspect-square size-16 place-items-center rounded-2xl bg-background p-2 lg:size-20"
-								>
-									<Image
-										src={image.src}
-										alt={image.alt}
-										width={image.width}
-										height={image.height}
-										className="object-contain object-left-top"
-									/>
-									<div className="absolute inset-y-0 right-0 z-10 w-16 bg-linear-to-l from-muted/80 to-transparent" />
-								</div>
-							))}
-						</div>
-						<div className="flex -translate-x-4 gap-5">
-							{item.images.slice(4).map((image, index) => (
-								<div
-									key={`${image.src}-${index}`}
-									className="grid aspect-square size-16 place-items-center rounded-2xl bg-background lg:size-20"
-								>
-									<Image
-										src={image.src}
-										alt={image.alt}
-										width={image.width}
-										height={image.height}
-										className="object-contain object-left-top"
-									/>
-									<div className="absolute inset-y-0 bottom-0 left-0 z-10 w-14 bg-linear-to-r from-muted to-transparent" />
-								</div>
-							))}
-						</div>
-					</div>
-				</div>
-			) : (
-				<div className="image-container grid grid-cols-1 gap-4">
-					{item.images.map((image, index) => (
-						<Image
-							key={`${image.src}-${index}`}
-							src={image.src}
-							alt={image.alt}
-							width={image.width}
-							height={image.height}
-							className="object-contain object-left-top"
-						/>
-					))}
-				</div>
-			)}
+			<div className="image-container mt-[var(--landing-image-air)] flex items-end">
+				<LandingImage
+					src={item.image}
+					alt={item.alt}
+					width={item.width}
+					height={item.height}
+					sizes="(max-width: 768px) 90vw, 30vw"
+					className="w-full object-contain object-left-bottom"
+				/>
+			</div>
 
-			{!isLast && (
+			{!isLast ? (
 				<>
 					<DashedLine
 						orientation="vertical"
 						className="absolute top-0 right-0 max-md:hidden"
 					/>
-					<DashedLine
-						orientation="horizontal"
-						className="absolute inset-x-0 bottom-0 md:hidden"
-					/>
+					<DashedLine className="absolute inset-x-0 bottom-0 md:hidden" />
 				</>
-			)}
+			) : null}
 		</div>
 	);
 }

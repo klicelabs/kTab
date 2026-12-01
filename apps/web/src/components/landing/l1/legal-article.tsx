@@ -1,9 +1,7 @@
 import type { ReactNode } from "react";
 
-/**
- * The reading layout shared by Privacy and Terms. The copy stays with each
- * page; this component owns the L1 typography and measure inside the frame.
- */
+/** The reading layout shared by Privacy and Terms, on the same type ladder as
+ *  the landing. The copy stays with each page. */
 export function LegalArticle({
 	title,
 	intro,
@@ -16,20 +14,16 @@ export function LegalArticle({
 	children: ReactNode;
 }) {
 	return (
-		<article className="py-24 lg:py-32">
+		<article className="landing-section landing-tile-light">
 			<div className="container">
 				<div className="mx-auto max-w-3xl">
-					<h1 className="text-balance font-semibold text-3xl tracking-tight md:text-4xl lg:text-5xl">
-						{title}
-					</h1>
-					<p className="mt-5 max-w-[52ch] text-pretty text-muted-foreground text-sm leading-6 sm:text-base sm:leading-7">
-						{intro}
-					</p>
-					<p className="mt-4 text-muted-foreground text-xs uppercase tracking-[0.12em]">
+					<h1 className="landing-title">{title}</h1>
+					<p className="landing-body-copy mt-5 max-w-[58ch]">{intro}</p>
+					<p className="landing-utility-copy mt-4 text-muted-foreground">
 						Last updated {updated}
 					</p>
 
-					<div className="mt-12 flex flex-col gap-10 border-border border-t pt-10">
+					<div className="mt-12 flex flex-col gap-10 border-border/70 border-t pt-10">
 						{children}
 					</div>
 				</div>
@@ -47,10 +41,8 @@ export function LegalSection({
 }) {
 	return (
 		<section className="flex flex-col gap-3">
-			<h2 className="font-semibold text-lg tracking-tight">{title}</h2>
-			<div className="flex flex-col gap-3 text-muted-foreground text-sm leading-7 sm:text-base">
-				{children}
-			</div>
+			<h2 className="landing-card-title text-foreground">{title}</h2>
+			<div className="landing-body-copy flex flex-col gap-3">{children}</div>
 		</section>
 	);
 }

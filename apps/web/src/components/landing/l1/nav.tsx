@@ -8,7 +8,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { GITHUB_URL } from "@/lib/install";
+import { InstallCtaLink } from "./install-cta";
 
 /**
  * The landing navigation is one node in two states. At the top of the page it
@@ -213,14 +213,9 @@ export function LandingNav() {
 					</div>
 
 					<div className="flex shrink-0 items-center">
-						<a
-							href={GITHUB_URL}
-							target="_blank"
-							rel="noreferrer"
-							className="hidden h-9 items-center rounded-full bg-foreground px-4 font-medium text-background text-sm transition-opacity duration-150 hover:opacity-90 md:inline-flex"
-						>
-							Get kTab
-						</a>
+						<div className="hidden md:block">
+							<InstallCtaLink />
+						</div>
 						<button
 							ref={menuButtonRef}
 							type="button"
@@ -269,15 +264,10 @@ export function LandingNav() {
 								</Link>
 							);
 						})}
-						<a
-							href={GITHUB_URL}
-							target="_blank"
-							rel="noreferrer"
+						<InstallCtaLink
+							className="landing-cta mt-2 w-full"
 							onClick={() => setMenuOpen(false)}
-							className="mt-2 flex h-10 items-center justify-center rounded-full bg-foreground font-medium text-background text-sm"
-						>
-							Get kTab
-						</a>
+						/>
 					</motion.div>
 				) : null}
 			</AnimatePresence>

@@ -44,9 +44,9 @@ const legal = [
 export function LandingFooter() {
 	return (
 		<footer className="flex flex-col items-center">
-			<div className="container flex flex-col items-center gap-6 pt-20 md:pt-24 lg:pt-28">
+			<div className="container flex flex-col items-center gap-6 py-16">
 				<nav aria-label="Footer">
-					<ul className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3 font-medium text-sm md:text-[15px]">
+					<ul className="landing-caption flex flex-wrap items-center justify-center gap-x-6 gap-y-3 font-medium">
 						{navigation.map((item) =>
 							item.external ? (
 								<li key={item.name}>
@@ -76,7 +76,7 @@ export function LandingFooter() {
 					</ul>
 				</nav>
 
-				<ul className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-muted-foreground text-sm">
+				<ul className="landing-caption flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
 					{legal.map((item) => (
 						<li key={item.name}>
 							<Link

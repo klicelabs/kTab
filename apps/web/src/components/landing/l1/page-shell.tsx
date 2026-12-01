@@ -27,7 +27,15 @@ export function LandingPageShell({ children }: { children: ReactNode }) {
 			<LandingNav />
 			<main id="main" className="relative flex-1">
 				<Frame>
-					<LandingNavSpacer />
+					<div className="relative isolate">
+						{/* The same corner wash as the home hero, so every
+						    secondary route reads as one surface family. */}
+						<div
+							aria-hidden
+							className="landing-hero-wash pointer-events-none absolute inset-x-0 top-0 -z-10 rounded-t-4xl"
+						/>
+						<LandingNavSpacer />
+					</div>
 					{children}
 				</Frame>
 			</main>

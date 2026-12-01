@@ -3,25 +3,24 @@ import { Features } from "@/components/landing/l1/features";
 import { LandingFooter } from "@/components/landing/l1/footer";
 import { Frame } from "@/components/landing/l1/frame";
 import { Hero } from "@/components/landing/l1/hero";
-import { Logos } from "@/components/landing/l1/logos";
 import { LandingNav, LandingNavSpacer } from "@/components/landing/l1/nav";
 import { LandingSkipLink } from "@/components/landing/l1/page-shell";
 import { Pricing } from "@/components/landing/l1/pricing";
 import { ResourceAllocation } from "@/components/landing/l1/resource-allocation";
-import { Testimonials } from "@/components/landing/l1/testimonials";
+import { StoryPanels } from "@/components/landing/l1/story-panels";
 
 export default function Home() {
 	return (
 		<div id="top" className="landing-l1 relative">
 			<LandingSkipLink />
 
-			{/* The navbar must escape the frame to stay fixed on scroll; the
-			    frame reserves the bar's height with a transparent spacer. */}
+			{/* The navbar escapes the frame to stay fixed on scroll; the frame
+			    reserves the bar's height with a transparent spacer. */}
 			<LandingNav />
 
 			<main id="main" className="relative">
 				{/* The hero wash is anchored to the frame's top corners and fades
-				    before the logotypes. */}
+				    before the product stage. */}
 				<Frame className="landing-frame-hero landing-frame-wash-bottom">
 					<div className="relative isolate">
 						<div
@@ -31,11 +30,13 @@ export default function Home() {
 						<LandingNavSpacer />
 						<Hero />
 					</div>
-					<Logos />
 					<Features />
 					<ResourceAllocation />
 				</Frame>
-				<Testimonials />
+
+				{/* A full-bleed dark tile: the surface change is the divider. */}
+				<StoryPanels />
+
 				<Frame variant="bottom">
 					<Pricing />
 					<FAQ />

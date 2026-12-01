@@ -23,7 +23,7 @@ export function Frame({ children, variant = "top", className }: FrameProps) {
 				variant === "bottom" &&
 					"landing-frame-wash-bottom rounded-t-2xl rounded-b-4xl",
 				variant === "footer" &&
-					"overflow-hidden rounded-t-3xl rounded-b-4xl bg-background",
+					"landing-frame-footer overflow-hidden rounded-t-3xl rounded-b-4xl",
 				className,
 			)}
 		>

@@ -662,4 +662,307 @@ body {
 	animation-delay: var(--float-delay, 0s);
 }
 
+/* =========================================================
+   Apple tier — one surface language, one type ladder
+   =========================================================
+   These classes are shared by the landing and every secondary
+   route. Blue remains only in the signature corner washes; all
+   interactive colour is neutral ink. */
+:root {
+	--landing-section-space: 80px;
+	--landing-headline-air: 64px;
+	--landing-image-air: 40px;
+}
+
+@media (max-width: 40rem) {
+	:root {
+		--landing-section-space: 48px;
+		--landing-headline-air: 40px;
+	}
+}
+
+.landing-l1 :focus-visible {
+	outline-color: var(--foreground);
+}
+
+/* A full-bleed tile. The colour change, never a border or a
+   gradient, is the section divider. Tokens are restated so plain
+   Tailwind foreground utilities inherit the tile's palette. */
+.landing-tile-light,
+.landing-tile-parchment {
+	background: #fff;
+	--foreground: #1d1d1f;
+	--muted-foreground: #6e6e73;
+}
+
+.landing-tile-parchment {
+	background: #f5f5f7;
+}
+
+.landing-tile-dark {
+	background: #1d1d1f;
+	color: #fff;
+	--foreground: #fff;
+	--muted-foreground: #ccc;
+}
+
+.dark .landing-tile-light {
+	background: #000;
+	--foreground: #f5f5f7;
+	--muted-foreground: #ccc;
+}
+
+.dark .landing-tile-parchment {
+	background: #1d1d1f;
+	--foreground: #f5f5f7;
+	--muted-foreground: #ccc;
+}
+
+.landing-frame-footer {
+	background: #f5f5f7;
+}
+
+.dark .landing-frame-footer {
+	background: #1d1d1f;
+}
+
+.landing-section {
+	padding-block: var(--landing-section-space);
+}
+
+.landing-section-head {
+	margin-bottom: var(--landing-headline-air);
+}
+
+.landing-title {
+	font-size: 2.5rem;
+	font-weight: 600;
+	line-height: 1.1;
+	letter-spacing: -0.01em;
+	text-wrap: balance;
+}
+
+.landing-hero-title {
+	font-size: clamp(2.5rem, 1.5rem + 4.2vw, 3.5rem);
+	font-weight: 600;
+	line-height: 1.07;
+	letter-spacing: -0.02em;
+	text-wrap: balance;
+}
+
+.landing-card-title {
+	font-size: 1.3125rem;
+	font-weight: 600;
+	line-height: 1.2;
+	letter-spacing: -0.01em;
+}
+
+.landing-body-copy {
+	font-size: 1.0625rem;
+	font-weight: 400;
+	line-height: 1.5;
+	letter-spacing: -0.01em;
+	color: var(--muted-foreground);
+	text-wrap: pretty;
+}
+
+.landing-caption {
+	font-size: 0.875rem;
+	line-height: 1.45;
+	letter-spacing: -0.01em;
+	color: var(--muted-foreground);
+}
+
+.landing-utility-copy {
+	font-size: 0.75rem;
+	line-height: 1.4;
+	letter-spacing: -0.01em;
+}
+
+@media (max-width: 40rem) {
+	.landing-title {
+		font-size: 2rem;
+	}
+}
+
+/* Flat neutral pill. No shadow, no blue; the press is the only
+   motion a control needs. */
+.landing-cta {
+	display: inline-flex;
+	min-height: 44px;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	width: fit-content;
+	border-radius: 9999px;
+	background: var(--foreground);
+	color: var(--background);
+	padding-inline: 22px;
+	font-size: 0.875rem;
+	font-weight: 500;
+	letter-spacing: -0.01em;
+	white-space: nowrap;
+	transition:
+		transform 160ms var(--ease-out-expo),
+		opacity 160ms var(--ease-out-expo);
+}
+
+.landing-cta:active {
+	transform: scale(0.95);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.landing-cta:hover {
+		opacity: 0.88;
+	}
+}
+
+/* The one shadow in the system: product imagery resting on a
+   surface. Never a card, a button or a line of text. */
+.landing-product-shadow {
+	box-shadow: 0 3px 30px rgb(0 0 0 / 0.22);
+}
+
+/* Wallpaper layers. Both crops come from the committed 1440 /
+   1920 / 2560 set; the theme only crossfades the two layers. */
+.landing-wallpaper {
+	position: absolute;
+	inset: 0;
+	height: 100%;
+	width: 100%;
+	object-fit: cover;
+	transition: opacity 320ms ease;
+}
+
+.landing-wallpaper-dark {
+	opacity: 0;
+}
+
+.dark .landing-wallpaper-dark {
+	opacity: 1;
+}
+
+.dark .landing-wallpaper-light {
+	opacity: 0;
+}
+
+/* The hero screenshot settles on first paint. */
+.landing-hero-shot {
+	opacity: 1;
+	transform: none;
+	transition:
+		opacity 420ms var(--ease-out-expo),
+		transform 420ms var(--ease-out-expo);
+}
+
+@starting-style {
+	.landing-hero-shot {
+		opacity: 0;
+		transform: translateY(12px) scale(0.985);
+	}
+}
+
+/* Pricing cards enter together with a short, bounded stagger. */
+.landing-plan {
+	opacity: 1;
+	transform: none;
+	transition:
+		opacity 420ms var(--ease-out-expo),
+		transform 420ms var(--ease-out-expo);
+	transition-delay: var(--plan-delay, 0s);
+}
+
+@starting-style {
+	.landing-plan {
+		opacity: 0;
+		transform: translateY(16px);
+	}
+}
+
+/* FAQ: a real state change, animated only where it helps. */
+.landing-faq-item + .landing-faq-item {
+	border-top: 1px solid color-mix(in oklch, var(--foreground) 14%, transparent);
+}
+
+.landing-faq-trigger {
+	list-style: none;
+	cursor: pointer;
+}
+
+.landing-faq-trigger::-webkit-details-marker {
+	display: none;
+}
+
+.landing-faq-panel {
+	display: grid;
+	grid-template-rows: 0fr;
+	opacity: 0;
+	transition:
+		grid-template-rows 260ms var(--ease-out-expo),
+		opacity 260ms var(--ease-out-expo);
+}
+
+.landing-faq-panel > div {
+	overflow: hidden;
+}
+
+.landing-faq-item[data-open="true"] .landing-faq-panel {
+	grid-template-rows: 1fr;
+	opacity: 1;
+}
+
+.landing-faq-chevron {
+	transition: transform 260ms var(--ease-out-expo);
+}
+
+.landing-faq-item[data-open="true"] .landing-faq-chevron {
+	transform: rotate(180deg);
+}
+
+/* Scroll-driven storytelling: the browser owns momentum and
+   snapping; captions stay put inside their own panel. */
+.landing-story-track {
+	scroll-snap-type: x mandatory;
+	scroll-padding-inline: 1.5rem;
+	overscroll-behavior-inline: contain;
+}
+
+.landing-story-panel {
+	scroll-snap-align: start;
+}
+
+.landing-story-caption {
+	position: sticky;
+	left: 1.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.landing-wallpaper,
+	.landing-hero-shot,
+	.landing-plan,
+	.landing-faq-panel,
+	.landing-faq-chevron {
+		transition-duration: 0.01ms;
+		transition-delay: 0s;
+	}
+
+	.landing-hero-shot,
+	.landing-plan {
+		transform: none;
+	}
+
+	.landing-cta:active {
+		transform: none;
+	}
+
+	/* Keep the opacity cue, drop the travel. */
+	@starting-style {
+		.landing-hero-shot,
+		.landing-plan {
+			transform: none;
+			opacity: 0;
+		}
+	}
+}
+
 /* touch: force recompile */

@@ -1,61 +1,32 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
 
-import {
-	BROWSER_NAMES,
-	type BrowserId,
-	type ResolvedBrowser,
-	resolveBrowser,
-} from "@/lib/browser";
-import { GITHUB_URL } from "@/lib/install";
-import { SOCIAL_PROOF } from "@/lib/social-proof";
+import { InstallCtaLink } from "./install-cta";
+import { LandingImage } from "./landing-image";
 
-/**
- * The L1 frame and screenshot slot stay. The text above the screenshot is
- * the approved kTab hero copy (title, subhead and browser-aware CTA), set in
- * the L2 family with the L1 type scale. Only the avatar pill and dark pill
- * treatment come from the L2 reference.
- */
+/** Decorative avatars: no user count or rating is implied. */
 const AVATARS = [1, 2, 3, 4] as const;
 
-/** The browsers kTab targets, in launch order, with their bundled marks. */
-const PLATFORMS: ReadonlyArray<{ id: BrowserId; name: string }> = [
+/** The browser marks in the support line, in launch order. */
+const SUPPORTED = [
 	{ id: "chrome", name: "Chrome" },
 	{ id: "firefox", name: "Firefox" },
 	{ id: "edge", name: "Edge" },
-	{ id: "safari", name: "Safari" },
-];
+] as const;
+
+const WALLPAPER_SIZES =
+	"(max-width: 640px) 100vw, (max-width: 1220px) 100vw, 1172px";
 
 export function Hero() {
-	const [resolved, setResolved] = useState<ResolvedBrowser | null>(null);
-
-	// Detection runs in an effect so server and first client paint agree.
-	useEffect(() => {
-		setResolved(resolveBrowser());
-	}, []);
-
-	const ctaBrowser: BrowserId | null =
-		resolved?.selected === "chrome" ||
-		resolved?.selected === "firefox" ||
-		resolved?.selected === "edge"
-			? resolved.selected
-			: null;
-	const ctaLabel = ctaBrowser
-		? `Install kTab for ${BROWSER_NAMES[ctaBrowser]}`
-		: "Install kTab";
-
 	return (
 		<section
-			className="py-28 lg:py-32 lg:pt-44"
+			className="landing-section landing-tile-light"
 			aria-labelledby="l1-hero-title"
 		>
-			<div className="container flex flex-col items-center justify-between gap-8 md:gap-14">
-				<div className="flex flex-col items-center gap-6">
-					<div className="inline-flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-full border border-border bg-primary-foreground py-1 pr-2.5 pl-2.5 font-normal text-xs">
-						{/* Decorative stand-ins for the L2 avatar row; no user
-						    claim is made about the number of people using kTab. */}
+			<div className="container flex flex-col items-center">
+				<div className="flex flex-col items-center gap-6 text-center">
+					<div className="inline-flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-full border border-border/60 bg-background/60 py-1 pr-2.5 pl-2.5">
 						<div className="flex items-center -space-x-1" aria-hidden>
 							{AVATARS.map((index) => (
 								<Image
@@ -64,22 +35,18 @@ export function Hero() {
 									alt=""
 									width={24}
 									height={24}
-									className="-ml-1 size-6 rounded-full object-cover ring-1 ring-primary-foreground"
+									className="-ml-1 size-6 rounded-full object-cover ring-1 ring-background"
 								/>
 							))}
 						</div>
 
-						{/* Five filled stars, drawn in SVG so no system font can
-						    fall back to an outline glyph. The viewBox is 1:1 with
-						    the rendered 12px height and the stars step by 12
-						    integer units, so every star rasterizes identically. */}
-						{/* biome-ignore lint/a11y/noSvgWithoutTitle: decorative, the text line conveys the claim */}
+						{/* biome-ignore lint/a11y/noSvgWithoutTitle: decorative, no rating is rendered */}
 						<svg
 							aria-hidden
 							viewBox="0 0 60 12"
 							fill="currentColor"
 							shapeRendering="geometricPrecision"
-							className="h-3 w-[60px] shrink-0 text-[#fbbc04]"
+							className="h-3 w-[60px] shrink-0 text-foreground"
 						>
 							{[0, 1, 2, 3, 4].map((index) => (
 								<path
@@ -90,23 +57,12 @@ export function Hero() {
 							))}
 						</svg>
 
-						<p className="text-center font-medium text-muted-foreground text-xs sm:border-l sm:px-2 sm:text-sm">
-							{SOCIAL_PROOF.rating !== null ? (
-								<>
-									<span className="font-medium text-foreground">
-										{SOCIAL_PROOF.rating}
-									</span>{" "}
-									on {SOCIAL_PROOF.store} ·{" "}
-								</>
-							) : null}
+						<span className="landing-utility-copy font-medium text-foreground">
 							Free · No account.
-						</p>
+						</span>
 					</div>
 
-					<h1
-						id="l1-hero-title"
-						className="max-w-160 text-balance text-center font-semibold text-3xl tracking-tight md:text-4xl lg:text-5xl"
-					>
+					<h1 id="l1-hero-title" className="landing-hero-title max-w-4xl">
 						<span className="text-foreground">The start page</span>
 						<br />
 						<span className="text-muted-foreground">
@@ -114,41 +70,26 @@ export function Hero() {
 						</span>
 					</h1>
 
-					<p className="max-w-[52ch] text-balance text-center text-muted-foreground text-sm leading-6 tracking-tight sm:text-base sm:leading-7 md:text-lg">
-						kTab turns the blank new tab into your links, folders and widgets,
-						loaded from your computer in an instant.
+					<p className="landing-body-copy max-w-[56ch] text-balance">
+						Your links, folders and widgets, ready the moment you open your
+						browser. Everything stays on your device.
 					</p>
 
-					<a
-						href={GITHUB_URL}
-						target="_blank"
-						rel="noreferrer"
-						className="inline-flex h-10 w-fit items-center gap-2 rounded-full bg-foreground px-6 font-medium text-background text-sm transition-opacity duration-150 hover:opacity-90"
-					>
-						<span className="inline-flex size-4 items-center justify-center">
-							{ctaBrowser ? (
-								// biome-ignore lint/performance/noImgElement: bundled brand mark, fixed size
-								<img
-									src={`/logos/${ctaBrowser}.svg`}
-									alt=""
-									width={16}
-									height={16}
-									className="size-4"
-									draggable={false}
-								/>
-							) : null}
-						</span>
-						<span>{ctaLabel}</span>
-					</a>
+					<InstallCtaLink />
 
-					<div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-[13px] text-muted-foreground">
-						<span className="text-xs">Works in</span>
+					<div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
+						<span className="landing-utility-copy text-muted-foreground">
+							Works in
+						</span>
 						<ul
 							aria-label="Supported browsers"
 							className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5"
 						>
-							{PLATFORMS.map((platform) => (
-								<li key={platform.id} className="flex items-center gap-1.5">
+							{SUPPORTED.map((platform) => (
+								<li
+									key={platform.id}
+									className="landing-utility-copy flex items-center gap-1.5 text-muted-foreground"
+								>
 									{/* biome-ignore lint/performance/noImgElement: bundled brand mark, fixed size */}
 									<img
 										src={`/logos/${platform.id}.svg`}
@@ -165,19 +106,39 @@ export function Hero() {
 					</div>
 				</div>
 
-				{/* The L1 screenshot slot, filled with the current product shot.
-				    The image keeps its intrinsic ratio and shrinks to fit the
-				    frame, so the whole dashboard stays visible at every width. */}
-				<div className="mt-12 w-full md:mt-20 lg:mt-24">
-					<Image
-						src="/shots/visual-cards-app.avif"
-						alt="The kTab dashboard: folders, real page cards, a clock and search on a calm start page"
-						width={1274}
-						height={782}
-						priority
-						sizes="(max-width: 1220px) 100vw, 1172px"
-						className="h-auto w-full rounded-2xl shadow-lg"
+				{/* The product stage uses the committed macOS flow wallpapers at
+				    three widths; the dashboard rests on them with the one
+				    permitted product shadow. */}
+				<div className="relative mt-[var(--landing-image-air)] w-full overflow-hidden rounded-lg bg-[#1d1d1f]">
+					{/* biome-ignore lint/performance/noImgElement: explicit responsive srcset, decorative */}
+					<img
+						aria-hidden
+						alt=""
+						className="landing-wallpaper landing-wallpaper-light"
+						src="/landing/assets/wallpapers/macos-flow-light-1440.webp"
+						srcSet="/landing/assets/wallpapers/macos-flow-light-1440.webp 1440w, /landing/assets/wallpapers/macos-flow-light-1920.webp 1920w, /landing/assets/wallpapers/macos-flow-light-2560.webp 2560w"
+						sizes={WALLPAPER_SIZES}
 					/>
+					{/* biome-ignore lint/performance/noImgElement: explicit responsive srcset, decorative */}
+					<img
+						aria-hidden
+						alt=""
+						className="landing-wallpaper landing-wallpaper-dark"
+						src="/landing/assets/wallpapers/macos-flow-dark-1440.webp"
+						srcSet="/landing/assets/wallpapers/macos-flow-dark-1440.webp 1440w, /landing/assets/wallpapers/macos-flow-dark-1920.webp 1920w, /landing/assets/wallpapers/macos-flow-dark-2560.webp 2560w"
+						sizes={WALLPAPER_SIZES}
+					/>
+					<div className="relative z-10 p-4 sm:p-6 lg:p-8">
+						<LandingImage
+							src="/landing/assets/dashboard-full-dark.webp"
+							alt="The full kTab dashboard: Home, Work and Reading folders, a clock, search, music and market widgets, and six real page cards."
+							width={1440}
+							height={1250}
+							priority
+							sizes="(max-width: 1220px) 100vw, 1172px"
+							className="landing-hero-shot landing-product-shadow w-full rounded-sm"
+						/>
+					</div>
 				</div>
 			</div>
 		</section>
