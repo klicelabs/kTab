@@ -561,7 +561,7 @@ function HistoryButton({
 				dwelling &&
 					(isLiquid
 						? "bg-foreground/[0.10] ring-1 ring-foreground/30 ring-inset"
-						: "bg-flat-sunken-raised ring-1 ring-flat-edge-strong ring-inset"),
+						: "bg-[var(--flat-wash-hover)] ring-1 ring-flat-edge-strong ring-inset"),
 			)}
 			data-slot="button"
 			data-history-control="true"
@@ -571,7 +571,7 @@ function HistoryButton({
 				data-history-hover-face="true"
 				className={cn(
 					"pointer-events-none absolute inset-[2px] rounded-full opacity-0 transition-opacity duration-150",
-					isLiquid ? "bg-foreground/[0.10]" : "bg-flat-sunken-raised",
+					isLiquid ? "bg-foreground/[0.10]" : "bg-[var(--flat-wash-hover)]",
 				)}
 			/>
 			<Icon

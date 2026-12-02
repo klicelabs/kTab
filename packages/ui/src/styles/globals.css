@@ -170,6 +170,13 @@
 	--flat-ink-muted: oklch(0.451 0.012 286);
 	--flat-ink-shadow: 0 1px 0 oklch(1 0 0 / 0.7);
 
+	/* Interaction wash for a control that sits ON another Flat surface (a
+	   toolbar tab inside its shell). Derived from the ink, not from a surface
+	   tone: --flat-sunken-raised can equal the parent panel in one theme,
+	   which made hover and active states disappear. */
+	--flat-wash-hover: color-mix(in oklab, var(--flat-ink) 9%, transparent);
+	--flat-wash-press: color-mix(in oklab, var(--flat-ink) 15%, transparent);
+
 	/* Separators are a tonal groove, not a rule. */
 	--flat-separator: oklch(0.906 0.002 286);
 	--flat-separator-groove: oklch(0.946 0.002 286);

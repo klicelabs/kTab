@@ -1,9 +1,5 @@
 import { ContextMenuTrigger } from "@ktab/ui/components/motion/context-menu";
-import {
-	Tabs,
-	TabsList,
-	TabsTrigger,
-} from "@ktab/ui/components/motion/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@ktab/ui/components/motion/tabs";
 import { Icon } from "@ktab/ui/icons/icon";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { useSpringLoad } from "../../../hooks/use-spring-load";
@@ -26,7 +22,12 @@ import {
 } from "../../../lib/history-capture";
 import type { ItemOrder } from "../../../lib/item-order";
 import type { NavigationDirection } from "../../../lib/navigation";
-import { TOOLBAR, TOOLBAR_ICON } from "../../../lib/toolbar-tokens";
+import {
+	TOOLBAR,
+	TOOLBAR_ICON,
+	toolbarControlClassic,
+	toolbarControlLiquid,
+} from "../../../lib/toolbar-tokens";
 import { cn } from "../../../lib/utils";
 import { useHistoryStore } from "../../../stores/history-store";
 import { useRenameStore } from "../../../stores/rename-store";
@@ -400,7 +401,7 @@ export function FolderTabs({
 						glassFocusRing(isLiquid),
 						isLiquid
 							? `${glassForeground()} hover:bg-foreground/[0.10] hover:text-[var(--ktab-glass-foreground-primary)] active:bg-foreground/15`
-							: "text-flat-ink hover:bg-flat-sunken-raised active:bg-flat-sunken",
+							: "text-flat-ink hover:bg-[var(--flat-wash-hover)] active:bg-[var(--flat-wash-press)]",
 					)}
 				>
 					<Icon name="plus" size={15} strokeWidth={TOOLBAR_ICON.strokeWidth} />
@@ -546,22 +547,10 @@ function FolderTab({
 	}
 
 	const baseClass = cn(
-		TOOLBAR.controlHeight,
-		TOOLBAR.radius,
-		TOOLBAR.transition,
 		"max-w-[160px] select-none truncate px-3 text-[13px] [-webkit-user-drag:element]",
 		glassFocusRing(isLiquid),
-		active
-			? isLiquid
-				? cn("font-medium", glassForeground())
-				: "font-medium text-flat-ink"
-			: isLiquid
-				? cn(
-						"font-normal",
-						glassForeground("secondary"),
-						"hover:bg-foreground/[0.10] hover:text-[var(--ktab-glass-foreground-primary)] active:bg-foreground/15",
-					)
-				: "font-normal text-flat-ink hover:bg-flat-sunken-raised active:bg-flat-sunken",
+		active && "font-medium",
+		isLiquid ? toolbarControlLiquid(active) : toolbarControlClassic(active),
 		isSelected &&
 			(isLiquid
 				? "ring-1 ring-foreground/40 ring-inset"
@@ -571,13 +560,16 @@ function FolderTab({
 	const dropClass = nestActive
 		? isLiquid
 			? cn("bg-foreground/10 ring-1 ring-foreground/30", glassForeground())
-			: "bg-flat-sunken-raised text-flat-ink ring-1 ring-flat-edge-strong"
+			: "bg-[var(--flat-wash-hover)] text-flat-ink ring-1 ring-flat-edge-strong"
 		: "";
 	const indicatorClass = cn(
 		"pointer-events-none",
 		// Active tab keeps its face wash for hierarchy, but like every other
-		// toolbar control it carries no elevation shadow.
-		isLiquid ? "bg-foreground/10" : "face-control shadow-none",
+		// toolbar control it carries no elevation shadow. Flat uses the
+		// navigation selection so the pill can never equal the shell face.
+		isLiquid
+			? "bg-foreground/10"
+			: "bg-[var(--ktab-nav-selection)] shadow-none",
 		nestActive &&
 			(isLiquid ? "ring-1 ring-foreground/30" : "ring-1 ring-flat-edge-strong"),
 	);

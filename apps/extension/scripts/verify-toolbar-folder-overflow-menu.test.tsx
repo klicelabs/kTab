@@ -19,6 +19,7 @@ import {
 	glassMenu,
 	glassMenuInset,
 } from "../src/lib/glass";
+import { toolbarControlClassic } from "../src/lib/toolbar-tokens";
 import type { Folder } from "../src/types";
 
 // ---- Shared surface contract ---------------------------------------------
@@ -153,7 +154,11 @@ test("the field and menu rows resolve to one computed radius in all three tiers"
 
 	// Every tier still defines both shell roles so panel and rows track
 	// together; the concentric inset keeps reading them, not a pinned value.
-	for (const block of [softBlock(), tierBlock("discreet"), tierBlock("rounded")]) {
+	for (const block of [
+		softBlock(),
+		tierBlock("discreet"),
+		tierBlock("rounded"),
+	]) {
 		expect(block).toContain("--shape-section:");
 		expect(block).toContain("--shape-control:");
 	}
@@ -182,7 +187,9 @@ test("every menu surface and the real highlight use one corner formula", () => {
 
 	// Both the item pill and the submenu-trigger pill use the row role, never a
 	// bare rounded-lg, so no highlight silently falls back to plain round.
-	expect(motionMenuSource.match(/KtabShape\.menuControl/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+	expect(
+		motionMenuSource.match(/KtabShape\.menuControl/g)?.length ?? 0,
+	).toBeGreaterThanOrEqual(2);
 	expect(motionMenuSource).not.toContain("absolute inset-0 -z-10 rounded-lg");
 });
 
@@ -209,8 +216,30 @@ test("the menu inset keeps its original panel-minus-control padding in every tie
 	}).toEqual({ discreet: 4, soft: 6, rounded: 8 });
 });
 
-// ---- Rendered behaviour --------------------------------------------------
+test("flat toolbar marks the active tab with the navigation selection", () => {
+	// face-control and face-panel are byte-identical in Dark (#282828 →
+	// #252525), so an active tab painted with the control face disappeared
+	// into the shell. The Tabs indicator now owns the pill and paints it with
+	// the design system's navigation selection; the trigger keeps only ink so
+	// the pill can slide between tabs.
+	expect(toolbarControlClassic(true)).toContain(
+		"--ktab-nav-selection-foreground",
+	);
+	expect(toolbarControlClassic(true)).not.toContain("face-control");
+	expect(toolbarControlClassic(true)).toContain("hover:bg-transparent");
+	// Hover/press must contrast with the shell in both themes: the wash is
+	// derived from the ink, never from a surface tone that can equal the panel.
+	expect(toolbarControlClassic(false)).toContain("--flat-wash-hover");
+	expect(toolbarControlClassic(false)).toContain("--flat-wash-press");
+	expect(toolbarControlClassic(false)).not.toContain("flat-sunken-raised");
+	expect(tabsSource).toContain("bg-[var(--ktab-nav-selection)] shadow-none");
+	expect(uiGlobals).toContain("--flat-wash-hover:");
+	expect(uiGlobals).toContain("--flat-wash-press:");
+	// The sliding indicator must resolve to the same selection paint.
+	expect(tabsSource).toContain('"bg-[var(--ktab-nav-selection)] shadow-none"');
+});
 
+// ---- Rendered behaviour --------------------------------------------------
 const { window } = parseHTML(
 	"<!doctype html><html><body><div id='app'></div></body></html>",
 );

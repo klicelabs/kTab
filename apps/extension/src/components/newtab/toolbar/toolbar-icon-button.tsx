@@ -144,8 +144,8 @@ export function ToolbarIconButton({
 									"hover:bg-foreground/[0.10] hover:text-[var(--ktab-glass-foreground-primary)] active:bg-foreground/15",
 								)
 						: active
-							? `${flatControl()} text-flat-ink shadow-none`
-							: "text-flat-ink hover:bg-flat-sunken-raised active:bg-flat-sunken"
+							? "bg-[var(--flat-wash-press)] text-flat-ink shadow-none"
+							: "text-flat-ink hover:bg-[var(--flat-wash-hover)] active:bg-[var(--flat-wash-press)]"
 					: cn(flatControl(), flatFocusRing(), "text-flat-ink", "shadow-none"),
 			)}
 		>

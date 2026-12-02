@@ -161,8 +161,15 @@ export function toolbarControlLiquid(active: boolean): string {
  *
  * Normal controls use the strong flat ink, never the muted variant: muted is
  * reserved for secondary states and disabled controls, so a normal inactive
- * tab must not read as disabled. Active-state hierarchy is carried by the
- * control face background, not by dimming the label.
+ * tab must not read as disabled.
+ *
+ * The active FACE belongs to the Tabs indicator (see folder-tabs.tsx): the
+ * trigger stays transparent so the pill can slide between tabs. This helper
+ * only owns the active ink — the design system's navigation selection
+ * foreground — plus the ink-derived Flat wash for hover and press, which
+ * keeps real contrast against the toolbar panel in both themes (a
+ * face-control wash is byte-identical to face-panel in Dark and painted
+ * nothing).
  *
  * Toolbar controls carry no elevation shadow anywhere (group shell, tabs,
  * standalone buttons): face wash only. Imported face recipes that bundle a
@@ -170,7 +177,7 @@ export function toolbarControlLiquid(active: boolean): string {
  */
 export function toolbarControlClassic(active: boolean): string {
 	if (active) {
-		return `${TOOLBAR.controlHeight} ${TOOLBAR.radius} ${TOOLBAR.transition} face-control shadow-none text-flat-ink`;
+		return `${TOOLBAR.controlHeight} ${TOOLBAR.radius} ${TOOLBAR.transition} text-[var(--ktab-nav-selection-foreground)] hover:bg-transparent active:bg-transparent`;
 	}
-	return `${TOOLBAR.controlHeight} ${TOOLBAR.radius} ${TOOLBAR.transition} text-flat-ink hover:bg-flat-sunken-raised active:bg-flat-sunken`;
+	return `${TOOLBAR.controlHeight} ${TOOLBAR.radius} ${TOOLBAR.transition} text-flat-ink hover:bg-[var(--flat-wash-hover)] active:bg-[var(--flat-wash-press)]`;
 }

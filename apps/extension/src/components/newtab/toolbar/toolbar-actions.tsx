@@ -52,7 +52,7 @@ export function ToolbarActions({
 			aria-hidden="true"
 			className={cn(
 				"toolbar-action-hover pointer-events-none absolute inset-[2px] rounded-full opacity-0 transition-opacity duration-150",
-				isLiquid ? "bg-foreground/[0.10]" : "bg-flat-sunken-raised",
+				isLiquid ? "bg-foreground/[0.10]" : "bg-[var(--flat-wash-hover)]",
 			)}
 		/>
 	);
