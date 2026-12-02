@@ -2,96 +2,103 @@
 
 ## The Apple bar (non-negotiable)
 
-Target quality: **apple.com/br/iphone-duo** — a museum-gallery page where photography/product carries the page and UI chrome recedes. One accent colour only; huge deliberate whitespace (80px section rhythm); full-bleed alternating light/dark surfaces; body copy 17px; display headlines tight/negative tracking; weight 600 not 700; no decorative gradients; no shadows on cards, buttons or text — the single soft shadow is reserved for product imagery resting on a surface; tiny neutral pill CTAs with a `scale(0.95)` press; responsive `srcset`; reduced motion respected. **Keep Inter.** Do not switch to SF Pro. Read `https://getdesign.md/apple/design-md` for the token analysis and study the iPhone Duo page for scroll-driven, sticky-caption, horizontal-panel storytelling. The five images João sent are the visual references.
+Target quality: **apple.com/br/iphone-duo** — a museum-gallery page where photography/product carries the page and UI chrome recedes. One accent colour only; huge deliberate whitespace; full-bleed alternating light/dark surfaces; body copy 17px; display headlines tight/negative tracking; weight 600 not 700; no decorative gradients; no shadows on cards, buttons or text — the single soft shadow is reserved for product imagery resting on a surface; tiny neutral pill CTAs with a `scale(0.95)` press; responsive `srcset`; reduced motion respected. **Keep Inter.** Do not switch to SF Pro.
 
 kTab-specific override of the Apple token set: the single interactive accent is **neutral ink** (near-black `#1D1D1F` on light, near-white `#F5F5F7` on dark), not Action Blue. CTAs are flat ink pills, never blue, never shadowed.
 
+The default-cursor and squircle rules in the root `AGENTS.md` apply to the extension only. They do not apply to this landing page or the docs site.
+
 ## Surface and type tokens
+
+Values live in `apps/web/src/index.css` (`:root` and `.dark`). This table is the reference, not a second source.
 
 | Token | Value | Use |
 |---|---|---|
-| `canvas` | `#FFFFFF` | Light full-bleed tile |
-| `canvas-parchment` | `#F5F5F7` | Alternating light tile, footer |
-| `surface-dark` | `#1D1D1F` / `#272729` | Alternating dark tiles |
-| `ink` | `#1D1D1F` | All text on light surfaces |
-| `ink-on-dark` | `#FFFFFF` | All text on dark surfaces |
-| `ink-muted` | `#6E6E73` light / `#CCCCCC` dark | Secondary copy |
-| `hairline` | `#E0E0E0` / `#424245` | One-pixel separators only |
-| `product-shadow` | `0 3px 30px rgba(0,0,0,0.22)` | Product imagery only, never UI |
-| `section-space` | `80px` | Vertical padding of every section |
-| `headline-air` | `64px` | Minimum air above a section headline |
-| `image-air` | `40px` | Minimum distance from copy to product imagery |
-| `hero` | Inter 56px / 600 / −0.02em / 1.07 | Hero title only |
-| `section` | Inter 40px / 600 / −0.01em / 1.1 | **Canonical** title size for every section |
-| `card-title` | Inter 21px / 600 / −0.01em / 1.2 | Three-card row and carousel captions |
-| `body` | Inter 17px / 400 / −0.01em / 1.5 | All paragraphs |
-| `caption` | Inter 14px / 400 / −0.01em / 1.45 | Captions, fine print |
-| `nav` | Inter 12px / 400 / −0.01em | Nav and utility links |
+| `--landing-surface-white` | `#FFFFFF` light / `#000000` dark | Primary full-bleed tile |
+| `--landing-surface-parchment` | `#F5F5F7` light / `#101012` dark | Alternating tile, save section, footer |
+| `--landing-surface-stage` | `#0B0B0D` light / `#050506` dark | Product stage behind the live UI |
+| `--landing-ink` | `#1D1D1F` light / `#F5F5F7` dark | All text and the pill CTA |
+| `--landing-ink-muted` | `#5C5C61` light / `#A1A1A6` dark | Secondary copy |
+| `--landing-hairline` | `rgb(0 0 0 / 0.10)` light / `rgb(255 255 255 / 0.14)` dark | One-pixel separators only |
+| `--landing-section-space` | `clamp(5rem, 2.5rem + 5.5vw, 8.5rem)` | Vertical padding of every section |
+| `--landing-headline-air` | `clamp(2.5rem, 1.5rem + 3vw, 4rem)` | Air between a section head and its content |
+| `--landing-image-air` | `clamp(2.75rem, 1.5rem + 3.5vw, 4.5rem)` | Minimum distance from copy to product UI |
+| `--landing-radius-media` | `22px` desktop / `18px` mobile | Product stages, cards, media frames |
 
-Radii: full-bleed tiles `0`; utility cards `18px`; pills `9999px`; no in-between values. Buttons ≥44px tall.
+| Type role | Size / weight / tracking / line height | Class |
+|---|---|---|
+| Hero title | `clamp(2.625rem, 1.5rem + 4.2vw, 4.25rem)` / 600 / −0.032em / 1.05 | `landing-hero-title` |
+| Section title | `clamp(2rem, 1.4rem + 2.2vw, 3rem)` / 600 / −0.025em / 1.08 | `landing-title` |
+| Closing display | `clamp(2.75rem, 1.6rem + 4vw, 4.5rem)` / 600 / −0.035em / 1.03 | `landing-display` |
+| Card title | `21px` / 600 / −0.015em / 1.25 | `landing-card-title` |
+| Body | `17–20px` / 400 / −0.012em / 1.5 | `landing-lede` |
+| Caption / fine print | `14px` / 400 / −0.006em / 1.45 | `landing-caption` |
+| Eyebrow / nav | `12px` / 500 / 0.02em | `landing-eyebrow` |
+
+Radii are shared product geometry, not ad-hoc values: `--landing-radius-media` for stages and cards, full-bleed tiles `0`, pills `9999px`. Buttons ≥44px tall.
 
 ## Structure rules
 
-| Section | Rule |
-|---|---|
-| Nav | Frosted pill, fixed; browser-aware flat install CTA. |
-| Hero | Keep current frame and screenshot slot. Replace the screenshot with the real dashboard asset. Badge = avatars + five stars + `Free · No account.` — no rating number. Browser-aware install CTA. |
-| Logos / brands | **Remove entirely.** The section titled "Made for the way you work. From the first tab to the last thing you do today." does not ship. No replacement. |
-| `A better place to begin.` | **Keep structure EXACTLY.** Only copy and images change. Its dashed-line motif, two-column intro and three-card row stay in place. |
-| `Your day, organized from the first page.` | **Keep structure EXACTLY** (the existing `Your day, organized from the first tab.` layout is the reference). Only copy and images change. This is the canonical section-title size. |
-| Bottom row | Three cards side by side, one component image each. Never a fourth card. |
-| `The little details add up.` | Stays a carousel, but becomes Apple-like: scroll-driven horizontal panels with sticky captions, like iPhone Duo. No portraits, no quotes, no arrow buttons as primary navigation; native scroll with optional 44px circular controls over imagery. |
-| Pricing | Three cards: Free / Plus / Pro. See `PRICING.md`. |
-| FAQ | Accordions span the **full available width** in one column. No two-column category grid. Reference width/treatment: the attached iPhone Duo FAQ image. |
-| Footer | Keep the centred destination row, legal line and clipped `kTab` wordmark. Parchment surface, 64px padding. |
+The page is one idea per section, separated only by a full-bleed surface change:
+
+| Section | Surface | Rule |
+|---|---|---|
+| Nav | Frosted pill, fixed | `LandingNav`; browser-aware flat install CTA. |
+| Hero | White | Eyebrow `Free. Local. No account.`; headline; one install CTA and one text link. Below it, the live `KtabStage` with a real-running clock. No rating, user count or testimonial badge. |
+| Folders | Parchment | One folder, two modes: the `FolderExplorer` switches icon mode and card mode over the live stage wallpaper. Real favicons and real card thumbnails. |
+| Wallpapers | Full-bleed scene | Four product scenes; choosing one crossfades the section background. The copy sits on a deliberate dark pool so it stays readable over any scene. |
+| Search | Ink | Split: copy on the left, the live `SearchDemo` on the right. Typing filters saved pages; the web row is always last. |
+| Save | Parchment | Split reversed: live save popup on the left, copy on the right. Folder choice and the save state are interactive. |
+| Privacy | White | Three facts, one line each: no account, stored here, works offline. Hairline above each, no cards. |
+| Pricing | Parchment | Three tiers per `PRICING.md`. Free is the only live tier; Plus and Pro are labelled "Coming later" with illustrative prices and a billing note. |
+| FAQ | White | Full-width accordions in one column, no two-column grid. Reused from `l1`. |
+| Final CTA | Ink | Centred vector symbol, one display line, install CTA, browser list, honesty note about store listings. |
+| Footer | Parchment | Centred destination row, legal line and the clipped `kTab` wordmark. Reused from `l1`. |
 
 Remove all card and button shadows, all decorative gradients and all blue CTAs. Alternating surface colour is the only section divider.
 
 ## Asset assignment by section
 
-| Section | Primary asset | Supporting assets |
-|---|---|---|
-| Hero | `public/landing/assets/dashboard-full-dark.webp` | `hero-dark.webp`, `hero-light.webp` for alternating tiles |
-| A better place to begin. | `component-folders-nested-crop-dark.webp`, `component-search-dark.webp`, `component-widgets-dark.webp` | `component-cards-dark.webp` |
-| Your day, organized from the first page. | `component-app-icons-dark.webp`, `component-cards-dark.webp` | `component-folders-nested-dark.webp`, `component-search-dark.webp`, `component-clock-dark.webp`, `component-settings-dark.webp` |
-| The little details add up. | `hero-dark.webp` | `component-folders-nested-dark.webp`, `component-cards-dark.webp`, `component-search-dark.webp`, `component-widgets-dark.webp`, `component-settings-dark.webp`, `component-popup-save-dark.webp` |
-| Pricing | none — typography and surface only | — |
-| FAQ | none — full-width accordions | — |
-| Footer | none | — |
-| Wallpapers (background tiles / srcset sources) | `public/landing/assets/wallpapers/macos-flow-{dark,light}-{1440,1920,2560}.webp` | derive from these, never re-upscale |
+Product imagery is live DOM. Only favicons, card thumbnails and wallpapers are files.
 
-Full paths, dimensions, themes and alt text: `ASSET-MANIFEST.md`.
+| Section | Asset source |
+|---|---|
+| Hero stage | `KtabStage` (DOM) + `wallpapers/macos-flow-dark-1920.webp` |
+| Folders | `FolderExplorer` (DOM), `apps/*.png`, `thumbs/*.webp`, same stage wallpaper |
+| Wallpapers | `wallpapers/product/{violet-curves,tokyo-skyline,matterhorn-at-dusk}.webp` plus the flowing hero scene |
+| Search | `SearchDemo` (DOM), `apps/*.png` |
+| Save | `SavePopupDemo` (DOM), `apps/apple.png`, blurred `thumbs/apple.webp` |
+| Privacy / Pricing / FAQ | Typography and surface only |
+| Final CTA | `KtabSymbol` (vector) + `/logos/{chrome,firefox,edge}.svg` |
+| Footer | Vector wordmark |
+
+Full paths and dimensions: `ASSET-MANIFEST.md`.
 
 ## Provenance and honesty of the imagery
 
-Every product image is a real capture of the built MV3 extension (`.output/chrome-mv3`, v1.3.5) running in a clean Brave profile at 1440×900 / 1440×1250. Real website screenshots were captured live and seeded as card thumbnails; folders, widgets, settings and the popup are the actual UI. Nothing is a drawn mock. The two macOS wallpapers are the images João supplied (dark and light variants of the same flowing-ribbon wallpaper), downscaled from 4480×3088 and 2031×1400 originals to 1440/1920/2560-wide WebP. No external source URL was supplied for them — do not invent one. If a source URL is later confirmed, add it to the manifest.
+The product surface on this page is not a mock: it is React DOM styled with the extension's own geometry tokens, and it runs — the clock ticks, folders switch, search filters, the popup saves. Site marks are each site's official favicon; card thumbnails are live captures of those sites' homepages, downscaled to 720 wide and never upscaled. The four wallpaper choices come from the extension's wallpaper library and the shared flowing-ribbon art. The two macOS wallpapers are the images João supplied, downscaled from 4480×3088 and 2031×1400 originals to 1440/1920/2560-wide WebP. No external source URL was supplied for them — do not invent one.
 
-## Motion opportunities (read-only proposal)
+No store rating, user count, price or testimonial is implied anywhere. Free is live; Plus and Pro are explicitly planned. The install button opens the repository install instructions because no store listing is live yet.
 
-Filter applied per `find-animation-opportunities`: frequency → purpose → speed → function. Values use the project vocabulary from `packages/ui/src/lib/motion.ts` / `ease.ts` (`EASE.out = cubic-bezier(0.16, 1, 0.3, 1)`; `DURATION.wake = 0.42s`, `panel = 0.26s`, `control = 0.16s`; `SPRING_PRESS = { stiffness: 500, damping: 30, mass: 0.6 }`).
+## Motion
 
-| # | Location | Today | Purpose | Frequency | Proposed motion |
-|---|---|---|---|---|---|
-| 1 | Hero screenshot | Appears with the page | Preventing a jarring change | First visit | `@starting-style`: `opacity: 0; translateY(12px); scale(0.985)` → settled, `420ms cubic-bezier(0.16, 1, 0.3, 1)`. Reduced motion: opacity only, 120ms. |
-| 2 | `The little details add up.` panels | Arrow-driven jump | Explanation / spatial consistency | Occasional | Native `scroll-snap-type: x mandatory`; captions `position: sticky`; no JS easing. Momentum is the browser's. |
-| 3 | FAQ accordion | Snaps open | State indication | Occasional | `grid-template-rows: 0fr → 1fr` + `opacity: 0 → 1`, `260ms cubic-bezier(0.16, 1, 0.3, 1)`; chevron `rotate(180deg)` on the same clock. |
-| 4 | All CTAs and cards | No press feedback | Feedback | Tens/day | `:active { transform: scale(0.95) }`, `160ms cubic-bezier(0.16, 1, 0.3, 1)`. Subtle enough for the tier. |
-| 5 | Pricing tier cards on entry | Pop in together | Preventing a jarring change | Rare | `opacity` + `translateY(16px)`, `420ms`, 60ms stagger, max three cards. Reduced motion: opacity only. |
-| 6 | Light/dark wallpaper tile crossfade | Hard cut at surface boundary | Preventing a jarring change | Per scroll | `opacity` 320ms on the image layer only; no scale, no parallax. Reduced motion: instant. |
+Restrained and functional only. All of it uses the existing vocabulary (`packages/ui/src/lib/motion.ts` / `ease.ts`; `EASE.out = cubic-bezier(0.16, 1, 0.3, 1)`), and every motion component respects `reducedMotion="user"` through `MotionConfig` in `apps/web/src/components/providers.tsx`.
 
-**Deliberately rejected:**
+| Location | Motion | Why |
+|---|---|---|
+| Hero stage | Entrance fade/rise on first paint | Prevents a jarring change; first visit only |
+| Folder explorer | Icon/card swap with a short opacity + scale crossfade, 260ms | State indication; occasional |
+| Wallpaper picker | Background crossfade, 500ms opacity | Prevents a hard cut when choosing a scene |
+| Save popup | Entrance opacity + scale, 420ms | Signals the panel arriving |
+| CTAs and cards | `:active { scale(0.95) }`, 160ms | Press feedback |
+| FAQ accordion | Height + opacity, 260ms (from `l1`) | State indication |
+| Brand symbol | Subtle idle layer animation | Brand moment at the close; reduced-motion safe |
 
-- Nav pill open/close — keyboard-initiated, 100+/day. Never animate.
-- Search field focus — 100+/day; a highlight is enough.
-- Animated stock lines inside the product screenshot — functional data being read; decoration hinders.
-- Card hover parallax / mouse tracking — decorative on information-dense UI.
-- Star-rating badge entrance — no rating to reveal; the badge is static evidence.
-
-Verdict: this page needs six restrained moments, not more. Highest leverage is #2 — it is the structural idea of the page and it carries understanding, not decoration. No SVG animation assets were produced: none of the candidates needed a path draw-on or morph, and inventing one would violate the filter.
+**Deliberately rejected:** nav open/close, search focus animation, card hover parallax, stock-line animation, and any decorative gradient or SVG draw-on that has nothing to explain. The page needs a handful of quiet moments, not more.
 
 ## Accessibility reminders
 
 - Focus visible on every interactive element; `prefers-reduced-motion` honoured on every item above.
-- Every image has alt text from the manifest; decorative wallpapers use `alt=""`.
-- Contrast ≥4.5:1 for body, ≥3:1 for large display text; muted copy on dark uses `#CCCCCC`, not a series grey.
-- 360px wide: one column, no sideways scroll except a wide table in its own box.
+- Every decorative image and wallpaper uses `alt=""`; interactive controls are real buttons with visible or `aria-label` names and `aria-pressed` state.
+- Contrast ≥4.5:1 for body, ≥3:1 for large display text. Muted copy on dark is never below `rgba(255,255,255,0.45)` on a near-black surface.
+- 360px wide: one column, no sideways scroll. The stage scales with container query units rather than shrinking type below legibility.

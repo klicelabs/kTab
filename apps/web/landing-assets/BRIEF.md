@@ -20,13 +20,13 @@ Study `https://www.apple.com/br/iphone-duo/` for its scroll-driven, sticky-capti
 
 ## Scope of this package
 
-This is the **raw material package**, not implementation. The Asset & Brand Lead owns assets, real product screenshots, copy and brand direction. The Landing Page Designer owns `.tsx`/`.css` in `apps/web/src`. No component code was changed here.
+This is the **raw material package** that seeded the landing, kept as the design and honesty reference. The page implementation lives in `apps/web/src`; the v2 rewrite renders the product itself as live DOM instead of screenshots.
 
 - `COPY.md` — final English copy for every section, including FAQ and footer.
-- `BRAND.md` — the Apple bar, structure rules, section-by-section asset assignments and motion proposals.
+- `BRAND.md` — the Apple bar, structure rules, section-by-section asset assignments and motion.
 - `PRICING.md` — honest Free / Plus / Pro tier definition.
 - `ASSET-MANIFEST.md` — every asset path, pixel size, theme, section and suggested alt text.
-- `public/landing/assets/` — the images themselves. Real captures from the built MV3 extension, not mockups.
+- `public/landing/assets/` — only the supporting rasters: favicons, card thumbnails and wallpapers. Product UI is live DOM.
 
 ## Product truth (do not invent)
 

@@ -6,7 +6,7 @@ Grounded in `docs/PRODUCT.md` (C1–C8 shipped, I1–I5 planned) and `docs/DECIS
 |---|---|---|---|
 | **Price** | `$0` — available now | `$8 / month` — illustrative | `$16 / month` — illustrative |
 | **Positioning** | Everything kTab does today, on your device. | Your space, everywhere you work. | An assistant layer that suggests, never acts. |
-| **CTA** | `Install kTab` (browser-aware) | `See what's coming` | `See what's coming` |
+| **CTA** | `Install kTab for Chrome` (browser-aware) | `See what's coming` | `See what's coming` |
 | **Link** | GitHub install instructions | `/whats-new` | `/whats-new` |
 
 ## Free — available now
@@ -19,24 +19,24 @@ Grounded in `docs/PRODUCT.md` (C1–C8 shipped, I1–I5 planned) and `docs/DECIS
 - Make the dashboard yours
 - No account. No ads.
 
-## Plus — coming soon
+## Plus — coming later
 
 - Everything in Free
-- Cross-device sync — *Coming soon*
-- Cloud backup — *Coming soon*
-- Higher wallpaper limits — *Coming soon*
-- Bento widgets — *Coming soon*
+- Cross-device sync
+- Cloud backup
+- More wallpapers
+- Bento widgets
 
-## Pro — coming soon
+## Pro — coming later
 
 - Everything in Plus
-- AI organization — *Coming soon*
-- Semantic search — *Coming soon*
-- Accept, dismiss or undo every suggestion — *Coming soon*
+- AI organization
+- Semantic search
+- Undo on every change
 
 ## Rules for the designer
 
 - Plus and Pro may show an illustrative price, always paired with `planned` in the tier and the billing note below the grid. Never show a trial or a checkout affordance for them.
-- Every future capability carries a visible `Coming soon` marker; do not bury it in a footnote.
+- Each future tier carries a visible `Coming later` state beside its name, and its price is labelled `planned`. Do not bury the state in a footnote.
 - One neutral CTA grammar throughout: flat, dark in dark mode, black in light mode, no blue, no shadow, `scale(0.95)` press.
-- Fine print under the grid: "Free is available now. Plus and Pro prices are illustrative — billing is not active, and no accounts, checkout or payments exist today."
+- Fine print under the grid: "Free is available now. Plus and Pro prices are illustrative: billing is not active, and no accounts, checkout or payments exist today."

@@ -2,7 +2,9 @@
 
 One voice: calm, precise, tasteful, protective. Benefit before mechanism. Short, concrete, honest. No hype, no invented numbers, no testimonials. No em dashes in rendered copy.
 
-Type scale: hero display 56px/600/−0.02em; **canonical section title 40px/600/−0.01em/1.1** (the scale João approved on "Your day…"); card title 21px/600/−0.01em; body 17px/400/−0.01em/1.5; caption 14px; utility 12px. All in Inter.
+The shipped strings live in the components; this file is the review deck. If the two disagree, the component wins.
+
+Banned words (from `BRIEF.md`): speed dial, bookmark manager, tile, shortcut, tab, collection, group, theme, layout, configuration, supercharge.
 
 ---
 
@@ -10,116 +12,140 @@ Type scale: hero display 56px/600/−0.02em; **canonical section title 40px/600/
 
 What's New · Blog · Pricing · FAQ · **Get kTab**
 
-`Get kTab` is the persistent compact action and always links to the same GitHub destination as the hero. It is browser-neutral: there is no store listing yet. The mobile menu keeps one full-width `Install kTab` action.
+`Get kTab` is the persistent compact action and always links to the same GitHub destination as the hero. It is browser-neutral: there is no store listing yet. The mobile menu keeps one full-width install action.
 
 ---
 
 ## Hero
 
-**Badge:** lock mark + `Free, with no account.`
-No avatars, stars or rating: nothing implies users or a score.
+**Eyebrow:** `Free. Local. No account.`
 
 **Title:**
 > The start page your browser was missing.
 
-**Subtitle:**
-> Your links, folders and widgets, ready the moment you open your browser. Your dashboard stays on your device.
+**Lede:**
+> Every link, folder and widget you use daily, on one calm page that opens in an instant, and stays on your device.
 
 **Primary CTA:** `Install kTab for Chrome` (browser-detected; fallback `Install kTab`)
 
-**Supported line:** `Works in` → `Chrome · Firefox · Edge`
-Do not claim Safari support: there is no listing yet.
+**Text link:** `See how it works` → `#folders`
 
-**Asset:** `/landing/assets/joao/new-hero-photo.webp` (1477×940). One capture inside a bare frame with a single hairline border.
-
----
-
-## A better place to begin.
-
-The three-card row keeps its original structure: one capture per card, never a fourth, with the dashed motif and the centred intro above it.
-
-**Utility label (sentence case, quiet):** `Calm by default, local by design.`
-
-**Title:**
-> A better place to begin.
-
-**Intro:**
-> Your browser opens somewhere you want to be. The things you use every day are already there, and nothing else is asking for you.
-
-**Three cards, side by side, one capture each:**
-
-1. **Everything in its place.**
-   Nest a project, a week and a reading list without losing either.
-   Asset: `landing/assets/joao/icons-subfolders.webp`
-
-2. **One field for everything.**
-   Search your saved pages and the web from the same field.
-   Asset: `landing/assets/joao/tab-to-search.webp`
-
-3. **A corner of the day.**
-   Weather, music and markets, kept small at the edge of the page.
-   Asset: `landing/assets/joao/widgets.webp`
+**Product:** the live `KtabStage`, with a real clock, the Home folder bar, search, four folders and pinned sites. No rating, user count or testimonial badge.
 
 ---
 
-## Your day, organized from the first page.
+## Folders
 
-This is the canonical section-title size. Five cells: two across the top row, three across the bottom, with dashed separators.
+**Eyebrow:** `Folders`
 
 **Title:**
-> Your day, organized from the first page.
+> One folder, two ways to see it.
 
-**Items (title — description):**
+**Lede:**
+> Icon mode keeps a whole folder in one small square. Card mode shows the page itself. Same folder, same order, your choice.
 
-1. **A card that shows the site.** Live captures make a page recognisable before you open it.
-2. **Home, work, reading.** Three folders, one click apart, each left as you left it.
-3. **A folder inside a folder.** Drop a second folder in when a subject grows its own branches.
-4. **Save without leaving.** One gesture files the page where it belongs.
-5. **Settings that stay here.** Appearance, wallpaper and bookmarks kept on this device.
-
-**Assets in order:** `card-mode.webp`, `subfolders.webp`, `card-folder.webp`, `save-website.webp`, `setting-new.webp`.
+**Product:** the live explorer. Folder tabs (Work, Design, Reading, Weekly) and an Icons/Cards switch; the caption reads `{folder} · {n} links`.
 
 ---
 
-## The little details add up.
+## Wallpapers
 
-A horizontal scroll-snap gallery with captions and quiet step controls below the row. Light mode uses a `#f5f5f7` surface with dark text and dark-on-light controls; dark mode uses black. Captions name a moment of use; the sections above carry the mechanics.
+**Eyebrow:** `Wallpapers`
 
 **Title:**
-> The little details add up.
+> Set the tone before you start.
 
-**Subtitle:**
-> A start page should help you settle in, not ask for attention. The useful things stay close; everything else stays out of the way.
+**Lede:**
+> Pick a scene and let it disappear behind your work. The wallpaper never competes with the page.
 
-**Link:** `See the product` → `/#feature-modern-teams`
+**Options:** Flow · Violet · Tokyo · Dusk. Choosing one crossfades the full-bleed background.
 
-**Panels (caption — image):**
+---
 
-1. **The first open** — `new-hero-photo.webp`
-2. **Folder by folder** — `card-folder.webp`
-3. **Cards you recognise at a glance** — `card-mode.webp`
-4. **Search starts with a few letters** — `tab-to-search.webp`
-5. **A glance, then back to work** — `wt-exp-wgt.webp`
-6. **Every setting, in reach** — `setting-new.webp`
-7. **Save the page you are on** — `save-website.webp`
-8. **Switch tabs with Alt+Q** — `switch-tabs.webp`
+## Search
+
+**Eyebrow:** `Search`
+
+**Title:**
+> Find it in a few letters.
+
+**Lede:**
+> Saved pages and the web share one field. Type, recognize, open. No detour through a search engine.
+
+**Supporting note:**
+> Results are ranked as you type, and the page you want is usually the first one.
+
+**Product:** live search over saved pages; the web row stays last.
+
+---
+
+## Save
+
+**Eyebrow:** `Saving`
+
+**Title:**
+> Save without leaving the page.
+
+**Lede:**
+> One key opens a small, quiet panel: a title, a folder, done. The page you were reading keeps its place.
+
+**Invitation:**
+> Try it. Choose a folder and save this sample page.
+
+**Product:** live popup with folder choice and a saved state.
+
+---
+
+## Privacy
+
+**Eyebrow:** `Privacy`
+
+**Title:**
+> Yours, on your device.
+
+**Lede:**
+> A start page should not need an account to be useful. kTab keeps your space local, and keeps the network out of it.
+
+**Three facts:**
+
+1. **No account.**
+   There is nothing to sign in to. kTab opens ready on the first install.
+2. **Stored here.**
+   Your pages, folders and settings live in your browser, not on a server.
+3. **Works offline.**
+   The start page is already on disk. A lost connection changes nothing.
 
 ---
 
 ## Pricing
 
-See `PRICING.md` for the full tier definition. Section copy:
+See `PRICING.md` for the full tier definition.
+
+**Eyebrow:** `Pricing`
 
 **Title:**
-> Pricing
+> Free today. Simple when it grows.
 
-**Subtitle:**
-> kTab is free and local today. These three tiers describe what exists now and what is still ahead.
+**Lede:**
+> kTab is free and local now. The paid tiers describe where it is going, with no accounts or billing in place.
 
-**Prices:** Free `$0` · available now. Plus `$8` per month · planned. Pro `$16` per month · planned.
+**Free — Available now — `$0`**
+Everything kTab does today, on your device.
+Cards with real page captures · Nested folders and search · Wallpapers, clock and greeting · Bookmark import · No account. No ads.
+CTA: `Install kTab for Chrome`
 
-**Fine print under the cards:**
-> Free is available now. Plus and Pro prices are illustrative. Billing is not active, and no accounts, checkout or payments exist today.
+**Plus — Coming later — `$8` per month, planned**
+Your space, everywhere you work.
+Everything in Free · Cross-device sync · Cloud backup · More wallpapers · Bento widgets
+CTA: `See what's coming`
+
+**Pro — Coming later — `$16` per month, planned**
+An assistant layer that suggests, never acts.
+Everything in Plus · AI organization · Semantic search · Undo on every change
+CTA: `See what's coming`
+
+**Fine print:**
+> Free is available now. Plus and Pro prices are illustrative: billing is not active, and no accounts, checkout or payments exist today.
 
 ---
 
@@ -129,34 +155,26 @@ See `PRICING.md` for the full tier definition. Section copy:
 > Questions? We've got answers.
 
 **Subtitle:**
-> If something isn't here, open an issue and we'll take a look.
-(`open an issue` links to the kTab GitHub issues.)
+> If something isn't here, open an issue and we'll take a look. (`open an issue` links to the kTab GitHub issues.)
 
-**Accordions — full container width, not a two-column grid, with hairline separators:**
+The accordions are reused from `src/components/landing/l1/faq.tsx`. Questions: Is kTab free? · Do I need an account? · Where is my dashboard stored? · Which browsers are supported? · How do I install it? · Can I bring my bookmarks? · What's coming later? · How do I report a problem?
 
-1. **Is kTab free?**
-   Yes. The dashboard is free and local, with no account and no ads.
+---
 
-2. **Do I need an account?**
-   No. kTab works from the first open, entirely on your device.
+## Final CTA
 
-3. **Where is my dashboard stored?**
-   On your device. Your links and folders stay local. Wallpaper search sends only a short query to a public proxy, and the image comes directly from Pexels.
+**Title:**
+> Your browser opens here.
 
-4. **Which browsers are supported?**
-   Chrome, Firefox and Edge. Safari has no listing yet.
+**Lede:**
+> Install once. Every fresh start belongs to you.
 
-5. **How do I install it?**
-   Open the project on GitHub and follow the current install instructions. Store listings are not live yet.
+**Primary CTA:** `Install kTab for Chrome`
 
-6. **Can I bring my bookmarks?**
-   Yes. Import a bookmark HTML file from Chromium, Firefox or Vivaldi. Cards fill in as you visit.
+**Browsers:** Chrome · Firefox · Edge (no Safari claim; there is no listing)
 
-7. **What's coming later?**
-   Cross-device sync, cloud backup, bento widgets, AI organization and semantic search are planned. None are available today.
-
-8. **How do I report a problem?**
-   Open an issue in the kTab repository and tell us what you expected to happen.
+**Note:**
+> Free, local, no account. Store listings are not live yet, so the button opens the repository with install instructions.
 
 ---
 
