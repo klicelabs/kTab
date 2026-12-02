@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { InstallCtaLink } from "../../l1/install-cta";
 import { HeroScrollStage } from "../demo/hero-scroll-stage";
+import { KtabSymbol } from "../ktab-symbol";
 
 function useLocalClock() {
 	const [now, setNow] = useState<Date | null>(null);
@@ -44,6 +45,9 @@ export function HeroV2() {
 			<div className="landing-nav-offset" />
 
 			<div className="container flex flex-col items-center text-center">
+				<div className="landing-hero-mark">
+					<KtabSymbol size={52} animate />
+				</div>
 				<p className="landing-eyebrow">Free. Local. No account.</p>
 
 				<h1 id="hero-title" className="landing-hero-title mt-6 max-w-[16ch]">

@@ -1,5 +1,7 @@
 import { HardDrive, Lock, WifiOff } from "lucide-react";
 
+import { PrivacyDiagram } from "../illustrations/privacy-diagram";
+
 const facts = [
 	{
 		icon: Lock,
@@ -26,15 +28,21 @@ export function PrivacySection() {
 			aria-labelledby="privacy-title"
 		>
 			<div className="container">
-				<div className="v2-section-head">
-					<p className="landing-eyebrow">Privacy</p>
-					<h2 id="privacy-title" className="landing-title mt-5 max-w-[18ch]">
-						Yours, on your device.
-					</h2>
-					<p className="landing-lede mt-5 max-w-[52ch]">
-						A start page should not need an account to be useful. kTab keeps
-						your space local, and keeps the network out of it.
-					</p>
+				<div className="v2-privacy-top">
+					<div className="v2-privacy-head">
+						<p className="landing-eyebrow">Privacy</p>
+						<h2 id="privacy-title" className="landing-title mt-5 max-w-[16ch]">
+							Yours, on your device.
+						</h2>
+						<p className="landing-lede mt-5 max-w-[46ch]">
+							A start page should not need an account to be useful. kTab keeps
+							your space local, and keeps the network out of it.
+						</p>
+					</div>
+
+					<div className="v2-privacy-figure ktab-squircle">
+						<PrivacyDiagram />
+					</div>
 				</div>
 
 				<div className="v2-fact-grid">
