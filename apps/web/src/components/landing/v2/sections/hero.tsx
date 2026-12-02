@@ -38,7 +38,7 @@ export function HeroV2() {
 
 	return (
 		<section
-			className="landing-section landing-tile-light relative isolate overflow-hidden pt-0"
+			className="landing-section relative isolate overflow-hidden pt-0"
 			aria-labelledby="hero-title"
 		>
 			<div className="landing-nav-offset" />

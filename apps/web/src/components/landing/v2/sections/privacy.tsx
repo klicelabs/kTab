@@ -22,7 +22,7 @@ export function PrivacySection() {
 	return (
 		<section
 			id="privacy"
-			className="landing-section landing-tile-light"
+			className="landing-section"
 			aria-labelledby="privacy-title"
 		>
 			<div className="container">

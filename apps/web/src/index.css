@@ -32,8 +32,10 @@
 
 	/* Surfaces & Ink */
 	--landing-surface-white: #ffffff;
-	--landing-surface-parchment: #f5f5f7;
-	--landing-surface-stage: #0b0b0d;
+	--landing-surface-parchment: #ffffff;
+	--landing-surface-stage: #000000;
+	--landing-card-fill: #ffffff;
+	--landing-chip-active: #ffffff;
 	--landing-ink: #1d1d1f;
 	--landing-ink-muted: #5c5c61;
 	--landing-ink-on-dark: #f5f5f7;
@@ -43,8 +45,10 @@
 
 .dark {
 	--landing-surface-white: #000000;
-	--landing-surface-parchment: #101012;
-	--landing-surface-stage: #050506;
+	--landing-surface-parchment: #000000;
+	--landing-surface-stage: #000000;
+	--landing-card-fill: rgb(255 255 255 / 0.045);
+	--landing-chip-active: rgb(255 255 255 / 0.14);
 	--landing-ink: #f5f5f7;
 	--landing-ink-muted: #a1a1a6;
 	--landing-hairline: rgb(255 255 255 / 0.14);
@@ -120,7 +124,9 @@ body {
 	background: color-mix(in oklch, var(--foreground) 15%, transparent);
 }
 
-/* Full-bleed surfaces */
+/* Full-bleed surfaces. The page is one continuous canvas: light is white,
+   dark is pure #000. Tone alternation between sections is gone; depth comes
+   from glass, hairlines and light only. */
 .landing-tile-light {
 	background: var(--landing-surface-white);
 	--background: var(--landing-surface-white);
@@ -141,13 +147,13 @@ body {
 }
 
 .landing-tile-dark {
-	background: #0a0a0c;
+	background: #000;
 	color: #f5f5f7;
-	--background: #0a0a0c;
+	--background: #000;
 	--foreground: #f5f5f7;
 	--muted-foreground: #a1a1a6;
 	--border: rgb(255 255 255 / 0.14);
-	--landing-tile-surface: #0a0a0c;
+	--landing-tile-surface: #000;
 }
 
 .landing-frame-footer {
@@ -989,7 +995,7 @@ body {
 /* ---------- Folder explorer ---------- */
 .v2-explorer {
 	border-radius: var(--landing-radius-media);
-	background: var(--landing-surface-white);
+	background: var(--landing-card-fill);
 	box-shadow: inset 0 0 0 1px var(--landing-hairline);
 	padding: 0.5rem;
 }
@@ -1052,7 +1058,7 @@ body {
 }
 
 .v2-mode-switch-option[data-active="true"] {
-	background: var(--landing-surface-white);
+	background: var(--landing-chip-active);
 	color: var(--landing-ink);
 	box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
 }
@@ -1069,7 +1075,7 @@ body {
 	justify-content: center;
 	overflow: hidden;
 	border-radius: calc(var(--landing-radius-media) - 6px);
-	background: #0a0a0c;
+	background: #000;
 }
 
 .v2-explorer-wallpaper {
@@ -1168,6 +1174,46 @@ body {
 	.v2-explorer-caption {
 		display: none;
 	}
+}
+
+/* ---------- Dark glass panel ----------
+   Depth is carried by one glass object on the continuous canvas, never by a
+   full-bleed section colour. The same panel reads in light and dark themes. */
+.v2-dark-panel {
+	position: relative;
+	isolation: isolate;
+	overflow: hidden;
+	padding: clamp(1.5rem, 4vw, 4rem);
+	border-radius: var(--shape-panel, 28px);
+	--squircle-r: var(--shape-panel-fallback, 17px);
+	background: #000;
+	color: #f5f5f7;
+	box-shadow:
+		inset 0 0 0 1px rgb(255 255 255 / 0.13),
+		0 50px 120px -80px rgb(0 0 0 / 0.9);
+}
+
+.v2-dark-panel::before {
+	position: absolute;
+	inset: 0;
+	background:
+		radial-gradient(
+			120% 90% at 12% 0%,
+			rgb(255 255 255 / 0.09) 0%,
+			rgb(255 255 255 / 0) 58%
+		),
+		radial-gradient(
+			80% 70% at 100% 100%,
+			rgb(120 160 255 / 0.07) 0%,
+			rgb(0 0 0 / 0) 70%
+		);
+	content: "";
+	pointer-events: none;
+}
+
+.v2-dark-panel > * {
+	position: relative;
+	z-index: 1;
 }
 
 /* ---------- Search ---------- */
@@ -1346,7 +1392,7 @@ body {
 	align-items: center;
 	overflow: hidden;
 	padding-block: var(--landing-section-space);
-	background: #0a0a0c;
+	background: #000;
 	color: #fff;
 }
 
@@ -1478,7 +1524,7 @@ body {
 	justify-content: center;
 	overflow: hidden;
 	border-radius: var(--landing-radius-media);
-	background: #111114;
+	background: #000;
 	box-shadow: inset 0 0 0 1px var(--landing-hairline);
 }
 
@@ -1673,7 +1719,7 @@ body {
 	min-height: 26rem;
 	padding: 1.75rem;
 	border-radius: var(--landing-radius-media);
-	background: var(--landing-surface-white);
+	background: var(--landing-card-fill);
 	box-shadow: inset 0 0 0 1px var(--landing-hairline);
 }
 
@@ -1705,7 +1751,44 @@ body {
 
 /* ---------- Final CTA ---------- */
 .v2-final {
-	padding-block: clamp(6rem, 3rem + 8vw, 10rem);
+	padding-block: clamp(3rem, 2rem + 5vw, 6rem);
+}
+
+.v2-cta-panel {
+	position: relative;
+	isolation: isolate;
+	overflow: hidden;
+	padding: clamp(3.5rem, 2rem + 7vw, 7rem) clamp(1.5rem, 4vw, 4rem);
+	border-radius: var(--shape-panel, 28px);
+	--squircle-r: var(--shape-panel-fallback, 17px);
+	background: #000;
+	color: #f5f5f7;
+	box-shadow:
+		inset 0 0 0 1px rgb(255 255 255 / 0.13),
+		0 60px 140px -90px rgb(0 0 0 / 0.9);
+}
+
+.v2-cta-panel::before {
+	position: absolute;
+	inset: 0;
+	background:
+		radial-gradient(
+			60% 60% at 50% 0%,
+			rgb(255 255 255 / 0.1) 0%,
+			rgb(255 255 255 / 0) 70%
+		),
+		radial-gradient(
+			70% 50% at 50% 110%,
+			rgb(120 160 255 / 0.08) 0%,
+			rgb(0 0 0 / 0) 70%
+		);
+	content: "";
+	pointer-events: none;
+}
+
+.v2-cta-panel > * {
+	position: relative;
+	z-index: 1;
 }
 
 /* Icon mode with the folder open: the tile on the left, its links on the

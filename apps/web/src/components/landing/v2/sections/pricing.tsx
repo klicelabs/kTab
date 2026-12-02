@@ -54,7 +54,7 @@ export function PricingV2() {
 	return (
 		<section
 			id="pricing"
-			className="landing-section landing-tile-parchment"
+			className="landing-section"
 			aria-labelledby="pricing-title"
 		>
 			<div className="container">

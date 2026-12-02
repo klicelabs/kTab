@@ -4,7 +4,7 @@ export function FoldersSection() {
 	return (
 		<section
 			id="folders"
-			className="landing-section landing-tile-parchment"
+			className="landing-section"
 			aria-labelledby="folders-title"
 		>
 			<div className="container">

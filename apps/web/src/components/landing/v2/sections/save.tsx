@@ -4,7 +4,7 @@ export function SaveSection() {
 	return (
 		<section
 			id="save"
-			className="landing-section landing-tile-parchment"
+			className="landing-section"
 			aria-labelledby="save-title"
 		>
 			<div className="v2-split v2-split-reverse container">
