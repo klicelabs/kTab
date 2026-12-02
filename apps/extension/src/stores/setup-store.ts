@@ -28,7 +28,7 @@ import {
 	repairItemOrder,
 } from "../lib/item-order";
 import { prepareQuickLink, reorderQuickLinks } from "../lib/quick-links";
-import { readSetupSnapshot } from "../lib/setup-snapshot";
+import { readSetupSnapshot, writeSetupSnapshot } from "../lib/setup-snapshot";
 import {
 	beginReset,
 	cancelPendingPersist,
@@ -41,6 +41,7 @@ import { resetWallpaperCache } from "../lib/wallpaper-coordination";
 import {
 	readWallpaperSnapshot,
 	snapshotToBackgroundPatch,
+	writeWallpaperSnapshot,
 } from "../lib/wallpaper-snapshot";
 import type { Card, QuickLink, Settings, Setup } from "../types";
 import { useHistoryStore } from "./history-store";
@@ -1314,6 +1315,23 @@ export const useSetupStore = create<SetupStore>()(
 		},
 	),
 );
+
+/**
+ * The mirrors are written by the persist path, which only runs after a real
+ * change. A profile that updates to this build with an unchanged setup has no
+ * setup mirror (its first render still starts empty), and its wallpaper mirror
+ * can predate a rotation. Refresh both once from the state that actually won
+ * when hydration finishes, so every boot after the first gets the fast first
+ * paint. Best-effort: the mirrors never become the source of truth.
+ */
+useSetupStore.persist.onFinishHydration((state) => {
+	// Only the first boot after an update needs the tree mirror; after that the
+	// persist path keeps it current, so skip re-serializing a large setup on
+	// every tab. The wallpaper mirror is tiny and rotations are written outside
+	// the persist path, so refresh it every boot.
+	if (!readSetupSnapshot()) writeSetupSnapshot(state);
+	writeWallpaperSnapshot(state.settings.background);
+});
 
 /** Grid max width for the current tile size + column count. Pure selector helper. */
 export function computeGridMaxWidth(

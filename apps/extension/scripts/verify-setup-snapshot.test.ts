@@ -82,3 +82,25 @@ test("the store seeds its first render from the mirror", async () => {
 	expect(state.folders.map((f) => f.id)).toEqual(["f1"]);
 	expect(state.activeFolderId).toBe("f1");
 });
+
+test("hydration refreshes both mirrors for a profile that never wrote one", async () => {
+	const { WALLPAPER_SNAPSHOT_KEY } = await import(
+		"../src/lib/wallpaper-snapshot"
+	);
+	const { useSetupStore } = await import("../src/stores/setup-store");
+	mem.clear();
+	localStorage.setItem(
+		"perch-setup",
+		JSON.stringify({ state: setup(), version: 0 }),
+	);
+
+	await useSetupStore.persist.rehydrate();
+
+	// A profile that updated to this build without changing anything has no
+	// setup mirror yet; the first completed hydration must create it (and
+	// refresh the wallpaper mirror) from the state that won.
+	const snap = readSetupSnapshot();
+	expect(snap).not.toBeNull();
+	expect(snap?.cards.map((c) => c.id)).toEqual(["c1"]);
+	expect(mem.has(WALLPAPER_SNAPSHOT_KEY)).toBe(true);
+});

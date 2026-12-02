@@ -1365,6 +1365,11 @@ export const chromeStorageAdapter: PersistStorage<Setup> = {
 				} catch (error) {
 					reportPersistenceError(error);
 				}
+				// Same contract as the extension branch: the mirrors track the
+				// persisted setup, so a browser without the storage API (dev
+				// preview) still gets a correct first paint on the next open.
+				writeSetupSnapshot(value.state);
+				writeWallpaperSnapshot(value.state.settings.background);
 			}
 			return;
 		}
