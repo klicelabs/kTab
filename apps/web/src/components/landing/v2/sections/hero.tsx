@@ -4,7 +4,7 @@ import { ArrowDown } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { InstallCtaLink } from "../../l1/install-cta";
-import { KtabStage } from "../demo/ktab-stage";
+import { HeroScrollStage } from "../demo/hero-scroll-stage";
 
 function useLocalClock() {
 	const [now, setNow] = useState<Date | null>(null);
@@ -38,7 +38,7 @@ export function HeroV2() {
 
 	return (
 		<section
-			className="landing-section relative isolate overflow-hidden pt-0"
+			className="landing-section relative isolate pt-0"
 			aria-labelledby="hero-title"
 		>
 			<div className="landing-nav-offset" />
@@ -69,11 +69,11 @@ export function HeroV2() {
 
 			<div className="container mt-[var(--landing-image-air)]">
 				<div
-					className="landing-product-stage landing-wake-stage mx-auto w-full max-w-[1120px]"
+					className="mx-auto w-full max-w-[1120px]"
 					role="img"
 					aria-label={`The kTab start page over a dark flowing wallpaper: a folder bar, a clock reading ${time}, a search field, four folders and eight pinned sites.`}
 				>
-					<KtabStage time={time} date={date} />
+					<HeroScrollStage time={time} date={date} />
 				</div>
 			</div>
 		</section>
