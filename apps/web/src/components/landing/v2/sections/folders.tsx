@@ -80,7 +80,10 @@ export function FoldersSection() {
 					// tiles out of flow and drive them between those exact positions.
 					const measure = (layout: "row" | "card"): LayoutRect[] => {
 						grid.dataset.layout = layout;
-						grid.style.setProperty("--morph-tile", layout === "row" ? "84px" : "204px");
+						grid.style.setProperty(
+							"--morph-tile",
+							layout === "row" ? "84px" : "204px",
+						);
 						grid.style.setProperty(
 							"--morph-height",
 							layout === "row" ? "84px" : "150px",
@@ -207,7 +210,11 @@ export function FoldersSection() {
 	}, []);
 
 	return (
-		<section id="folders" className="landing-section" aria-labelledby="folders-title">
+		<section
+			id="folders"
+			className="landing-section"
+			aria-labelledby="folders-title"
+		>
 			<div className="container">
 				<div className="v2-section-head">
 					<p className="landing-eyebrow">Folders</p>

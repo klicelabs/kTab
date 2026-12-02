@@ -2,7 +2,11 @@ import { SearchDemo } from "../demo/search-demo";
 
 export function SearchSection() {
 	return (
-		<section id="search" className="landing-section" aria-labelledby="search-title">
+		<section
+			id="search"
+			className="landing-section"
+			aria-labelledby="search-title"
+		>
 			<div className="container">
 				<div className="v2-dark-panel ktab-squircle">
 					<div className="v2-split">

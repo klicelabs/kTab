@@ -121,10 +121,7 @@ export function HeroScrollStage({
 
 	return (
 		<div ref={rootRef} className="landing-hero-scroll">
-			<div
-				data-hero-stage
-				className="landing-product-stage landing-wake-stage"
-			>
+			<div data-hero-stage className="landing-product-stage landing-wake-stage">
 				<KtabStage time={time} date={date} />
 			</div>
 
