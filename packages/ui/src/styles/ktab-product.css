@@ -1,0 +1,240 @@
+/* ==========================================================================
+   Shared kTab Product Geometry & Material Primitives
+   Used by both the extension and live product showcases on apps/web so
+   squircle corners, icon tiles, 3x3 folders, and card-footer fades stay
+   pixel-identical across product and marketing surfaces.
+   ========================================================================== */
+
+:root,
+[data-ktab-corner="soft"] {
+	--shape-panel: 28px;
+	--shape-panel-fallback: 17px;
+	--shape-section: 22px;
+	--shape-section-fallback: 13px;
+	--shape-surface: 18px;
+	--shape-surface-fallback: 11px;
+	--shape-card: 18px;
+	--shape-card-fallback: 10px;
+	--shape-control: 16px;
+	--shape-control-fallback: 10px;
+	--shape-pill: 14px;
+	--shape-pill-fallback: 9px;
+	--shape-thumb: 12px;
+	--shape-thumb-fallback: 7px;
+	--shape-search-collapsed: 22px;
+	--shape-search-results: var(--shape-search-collapsed);
+	--shape-search-results-fallback: var(--shape-section-fallback);
+	--icon-radius-ratio: 0.3;
+	--icon-radius-fallback-ratio: 0.18;
+}
+
+[data-ktab-corner="discreet"] {
+	--shape-panel: 14px;
+	--shape-panel-fallback: 9px;
+	--shape-section: 12px;
+	--shape-section-fallback: 7px;
+	--shape-surface: 10px;
+	--shape-surface-fallback: 6px;
+	--shape-card: 10px;
+	--shape-card-fallback: 5px;
+	--shape-control: 8px;
+	--shape-control-fallback: 5px;
+	--shape-pill: 8px;
+	--shape-pill-fallback: 5px;
+	--shape-thumb: 8px;
+	--shape-thumb-fallback: 5px;
+	--shape-search-collapsed: 12px;
+	--icon-radius-ratio: 0.22;
+	--icon-radius-fallback-ratio: 0.132;
+}
+
+[data-ktab-corner="rounded"] {
+	--shape-panel: 36px;
+	--shape-panel-fallback: 22px;
+	--shape-section: 28px;
+	--shape-section-fallback: 17px;
+	--shape-surface: 24px;
+	--shape-surface-fallback: 14px;
+	--shape-card: 24px;
+	--shape-card-fallback: 13px;
+	--shape-control: 20px;
+	--shape-control-fallback: 12px;
+	--shape-pill: 16px;
+	--shape-pill-fallback: 10px;
+	--shape-thumb: 16px;
+	--shape-thumb-fallback: 10px;
+	--shape-search-collapsed: 28px;
+	--shape-search-results: 46px;
+	--shape-search-results-fallback: 28px;
+	--icon-radius-ratio: 0.38;
+	--icon-radius-fallback-ratio: 0.228;
+}
+
+/* Card-mode title scrim: 10% sampled ramp so the scrim reads as depth over
+   any thumbnail rather than a dark bar. */
+.ktab-card-footer-fade {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	z-index: 6;
+	display: flex;
+	height: clamp(30px, 16%, 44px);
+	align-items: flex-end;
+	gap: 6px;
+	padding: 0 10px 7px;
+	background: linear-gradient(
+		to top,
+		rgb(0 0 0 / 0.62) 0%,
+		rgb(0 0 0 / 0.6) 10%,
+		rgb(0 0 0 / 0.58) 20%,
+		rgb(0 0 0 / 0.56) 30%,
+		rgb(0 0 0 / 0.53) 40%,
+		rgb(0 0 0 / 0.48) 50%,
+		rgb(0 0 0 / 0.4) 60%,
+		rgb(0 0 0 / 0.29) 70%,
+		rgb(0 0 0 / 0.16) 80%,
+		rgb(0 0 0 / 0.06) 90%,
+		rgb(0 0 0 / 0) 100%
+	);
+	color: #fff;
+}
+
+.ktab-card-footer-fade-title {
+	color: #fff;
+	text-shadow:
+		0 1px 2px rgb(0 0 0 / 0.7),
+		0 1px 8px rgb(0 0 0 / 0.45);
+}
+
+/* Home-Screen squircle icon face */
+.ktab-icon-tile {
+	background: linear-gradient(180deg, #f8f9fb 0%, #edf0f4 100%);
+	border-radius: calc(var(--icon-radius-ratio, 0.3) * 100%);
+	--squircle-r: calc(var(--icon-radius-fallback-ratio, 0.18) * 100%);
+	box-shadow:
+		0 10px 20px -14px rgb(4 8 18 / 0.55),
+		0 1px 3px rgb(4 8 18 / 0.16),
+		inset 0 0 0 1px rgb(91 103 121 / 0.14);
+}
+
+.ktab-icon-tile[data-mini="true"] {
+	border-radius: calc(
+		var(--icon-mini-size, 18px) *
+		var(--icon-radius-ratio, 0.3)
+	);
+	--squircle-r: calc(
+		var(--icon-mini-size, 18px) *
+		var(--icon-radius-fallback-ratio, 0.18)
+	);
+	background: transparent;
+	box-shadow: none;
+}
+
+/* 3x3 icon-mode closed folder squircle */
+.ktab-icon-folder-tile {
+	position: relative;
+	flex: 0 0 auto;
+	width: var(--icon-size, 76px);
+	height: var(--icon-size, 76px);
+	--squircle-r: calc(
+		var(--icon-size, 76px) *
+		var(--icon-radius-fallback-ratio, 0.18)
+	);
+	border-radius: calc(var(--icon-size, 76px) * var(--icon-radius-ratio, 0.3));
+	--icon-folder-pad: calc(var(--icon-size, 76px) * 0.1);
+	--icon-folder-gap: calc(var(--icon-size, 76px) * 0.045);
+	--icon-mini-size: calc(
+		(
+			var(--icon-size, 76px) -
+			2 *
+			var(--icon-folder-pad) -
+			2 *
+			var(--icon-folder-gap)
+		) /
+		3
+	);
+}
+
+.ktab-icon-folder-grid {
+	display: grid;
+	grid-template-columns: repeat(3, var(--icon-mini-size));
+	grid-template-rows: repeat(3, var(--icon-mini-size));
+	gap: var(--icon-folder-gap);
+	width: var(--icon-size, 76px);
+	height: var(--icon-size, 76px);
+	padding: var(--icon-folder-pad);
+}
+
+.ktab-icon-folder-overflow {
+	position: absolute;
+	right: calc(var(--icon-folder-pad) * 0.4);
+	bottom: calc(var(--icon-folder-pad) * 0.4);
+	z-index: 20;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: calc(var(--icon-size, 76px) * 0.26);
+	height: calc(var(--icon-size, 76px) * 0.26);
+	padding: 0 calc(var(--icon-size, 76px) * 0.05);
+	border-radius: 9999px;
+	font-size: calc(var(--icon-size, 76px) * 0.115);
+	font-weight: 600;
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+	box-shadow: 0 1px 4px rgb(0 0 0 / 0.28);
+}
+
+/* Switcher-style milk-glass outset hover container behind grid items */
+.ktab-grid-cell {
+	position: relative;
+}
+
+.ktab-grid-cell::before {
+	content: "";
+	position: absolute;
+	inset: -8px;
+	z-index: -1;
+	border-radius: calc(var(--shape-card, 18px) + 8px);
+	corner-shape: squircle;
+	background: rgb(255 255 255 / 0.38);
+	box-shadow:
+		inset 0 0 0 1px rgb(0 0 0 / 0.1),
+		inset 0 1px 0 rgb(0 0 0 / 0.08),
+		inset 0 -10px 22px -10px rgb(60 90 140 / 0.08);
+	opacity: 0;
+	transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1);
+	pointer-events: none;
+}
+
+@supports not (corner-shape: squircle) {
+	.ktab-grid-cell::before {
+		border-radius: calc(var(--shape-card-fallback, 10px) + 8px);
+	}
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.ktab-grid-cell:hover::before {
+		opacity: 1;
+	}
+}
+
+.ktab-grid-cell:has(:focus-visible)::before {
+	opacity: 1;
+}
+
+/* Icon label over wallpaper */
+.ktab-icon-label {
+	display: -webkit-box;
+	width: 100%;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 1;
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 14px;
+	letter-spacing: 0.015em;
+	text-align: center;
+	color: #fff;
+	text-shadow: 0 1px 2px rgb(0 0 0 / 0.72);
+}
