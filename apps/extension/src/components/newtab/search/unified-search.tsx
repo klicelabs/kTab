@@ -134,17 +134,36 @@ export const UnifiedSearch = forwardRef<
 	const focusVersionRef = useRef(0);
 	const phaseRef = useRef(phase);
 	phaseRef.current = phase;
-	// Recede the home content while Search is present — including its exit, so
-	// the page never snaps sharp under a panel that is still fading. Removing
-	// the attribute on unmount lets the base transition return it to rest.
-	useEffect(() => {
-		if (!present) return;
+	// Recede the home content while Search is open. A layout effect applies the
+	// attribute in the same frame the panel mounts, so the blur never starts a
+	// frame late, and the cleanup starts the return in the same frame the exit
+	// begins — the recession shares the panel's 160ms clock instead of outliving
+	// it. A plain effect applied it after paint, which read as a hitch at the
+	// start and left the page blurred after the panel was gone.
+	useLayoutEffect(() => {
+		if (!open) return;
 		const root = document.documentElement;
 		root.dataset.searchReceding = "";
 		return () => {
 			delete root.dataset.searchReceding;
 		};
-	}, [present]);
+	}, [open]);
+	// The beam writes a CSS variable from a rAF loop for as long as it runs.
+	// Starting it with the entrance put that main-thread work on the same frames
+	// as the page recession; it waits until the morph has landed.
+	const [beamReady, setBeamReady] = useState(false);
+	useEffect(() => {
+		if (!open || reduceMotion) {
+			setBeamReady(false);
+			return;
+		}
+		const timer = window.setTimeout(
+			() => setBeamReady(true),
+			SEARCH_TRANSITION_MS,
+		);
+		return () => window.clearTimeout(timer);
+	}, [open, reduceMotion]);
+	const beamActive = beamReady && open && !reduceMotion;
 	const cancelFocusReturn = useCallback(() => {
 		restoreFocusRef.current = false;
 		focusVersionRef.current += 1;
@@ -669,7 +688,7 @@ export const UnifiedSearch = forwardRef<
 							brightness={1.6}
 							glowSize={1.1}
 							duration={6}
-							active={present && !reduceMotion}
+							active={beamActive}
 							className="ktab-search-beam"
 							// The package clips its layers with `inset(… round R)`,
 							// which is always a circular corner. kTab's field is a

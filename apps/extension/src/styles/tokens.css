@@ -308,9 +308,18 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		--speed-dial-grid-bottom: 80px;
 		/* Search recession. The page keeps its geometry: only the shared frame
 		   wrapper blurs and dims, so opening Search never reads as a zoom-out.
-		   The field itself carries the BorderBeam. */
-		--search-frame-duration: 240ms;
-		--search-frame-blur: 26px;
+		   The field itself carries the BorderBeam.
+
+		   Duration mirrors SEARCH_TRANSITION_MS (use-search-presence.ts): the
+		   panel lives 160ms, so the page must finish receding and return in the
+		   same window. At 240ms the exit kept blurring for 80ms after the panel
+		   was gone, which read as the page stalling on the way back.
+
+		   Blur stays under 20px on purpose: the radius is animated, and every
+		   frame re-convolves a full-viewport layer. 26px nearly doubled that
+		   per-frame cost for a difference the dim already covers. */
+		--search-frame-duration: 160ms;
+		--search-frame-blur: 18px;
 		--search-frame-brightness: 0.92;
 	}
 }
@@ -1888,6 +1897,11 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	min-width: 0;
 	min-height: 0;
 	flex-direction: column;
+	/* The recession is a full-viewport filter. Promote the layer while Home
+	   is still sharp so the first animated frame never pays for a mid-flight
+	   layer promotion; the content underneath is static during the morph, so
+	   the compositor can keep reusing its texture. */
+	will-change: filter;
 	transition: filter var(--search-frame-duration) var(--ease-spring);
 }
 html[data-search-receding] .ktab-search-frame-content {

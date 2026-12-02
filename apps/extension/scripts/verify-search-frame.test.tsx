@@ -62,9 +62,17 @@ test("one wrapper blurs every inner layer while the portaled Search stays sharp"
 	expect(wrapper).toMatch(
 		/filter: blur\(var\(--search-frame-blur\)\)\s*brightness\(var\(--search-frame-brightness\)\)/,
 	);
-	// A literal blur: it no longer derives from a frame inset that Search
-	// stopped applying.
-	expect(tokens).toMatch(/--search-frame-blur:\s*\d+px/);
+	// The recession animates a full-viewport filter, so its radius stays under
+	// 20px (one re-convolution of the page per frame) and its clock matches the
+	// panel's 160ms instead of outliving it.
+	expect(Number(tokens.match(/--search-frame-blur:\s*(\d+)px/)?.[1])).toBeLessThan(
+		20,
+	);
+	expect(tokens).toContain("--search-frame-duration: 160ms");
+	// The layer is promoted before the animation starts, not mid-flight — so
+	// the hint lives on the base rule, not on the receding state.
+	const baseWrapper = block(".ktab-search-frame-content {");
+	expect(baseWrapper).toContain("will-change: filter");
 	expect(tokens).toContain("--search-frame-brightness: 0.92");
 	expect(tokens).toContain("--search-frame-brightness: 0.88");
 	expect(tokens).not.toContain("html::after");
@@ -112,7 +120,7 @@ test("BorderBeam wraps the expanded search field through the package API", () =>
 		"strength={1}",
 		"brightness={1.6}",
 		'theme={resolvedDark ? "dark" : "light"}',
-		"active={present && !reduceMotion}",
+		"active={beamActive}",
 		'className="ktab-search-beam"',
 	]) {
 		expect(unifiedSearch).toContain(prop);
@@ -128,6 +136,10 @@ test("BorderBeam wraps the expanded search field through the package API", () =>
 	expect(tokens).toMatch(
 		/\.ktab-search-beam \{\s*width: 100%;\s*overflow: hidden;\s*corner-shape: squircle;/,
 	);
+	// The beam runs a rAF loop that rewrites a CSS variable, so it starts only
+	// after the 160ms morph lands — never during the entrance.
+	expect(unifiedSearch).toContain("() => setBeamReady(true)");
+	expect(unifiedSearch).toContain("SEARCH_TRANSITION_MS,");
 	// Reduced motion turns the beam off instead of leaving it orbiting.
 	expect(unifiedSearch).toContain("useReducedMotion");
 });
