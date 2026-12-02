@@ -165,11 +165,11 @@ export function toolbarControlLiquid(active: boolean): string {
  *
  * The active FACE belongs to the Tabs indicator (see folder-tabs.tsx): the
  * trigger stays transparent so the pill can slide between tabs. This helper
- * only owns the active ink — the design system's navigation selection
- * foreground — plus the ink-derived Flat wash for hover and press, which
- * keeps real contrast against the toolbar panel in both themes (a
- * face-control wash is byte-identical to face-panel in Dark and painted
- * nothing).
+ * only owns the active ink — the strong Flat ink, because the indicator is a
+ * neutral wash now, not a blue selection — plus the ink-derived Flat wash for
+ * hover and press, which keeps real contrast against the toolbar panel in both
+ * themes (a face-control wash is byte-identical to face-panel in Dark and
+ * painted nothing).
  *
  * Toolbar controls carry no elevation shadow anywhere (group shell, tabs,
  * standalone buttons): face wash only. Imported face recipes that bundle a
@@ -177,7 +177,7 @@ export function toolbarControlLiquid(active: boolean): string {
  */
 export function toolbarControlClassic(active: boolean): string {
 	if (active) {
-		return `${TOOLBAR.controlHeight} ${TOOLBAR.radius} ${TOOLBAR.transition} text-[var(--ktab-nav-selection-foreground)] hover:bg-transparent active:bg-transparent`;
+		return `${TOOLBAR.controlHeight} ${TOOLBAR.radius} ${TOOLBAR.transition} text-flat-ink hover:bg-transparent active:bg-transparent`;
 	}
 	return `${TOOLBAR.controlHeight} ${TOOLBAR.radius} ${TOOLBAR.transition} text-flat-ink hover:bg-[var(--flat-wash-hover)] active:bg-[var(--flat-wash-press)]`;
 }

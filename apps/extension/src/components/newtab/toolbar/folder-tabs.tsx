@@ -565,11 +565,13 @@ function FolderTab({
 	const indicatorClass = cn(
 		"pointer-events-none",
 		// Active tab keeps its face wash for hierarchy, but like every other
-		// toolbar control it carries no elevation shadow. Flat uses the
-		// navigation selection so the pill can never equal the shell face.
+		// toolbar control it carries no elevation shadow. Both materials use a
+		// neutral ink wash — never the accent blue, which read as a second
+		// primary action next to the shell. Flat uses the stronger press wash
+		// so selection still outranks the lighter hover wash.
 		isLiquid
 			? "bg-foreground/10"
-			: "bg-[var(--ktab-nav-selection)] shadow-none",
+			: "bg-[var(--flat-wash-press)] shadow-none",
 		nestActive &&
 			(isLiquid ? "ring-1 ring-foreground/30" : "ring-1 ring-flat-edge-strong"),
 	);

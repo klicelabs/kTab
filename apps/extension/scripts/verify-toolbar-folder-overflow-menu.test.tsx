@@ -216,27 +216,28 @@ test("the menu inset keeps its original panel-minus-control padding in every tie
 	}).toEqual({ discreet: 4, soft: 6, rounded: 8 });
 });
 
-test("flat toolbar marks the active tab with the navigation selection", () => {
+test("flat toolbar marks the active tab with a neutral selection wash", () => {
 	// face-control and face-panel are byte-identical in Dark (#282828 →
 	// #252525), so an active tab painted with the control face disappeared
 	// into the shell. The Tabs indicator now owns the pill and paints it with
-	// the design system's navigation selection; the trigger keeps only ink so
-	// the pill can slide between tabs.
-	expect(toolbarControlClassic(true)).toContain(
-		"--ktab-nav-selection-foreground",
-	);
+	// the design system's neutral ink wash (never the accent blue, which read
+	// as a second primary action); the trigger keeps only ink so the pill can
+	// slide between tabs.
+	expect(toolbarControlClassic(true)).toContain("text-flat-ink");
 	expect(toolbarControlClassic(true)).not.toContain("face-control");
+	expect(toolbarControlClassic(true)).not.toContain("--ktab-nav-selection");
 	expect(toolbarControlClassic(true)).toContain("hover:bg-transparent");
 	// Hover/press must contrast with the shell in both themes: the wash is
 	// derived from the ink, never from a surface tone that can equal the panel.
 	expect(toolbarControlClassic(false)).toContain("--flat-wash-hover");
 	expect(toolbarControlClassic(false)).toContain("--flat-wash-press");
 	expect(toolbarControlClassic(false)).not.toContain("flat-sunken-raised");
-	expect(tabsSource).toContain("bg-[var(--ktab-nav-selection)] shadow-none");
+	expect(tabsSource).toContain("bg-[var(--flat-wash-press)] shadow-none");
+	expect(tabsSource).not.toContain("bg-[var(--ktab-nav-selection)]");
 	expect(uiGlobals).toContain("--flat-wash-hover:");
 	expect(uiGlobals).toContain("--flat-wash-press:");
 	// The sliding indicator must resolve to the same selection paint.
-	expect(tabsSource).toContain('"bg-[var(--ktab-nav-selection)] shadow-none"');
+	expect(tabsSource).toContain('"bg-[var(--flat-wash-press)] shadow-none"');
 });
 
 // ---- Rendered behaviour --------------------------------------------------
