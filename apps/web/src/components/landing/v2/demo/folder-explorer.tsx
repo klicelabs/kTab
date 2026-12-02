@@ -102,13 +102,12 @@ export function FolderExplorer() {
 	return (
 		<div className="v2-explorer">
 			<div className="v2-explorer-bar">
-				<div className="v2-explorer-tabs" role="tablist" aria-label="Folders">
+				<div className="v2-explorer-tabs">
 					{FOLDERS.map((item) => (
 						<button
 							key={item.id}
 							type="button"
-							role="tab"
-							aria-selected={item.id === folderId}
+							aria-pressed={item.id === folderId}
 							onClick={() => setFolderId(item.id)}
 							className="v2-explorer-tab"
 							data-active={item.id === folderId ? "true" : undefined}
