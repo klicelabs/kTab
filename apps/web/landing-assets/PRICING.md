@@ -1,10 +1,10 @@
 # PRICING.md — Free / Plus / Pro
 
-Grounded in `docs/PRODUCT.md` (C1–C8 shipped, I1–I5 planned) and `docs/DECISIONS.md` (D1 backend pending, D3 billing pending). No prices, no accounts, no payments and no entitlement system exist today. Plus and Pro describe direction only.
+Grounded in `docs/PRODUCT.md` (C1–C8 shipped, I1–I5 planned) and `docs/DECISIONS.md` (D1 backend pending, D3 billing pending). No accounts, payments or entitlement system exist today. Plus and Pro describe direction only; their prices are illustrative and clearly labelled.
 
 | | Free | Plus | Pro |
 |---|---|---|---|
-| **Price** | `$0` — available now | `Coming soon` | `Coming soon` |
+| **Price** | `$0` — available now | `$8 / month` — illustrative | `$16 / month` — illustrative |
 | **Positioning** | Everything kTab does today, on your device. | Your space, everywhere you work. | An assistant layer that suggests, never acts. |
 | **CTA** | `Install kTab` (browser-aware) | `See what's coming` | `See what's coming` |
 | **Link** | GitHub install instructions | `/whats-new` | `/whats-new` |
@@ -36,8 +36,7 @@ Grounded in `docs/PRODUCT.md` (C1–C8 shipped, I1–I5 planned) and `docs/DECIS
 
 ## Rules for the designer
 
-- Do not show a price for Plus or Pro, and do not show a "free trial" or checkout affordance for them.
+- Plus and Pro may show an illustrative price, always paired with `planned` in the tier and the billing note below the grid. Never show a trial or a checkout affordance for them.
 - Every future capability carries a visible `Coming soon` marker; do not bury it in a footnote.
-- The existing "Show planned plans" switch may stay only if it defaults to showing the honest labels. Never use it to hide the fact that billing does not exist.
 - One neutral CTA grammar throughout: flat, dark in dark mode, black in light mode, no blue, no shadow, `scale(0.95)` press.
-- Fine print under the grid: "Free is available now. Plus and Pro are planned — no prices, accounts or payments exist today."
+- Fine print under the grid: "Free is available now. Plus and Pro prices are illustrative — billing is not active, and no accounts, checkout or payments exist today."
