@@ -1,0 +1,13 @@
+import { chromium } from "playwright";
+const browser = await chromium.launch({ channel: "chrome" });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+const page = await ctx.newPage();
+await page.goto("http://localhost:3001/", { waitUntil: "networkidle" });
+await page.waitForTimeout(600);
+await page.evaluate(() => window.scrollTo(0, 420));
+await page.waitForTimeout(30);
+const immediate = await page.evaluate(() => getComputedStyle(document.querySelector('nav[aria-label="Main"]')).height);
+await page.waitForTimeout(400);
+const settled = await page.evaluate(() => getComputedStyle(document.querySelector('nav[aria-label="Main"]')).height);
+console.log({ immediate, settled });
+await browser.close();
