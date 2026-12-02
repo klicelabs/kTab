@@ -15,66 +15,74 @@ type Panel = {
 	fit: "cover" | "contain";
 };
 
-/** Seven real captures. The track is a native scroll-snap
- *  row: momentum belongs to the browser, each caption sits with its panel,
- *  and the only controls are a quiet pair of steps below the row. Captions
- *  describe a moment of use; the mechanics are told by the sections above. */
+/** Eight real captures. The track is a native scroll-snap row: momentum
+ *  belongs to the browser, each caption sits with its panel, and the only
+ *  controls are a quiet pair of steps below the row. Captions name a moment
+ *  of use; the mechanics are told by the sections above. */
 const panels: Panel[] = [
 	{
 		caption: "The first open",
-		src: "/landing/assets/joao/main-page.png",
-		alt: "The kTab start page with a large clock, app icons, widgets and page cards over a dark wallpaper.",
-		width: 1891,
-		height: 877,
+		src: "/landing/assets/joao/new-hero-photo.webp",
+		alt: "The kTab start page over a dark Golden Gate wallpaper, with the folder bar, clock, search field, widgets and page cards.",
+		width: 1477,
+		height: 940,
 		fit: "cover",
 	},
 	{
 		caption: "Folder by folder",
-		src: "/landing/assets/joao/subfolders.png",
-		alt: "Nested kTab folders with their saved page cards inside.",
-		width: 436,
-		height: 192,
+		src: "/landing/assets/joao/card-folder.webp",
+		alt: "A kTab folder in card mode, its pages held inside one place.",
+		width: 454,
+		height: 401,
 		fit: "contain",
 	},
 	{
-		caption: "The capture does the remembering",
-		src: "/landing/assets/joao/cards-strip.png",
-		alt: "A row of kTab page cards showing live captures of saved websites.",
-		width: 1530,
-		height: 153,
+		caption: "Cards you recognise at a glance",
+		src: "/landing/assets/joao/card-mode.webp",
+		alt: "Page cards in card mode, each showing a live capture of its site.",
+		width: 1363,
+		height: 839,
 		fit: "contain",
 	},
 	{
-		caption: "Say the first letters",
-		src: "/landing/assets/joao/clock-search.png",
+		caption: "Search starts with a few letters",
+		src: "/landing/assets/joao/tab-to-search.webp",
 		alt: "The kTab clock above a frosted search field with a saved page suggestion.",
-		width: 770,
-		height: 270,
+		width: 733,
+		height: 218,
 		fit: "contain",
 	},
 	{
 		caption: "A glance, then back to work",
-		src: "/landing/assets/joao/widgets.png",
-		alt: "kTab widgets showing weather, music playback, market quotes and a habit grid.",
-		width: 787,
-		height: 217,
+		src: "/landing/assets/joao/wt-exp-wgt.webp",
+		alt: "The kTab weather widget expanded, with today's temperature and a five-day forecast.",
+		width: 616,
+		height: 574,
 		fit: "contain",
 	},
 	{
-		caption: "Every switch, in reach",
-		src: "/landing/assets/joao/settings-panel.png",
+		caption: "Every setting, in reach",
+		src: "/landing/assets/joao/setting-new.webp",
 		alt: "The kTab settings panel with General, Appearance, Wallpaper, Widgets, Search and Bookmarks panes.",
-		width: 1889,
-		height: 878,
+		width: 1148,
+		height: 823,
 		fit: "cover",
 	},
 	{
-		caption: "Filed on the way out",
-		src: "/landing/assets/joao/save-website.png",
+		caption: "Save the page you are on",
+		src: "/landing/assets/joao/save-website.webp",
 		alt: "The kTab save panel over a website, with a folder picker and a Save page button.",
 		width: 583,
 		height: 468,
 		fit: "contain",
+	},
+	{
+		caption: "Switch tabs with Alt+Q",
+		src: "/landing/assets/joao/switch-tabs.webp",
+		alt: "The kTab open-tab switcher listing every open tab.",
+		width: 1887,
+		height: 865,
+		fit: "cover",
 	},
 ];
 
@@ -110,7 +118,7 @@ export function StoryPanels() {
 	return (
 		<section
 			id="details"
-			className="landing-section landing-tile-dark relative isolate overflow-hidden"
+			className="landing-section landing-tile-soft relative isolate overflow-hidden"
 			aria-labelledby="details-title"
 		>
 			<div className="container">
@@ -118,13 +126,13 @@ export function StoryPanels() {
 					<h2 id="details-title" className="landing-title">
 						The little details add up.
 					</h2>
-					<p className="landing-body-copy mt-5">
+					<p className="landing-body-copy mt-[var(--landing-space-md)]">
 						A start page should help you settle in, not ask for attention. The
 						useful things stay close; everything else stays out of the way.
 					</p>
 					<a
 						href="/#feature-modern-teams"
-						className="mt-6 inline-flex min-h-11 items-center gap-2 font-medium text-foreground text-sm underline underline-offset-4"
+						className="mt-[var(--landing-space-md)] inline-flex min-h-11 items-center gap-2 font-medium text-foreground text-sm underline underline-offset-4"
 					>
 						See the product <ArrowRight aria-hidden className="size-4" />
 					</a>
@@ -136,7 +144,7 @@ export function StoryPanels() {
 					ref={trackRef}
 					onScroll={onScroll}
 					aria-label="Product details"
-					className="landing-story-track scrollbar-none flex gap-6 overflow-x-auto pb-4"
+					className="landing-story-track scrollbar-none flex gap-[var(--landing-space-md)] overflow-x-auto pb-[var(--landing-space-sm)]"
 				>
 					{panels.map((panel) => (
 						<article
@@ -144,7 +152,7 @@ export function StoryPanels() {
 							data-panel
 							className="landing-story-panel w-[88vw] shrink-0 sm:w-[78vw] lg:w-[64vw] xl:w-[56vw] xl:max-w-[860px]"
 						>
-							<div className="flex h-[clamp(200px,34vw,500px)] items-center justify-center overflow-hidden rounded-[18px]">
+							<div className="landing-media flex h-[clamp(200px,34vw,500px)] items-center justify-center overflow-hidden">
 								<LandingImage
 									src={panel.src}
 									alt={panel.alt}
@@ -159,8 +167,8 @@ export function StoryPanels() {
 									}
 								/>
 							</div>
-							<div className="flex items-baseline justify-between gap-6 pt-5">
-								<h3 className="landing-card-title text-white">
+							<div className="flex items-baseline justify-between gap-[var(--landing-space-md)] pt-[var(--landing-space-md)]">
+								<h3 className="landing-card-title text-foreground">
 									{panel.caption}
 								</h3>
 							</div>
@@ -169,14 +177,14 @@ export function StoryPanels() {
 				</section>
 
 				{/* The controls live below the row, never over the imagery. */}
-				<div className="container mt-8 flex items-center gap-4">
-					<div className="flex gap-2">
+				<div className="container mt-[var(--landing-space-lg)] flex items-center gap-[var(--landing-space-sm)]">
+					<div className="flex gap-[var(--landing-space-2xs)]">
 						<button
 							type="button"
 							onClick={() => slide(-1)}
 							disabled={active === 0}
 							aria-label="Previous panel"
-							className="flex size-11 items-center justify-center rounded-full border border-white/20 text-white transition-[opacity,border-color] duration-[160ms] ease-[var(--ease-out-expo)] hover:border-white/50 disabled:opacity-30 motion-reduce:transition-none"
+							className="flex size-11 items-center justify-center rounded-full border border-foreground/20 text-foreground transition-[opacity,border-color] duration-[160ms] ease-[var(--ease-out-expo)] hover:border-foreground/50 disabled:opacity-30 motion-reduce:transition-none"
 						>
 							<ArrowLeft className="size-5" />
 						</button>
@@ -185,14 +193,13 @@ export function StoryPanels() {
 							onClick={() => slide(1)}
 							disabled={active === panels.length - 1}
 							aria-label="Next panel"
-							className="flex size-11 items-center justify-center rounded-full border border-white/20 text-white transition-[opacity,border-color] duration-[160ms] ease-[var(--ease-out-expo)] hover:border-white/50 disabled:opacity-30 motion-reduce:transition-none"
+							className="flex size-11 items-center justify-center rounded-full border border-foreground/20 text-foreground transition-[opacity,border-color] duration-[160ms] ease-[var(--ease-out-expo)] hover:border-foreground/50 disabled:opacity-30 motion-reduce:transition-none"
 						>
 							<ArrowRight className="size-5" />
 						</button>
 					</div>
-					<span className="landing-utility-copy text-white/60 tabular-nums">
-						{String(active + 1).padStart(2, "0")} /{" "}
-						{String(panels.length).padStart(2, "0")}
+					<span className="landing-utility-copy text-muted-foreground tabular-nums">
+						{`${String(active + 1).padStart(2, "0")} / ${String(panels.length).padStart(2, "0")}`}
 					</span>
 				</div>
 			</div>

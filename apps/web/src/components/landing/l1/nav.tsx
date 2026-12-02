@@ -6,16 +6,21 @@ import { Menu, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
-import { InstallCtaLink } from "./install-cta";
+import { InstallCtaLink, NavCtaLink } from "./install-cta";
 
 /**
- * The landing navigation is one node in two states. At the top of the page it
- * is the wide, transparent bar that sits inside the hero frame; scrolled, the
- * same bar becomes a slim frosted capsule fixed to the viewport. The node
- * never remounts, so there is one navigation landmark, one focus order and the
- * active link survives the morph.
+ * The landing navigation is one surface in two states. At the top of the page
+ * it is the wide, transparent bar that sits over the hero; scrolled, the same
+ * surface contracts into a slim frosted capsule. Only the surface's width and
+ * height animate. Its two content layers crossfade in place, so no label is
+ * ever re-laid-out, squeezed or re-letter-spaced during the morph.
+ *
+ * Both layers stay mounted, so the node never remounts: one navigation
+ * landmark, one focus order and the active link survive the transition. The
+ * inactive layer is inert, which keeps its duplicate links out of the focus
+ * order and the accessibility tree.
  */
 const NAV_ITEMS = [
 	{ label: "What's New", href: "/whats-new" },
@@ -24,28 +29,17 @@ const NAV_ITEMS = [
 	{ label: "FAQ", href: "/faq" },
 ] as const;
 
-/** Scroll distance that docks the pill, with a dead zone against flicker. */
+/** Scroll distance that docks the capsule, with a dead zone against flicker. */
 const DOCK_ENTER = 44;
 const DOCK_EXIT = 24;
 
-/*
- * Width and height are the one layout exception here: the bar must reflow its
- * text into an intrinsic-width capsule, and a transform scale would also
- * scale the wordmark and the 1px rim. A CSS transition keeps the motion
- * retargetable when the threshold is crossed twice.
- *
- * Durations are the codebase's named steps: 260ms = DURATION.panel for the
- * dock, 220ms = DURATION.navigation for the undock. The morph uses the
- * on-screen movement curve; opacity uses the entrance/exit curve.
- */
-const UNDOCK_MORPH =
-	"transition-[max-width,height,padding-left,padding-right] duration-[220ms] ease-[var(--ease-out-expo)] motion-reduce:transition-none";
-const DOCK_MORPH =
-	"transition-[max-width,height,padding-left,padding-right] duration-[260ms] ease-[var(--ease-out-expo)] motion-reduce:transition-none";
-const DOCK_CONTENT =
-	"transition-[gap] duration-[220ms] delay-[40ms] ease-[var(--ease-out-expo)] motion-reduce:transition-none";
-const UNDOCK_CONTENT =
-	"transition-[gap] duration-[220ms] ease-[var(--ease-out-expo)] motion-reduce:transition-none";
+/** The surface contracts over a long expo; the contents swap inside it. */
+const SURFACE_FADE =
+	"transition-opacity duration-[200ms] ease-[var(--ease-out-expo)] motion-reduce:transition-none";
+const LAYER_IN =
+	"pointer-events-auto opacity-100 delay-[120ms] duration-[220ms] ease-[var(--ease-out-expo)] motion-reduce:transition-none";
+const LAYER_OUT =
+	"pointer-events-none opacity-0 duration-[140ms] ease-[var(--ease-out-expo)] motion-reduce:transition-none";
 
 /**
  * The kTab lockup: the symbol sits directly on the navbar, with no plate or
@@ -84,12 +78,50 @@ export function LandingNavSpacer() {
 	return <div aria-hidden className="h-[76px] md:h-[84px]" />;
 }
 
+function WordmarkLink({ pathname }: { pathname: string }) {
+	return (
+		<Link
+			href="/"
+			aria-label="kTab home"
+			aria-current={pathname === "/" ? "page" : undefined}
+			className="flex shrink-0 items-center text-foreground"
+		>
+			<Wordmark />
+		</Link>
+	);
+}
+
+function MenuButton({
+	open,
+	onClick,
+	buttonRef,
+}: {
+	open: boolean;
+	onClick: () => void;
+	buttonRef: RefObject<HTMLButtonElement | null>;
+}) {
+	return (
+		<button
+			ref={buttonRef}
+			type="button"
+			aria-expanded={open}
+			aria-controls="l1-mobile-menu"
+			aria-label={open ? "Close menu" : "Open menu"}
+			onClick={onClick}
+			className="flex size-9 items-center justify-center rounded-[var(--landing-radius-chrome)] text-foreground md:hidden"
+		>
+			{open ? <X className="size-6" /> : <Menu className="size-6" />}
+		</button>
+	);
+}
+
 export function LandingNav() {
 	const pathname = usePathname();
 	const [menuOpen, setMenuOpen] = useState(false);
 	const [docked, setDocked] = useState(false);
 	const reduceMotion = useReducedMotion();
-	const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+	const expandedMenuButtonRef = useRef<HTMLButtonElement | null>(null);
+	const dockedMenuButtonRef = useRef<HTMLButtonElement | null>(null);
 
 	// Dock once the page has scrolled past the bar, with a dead zone so the
 	// state does not flicker while the page settles around the threshold.
@@ -114,67 +146,51 @@ export function LandingNav() {
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key === "Escape") {
 				setMenuOpen(false);
-				menuButtonRef.current?.focus();
+				const activeButton = docked
+					? dockedMenuButtonRef
+					: expandedMenuButtonRef;
+				activeButton.current?.focus();
 			}
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [menuOpen]);
+	}, [menuOpen, docked]);
+
+	const toggleMenu = () => setMenuOpen((open) => !open);
 
 	return (
-		<header
-			className={cn(
-				"pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center",
-				docked ? "px-5 pt-5" : "px-2.5 pt-2.5 lg:px-4 lg:pt-4",
-			)}
-		>
+		<header className="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center px-2.5 pt-2.5 lg:px-4 lg:pt-4">
 			<nav
 				aria-label="Main"
-				className={cn(
-					"pointer-events-auto relative mx-auto flex w-full items-center justify-between gap-x-10",
-					docked ? DOCK_MORPH : UNDOCK_MORPH,
-					docked
-						? "h-12 max-w-[168px] gap-x-0 px-3 md:max-w-[533px]"
-						: "h-[76px] max-w-7xl px-6 py-5 md:h-[84px] md:px-8 md:py-6",
-				)}
+				data-docked={docked}
+				className="landing-nav-surface pointer-events-auto relative mx-auto flex items-center justify-center rounded-full"
 			>
-				{/* The docked surface: a mostly opaque frost, not a refractive
-				    glass. It carries the capsule, the 1px rim and one soft shadow,
-				    and fades in as the bar morphs into its shape. The CTA itself
-				    carries no shadow. */}
+				{/* The capsule frost. It fades in under the expanding content and
+				    carries the 1px rim; the CTA itself stays flat. */}
 				<span
 					aria-hidden
 					className={cn(
-						"pointer-events-none absolute inset-0 rounded-full bg-white/85 shadow-[0_16px_40px_-18px_rgb(0_0_0/0.3)] ring-1 ring-black/8 transition-opacity motion-reduce:transition-none dark:bg-[#121212]/85 dark:shadow-[0_18px_44px_-18px_rgb(0_0_0/0.8)] dark:ring-white/12",
+						"pointer-events-none absolute inset-0 rounded-full bg-white/85 shadow-[0_16px_40px_-18px_rgb(0_0_0/0.3)] ring-1 ring-black/8 dark:bg-[#121212]/85 dark:shadow-[0_18px_44px_-18px_rgb(0_0_0/0.8)] dark:ring-white/12",
+						SURFACE_FADE,
 						docked
-							? "opacity-100 backdrop-blur-xl duration-[260ms] ease-[var(--ease-out-expo)]"
-							: "opacity-0 duration-[220ms] ease-[var(--ease-out-expo)]",
+							? "opacity-100 backdrop-blur-xl"
+							: "opacity-0 backdrop-blur-none",
 					)}
 				/>
 
+				{/* Expanded: the wide bar that sits over the hero. */}
 				<div
+					inert={docked}
 					className={cn(
-						"relative z-10 flex w-full items-center justify-between text-foreground",
-						docked
-							? cn("gap-x-6", DOCK_CONTENT)
-							: cn("gap-x-10", UNDOCK_CONTENT),
+						"absolute inset-0 flex items-center justify-between overflow-hidden rounded-full px-6 md:px-8",
+						"text-foreground",
+						SURFACE_FADE,
+						docked ? LAYER_OUT : LAYER_IN,
 					)}
 				>
-					<Link
-						href="/"
-						aria-label="kTab home"
-						aria-current={pathname === "/" ? "page" : undefined}
-						className="flex shrink-0 items-center text-foreground"
-					>
-						<Wordmark />
-					</Link>
+					<WordmarkLink pathname={pathname} />
 
-					<div
-						className={cn(
-							"hidden shrink-0 items-center md:flex",
-							docked ? cn("gap-1", DOCK_CONTENT) : cn("gap-8", UNDOCK_CONTENT),
-						)}
-					>
+					<div className="hidden items-center gap-8 md:flex">
 						{NAV_ITEMS.map((item) => {
 							const state = navItemState(pathname, item.href);
 							return (
@@ -183,25 +199,59 @@ export function LandingNav() {
 									href={item.href}
 									aria-current={state.current}
 									className={cn(
-										"relative transition-[padding,color] duration-[220ms] ease-[var(--ease-out-expo)] motion-reduce:transition-none",
-										docked
-											? cn(
-													"px-3 py-1.5 font-medium text-[13.5px]",
-													"delay-[40ms]",
-													state.active
-														? "text-foreground"
-														: "text-foreground/64 hover:text-foreground",
-												)
-											: cn(
-													"text-sm hover:opacity-70",
-													state.active
-														? "font-medium text-foreground"
-														: "text-foreground/80",
-												),
+										"text-sm transition-opacity duration-[160ms] ease-[var(--ease-out-expo)] hover:opacity-70 motion-reduce:transition-none",
+										state.active
+											? "font-medium text-foreground"
+											: "text-foreground/80",
 									)}
 								>
 									{item.label}
-									{docked && state.active ? (
+								</Link>
+							);
+						})}
+					</div>
+
+					<div className="flex shrink-0 items-center gap-2">
+						<div className="hidden md:block">
+							<NavCtaLink />
+						</div>
+						<MenuButton
+							open={menuOpen}
+							onClick={toggleMenu}
+							buttonRef={expandedMenuButtonRef}
+						/>
+					</div>
+				</div>
+
+				{/* Compact: the docked capsule. Same objects, tighter step. */}
+				<div
+					inert={!docked}
+					className={cn(
+						"absolute inset-0 flex items-center justify-between overflow-hidden rounded-full px-3 md:px-4",
+						"text-foreground",
+						SURFACE_FADE,
+						docked ? LAYER_IN : LAYER_OUT,
+					)}
+				>
+					<WordmarkLink pathname={pathname} />
+
+					<div className="hidden items-center gap-0.5 md:flex">
+						{NAV_ITEMS.map((item) => {
+							const state = navItemState(pathname, item.href);
+							return (
+								<Link
+									key={item.href}
+									href={item.href}
+									aria-current={state.current}
+									className={cn(
+										"relative rounded-full px-3 py-1.5 font-medium text-[13.5px] transition-colors duration-[160ms] ease-[var(--ease-out-expo)] motion-reduce:transition-none",
+										state.active
+											? "text-foreground"
+											: "text-foreground/64 hover:text-foreground",
+									)}
+								>
+									{item.label}
+									{state.active ? (
 										<span
 											aria-hidden
 											className="absolute bottom-0.5 left-1/2 size-1 -translate-x-1/2 rounded-full bg-foreground"
@@ -212,25 +262,15 @@ export function LandingNav() {
 						})}
 					</div>
 
-					<div className="flex shrink-0 items-center">
+					<div className="flex shrink-0 items-center gap-1">
 						<div className="hidden md:block">
-							<InstallCtaLink />
+							<NavCtaLink />
 						</div>
-						<button
-							ref={menuButtonRef}
-							type="button"
-							aria-expanded={menuOpen}
-							aria-controls="l1-mobile-menu"
-							aria-label={menuOpen ? "Close menu" : "Open menu"}
-							onClick={() => setMenuOpen((open) => !open)}
-							className="flex size-9 items-center justify-center rounded-md text-foreground md:hidden"
-						>
-							{menuOpen ? (
-								<X className="size-6" />
-							) : (
-								<Menu className="size-6" />
-							)}
-						</button>
+						<MenuButton
+							open={menuOpen}
+							onClick={toggleMenu}
+							buttonRef={dockedMenuButtonRef}
+						/>
 					</div>
 				</div>
 			</nav>
@@ -243,7 +283,7 @@ export function LandingNav() {
 						animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
 						exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
 						transition={{ duration: 0.2, ease: EASE.out }}
-						className="pointer-events-auto absolute inset-x-3 top-18 z-30 flex flex-col gap-1 rounded-2xl border bg-background/95 p-4 shadow-lg backdrop-blur-md"
+						className="pointer-events-auto absolute inset-x-3 top-18 z-30 flex flex-col gap-1 rounded-[var(--landing-radius-chrome)] border bg-background/95 p-4 shadow-lg backdrop-blur-md"
 					>
 						{NAV_ITEMS.map((item) => {
 							const state = navItemState(pathname, item.href);
@@ -254,7 +294,7 @@ export function LandingNav() {
 									aria-current={state.current}
 									onClick={() => setMenuOpen(false)}
 									className={cn(
-										"rounded-md px-3 py-2.5 text-base hover:bg-muted/60",
+										"rounded-[var(--landing-radius-chrome)] px-3 py-2.5 text-base hover:bg-muted/60",
 										state.active
 											? "font-medium text-foreground"
 											: "text-foreground/80",

@@ -59,10 +59,25 @@
 	   blue so white ink holds on it in both themes. */
 	--landing-accent: oklch(0.47 0.17 262.44);
 
-	/* Landing rhythm. One container width, one gutter, one section gap. */
+	/* Landing rhythm. One container width, one gutter, one section gap.
+	   The spacing ladder is the only source of vertical and inner air on
+	   the landing: sections, headings, media, cards and controls all read
+	   from it instead of one-off values. */
 	--landing-container: 76rem;
 	--landing-gutter: clamp(1.25rem, 4vw, 2.5rem);
 	--landing-section-gap: clamp(5rem, 9vw, 8rem);
+	--landing-space-2xs: 0.5rem;
+	--landing-space-xs: 0.75rem;
+	--landing-space-sm: 1rem;
+	--landing-space-md: 1.5rem;
+	--landing-space-lg: 2.5rem;
+	--landing-space-xl: 4rem;
+	--landing-space-2xl: 6rem;
+	--landing-space-3xl: 8rem;
+	/* One radius for every card and every media surface. Pills stay full
+	   capsules; small chrome gets its own compact value. */
+	--landing-radius-media: 24px;
+	--landing-radius-chrome: 12px;
 	--landing-nav-height: 3.5rem;
 	--landing-nav-inset: 1.25rem;
 	/* Ink shadow for text that sits on a photograph, never on a surface. */
@@ -93,7 +108,8 @@
 	--primary: oklch(0.68 0.17 250);
 	--primary-foreground: oklch(1 0 0);
 	--muted: oklch(0.965 0.012 245);
-	--muted-foreground: oklch(0.54 0.015 250);
+	/* 4.95:1 on white: the subtitle grey is its own step, never the title. */
+	--muted-foreground: #717171;
 	--border: oklch(0.91 0.01 245);
 	--input: oklch(0.91 0.01 245);
 	--radius: 0.5rem;
@@ -110,7 +126,7 @@
 	--primary: oklch(0.71 0.16 250);
 	--primary-foreground: oklch(0.15 0.02 250);
 	--muted: oklch(0.26 0.02 250);
-	--muted-foreground: oklch(0.8 0.012 250);
+	--muted-foreground: #a1a1a6;
 	--border: oklch(1 0 0 / 0.16);
 	--input: oklch(1 0 0 / 0.2);
 }
@@ -233,12 +249,6 @@
 .dark .landing-wash-bottom-layer {
 	--bottom-wash-core: 34%;
 	--bottom-wash-mid: 13%;
-}
-
-/* The badge's warm yellow is its one non-neutral note; it is decorative and
-   carries no rating. */
-.landing-badge-star {
-	color: #ffcc00;
 }
 
 /* The L1 footer closes with the giant wordmark, cropped by the frame. It is
@@ -655,15 +665,15 @@ body {
    route. Blue remains only in the signature corner washes; all
    interactive colour is neutral ink. */
 :root {
-	--landing-section-space: 80px;
-	--landing-headline-air: 64px;
-	--landing-image-air: 40px;
+	/* 64px on a phone, ~116px at 1440, capped at 128px. */
+	--landing-section-space: clamp(4rem, 1.5rem + 6.4vw, 8rem);
+	--landing-headline-air: clamp(2.5rem, 1.5rem + 3vw, 4rem);
+	--landing-image-air: clamp(3rem, 1.5rem + 4vw, 5rem);
 }
 
 @media (max-width: 40rem) {
 	:root {
-		--landing-section-space: 48px;
-		--landing-headline-air: 40px;
+		--landing-radius-media: 18px;
 	}
 }
 
@@ -681,25 +691,51 @@ body {
 .landing-tile-parchment {
 	background: #fff;
 	--foreground: #1d1d1f;
-	--muted-foreground: #6e6e73;
+	--muted-foreground: #717171;
+	--landing-tile-surface: #fff;
 }
 
 .landing-tile-parchment {
 	background: #fff;
 }
 
+/* A quiet step between two white tiles: parchment in light, black in dark.
+   The carousel uses it so the gallery is a full-bleed divider in both
+   themes without forcing a black band in light mode. */
+.landing-tile-soft {
+	background: #f5f5f7;
+	--foreground: #1d1d1f;
+	--muted-foreground: #717171;
+	--landing-tile-surface: #f5f5f7;
+}
+
 .landing-tile-dark {
 	background: #000;
 	color: #fff;
 	--foreground: #fff;
-	--muted-foreground: #ccc;
+	--muted-foreground: #a1a1a6;
+	--landing-tile-surface: #000;
 }
 
 .dark .landing-tile-light,
 .dark .landing-tile-parchment {
 	background: #000;
 	--foreground: #f5f5f7;
-	--muted-foreground: #ccc;
+	--muted-foreground: #a1a1a6;
+	--landing-tile-surface: #000;
+}
+
+.dark .landing-tile-soft {
+	background: #000;
+	--foreground: #f5f5f7;
+	--muted-foreground: #a1a1a6;
+	--landing-tile-surface: #000;
+}
+
+/* Every card and media surface shares one radius, and the radius steps
+   down once on a phone. */
+.landing-media {
+	border-radius: var(--landing-radius-media);
 }
 
 .landing-frame-footer {
@@ -814,6 +850,43 @@ body {
 	}
 }
 
+/* The navbar's persistent action: the same destination as the hero, a
+   tighter object that never competes with it. */
+.landing-cta-compact {
+	display: inline-flex;
+	min-height: 36px;
+	align-items: center;
+	justify-content: center;
+	width: fit-content;
+	border-radius: 9999px;
+	background: var(--foreground);
+	color: var(--background);
+	padding-inline: 16px;
+	font-size: 0.8125rem;
+	font-weight: 500;
+	letter-spacing: -0.01em;
+	white-space: nowrap;
+	transition:
+		transform 160ms var(--ease-out-expo),
+		opacity 160ms var(--ease-out-expo);
+}
+
+.landing-cta-compact:active {
+	transform: scale(0.95);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.landing-cta-compact:hover {
+		opacity: 0.88;
+	}
+}
+
+/* On the inverted featured plan the pill flips with the card. */
+.landing-cta-inverse {
+	background: var(--background);
+	color: var(--foreground);
+}
+
 /* The hero shot sits in a bare mockup frame: a single neutral hairline-thick
    border, no fill and no padding. Nothing but the product screenshot lives
    inside it. */
@@ -826,10 +899,46 @@ body {
 }
 
 .landing-plan-price {
-	font-size: 2.25rem;
+	font-size: 3rem;
 	font-weight: 600;
-	line-height: 1.1;
-	letter-spacing: -0.02em;
+	line-height: 1;
+	letter-spacing: -0.03em;
+	font-variant-numeric: tabular-nums;
+}
+
+/* The navbar is one surface that contracts. Only the surface's width and
+   height animate; the two content layers crossfade in place so no label
+   ever reflows. */
+.landing-nav-surface {
+	width: 100%;
+	max-width: 80rem;
+	height: 76px;
+	transition:
+		width 420ms var(--ease-out-expo),
+		height 420ms var(--ease-out-expo);
+}
+
+@media (min-width: 48rem) {
+	.landing-nav-surface {
+		height: 84px;
+	}
+}
+
+.landing-nav-surface[data-docked="true"] {
+	width: 168px;
+	height: 48px;
+}
+
+@media (min-width: 48rem) {
+	.landing-nav-surface[data-docked="true"] {
+		width: 560px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.landing-nav-surface {
+		transition: none;
+	}
 }
 
 /* Wallpaper layers. Both crops come from the committed 1440 /
@@ -969,7 +1078,8 @@ body {
 		transform: none;
 	}
 
-	.landing-cta:active {
+	.landing-cta:active,
+	.landing-cta-compact:active {
 		transform: none;
 	}
 

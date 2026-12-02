@@ -22,9 +22,11 @@ export function LandingEmptyPage({
 			<div className="container">
 				<div className="mx-auto max-w-3xl">
 					<h1 className="landing-title">{title}</h1>
-					<p className="landing-body-copy mt-5 max-w-[58ch]">{description}</p>
+					<p className="landing-body-copy mt-[var(--landing-space-md)] max-w-[58ch]">
+						{description}
+					</p>
 
-					<div className="mt-16 flex flex-col gap-4 border-border/70 border-t pt-10">
+					<div className="mt-[var(--landing-headline-air)] flex flex-col gap-[var(--landing-space-sm)] border-border/70 border-t pt-[var(--landing-space-lg)]">
 						<span className="landing-utility-copy font-medium text-muted-foreground">
 							Coming soon
 						</span>
@@ -38,7 +40,7 @@ export function LandingEmptyPage({
 							href={GITHUB_URL}
 							target="_blank"
 							rel="noreferrer"
-							className="landing-cta mt-2"
+							className="landing-cta mt-[var(--landing-space-2xs)]"
 						>
 							Follow on GitHub <ArrowUpRight aria-hidden className="size-4" />
 						</a>

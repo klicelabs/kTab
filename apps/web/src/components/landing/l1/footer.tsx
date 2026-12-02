@@ -44,7 +44,7 @@ const legal = [
 export function LandingFooter() {
 	return (
 		<footer className="flex flex-col items-center">
-			<div className="container flex flex-col items-center gap-6 py-16">
+			<div className="container flex flex-col items-center gap-[var(--landing-space-md)] py-[var(--landing-space-xl)]">
 				<nav aria-label="Footer">
 					<ul className="landing-caption flex flex-wrap items-center justify-center gap-x-6 gap-y-3 font-medium">
 						{navigation.map((item) =>
@@ -93,7 +93,7 @@ export function LandingFooter() {
 
 			<div
 				aria-hidden
-				className="landing-footer-wordmark mt-10 flex w-full justify-center md:mt-14 lg:mt-20"
+				className="landing-footer-wordmark mt-[var(--landing-space-lg)] flex w-full justify-center md:mt-[var(--landing-space-xl)] lg:mt-[var(--landing-space-2xl)]"
 			>
 				<p className="landing-wordmark whitespace-nowrap">kTab</p>
 			</div>

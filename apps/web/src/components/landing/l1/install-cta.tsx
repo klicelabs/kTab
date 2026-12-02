@@ -32,12 +32,40 @@ export function useBrowserCta() {
 
 	return {
 		browser,
-		label: browser ? `Install kTab for ${BROWSER_NAMES[browser]}` : "Install kTab",
+		label: browser
+			? `Install kTab for ${BROWSER_NAMES[browser]}`
+			: "Install kTab",
 		href: GITHUB_URL,
 	};
 }
 
-/** The flat ink pill used by the nav, hero and the Free plan. */
+/**
+ * The navbar's compact action. It shares the hero's destination but is a
+ * different, browser-neutral object: no brand mark, tighter padding and a
+ * smaller type step, so it reads as the persistent action rather than a
+ * second hero button.
+ */
+export function NavCtaLink({
+	className = "landing-cta-compact",
+	onClick,
+}: {
+	className?: string;
+	onClick?: () => void;
+}) {
+	return (
+		<a
+			href={GITHUB_URL}
+			target="_blank"
+			rel="noreferrer"
+			onClick={onClick}
+			className={className}
+		>
+			Get kTab
+		</a>
+	);
+}
+
+/** The flat ink pill used by the hero and the Free plan. */
 export function InstallCtaLink({
 	className = "landing-cta",
 	onClick,

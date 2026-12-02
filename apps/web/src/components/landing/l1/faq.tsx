@@ -59,12 +59,12 @@ export function FAQ({ headerTag = "h2" }: { headerTag?: "h1" | "h2" }) {
 			{/* The approved blue corner wash stays on this section. */}
 			<SectionWash variant="soft" />
 
-			<div className="container max-w-5xl">
-				<div className="landing-section-head max-w-2xl">
+			<div className="container max-w-[68rem]">
+				<div className="landing-section-head">
 					<Heading id="faq-title" className="landing-title">
 						Questions? We&apos;ve got answers.
 					</Heading>
-					<p className="landing-body-copy mt-5">
+					<p className="landing-body-copy mt-[var(--landing-space-md)]">
 						If something isn&apos;t here,{" "}
 						<a
 							href={GITHUB_ISSUES_URL}
@@ -95,7 +95,7 @@ export function FAQ({ headerTag = "h2" }: { headerTag?: "h1" | "h2" }) {
 										aria-expanded={open}
 										aria-controls={`faq-panel-${index}`}
 										onClick={() => setOpenIndex(open ? null : index)}
-										className="landing-faq-trigger flex w-full items-center justify-between gap-6 py-5 text-left"
+										className="landing-faq-trigger flex w-full items-center justify-between gap-6 py-6 text-left md:py-7"
 									>
 										<span className="landing-card-title text-foreground">
 											{item.question}
@@ -112,7 +112,7 @@ export function FAQ({ headerTag = "h2" }: { headerTag?: "h1" | "h2" }) {
 									className="landing-faq-panel"
 								>
 									<div>
-										<p className="landing-body-copy max-w-[70ch] pb-5">
+										<p className="landing-body-copy max-w-[70ch] pb-6 md:pb-7">
 											{item.answer}
 										</p>
 									</div>

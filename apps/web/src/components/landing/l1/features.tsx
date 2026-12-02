@@ -9,8 +9,8 @@ const items = [
 	{
 		title: "Everything in its place.",
 		description:
-			"Folders keep a week, a project and a reading list one step apart.",
-		image: "/landing/assets/joao/icons-subfolders.png",
+			"Nest a project, a week and a reading list without losing either.",
+		image: "/landing/assets/joao/icons-subfolders.webp",
 		alt: "Two kTab folders with their app icons, one nested inside the other.",
 		width: 286,
 		height: 141,
@@ -18,9 +18,8 @@ const items = [
 	},
 	{
 		title: "One field for everything.",
-		description:
-			"A saved page and a new address answer from the same quiet line.",
-		image: "/landing/assets/joao/tab-to-search.png",
+		description: "Search your saved pages and the web from the same field.",
+		image: "/landing/assets/joao/tab-to-search.webp",
 		alt: "The kTab search field with a saved page selected and a web suggestion below.",
 		width: 733,
 		height: 218,
@@ -29,8 +28,8 @@ const items = [
 	{
 		title: "A corner of the day.",
 		description:
-			"Weather, music and the numbers you follow, held small at the edge.",
-		image: "/landing/assets/joao/widgets.png",
+			"Weather, music and markets, kept small at the edge of the page.",
+		image: "/landing/assets/joao/widgets.webp",
 		alt: "kTab widgets showing weather, music playback, market quotes and a habit grid.",
 		width: 787,
 		height: 217,
@@ -47,25 +46,25 @@ export function Features() {
 			<div className="container">
 				<div className="relative flex items-center justify-center">
 					<DashedLine className="text-muted-foreground" />
-					<span className="landing-utility-copy absolute bg-[var(--foreground)] px-3 font-medium text-background tracking-wide max-md:hidden">
-						CALM BY DEFAULT. LOCAL BY DESIGN.
+					<span className="landing-caption absolute bg-[var(--landing-tile-surface)] px-4 max-md:hidden">
+						Calm by default, local by design.
 					</span>
 				</div>
 
-				<div className="mx-auto mt-10 flex max-w-3xl flex-col items-center gap-5 text-center lg:mt-[var(--landing-headline-air)]">
+				<div className="mx-auto mt-[var(--landing-headline-air)] flex max-w-3xl flex-col items-center text-center">
 					<h2 className="landing-title">A better place to begin.</h2>
-					<p className="landing-body-copy max-w-[58ch] text-balance">
+					<p className="landing-body-copy mt-[var(--landing-space-md)] max-w-[58ch] text-balance">
 						Your browser opens somewhere you want to be. The things you use
 						every day are already there, and nothing else is asking for you.
 					</p>
 				</div>
 
-				<DashedLine className="mt-[var(--landing-image-air)]" />
+				<DashedLine className="mt-[var(--landing-headline-air)]" />
 
-				<div className="grid gap-x-10 gap-y-12 py-10 md:grid-cols-3 md:py-12">
+				<div className="grid gap-x-[var(--landing-space-lg)] gap-y-[var(--landing-space-lg)] py-[var(--landing-space-lg)] md:grid-cols-3 md:py-[var(--landing-space-xl)]">
 					{items.map((item) => (
 						<article key={item.image} className="flex flex-col">
-							<div className="aspect-[2/1] overflow-hidden rounded-[18px]">
+							<div className="landing-media aspect-[2/1] overflow-hidden">
 								<LandingImage
 									src={item.image}
 									alt={item.alt}
@@ -77,10 +76,10 @@ export function Features() {
 								/>
 							</div>
 
-							<h3 className="landing-card-title mt-7 text-balance">
+							<h3 className="landing-card-title mt-[var(--landing-space-md)] text-balance">
 								{item.title}
 							</h3>
-							<p className="landing-body-copy mt-2 max-w-[34ch]">
+							<p className="landing-body-copy mt-[var(--landing-space-2xs)] max-w-[34ch]">
 								{item.description}
 							</p>
 						</article>

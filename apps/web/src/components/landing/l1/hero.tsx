@@ -1,14 +1,11 @@
 "use client";
 
-import Image from "next/image";
+import { Lock } from "lucide-react";
 
 import { InstallCtaLink } from "./install-cta";
 import { LandingImage } from "./landing-image";
 import { LandingNavSpacer } from "./nav";
 import { SectionWash } from "./section-wash";
-
-/** Decorative avatars: no user count or rating is implied. */
-const AVATARS = [1, 2, 3, 4] as const;
 
 /** The browser marks in the support line, in launch order. */
 const SUPPORTED = [
@@ -28,59 +25,33 @@ export function Hero() {
 			<LandingNavSpacer />
 
 			<div className="container flex flex-col items-center">
-				<div className="flex flex-col items-center gap-6 text-center">
-					<div className="inline-flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-full border border-border/60 bg-background/60 py-1 pr-2.5 pl-2.5">
-						<div className="flex items-center -space-x-1" aria-hidden>
-							{AVATARS.map((index) => (
-								<Image
-									key={index}
-									src={`/avatars/${index}.jpg`}
-									alt=""
-									width={24}
-									height={24}
-									className="-ml-1 size-6 rounded-full object-cover ring-1 ring-background"
-								/>
-							))}
-						</div>
-
-						{/* biome-ignore lint/a11y/noSvgWithoutTitle: decorative, no rating is rendered */}
-						<svg
-							aria-hidden
-							viewBox="0 0 60 12"
-							fill="currentColor"
-							shapeRendering="geometricPrecision"
-							className="landing-badge-star h-3 w-[60px] shrink-0"
-						>
-							{[0, 1, 2, 3, 4].map((index) => (
-								<path
-									key={index}
-									transform={`translate(${index * 12} 0)`}
-									d="M6 8.635 9.09 10.5l-.82-3.515L11 4.62l-3.595-.305L6 1 4.595 4.315 1 4.62l2.73 2.365L2.91 10.5z"
-								/>
-							))}
-						</svg>
-
+				{/* One centred column, three deliberate groups: the badge, the
+				    statement, and the action with its support line. */}
+				<div className="flex flex-col items-center text-center">
+					<div className="inline-flex max-w-full items-center justify-center gap-2 rounded-full border border-border/60 bg-background/60 px-3.5 py-1">
+						<Lock aria-hidden className="size-3 text-muted-foreground" />
 						<span className="landing-utility-copy font-medium text-foreground">
-							Free · No account.
+							Free, with no account.
 						</span>
 					</div>
 
-					<h1 id="l1-hero-title" className="landing-hero-title max-w-4xl">
-						<span className="text-foreground">The start page</span>
-						<br />
-						<span className="text-muted-foreground">
-							your browser was missing.
-						</span>
+					<h1
+						id="l1-hero-title"
+						className="landing-hero-title mt-[var(--landing-space-lg)] max-w-4xl text-foreground"
+					>
+						The start page your browser was missing.
 					</h1>
 
-					<p className="landing-body-copy max-w-[56ch] text-balance">
+					<p className="landing-body-copy mt-[var(--landing-space-md)] max-w-[56ch] text-balance">
 						Your links, folders and widgets, ready the moment you open your
-						browser. Everything stays on your device.
+						browser. Your dashboard stays on your device.
 					</p>
 
-					<InstallCtaLink />
+					<div className="mt-[var(--landing-space-lg)]">
+						<InstallCtaLink />
+					</div>
 
-					<div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
+					<div className="mt-[var(--landing-space-sm)] flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
 						<span className="landing-utility-copy text-muted-foreground">
 							Works in
 						</span>
@@ -109,14 +80,14 @@ export function Hero() {
 					</div>
 				</div>
 
-				{/* A bare mockup frame: a neutral border, no fill, no padding.
-				    The only thing inside is the product screenshot. */}
-				<div className="landing-mockup-frame mx-auto mt-[var(--landing-image-air)] w-full max-w-[1100px] overflow-hidden rounded-xl">
+				{/* A bare mockup frame: one neutral border, no fill and no
+				    padding. The only thing inside is the product screenshot. */}
+				<div className="landing-media landing-mockup-frame mx-auto mt-[var(--landing-image-air)] w-full max-w-[1100px] overflow-hidden">
 					<LandingImage
-						src="/landing/assets/joao/main-page-w-glass.png"
-						alt="The kTab start page with a large clock, search field, app icons, glass widgets and real page cards over a dark wallpaper."
-						width={1894}
-						height={883}
+						src="/landing/assets/joao/new-hero-photo.webp"
+						alt="The kTab start page over a dark Golden Gate wallpaper, with the folder bar, clock, search field, widgets and page cards."
+						width={1477}
+						height={940}
 						priority
 						sizes="(max-width: 1220px) 100vw, 1100px"
 						className="landing-hero-shot w-full"

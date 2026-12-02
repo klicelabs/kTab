@@ -10,39 +10,27 @@ type ItemSpec = {
 	alt: string;
 	width: number;
 	height: number;
-	position?: "left" | "center";
 };
 
-/** The original two-row, dashed-line grid is unchanged; only the copy and the
- *  captures are new. Captures are capped at one height so a wide strip and a
- *  tall panel read as one set instead of two scales. */
+/** The original landing1 grid: two items across the top row, three across the
+ *  bottom. Captures are capped at one height so a wide strip and a tall panel
+ *  read as one set instead of two scales. */
 const topItems: ItemSpec[] = [
-	{
-		title: "Your own first screen.",
-		description:
-			"Wallpaper, clock and greeting: chosen once, waiting every morning.",
-		image: "/landing/assets/joao/main-page.png",
-		alt: "The kTab start page with a dark wallpaper, app icons, widgets and page cards.",
-		width: 1891,
-		height: 877,
-	},
 	{
 		title: "A card that shows the site.",
 		description: "Live captures make a page recognisable before you open it.",
-		image: "/landing/assets/joao/cards-strip.png",
-		alt: "A row of kTab page cards showing live captures of saved websites.",
-		width: 1530,
-		height: 153,
-		position: "left",
+		image: "/landing/assets/joao/card-mode.webp",
+		alt: "A kTab folder open in card mode, with live captures on every page card.",
+		width: 1363,
+		height: 839,
 	},
 	{
 		title: "Home, work, reading.",
-		description:
-			"Three spaces, one click apart, each left exactly as you left it.",
-		image: "/landing/assets/joao/switch-tabs.png",
-		alt: "The kTab folder bar with Home, Work and Reading spaces and a new-folder control.",
-		width: 1887,
-		height: 865,
+		description: "Three folders, one click apart, each left as you left it.",
+		image: "/landing/assets/joao/subfolders.webp",
+		alt: "Two kTab folders side by side, each holding its own page cards.",
+		width: 436,
+		height: 192,
 	},
 ];
 
@@ -51,16 +39,15 @@ const bottomItems: ItemSpec[] = [
 		title: "A folder inside a folder.",
 		description:
 			"Drop a second folder in when a subject grows its own branches.",
-		image: "/landing/assets/joao/subfolders.png",
-		alt: "Nested kTab folders with their saved page cards inside.",
-		width: 436,
-		height: 192,
-		position: "left",
+		image: "/landing/assets/joao/card-folder.webp",
+		alt: "A kTab folder open in card mode, its page cards gathered in one place.",
+		width: 454,
+		height: 401,
 	},
 	{
 		title: "Save without leaving.",
 		description: "One gesture files the page where it belongs.",
-		image: "/landing/assets/joao/save-website.png",
+		image: "/landing/assets/joao/save-website.webp",
 		alt: "The kTab save panel over a website, with a folder picker and a Save page button.",
 		width: 583,
 		height: 468,
@@ -68,10 +55,10 @@ const bottomItems: ItemSpec[] = [
 	{
 		title: "Settings that stay here.",
 		description: "Appearance, wallpaper and bookmarks kept on this device.",
-		image: "/landing/assets/joao/settings-panel.png",
+		image: "/landing/assets/joao/setting-new.webp",
 		alt: "The kTab settings panel with General, Appearance, Wallpaper, Widgets, Search and Bookmarks panes.",
-		width: 1889,
-		height: 878,
+		width: 1148,
+		height: 823,
 	},
 ];
 
@@ -91,15 +78,16 @@ export function ResourceAllocation() {
 					Your day, organized from the first page.
 				</h2>
 
-				<div className="mt-[var(--landing-image-air)]">
+				<div className="mt-[var(--landing-headline-air)]">
 					<DashedLine className="container scale-x-105" />
 
-					<div className="container grid max-w-7xl md:grid-cols-3">
+					<div className="container flex max-w-7xl flex-col md:flex-row">
 						{topItems.map((item, index) => (
 							<Item
 								key={item.title}
 								item={item}
 								isLast={index === topItems.length - 1}
+								className="md:flex-1"
 							/>
 						))}
 					</div>
@@ -122,24 +110,33 @@ export function ResourceAllocation() {
 	);
 }
 
-function Item({ item, isLast }: { item: ItemSpec; isLast?: boolean }) {
+function Item({
+	item,
+	isLast,
+	className,
+}: {
+	item: ItemSpec;
+	isLast?: boolean;
+	className?: string;
+}) {
 	return (
 		<div
 			className={cn(
-				"relative flex min-h-[22rem] flex-col justify-between px-0 py-6 md:px-6 md:py-8",
+				"relative flex min-h-[22rem] flex-col justify-between px-0 py-[var(--landing-space-md)] md:px-[var(--landing-space-md)] md:py-[var(--landing-space-lg)]",
+				className,
 			)}
 		>
 			<div className="text-balance">
 				<h3 className="landing-card-title font-semibold text-foreground">
 					{item.title}
 				</h3>
-				<p className="landing-body-copy mt-2 max-w-[38ch]">
+				<p className="landing-body-copy mt-[var(--landing-space-2xs)] max-w-[38ch]">
 					{item.description}
 				</p>
 			</div>
 
 			<div className="mt-[var(--landing-image-air)] w-full">
-				<div className="h-[clamp(180px,20vw,240px)] w-full overflow-hidden">
+				<div className="landing-media h-[clamp(180px,20vw,240px)] w-full overflow-hidden">
 					<LandingImage
 						src={item.image}
 						alt={item.alt}
@@ -147,7 +144,7 @@ function Item({ item, isLast }: { item: ItemSpec; isLast?: boolean }) {
 						height={item.height}
 						sizes="(max-width: 768px) 90vw, 30vw"
 						wrapperClassName="h-full w-full"
-						className={`h-full w-full object-cover ${item.position === "left" ? "object-left" : "object-center"}`}
+						className="h-full w-full object-cover object-center"
 					/>
 				</div>
 			</div>
