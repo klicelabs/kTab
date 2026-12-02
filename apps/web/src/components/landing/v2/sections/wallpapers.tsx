@@ -37,7 +37,7 @@ export function WallpaperSection() {
 					<h2 id="wallpapers-title" className="landing-title mt-5 text-white">
 						Set the tone before you start.
 					</h2>
-					<p className="landing-lede mt-5 max-w-[42ch] text-white/70">
+					<p className="landing-lede mt-5 max-w-[42ch] text-white/80">
 						Pick a scene and let it disappear behind your work. The wallpaper
 						never competes with the page.
 					</p>
