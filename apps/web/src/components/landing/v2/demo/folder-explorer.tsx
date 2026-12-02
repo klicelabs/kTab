@@ -58,7 +58,7 @@ function FolderIcon({ folder }: { folder: DemoFolder }) {
 							<span className="truncate font-medium text-[13px] text-white">
 								{app.name}
 							</span>
-							<span className="truncate text-[11px] text-white/40">
+							<span className="truncate text-[11px] text-white/60">
 								{app.domain}
 							</span>
 						</span>

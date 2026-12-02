@@ -70,7 +70,7 @@ What's New · Blog · Pricing · FAQ · **Get kTab**
 > Find it in a few letters.
 
 **Lede:**
-> Saved pages and the web share one field. Type, recognize, open. No detour through a search engine.
+> Saved pages and the web share one field. Type, recognize, open.
 
 **Supporting note:**
 > Results are ranked as you type, and the page you want is usually the first one.

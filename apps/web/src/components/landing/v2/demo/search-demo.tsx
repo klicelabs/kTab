@@ -87,7 +87,7 @@ export function SearchDemo() {
 									<span className="truncate font-medium text-[14px] text-white">
 										{page.title}
 									</span>
-									<span className="truncate text-[12px] text-white/45">
+									<span className="truncate text-[12px] text-white/60">
 										{page.app.domain} · {page.folder}
 									</span>
 								</span>
@@ -110,11 +110,11 @@ export function SearchDemo() {
 					<span className="min-w-0 flex-1 truncate text-[13px] text-white/70">
 						{query.trim()
 							? `Search the web for “${query.trim()}”`
-							: "Search the web without leaving the page"}
+							: "Search the web"}
 					</span>
 					<ArrowUpRight
 						aria-hidden
-						className="size-3.5 shrink-0 text-white/35"
+						className="size-3.5 shrink-0 text-white/45"
 					/>
 				</div>
 			</div>

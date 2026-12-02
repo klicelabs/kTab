@@ -25,7 +25,7 @@ export function FinalCta() {
 					<InstallCtaLink />
 				</div>
 
-				<ul className="mt-6 flex items-center gap-5 text-[12px] text-white/45">
+				<ul className="mt-6 flex items-center gap-5 text-[12px] text-white/55">
 					{BROWSERS.map((browser) => (
 						<li key={browser} className="flex items-center gap-1.5">
 							{/* biome-ignore lint/performance/noImgElement: bundled brand mark */}
@@ -42,7 +42,7 @@ export function FinalCta() {
 					))}
 				</ul>
 
-				<p className="mt-8 max-w-[52ch] text-[12px] text-white/35 leading-relaxed">
+				<p className="mt-8 max-w-[52ch] text-[12px] text-white/55 leading-relaxed">
 					Free, local, no account. Store listings are not live yet, so the
 					button opens the repository with install instructions.
 				</p>

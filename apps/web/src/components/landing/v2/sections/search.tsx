@@ -13,11 +13,10 @@ export function SearchSection() {
 					<h2 id="search-title" className="landing-title mt-5 text-white">
 						Find it in a few letters.
 					</h2>
-					<p className="landing-lede mt-5 max-w-[38ch] text-white/65">
-						Saved pages and the web share one field. Type, recognize, open. No
-						detour through a search engine.
+					<p className="landing-lede mt-5 max-w-[38ch] text-white/70">
+						Saved pages and the web share one field. Type, recognize, open.
 					</p>
-					<p className="mt-6 max-w-[36ch] text-[14px] text-white/45 leading-relaxed">
+					<p className="mt-6 max-w-[36ch] text-[14px] text-white/55 leading-relaxed">
 						Results are ranked as you type, and the page you want is usually the
 						first one.
 					</p>

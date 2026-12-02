@@ -1240,7 +1240,7 @@ body {
 
 .v2-search-suggestions-label {
 	font-size: 0.75rem;
-	color: rgb(255 255 255 / 0.35);
+	color: rgb(255 255 255 / 0.55);
 	margin-right: 0.25rem;
 }
 
@@ -1272,7 +1272,7 @@ body {
 	font-weight: 500;
 	letter-spacing: 0.03em;
 	text-transform: uppercase;
-	color: rgb(255 255 255 / 0.35);
+	color: rgb(255 255 255 / 0.55);
 }
 
 .v2-search-list {
@@ -1315,7 +1315,7 @@ body {
 .v2-search-enter {
 	margin-left: auto;
 	font-size: 0.75rem;
-	color: rgb(255 255 255 / 0.28);
+	color: rgb(255 255 255 / 0.45);
 }
 
 .v2-search-web {
@@ -1749,7 +1749,7 @@ body {
 	grid-column: 1 / -1;
 	padding-top: 0.5rem;
 	font-size: 0.75rem;
-	color: rgb(255 255 255 / 0.34);
+	color: rgb(255 255 255 / 0.55);
 }
 
 .ktab-stage-overflow {
