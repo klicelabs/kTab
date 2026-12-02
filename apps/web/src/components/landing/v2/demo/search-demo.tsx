@@ -22,7 +22,7 @@ export function SearchDemo() {
 
 	return (
 		<div className="v2-search-demo">
-			<div className="v2-search-field">
+			<div className="v2-search-field ktab-squircle">
 				<Search aria-hidden className="size-4 shrink-0 text-white/50" />
 				<label htmlFor="v2-search" className="sr-only">
 					Search saved pages
@@ -47,7 +47,7 @@ export function SearchDemo() {
 						<X aria-hidden className="size-3.5" />
 					</button>
 				) : (
-					<span className="v2-search-hint">⌘ K</span>
+					<span className="v2-search-hint ktab-squircle">⌘ K</span>
 				)}
 			</div>
 
@@ -65,7 +65,7 @@ export function SearchDemo() {
 				))}
 			</div>
 
-			<div className="v2-search-results" aria-live="polite">
+			<div className="v2-search-results ktab-squircle" aria-live="polite">
 				<p className="v2-search-group">
 					{deferred ? "Saved pages" : "Recently saved"}
 				</p>
@@ -73,8 +73,8 @@ export function SearchDemo() {
 				{results.length ? (
 					<ul className="v2-search-list">
 						{results.map((page) => (
-							<li key={page.id} className="v2-search-row">
-								<span className="v2-search-row-icon">
+							<li key={page.id} className="v2-search-row ktab-squircle">
+								<span className="v2-search-row-icon ktab-squircle">
 									{/* biome-ignore lint/performance/noImgElement: captured favicon */}
 									<img
 										src={page.app.icon}
@@ -104,7 +104,7 @@ export function SearchDemo() {
 				)}
 
 				<div className="v2-search-web">
-					<span className="v2-search-row-icon">
+					<span className="v2-search-row-icon ktab-squircle">
 						<Search aria-hidden className="size-4 text-white/55" />
 					</span>
 					<span className="min-w-0 flex-1 truncate text-[13px] text-white/70">

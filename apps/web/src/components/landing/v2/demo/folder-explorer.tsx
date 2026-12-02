@@ -24,7 +24,7 @@ function FolderIcon({ folder }: { folder: DemoFolder }) {
 		<div className="v2-folder-open">
 			<div className="flex flex-col items-center gap-4">
 				<div
-					className="ktab-icon-folder-tile"
+					className="ktab-icon-folder-tile ktab-squircle"
 					style={{ ["--icon-size" as string]: "clamp(10rem, 16vw, 13rem)" }}
 				>
 					<div className="ktab-icon-folder-grid">
@@ -51,7 +51,7 @@ function FolderIcon({ folder }: { folder: DemoFolder }) {
 			>
 				{folder.items.slice(0, 8).map((app) => (
 					<li key={app.slug} className="v2-folder-open-row">
-						<span className="v2-folder-open-icon">
+						<span className="v2-folder-open-icon ktab-squircle">
 							<Favicon app={app} className="size-[72%] object-contain" />
 						</span>
 						<span className="flex min-w-0 flex-col">
@@ -77,7 +77,7 @@ function FolderCards({ folder }: { folder: DemoFolder }) {
 		<div className="v2-folder-card-grid">
 			{folder.items.slice(0, 6).map((app) => (
 				<div key={app.slug} className="v2-folder-card">
-					<span className="v2-folder-card-thumb">
+					<span className="v2-folder-card-thumb ktab-squircle">
 						{/* biome-ignore lint/performance/noImgElement: real capture */}
 						<img src={app.thumb} alt="" aria-hidden draggable={false} />
 						<span className="ktab-card-footer-fade v2-folder-card-footer">
@@ -100,7 +100,7 @@ export function FolderExplorer() {
 	const folder = FOLDERS.find((item) => item.id === folderId) ?? FOLDERS[0];
 
 	return (
-		<div className="v2-explorer">
+		<div className="v2-explorer ktab-squircle">
 			<div className="v2-explorer-bar">
 				<div className="v2-explorer-tabs">
 					{FOLDERS.map((item) => (
@@ -141,7 +141,7 @@ export function FolderExplorer() {
 				</div>
 			</div>
 
-			<div className="v2-explorer-stage">
+			<div className="v2-explorer-stage ktab-squircle">
 				{/* biome-ignore lint/performance/noImgElement: decorative wallpaper */}
 				<img
 					src="/landing/assets/wallpapers/macos-flow-dark-1920.webp"

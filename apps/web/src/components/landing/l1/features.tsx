@@ -64,7 +64,7 @@ export function Features() {
 				<div className="grid gap-x-[var(--landing-space-lg)] gap-y-[var(--landing-space-lg)] py-[var(--landing-space-lg)] md:grid-cols-3 md:py-[var(--landing-space-xl)]">
 					{items.map((item) => (
 						<article key={item.image} className="flex flex-col">
-							<div className="landing-media aspect-[2/1] overflow-hidden">
+							<div className="landing-media ktab-squircle aspect-[2/1] overflow-hidden">
 								<LandingImage
 									src={item.image}
 									alt={item.alt}

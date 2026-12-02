@@ -152,7 +152,7 @@ export function StoryPanels() {
 							data-panel
 							className="landing-story-panel w-[88vw] shrink-0 sm:w-[78vw] lg:w-[64vw] xl:w-[56vw] xl:max-w-[860px]"
 						>
-							<div className="landing-media flex h-[clamp(200px,34vw,500px)] items-center justify-center overflow-hidden">
+							<div className="landing-media ktab-squircle flex h-[clamp(200px,34vw,500px)] items-center justify-center overflow-hidden">
 								<LandingImage
 									src={panel.src}
 									alt={panel.alt}

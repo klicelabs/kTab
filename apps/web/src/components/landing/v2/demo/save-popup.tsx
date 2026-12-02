@@ -12,7 +12,7 @@ export function SavePopupDemo() {
 	const reduce = useReducedMotion();
 
 	return (
-		<div className="v2-save-demo">
+		<div className="v2-save-demo ktab-squircle">
 			{/* A dimmed page behind the popup, captured from the real product. */}
 			{/* biome-ignore lint/performance/noImgElement: real capture, decorative */}
 			<img
@@ -25,13 +25,13 @@ export function SavePopupDemo() {
 			<div className="v2-save-scrim" />
 
 			<motion.div
-				className="v2-save-popup"
+				className="v2-save-popup ktab-squircle"
 				initial={reduce ? false : { opacity: 0, scale: 0.96, y: 10 }}
 				animate={{ opacity: 1, scale: 1, y: 0 }}
 				transition={{ duration: reduce ? 0 : 0.42, ease: [0.16, 1, 0.3, 1] }}
 			>
 				<div className="v2-save-head">
-					<span className="v2-save-appicon">
+					<span className="v2-save-appicon ktab-squircle">
 						{/* biome-ignore lint/performance/noImgElement: captured favicon */}
 						<img src={APPS.apple.icon} alt="" aria-hidden draggable={false} />
 					</span>
@@ -49,7 +49,7 @@ export function SavePopupDemo() {
 					</button>
 				</div>
 
-				<p className="v2-save-title">MacBook Pro</p>
+				<p className="v2-save-title ktab-squircle">MacBook Pro</p>
 
 				<p className="v2-save-label">Save to folder</p>
 				<div className="v2-save-folders">
@@ -73,7 +73,7 @@ export function SavePopupDemo() {
 				<button
 					type="button"
 					onClick={() => setSaved(true)}
-					className="v2-save-action"
+					className="v2-save-action ktab-squircle"
 					data-saved={saved ? "true" : undefined}
 				>
 					{saved ? (

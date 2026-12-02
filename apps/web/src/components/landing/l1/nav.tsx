@@ -8,6 +8,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type RefObject, useEffect, useRef, useState } from "react";
 
+import { ktabShape } from "@ktab/ui/lib/shapes";
+
 import { KtabSymbol } from "../v2/ktab-symbol";
 import { InstallCtaLink, NavCtaLink } from "./install-cta";
 
@@ -101,7 +103,7 @@ function MenuButton({
 			aria-controls="l1-mobile-menu"
 			aria-label={open ? "Close menu" : "Open menu"}
 			onClick={onClick}
-			className="flex size-9 items-center justify-center rounded-[var(--landing-radius-chrome)] text-foreground md:hidden"
+			className={`flex size-9 items-center justify-center text-foreground md:hidden ${ktabShape("control")}`}
 		>
 			{open ? <X className="size-6" /> : <Menu className="size-6" />}
 		</button>
@@ -276,7 +278,7 @@ export function LandingNav() {
 						animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
 						exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
 						transition={{ duration: 0.2, ease: EASE.out }}
-						className="pointer-events-auto absolute inset-x-3 top-18 z-30 flex flex-col gap-1 rounded-[var(--landing-radius-chrome)] border bg-background/95 p-4 shadow-lg backdrop-blur-md"
+						className={`pointer-events-auto absolute inset-x-3 top-18 z-30 flex flex-col gap-1 border bg-background/95 p-4 shadow-lg backdrop-blur-md ${ktabShape("panel")}`}
 					>
 						{NAV_ITEMS.map((item) => {
 							const state = navItemState(pathname, item.href);
@@ -287,7 +289,7 @@ export function LandingNav() {
 									aria-current={state.current}
 									onClick={() => setMenuOpen(false)}
 									className={cn(
-										"rounded-[var(--landing-radius-chrome)] px-3 py-2.5 text-base hover:bg-muted/60",
+										`${ktabShape("control")} px-3 py-2.5 text-base hover:bg-muted/60`,
 										state.active
 											? "font-medium text-foreground"
 											: "text-foreground/80",

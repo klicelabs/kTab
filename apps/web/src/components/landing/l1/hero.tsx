@@ -82,7 +82,7 @@ export function Hero() {
 
 				{/* A bare mockup frame: one neutral border, no fill and no
 				    padding. The only thing inside is the product screenshot. */}
-				<div className="landing-media landing-mockup-frame mx-auto mt-[var(--landing-image-air)] w-full max-w-[1100px] overflow-hidden">
+				<div className="landing-media ktab-squircle landing-mockup-frame mx-auto mt-[var(--landing-image-air)] w-full max-w-[1100px] overflow-hidden">
 					<LandingImage
 						src="/landing/assets/joao/new-hero-photo.webp"
 						alt="The kTab start page over a dark Golden Gate wallpaper, with the folder bar, clock, search field, widgets and page cards."

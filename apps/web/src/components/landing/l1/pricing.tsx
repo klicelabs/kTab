@@ -94,7 +94,7 @@ export function Pricing({
 							<article
 								key={plan.name}
 								className={cn(
-									"landing-plan landing-media flex h-full flex-col border p-[var(--landing-space-md)]",
+									"landing-plan landing-media ktab-squircle flex h-full flex-col border p-[var(--landing-space-md)]",
 									featured
 										? "border-transparent bg-foreground text-background"
 										: "border-border/70",

@@ -136,7 +136,7 @@ function Item({
 			</div>
 
 			<div className="mt-[var(--landing-image-air)] w-full">
-				<div className="landing-media h-[clamp(180px,20vw,240px)] w-full overflow-hidden">
+				<div className="landing-media ktab-squircle h-[clamp(180px,20vw,240px)] w-full overflow-hidden">
 					<LandingImage
 						src={item.image}
 						alt={item.alt}

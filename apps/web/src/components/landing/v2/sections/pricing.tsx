@@ -73,7 +73,7 @@ export function PricingV2() {
 					{tiers.map((tier) => (
 						<article
 							key={tier.name}
-							className="v2-price-card"
+							className="v2-price-card ktab-squircle"
 							data-featured={tier.cta === "install" ? "true" : undefined}
 						>
 							<div className="flex items-baseline justify-between gap-3">

@@ -33,7 +33,7 @@ export default function TermsPage() {
 							href={GITHUB_URL}
 							target="_blank"
 							rel="noreferrer"
-							className="rounded-sm text-foreground underline decoration-foreground/30 underline-offset-4 transition-colors duration-150 hover:decoration-foreground"
+							className="text-foreground underline decoration-foreground/30 underline-offset-4 transition-colors duration-150 hover:decoration-foreground"
 						>
 							github.com/klicelabs/kTab
 						</a>
@@ -49,7 +49,7 @@ export default function TermsPage() {
 						your device as described in the{" "}
 						<a
 							href="/privacy"
-							className="rounded-sm text-foreground underline decoration-foreground/30 underline-offset-4 transition-colors duration-150 hover:decoration-foreground"
+							className="text-foreground underline decoration-foreground/30 underline-offset-4 transition-colors duration-150 hover:decoration-foreground"
 						>
 							Privacy
 						</a>{" "}
@@ -91,7 +91,7 @@ export default function TermsPage() {
 							href={GITHUB_ISSUES_URL}
 							target="_blank"
 							rel="noreferrer"
-							className="rounded-sm text-foreground underline decoration-foreground/30 underline-offset-4 transition-colors duration-150 hover:decoration-foreground"
+							className="text-foreground underline decoration-foreground/30 underline-offset-4 transition-colors duration-150 hover:decoration-foreground"
 						>
 							github.com/klicelabs/kTab/issues
 						</a>

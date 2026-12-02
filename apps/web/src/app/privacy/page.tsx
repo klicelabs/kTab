@@ -74,7 +74,7 @@ export default function PrivacyPage() {
 							href={GITHUB_ISSUES_URL}
 							target="_blank"
 							rel="noreferrer"
-							className="rounded-sm text-foreground underline decoration-foreground/30 underline-offset-4 transition-colors duration-150 hover:decoration-foreground"
+							className="text-foreground underline decoration-foreground/30 underline-offset-4 transition-colors duration-150 hover:decoration-foreground"
 						>
 							github.com/klicelabs/kTab/issues
 						</a>

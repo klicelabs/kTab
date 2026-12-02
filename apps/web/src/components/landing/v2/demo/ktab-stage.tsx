@@ -21,12 +21,12 @@ function FolderTile({ folder }: { folder: DemoFolder }) {
 	return (
 		<div className="ktab-stage-folder">
 			<div
-				className="ktab-icon-folder-tile ktab-stage-folder-tile"
+				className="ktab-icon-folder-tile ktab-stage-folder-tile ktab-squircle"
 				style={{ ["--icon-size" as string]: "9.4cqw" }}
 			>
 				<div className="ktab-icon-folder-grid">
 					{folder.items.slice(0, 9).map((app) => (
-						<span key={app.slug} className="ktab-stage-mini">
+						<span key={app.slug} className="ktab-stage-mini ktab-squircle">
 							<Favicon app={app} className="size-full object-contain" />
 						</span>
 					))}
@@ -56,7 +56,7 @@ function AppTile({ app }: { app: DemoApp }) {
 function Card({ app }: { app: DemoApp }) {
 	return (
 		<div className="ktab-stage-card">
-			<span className="ktab-stage-card-thumb">
+			<span className="ktab-stage-card-thumb ktab-squircle">
 				{/* biome-ignore lint/performance/noImgElement: real capture, fixed card */}
 				<img src={app.thumb} alt="" aria-hidden draggable={false} />
 				<span className="ktab-card-footer-fade ktab-stage-card-footer">
@@ -90,7 +90,7 @@ export function KtabStage({
 }) {
 	return (
 		<div
-			className={`ktab-stage ${className ?? ""}`}
+			className={`ktab-stage ktab-squircle ${className ?? ""}`}
 			data-mode={mode}
 			aria-hidden="true"
 		>
@@ -132,8 +132,8 @@ export function KtabStage({
 			<div className="ktab-stage-search">
 				<Search className="size-[1.5cqw] min-h-3 min-w-3 shrink-0" />
 				<span className="truncate">Search or enter a website</span>
-				<span className="ktab-stage-key">⌘</span>
-				<span className="ktab-stage-key">K</span>
+				<span className="ktab-stage-key ktab-squircle">⌘</span>
+				<span className="ktab-stage-key ktab-squircle">K</span>
 			</div>
 
 			{mode === "icon" ? (
