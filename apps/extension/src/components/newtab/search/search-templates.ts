@@ -104,12 +104,47 @@ function siteSearchTemplate(hostname: string): SearchTemplate {
 	};
 }
 
+function hostKey(value: string): string {
+	return value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+/**
+ * The tab-to-search template for a destination the results already show.
+ *
+ * A known provider keeps its own search engine, so "yout" → YouTube searches
+ * YouTube. Any other site only qualifies when the typed text names its host:
+ * "fig" over a Figma bookmark means "search Figma", while a title match
+ * ("design inspiration") is a navigation intent and must never turn Tab into
+ * a site search.
+ */
+export function templateForDestination(
+	url: string,
+	typed: string,
+): SearchTemplate | null {
+	if (!typed.trim()) return null;
+	let destination: URL;
+	try {
+		destination = new URL(url);
+	} catch {
+		return null;
+	}
+	if (destination.protocol !== "http:" && destination.protocol !== "https:")
+		return null;
+	const known = templateForHost(destination.hostname);
+	if (known) return known;
+	const host = destination.hostname.toLowerCase().replace(/^www\./, "");
+	const name = hostKey(host.split(".")[0] ?? "");
+	const query = hostKey(typed);
+	if (!name || query.length < 3 || !name.startsWith(query)) return null;
+	return siteSearchTemplate(host);
+}
+
 /** Resolve a provider keyword or a typed web domain into a search target. */
 export function resolveSearchTemplate(input: string): SearchTemplate | null {
 	const value = input.trim();
 	if (!value) return null;
 
-	const normalized = value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+	const normalized = hostKey(value);
 	const alias = ALIASES[normalized];
 	if (alias) return TEMPLATE_BY_ID.get(alias) ?? null;
 

@@ -55,7 +55,6 @@ import { GitHubWidget } from "../../src/components/newtab/widgets/github-widget"
 import { MarketWidget } from "../../src/components/newtab/widgets/market-widget";
 import { MusicWidget } from "../../src/components/newtab/widgets/music-widget";
 import { MoveToDialog } from "../../src/components/shared/move-to-dialog";
-import { EdgeGlow } from "../../src/components/shared/edge-glow";
 import { useCrossTabSync } from "../../src/hooks/use-cross-tab-sync";
 import { usePersistenceErrorToast } from "../../src/hooks/use-persistence-error-toast";
 import { resolveFrozenDragGroup } from "../../src/lib/drag-group";
@@ -1308,14 +1307,6 @@ export default function App() {
 
 						<SettingsMotionSidebar />
 					</div>
-
-					{/* The light sits beneath the framed surface: a hairline beam on
-					    the contour, a near bloom and a far mist, all driven by one
-					    orbiting angle so they travel together. */}
-					<EdgeGlow
-						variant="aura"
-						data-edge-glow-frame="true"
-					/>
 
 					<ThemedToaster />
 					<RefreshProgressToast />

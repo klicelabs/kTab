@@ -189,6 +189,11 @@ html.dark body {
 	corner-shape: round;
 	--squircle-r: 28px;
 }
+/* The beam wrapper clips the light to the field's contour, so it must use the
+   same corner shape at this tier (a 28px squircle is not a capsule). */
+:root[data-ktab-corner="rounded"] .ktab-search-beam {
+	corner-shape: round;
+}
 
 /* Text painted directly on the Home wallpaper has its own contrast role. It
    stays white in both themes and never leaks into cards, menus or Settings. */
@@ -226,19 +231,7 @@ html.dark body {
 	--liquid-glass-toolbar-foreground-disabled: var(
 		--ktab-glass-foreground-disabled
 	);
-	/* On black, light adds up: the mist reads stronger and the brightest point
-	   of the beam burns to white, the way a real specular does. */
-	--edge-glow-aura-opacity: 0.34;
-	--edge-glow-bloom-opacity: 0.7;
-	--edge-glow-beam-opacity: 1;
-	--edge-glow-specular-opacity: 0.92;
-	/* On black the light has room to burn: a white-hot core rides the palette,
-	   so the brightest point reads as a source instead of a pale stripe. */
-	--edge-glow-core-tint: rgb(255 255 255 / 0.9);
-	--edge-glow-core-tint-soft: rgb(255 255 255 / 0.4);
-	--edge-glow-core-blend: screen, normal;
 	--search-frame-brightness: 0.88;
-	--search-frame-background: #000000;
 }
 
 /* The new-tab workspace owns its scroll regions. Keep the browser viewport
@@ -313,61 +306,12 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		/* One responsive beat between Search, Quick Links and the grid. */
 		--speed-dial-home-stack-gap: var(--speed-dial-space-large);
 		--speed-dial-grid-bottom: 80px;
-		/* Search zoom-out frame. One symmetric inset drives the frame box and
-		   the pulse that hugs its edge; it follows the rhythm scale, never a
-		   literal px in a component. The radius role is the user's global
-		   corner setting. */
-		--search-frame-inset: var(--speed-dial-space-large);
+		/* Search recession. The page keeps its geometry: only the shared frame
+		   wrapper blurs and dims, so opening Search never reads as a zoom-out.
+		   The field itself carries the BorderBeam. */
 		--search-frame-duration: 240ms;
-		--search-frame-blur: calc(var(--search-frame-inset) * 0.75);
+		--search-frame-blur: 26px;
 		--search-frame-brightness: 0.92;
-		--search-frame-background: #ffffff;
-		/* The glow sits behind the framed content but above the workspace's
-		   solid background (the workspace isolates its own stacking context),
-		   so the light bleeds outward without tinting what it outlines. */
-		--search-frame-glow-layer: -1;
-		/* Edge Glow palette — the full Google set, arranged around the
-		   perimeter the way the reference reads: Blue at the top, Green on the
-		   right, Yellow along the bottom and Red on the left, with the violet
-		   bridge between Red and Blue closing the loop. One list serves both
-		   themes; the composed gradient resolves it at use time. */
-		--edge-glow-1: #4285f4; /* Google Blue */
-		--edge-glow-2: #34a853; /* Google Green */
-		--edge-glow-3: #fbbc05; /* Google Yellow */
-		--edge-glow-4: #ea4335; /* Google Red */
-		--edge-glow-stops:
-			var(--edge-glow-1), var(--edge-glow-2), var(--edge-glow-3),
-			var(--edge-glow-4), var(--edge-glow-1);
-		/* Reusable geometry. One gutter — the breathing room around the contour —
-		   drives every light layer, so the component adapts to a panel, a field
-		   or a capsule without a per-instance px value. A consumer only sets
-		   --edge-glow-gutter (and --edge-glow-inset when the contour
-		   is inset inside the element). The derived spreads live on the
-		   component itself (see .ktab-edge-glow) so an instance override
-		   of the gutter recomputes them instead of inheriting a stale value. */
-		--edge-glow-gutter: var(--speed-dial-space-medium);
-		--edge-glow-inset: 0px;
-		--edge-glow-radius: var(--shape-panel);
-		--edge-glow-radius-fallback: var(--shape-panel-fallback);
-		/* On white, light subtracts: the same palette at a lower alpha keeps the
-		   contour deep instead of washing the page out, and no specular. */
-		--edge-glow-aura-opacity: 0.4;
-		--edge-glow-bloom-opacity: 0.72;
-		--edge-glow-beam-opacity: 1;
-		--edge-glow-specular-opacity: 0;
-		/* Alpha floor of the travelling lobe: the reference keeps the whole
-		   contour vivid, so the side the light has left stays close to the lit
-		   side and only dips enough to make the orbit legible. */
-		--edge-glow-floor: 0.6;
-		/* Hot core. On white there is nothing to add, so light mode keeps the
-		   palette clean and lets the deep stops carry the contour. Only the
-		   tints change per theme: the gradient itself is composed on the
-		   component, where the animated angle is in scope. */
-		--edge-glow-core-tint: rgb(255 255 255 / 0);
-		--edge-glow-core-tint-soft: rgb(255 255 255 / 0);
-		--edge-glow-core-blend: normal, normal;
-		--edge-glow-orbit-duration: 9000ms;
-		--edge-glow-breathe-duration: 5600ms;
 	}
 }
 
@@ -1599,7 +1543,6 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	/* The window travels on its own layer; Home never changes size. */
 	--workspace-motion-duration: 280ms;
 	--workspace-motion-ease: var(--ease-drawer);
-	transition: background-color var(--search-frame-duration) var(--ease-spring);
 }
 
 /* Do not animate or reserve space in the live grid. Per-frame padding caused
@@ -1720,19 +1663,9 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	backdrop-filter: none !important;
 }
 
-/* Search zoom-out animates the frame box, not a transform of its contents.
-   The inset is padding on the frame's parent: a percentage-height child then
-   resolves against the reduced content box, so all four sides inset equally in
-   both flex and block layout (a margin on the frame would overflow at the
-   bottom). The search portal re-measures through its ResizeObserver. The clip
-   follows the panel role, so every corner tier moves together. These rules are
-   kept out of the base clip rule above. */
-html [data-speed-dial-inset] {
-	transition: padding var(--search-frame-duration) var(--ease-spring);
-}
-html [data-speed-dial-frame] {
-	transition: border-radius var(--search-frame-duration) var(--ease-spring);
-}
+/* Search never resizes the frame. The page keeps its exact geometry while
+   Search is open — only the shared content wrapper blurs — so the transition
+   reads as focus, not as a zoom-out. */
 
 @media (prefers-reduced-motion: reduce) {
 	.settings-workspace,
@@ -1943,23 +1876,11 @@ html [data-speed-dial-frame] {
 	gap: var(--speed-dial-home-stack-gap);
 }
 
-/* Search recession — symmetric inset frame. The whole Home frame eases into a
-   centered moldura with the same inset on all four sides, clipped by the user's
-   global corner role. A real box change is used instead of scale: a uniform
-   scale reads a different px inset per axis and desyncs the search portal.
-   Every internal layer — wallpaper, toolbar, clock, widgets and grid — lives in
-   one wrapper that takes a real filter blur on open, so nothing inside stays
-   crisp. Only the portaled Search (input + results) sits above it, untouched. */
-html[data-search-receding] .settings-workspace {
-	background-color: var(--search-frame-background);
-}
-html[data-search-receding] [data-speed-dial-inset] {
-	padding: var(--search-frame-inset);
-}
-html[data-search-receding] [data-speed-dial-frame] {
-	border-radius: var(--shape-panel);
-	--squircle-r: var(--shape-panel-fallback);
-}
+/* Search recession — blur, never a zoom. Every layer of Home (wallpaper,
+   toolbar, clock, widgets, grid) lives in one wrapper that takes a real filter
+   blur on open, so nothing inside stays crisp while the frame keeps its exact
+   geometry. Only the portaled Search (field + results) sits above it, sharp,
+   carrying its own BorderBeam. */
 .ktab-search-frame-content {
 	position: absolute;
 	inset: 0;
@@ -1974,217 +1895,6 @@ html[data-search-receding] .ktab-search-frame-content {
 		brightness(var(--search-frame-brightness));
 }
 
-/* ── Edge Glow (Border Beam) ──────────────────────────────────
-   One rotating conic palette drives a stack of light layers. `--edge-glow-
-   angle` is registered so it interpolates smoothly, and every layer reads it,
-   so the bright beam, the near bloom and the far mist orbit in lockstep — all
-   four sides and all four rounded corners stay lit together. A second, slower
-   clock (`--edge-glow-breath`) swells the stack so the frame never freezes
-   between orbit passes. The palette is the full Google set; the reference
-   image informs the lighting, never the layout.
-
-   Light is built the way light behaves, not like a stroke:
-   - the palette carries the hue;
-   - a separate alpha lobe carries the intensity, so the dim side of the
-     orbit fades toward transparency instead of painting a dark line;
-   - blur lives on the layer wrapper, outside the ring's hard mask, so the
-     glow feathers outward instead of being clipped into a flat band.
-
-   Every layer is a parallel offset of the contour: box, corner radius and
-   band width all derive from one gutter, and the contour keeps the same
-   `corner-shape` as the surface it outlines, so the light sits exactly on
-   the edge even through the squircle corners. */
-@property --edge-glow-angle {
-	syntax: "<angle>";
-	inherits: true;
-	initial-value: 0deg;
-}
-/* A second, slower clock on the same light: the whole stack gently swells and
-   settles while the beam orbits, so the frame never looks frozen. Registered
-   so it interpolates instead of stepping between keyframes. */
-@property --edge-glow-breath {
-	syntax: "<number>";
-	inherits: true;
-	initial-value: 1;
-}
-/* The Search frame instance: its light scales with the symmetric frame inset,
-   so the mist always dissolves inside the visible gutter. */
-[data-edge-glow-frame] {
-	--edge-glow-gutter: var(--search-frame-inset);
-	--edge-glow-inset: var(--search-frame-inset);
-}
-.ktab-edge-glow {
-	/* Light stack, from the outside in: far mist → near bloom → hairline beam.
-	   Spread and blur stay proportional to the gutter so the glow always
-	   dissolves inside the space it was given, never clipping into a hard
-	   band at the viewport edge. Declared here (not on :root) so an instance
-	   that overrides the gutter recomputes them. */
-	/* The mist is deliberately much wider than the beam and much fainter: a
-	   flat, atmospheric haze that spreads across the whole external gutter
-	   instead of hugging the edge, then dissolves inside the blur's tail so
-	   no boundary is ever visible. The bright line keeps the colour; this
-	   layer only gives it somewhere to glow from. */
-	--edge-glow-aura-spread: calc(var(--edge-glow-gutter) * 0.82);
-	--edge-glow-aura-blur: calc(var(--edge-glow-gutter) * 0.2);
-	--edge-glow-bloom-spread: calc(var(--edge-glow-gutter) * 0.24);
-	--edge-glow-bloom-blur: calc(var(--edge-glow-gutter) * 0.13);
-	--edge-glow-beam-width: calc(var(--edge-glow-gutter) * 0.045);
-	--edge-glow-beam-blur: calc(var(--edge-glow-gutter) * 0.012);
-	--edge-glow-palette: conic-gradient(
-		from var(--edge-glow-angle) in oklch,
-		var(--edge-glow-stops)
-	);
-	--edge-glow-core: conic-gradient(
-		from var(--edge-glow-angle),
-		var(--edge-glow-core-tint) 0deg,
-		var(--edge-glow-core-tint-soft) 20deg,
-		rgb(255 255 255 / 0) 56deg,
-		rgb(255 255 255 / 0) 304deg,
-		var(--edge-glow-core-tint-soft) 340deg,
-		var(--edge-glow-core-tint) 360deg
-	);
-	/* The travelling light: a single hot point with a long, even tail. The
-	   floor keeps the far side visible, so the contour never reads broken. */
-	--edge-glow-lobe: conic-gradient(
-		from var(--edge-glow-angle),
-		rgb(255 255 255 / 1) 0deg,
-		rgb(255 255 255 / 0.92) 26deg,
-		rgb(255 255 255 / calc((1 + var(--edge-glow-floor)) / 2)) 82deg,
-		rgb(255 255 255 / var(--edge-glow-floor)) 150deg,
-		rgb(255 255 255 / calc(var(--edge-glow-floor) * 0.9)) 208deg,
-		rgb(255 255 255 / calc((1 + var(--edge-glow-floor)) / 2)) 278deg,
-		rgb(255 255 255 / 0.92) 334deg,
-		rgb(255 255 255 / 1) 360deg
-	);
-	position: absolute;
-	inset: 0;
-	z-index: var(--search-frame-glow-layer);
-	pointer-events: none;
-	opacity: 0;
-	/* The intensity lobe masks the whole group, not each blurred layer: a mask
-	   clips to its element's box, so masking the blurred wrapper would cut the
-	   glow off at the wrapper edge instead of letting it fade out. */
-	-webkit-mask-image: var(--edge-glow-lobe);
-	mask-image: var(--edge-glow-lobe);
-	transition: opacity var(--search-frame-duration) var(--ease-out);
-	animation:
-		edge-glow-orbit var(--edge-glow-orbit-duration) linear infinite,
-		edge-glow-breathe var(--edge-glow-breathe-duration) var(--ease-in-out)
-		infinite;
-}
-.ktab-edge-glow[data-active="true"],
-html[data-search-receding] [data-edge-glow-frame] {
-	opacity: 1;
-}
-/* Shared light-layer geometry: fill the box, sit the band on the contour and
-   blur across it. The band is centred on the contour, so the peak of the glow
-   lands exactly on the edge and decays outward from there — a band that sits
-   fully outside would read as a second, detached tube behind the beam. */
-.ktab-edge-glow-aura,
-.ktab-edge-glow-bloom,
-.ktab-edge-glow-beam {
-	--edge-glow-band: var(--edge-glow-beam-width);
-	--edge-glow-shift: var(--edge-glow-beam-width);
-	--edge-glow-layer-blur: var(--edge-glow-beam-blur);
-	--edge-glow-layer-opacity: var(--edge-glow-beam-opacity);
-	--edge-glow-layer-saturate: 1;
-	position: absolute;
-	inset: calc(var(--edge-glow-inset) - var(--edge-glow-shift));
-	filter: blur(var(--edge-glow-layer-blur))
-		saturate(var(--edge-glow-layer-saturate));
-	opacity: calc(var(--edge-glow-layer-opacity) * var(--edge-glow-breath));
-}
-/* Far mist: the ambient bloom that dissolves into the solid theme background. */
-.ktab-edge-glow-aura {
-	--edge-glow-band: var(--edge-glow-aura-spread);
-	--edge-glow-shift: calc(var(--edge-glow-aura-spread) / 2);
-	--edge-glow-layer-blur: var(--edge-glow-aura-blur);
-	--edge-glow-layer-opacity: var(--edge-glow-aura-opacity);
-	--edge-glow-layer-saturate: 1.06;
-}
-/* Near bloom: the light immediately around the edge, where a real glow is
-   densest. It gives the hairline its sense of emission. */
-.ktab-edge-glow-bloom {
-	--edge-glow-band: var(--edge-glow-bloom-spread);
-	--edge-glow-shift: calc(var(--edge-glow-bloom-spread) / 2);
-	--edge-glow-layer-blur: var(--edge-glow-bloom-blur);
-	--edge-glow-layer-opacity: var(--edge-glow-bloom-opacity);
-}
-/* The masked ring lives inside the blurred wrapper, so its soft edge survives.
-   Radius and corner shape match the surface it outlines, shifted out by the
-   layer's own offset, which is what keeps the beam seated on a squircle
-   contour through the corners. */
-.ktab-edge-glow-ring {
-	position: absolute;
-	inset: 0;
-	padding: var(--edge-glow-band);
-	border-radius: calc(var(--edge-glow-radius) + var(--edge-glow-shift));
-	corner-shape: squircle;
-	background-image: var(--edge-glow-core), var(--edge-glow-palette);
-	background-blend-mode: var(--edge-glow-core-blend);
-	-webkit-mask:
-		linear-gradient(#000 0 0) content-box,
-		linear-gradient(#000 0 0);
-	-webkit-mask-composite: xor;
-	mask:
-		linear-gradient(#000 0 0) content-box,
-		linear-gradient(#000 0 0);
-	mask-composite: exclude;
-}
-/* Hot core: the palette is a deep material, so the brightest point gets its
-   own near-white sheen. Dark theme only — on white it would read as a gap. */
-.ktab-edge-glow-specular {
-	background-image: conic-gradient(
-		from var(--edge-glow-angle) in oklch,
-		rgb(255 255 255 / 0.95) 0deg,
-		rgb(255 255 255 / 0.45) 16deg,
-		rgb(255 255 255 / 0) 50deg,
-		rgb(255 255 255 / 0) 310deg,
-		rgb(255 255 255 / 0.45) 344deg,
-		rgb(255 255 255 / 0.95) 360deg
-	);
-	background-blend-mode: normal;
-	opacity: var(--edge-glow-specular-opacity);
-}
-@supports not (corner-shape: squircle) {
-	.ktab-edge-glow-ring {
-		border-radius: calc(
-			var(--edge-glow-radius-fallback) +
-			var(--edge-glow-shift)
-		);
-	}
-}
-/* Far mist stays pure palette: the white-hot core belongs to the light source,
-   not to the fog it lights, or the haze washes out to grey. */
-.ktab-edge-glow-aura .ktab-edge-glow-ring {
-	background-image: var(--edge-glow-palette);
-	background-blend-mode: normal;
-}
-@keyframes edge-glow-breathe {
-	0%,
-	100% {
-		--edge-glow-breath: 0.86;
-	}
-	50% {
-		--edge-glow-breath: 1.06;
-	}
-}
-@keyframes edge-glow-orbit {
-	to {
-		--edge-glow-angle: 360deg;
-	}
-}
-@media (prefers-reduced-motion: reduce) {
-	html [data-speed-dial-inset],
-	html [data-speed-dial-frame],
-	.ktab-search-frame-content,
-	.ktab-edge-glow {
-		transition: none;
-	}
-	.ktab-edge-glow {
-		animation: none;
-	}
-}
 /* The main Search reserves a stable slot in the hero. Its expanded surface is
    anchored to this box and can overlap the functional content below without
    changing the document geometry. */
@@ -2235,6 +1945,31 @@ html[data-search-receding] [data-edge-glow-frame] {
 	width: 100%;
 	height: 56px;
 	overflow: hidden;
+}
+/* BorderBeam wrapper. The package clips every light layer with a circular
+   `inset(… round R)`; kTab's field is a squircle, so the wrapper takes the
+   clip instead (same auto-detected radius, same corner-shape) and the
+   instance removes the package's circular clip-path. The field carries no
+   outer shadow, so clipping the wrapper costs nothing. */
+.ktab-search-beam {
+	width: 100%;
+	overflow: hidden;
+	corner-shape: squircle;
+}
+/* Search morph. The field keeps its exact box from launcher to input, so the
+   surface never scales: only its content crossfades with a 3px lift, and the
+   results panel unfolds from the field's bottom edge. Transform and opacity
+   only — text never distorts. */
+.ktab-search-input-row {
+	transition:
+		opacity var(--search-motion-duration) var(--ease-out),
+		transform var(--search-motion-duration) var(--ease-out);
+}
+@starting-style {
+	.ktab-search-input-row {
+		opacity: 0;
+		transform: translate3d(0, 3px, 0);
+	}
 }
 .ktab-search-launcher,
 .ktab-search-input-row {
@@ -2341,16 +2076,19 @@ html[data-search-receding] [data-edge-glow-frame] {
 	align-items: stretch;
 	overflow: hidden;
 	opacity: 1;
-	transform: translate3d(0, 0, 0) scale(1);
+	transform: translate3d(0, 0, 0);
 	transform-origin: top center;
 	transition:
 		opacity var(--search-motion-duration) var(--ease-out),
 		transform var(--search-motion-duration) var(--ease-out);
+	/* The field leads, the list follows: a 30ms stagger is enough to read as
+	   one surface unfolding instead of two elements appearing at once. */
+	transition-delay: 30ms;
 }
 @starting-style {
 	.ktab-search-results-panel {
 		opacity: 0;
-		transform: translate3d(0, -5px, 0) scale(0.985);
+		transform: translate3d(0, -10px, 0);
 	}
 }
 .ktab-search-overlay[data-search-state="closing"] {
@@ -2358,7 +2096,9 @@ html[data-search-receding] [data-edge-glow-frame] {
 }
 .ktab-search-overlay[data-search-state="closing"] .ktab-search-results-panel {
 	opacity: 0;
-	transform: translate3d(0, -5px, 0) scale(0.985);
+	transform: translate3d(0, -10px, 0);
+	/* Exit is immediate: no stagger when the user is already leaving. */
+	transition-delay: 0ms;
 }
 .ktab-search-overlay[data-search-floating="true"] .ktab-search-field {
 	transition: opacity var(--search-motion-duration) var(--ease-out);
@@ -2369,10 +2109,12 @@ html[data-search-receding] [data-edge-glow-frame] {
 }
 @media (prefers-reduced-motion: reduce) {
 	.ktab-search-results-panel,
+	.ktab-search-input-row,
 	.ktab-search-overlay[data-search-floating="true"] .ktab-search-field {
 		transition: none;
 	}
-	.ktab-search-results-panel {
+	.ktab-search-results-panel,
+	.ktab-search-input-row {
 		transform: none;
 	}
 }
@@ -2405,7 +2147,10 @@ html[data-search-receding] [data-edge-glow-frame] {
 	min-height: 0;
 	overflow: auto;
 	overscroll-behavior: contain;
-	padding: 0 8px 6px;
+	/* The first row needs its own breathing room under the scope bar: without
+	   the top step the highlighted tab-to-search row sits flush against the
+	   tabs and reads as part of their container. */
+	padding: 6px 8px 6px;
 	scrollbar-width: thin;
 	scrollbar-color: color-mix(in srgb, currentColor 20%, transparent) transparent;
 }

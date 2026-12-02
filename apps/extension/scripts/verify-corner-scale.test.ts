@@ -86,6 +86,12 @@ test("search surfaces keep tier geometry and calibrated squircle corners", () =>
 	)?.[1];
 	expect(roundedField).toContain("corner-shape: round;");
 	expect(roundedField).toContain("border-radius: 28px;");
+	// The BorderBeam wrapper clips the light to the field contour, so it must
+	// switch to a capsule in the same tier instead of keeping a squircle.
+	const roundedBeam = tokens.match(
+		/:root\[data-ktab-corner="rounded"\] \.ktab-search-beam\s*\{([^}]+)\}/,
+	)?.[1];
+	expect(roundedBeam).toContain("corner-shape: round;");
 	expect(KtabShape.searchExpanded.startsWith(KtabShape.surface)).toBe(true);
 	expect(tokens).not.toContain("--shape-search-expanded");
 

@@ -2,6 +2,8 @@
 
 import { Icon } from "@ktab/ui/icons/icon";
 import { ktabShape } from "@ktab/ui/lib/shapes";
+import { BorderBeam } from "border-beam";
+import { useReducedMotion } from "motion/react";
 import {
 	type CSSProperties,
 	forwardRef,
@@ -49,6 +51,7 @@ import {
 	buildTemplateSearchUrl,
 	resolveSearchTemplate,
 	type SearchTemplate,
+	templateForDestination,
 } from "./search-templates";
 import { useSearchPosition } from "./use-search-position";
 import {
@@ -79,11 +82,26 @@ function displayHost(url: string): string {
 	}
 }
 
+/** The destination a result row stands for, when it points at a site. */
+function itemUrl(item: SearchItem | undefined): string | null {
+	if (!item) return null;
+	switch (item.type) {
+		case "bookmark":
+		case "quick-link":
+			return item.data.url;
+		case "url":
+			return item.url;
+		default:
+			return null;
+	}
+}
+
 export const UnifiedSearch = forwardRef<
 	UnifiedSearchHandle,
 	UnifiedSearchProps
 >(function UnifiedSearch({ onNavigateFolder }, ref) {
-	const { isLiquid } = useAppearance();
+	const { isLiquid, resolvedDark } = useAppearance();
+	const reduceMotion = useReducedMotion() ?? false;
 	const search = useSetupStore((s) => s.settings.search);
 	const { available } = searchAccess(search);
 	const openInNewTab = useSetupStore((s) => s.settings.openInNewTab);
@@ -116,16 +134,17 @@ export const UnifiedSearch = forwardRef<
 	const focusVersionRef = useRef(0);
 	const phaseRef = useRef(phase);
 	phaseRef.current = phase;
-	// Recede the home content only while Search is open; removing the attribute
-	// on close lets the base transition return it to rest without a flicker.
+	// Recede the home content while Search is present — including its exit, so
+	// the page never snaps sharp under a panel that is still fading. Removing
+	// the attribute on unmount lets the base transition return it to rest.
 	useEffect(() => {
-		if (phase !== "open") return;
+		if (!present) return;
 		const root = document.documentElement;
 		root.dataset.searchReceding = "";
 		return () => {
 			delete root.dataset.searchReceding;
 		};
-	}, [phase]);
+	}, [present]);
 	const cancelFocusReturn = useCallback(() => {
 		restoreFocusRef.current = false;
 		focusVersionRef.current += 1;
@@ -238,6 +257,14 @@ export const UnifiedSearch = forwardRef<
 	const items = useMemo(() => groups.flatMap((group) => group.items), [groups]);
 	const activeIndex = activeSearchIndex(items, activeId, !!query.trim());
 	const activeItem = items[activeIndex];
+	// Tab promotes the first option the list already shows. A typed domain or
+	// provider keyword keeps its explicit template; otherwise the first row's
+	// own destination decides, so "yout" + Tab recognizes YouTube instead of
+	// requiring the exact alias.
+	const tabTemplate = activeTemplate
+		? null
+		: (templateCandidate ??
+			templateForDestination(itemUrl(items[0]) ?? "", query));
 	const isMac =
 		typeof navigator !== "undefined" &&
 		/Mac|iPhone|iPad/.test(navigator.platform);
@@ -439,10 +466,10 @@ export const UnifiedSearch = forwardRef<
 			!event.altKey &&
 			!event.ctrlKey &&
 			!event.metaKey &&
-			templateCandidate
+			tabTemplate
 		) {
 			event.preventDefault();
-			setActiveTemplate(templateCandidate);
+			setActiveTemplate(tabTemplate);
 			setQuery("");
 			setActiveId(null);
 			setResponse(null);
@@ -634,117 +661,136 @@ export const UnifiedSearch = forwardRef<
 								close();
 						}}
 					>
-						<GlassSurface
-							variant="hero"
-							shape="searchCollapsed"
-							className="ktab-search-field"
+						<BorderBeam
+							size="md"
+							colorVariant="colorful"
+							theme={resolvedDark ? "dark" : "light"}
+							strength={1}
+							brightness={1.6}
+							glowSize={1.1}
+							duration={6}
+							active={present && !reduceMotion}
+							className="ktab-search-beam"
+							// The package clips its layers with `inset(… round R)`,
+							// which is always a circular corner. kTab's field is a
+							// squircle, so hand the clip to the wrapper (same radius,
+							// same corner-shape) and let its overflow do the cut.
+							css={`[data-beam="{id}"]::after, [data-beam="{id}"]::before, [data-beam="{id}"] [data-beam-bloom] { clip-path: none; corner-shape: squircle; }`}
 						>
-							<form
-								className="ktab-search-input-row"
-								onSubmit={(event) => {
-									event.preventDefault();
-									if (activeItem) selectItem(activeItem);
-								}}
+							<GlassSurface
+								variant="hero"
+								shape="searchCollapsed"
+								className="ktab-search-field"
 							>
-								{icon}
-								{activeTemplate && (
-									<button
-										type="button"
-										className={cn(
-											"ktab-search-template-badge",
-											ktabShape("pill"),
-										)}
-										aria-label={`Remove ${activeTemplate.label} search`}
-										title={`Remove ${activeTemplate.label} search`}
-										onClick={() => {
-											setActiveTemplate(null);
-											setQuery("");
-											setScope("all");
-											setActiveId(null);
-											setResponse(null);
-											inputRef.current?.focus({ preventScroll: true });
-										}}
-									>
-										<span>{activeTemplate.label}</span>
-										<Icon name="x" size={12} aria-hidden="true" />
-									</button>
-								)}
-								<input
-									ref={inputRef}
-									data-unified-search-input
-									type="text"
-									role="combobox"
-									value={query}
-									onChange={(event) => {
-										setQuery(event.target.value);
-										setActiveId(null);
+								<form
+									className="ktab-search-input-row"
+									onSubmit={(event) => {
+										event.preventDefault();
+										if (activeItem) selectItem(activeItem);
 									}}
-									onKeyDown={handleKeyDown}
-									placeholder={
-										activeTemplate
-											? `Search ${activeTemplate.label}`
-											: placeholder
-									}
-									aria-label={
-										activeTemplate
-											? `Search ${activeTemplate.label}`
-											: "Search saved pages or the web"
-									}
-									aria-expanded={open}
-									aria-controls="ktab-search-results"
-									aria-activedescendant={
-										activeItem ? `ktab-search-option-${activeIndex}` : undefined
-									}
-									aria-autocomplete="list"
-									aria-describedby={
-										[
-											templateCandidate && query.trim()
-												? "ktab-search-template-hint"
-												: null,
-											!items.length ? "ktab-search-empty-help" : null,
-										]
-											.filter(Boolean)
-											.join(" ") || undefined
-									}
-									autoComplete="off"
-									autoCapitalize="off"
-									spellCheck={false}
-								/>
-								{templateCandidate && query.trim() && (
-									<span
-										id="ktab-search-template-hint"
-										className="ktab-search-tab-hint"
-										title={`Search ${templateCandidate.label}`}
-									>
-										<kbd>Tab</kbd>
-										<span>{templateCandidate.label}</span>
-									</span>
-								)}
-								{query ? (
-									<button
-										type="button"
-										aria-label="Clear search"
-										className="ktab-search-dismiss"
-										onClick={() => {
-											setQuery("");
+								>
+									{icon}
+									{activeTemplate && (
+										<button
+											type="button"
+											className={cn(
+												"ktab-search-template-badge",
+												ktabShape("pill"),
+											)}
+											aria-label={`Remove ${activeTemplate.label} search`}
+											title={`Remove ${activeTemplate.label} search`}
+											onClick={() => {
+												setActiveTemplate(null);
+												setQuery("");
+												setScope("all");
+												setActiveId(null);
+												setResponse(null);
+												inputRef.current?.focus({ preventScroll: true });
+											}}
+										>
+											<span>{activeTemplate.label}</span>
+											<Icon name="x" size={12} aria-hidden="true" />
+										</button>
+									)}
+									<input
+										ref={inputRef}
+										data-unified-search-input
+										type="text"
+										role="combobox"
+										value={query}
+										onChange={(event) => {
+											setQuery(event.target.value);
 											setActiveId(null);
-											inputRef.current?.focus({ preventScroll: true });
 										}}
-									>
-										<Icon name="x" size={16} />
-									</button>
-								) : (
-									<button
-										type="button"
-										aria-label="Close search"
-										className="ktab-search-dismiss"
-										onClick={() => close(true)}
-									>
-										<kbd>Esc</kbd>
-									</button>
-								)}
-							</form>
-						</GlassSurface>
+										onKeyDown={handleKeyDown}
+										placeholder={
+											activeTemplate
+												? `Search ${activeTemplate.label}`
+												: placeholder
+										}
+										aria-label={
+											activeTemplate
+												? `Search ${activeTemplate.label}`
+												: "Search saved pages or the web"
+										}
+										aria-expanded={open}
+										aria-controls="ktab-search-results"
+										aria-activedescendant={
+											activeItem
+												? `ktab-search-option-${activeIndex}`
+												: undefined
+										}
+										aria-autocomplete="list"
+										aria-describedby={
+											[
+												tabTemplate && query.trim()
+													? "ktab-search-template-hint"
+													: null,
+												!items.length ? "ktab-search-empty-help" : null,
+											]
+												.filter(Boolean)
+												.join(" ") || undefined
+										}
+										autoComplete="off"
+										autoCapitalize="off"
+										spellCheck={false}
+									/>
+									{tabTemplate && query.trim() && (
+										<span
+											id="ktab-search-template-hint"
+											className="ktab-search-tab-hint"
+											title={`Search ${tabTemplate.label}`}
+										>
+											<kbd>Tab</kbd>
+											<span>{tabTemplate.label}</span>
+										</span>
+									)}
+									{query ? (
+										<button
+											type="button"
+											aria-label="Clear search"
+											className="ktab-search-dismiss"
+											onClick={() => {
+												setQuery("");
+												setActiveId(null);
+												inputRef.current?.focus({ preventScroll: true });
+											}}
+										>
+											<Icon name="x" size={16} />
+										</button>
+									) : (
+										<button
+											type="button"
+											aria-label="Close search"
+											className="ktab-search-dismiss"
+											onClick={() => close(true)}
+										>
+											<kbd>Esc</kbd>
+										</button>
+									)}
+								</form>
+							</GlassSurface>
+						</BorderBeam>
 						<GlassSurface
 							variant="search"
 							shape="searchResults"
