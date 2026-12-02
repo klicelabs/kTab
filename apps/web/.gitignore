@@ -53,6 +53,8 @@ next-env.d.ts
 
 # Other
 dev-dist
+# Frames captured by scripts/render-product-videos.mjs
+/.video-frames/
 
 .wrangler
 .dev.vars*

@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev --port 3001",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "videos": "node scripts/render-product-videos.mjs"
   },
   "dependencies": {
     "@ai-sdk/devtools": "^1.0.1",

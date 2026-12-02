@@ -10,6 +10,7 @@ import { PricingV2 } from "@/components/landing/v2/sections/pricing";
 import { PrivacySection } from "@/components/landing/v2/sections/privacy";
 import { SaveSection } from "@/components/landing/v2/sections/save";
 import { SearchSection } from "@/components/landing/v2/sections/search";
+import { SwitchSection } from "@/components/landing/v2/sections/switch";
 import { WallpaperSection } from "@/components/landing/v2/sections/wallpapers";
 
 export default function Home() {
@@ -22,6 +23,7 @@ export default function Home() {
 				<HeroV2 />
 				<FoldersSection />
 				<WallpaperSection />
+				<SwitchSection />
 				<SearchSection />
 				<SaveSection />
 				<PrivacySection />

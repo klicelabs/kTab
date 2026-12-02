@@ -1,0 +1,201 @@
+/* =========================================================
+   Product-video scenes
+   Rendered only by /product-video/[scene], at 2x, then frozen
+   frame by frame by scripts/render-product-videos.mjs.
+   ========================================================= */
+
+/* ---------- Save ---------- */
+.pv-save {
+	position: fixed;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+	background: #050507;
+}
+
+.pv-save-backdrop {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: 50% 34%;
+	filter: blur(26px) saturate(0.5) brightness(2.6);
+	transform: scale(1.16);
+}
+
+.pv-save-scrim {
+	position: absolute;
+	inset: 0;
+	background: rgb(8 9 12 / 0.56);
+}
+
+.pv-save-popup {
+	position: relative;
+	z-index: 1;
+	transform-origin: 50% 60%;
+}
+
+.pv-cursor {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 2;
+	transform-origin: 1px 1px;
+	filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.45));
+}
+
+.pv-cursor-ring {
+	position: absolute;
+	top: -8px;
+	left: -8px;
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: rgb(255 255 255 / 0.32);
+	box-shadow: 0 0 0 1px rgb(255 255 255 / 0.45);
+}
+
+/* ---------- Switcher ---------- */
+.pv-switch {
+	position: fixed;
+	inset: 0;
+	overflow: hidden;
+	background: #06070a;
+}
+
+.pv-switch-ambient {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: 50% 42%;
+	filter: saturate(1.05) brightness(0.92);
+	transform: scale(1.42);
+}
+
+.pv-switch-scrim {
+	position: absolute;
+	inset: 0;
+	background:
+		linear-gradient(180deg, rgb(5 6 9 / 0.24), rgb(5 6 9 / 0.34)),
+		radial-gradient(112% 82% at 50% 46%, transparent 26%, rgb(0 0 0 / 0.5) 100%);
+}
+
+/* The frost band is the real overlay's trick: the page stays sharp above and
+   below, and dissolves into haze exactly where the cards sit. */
+.pv-switch-band {
+	position: absolute;
+	inset: 0;
+	backdrop-filter: blur(22px) saturate(1.3) brightness(0.5);
+	background: rgb(8 10 15 / 0.24);
+	mask-image: linear-gradient(
+		to bottom,
+		rgb(0 0 0 / 0.35) 0%,
+		#000 9%,
+		#000 91%,
+		rgb(0 0 0 / 0.35) 100%
+	);
+	pointer-events: none;
+}
+
+.pv-switch-grid {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	align-content: center;
+	gap: 14px;
+	padding: 38px 46px;
+}
+
+.pv-tab {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	transform-origin: 50% 40%;
+}
+
+.pv-tab-frame {
+	display: block;
+	padding: 7px;
+	border: 0.5px solid rgb(255 255 255 / 0.11);
+	border-radius: 24px;
+	--squircle-r: 15px;
+	background: #14181f;
+}
+
+.pv-tab-preview {
+	position: relative;
+	display: block;
+	overflow: hidden;
+	aspect-ratio: 16 / 10;
+	border-radius: 17px;
+	--squircle-r: 11px;
+	background: #1c2130;
+	box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+}
+
+.pv-tab-preview > img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: top;
+}
+
+.pv-tab-caption {
+	display: flex;
+	min-width: 0;
+	align-items: center;
+	gap: 6px;
+	padding: 7px 4px 0;
+}
+
+.pv-tab-favicon {
+	width: 13px;
+	height: 13px;
+	flex: none;
+	object-fit: contain;
+}
+
+.pv-tab-title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+	font-weight: 520;
+	letter-spacing: -0.01em;
+	color: rgb(244 246 251 / 0.72);
+}
+
+.pv-tab[data-active="true"] .pv-tab-title {
+	color: rgb(244 246 251 / 1);
+}
+
+/* The milky selection container glides between frames, like the real
+   switcher's toolbar-tier selection. */
+.pv-switch-highlight {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 0;
+	border-radius: 30px;
+	--squircle-r: 20px;
+	background: rgb(250 252 255 / 0.15);
+	box-shadow:
+		inset 0 0 0 1px rgb(255 255 255 / 0.16),
+		0 26px 54px -30px rgb(0 0 0 / 0.7);
+	backdrop-filter: blur(8px) saturate(1.15);
+	pointer-events: none;
+}
+
+/* The frames sit on the milk; the inner hairline is the card's own edge. */
+.pv-tab[data-active="true"] .pv-tab-frame {
+	border-color: rgb(255 255 255 / 0.2);
+}

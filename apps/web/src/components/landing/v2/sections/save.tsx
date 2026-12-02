@@ -1,12 +1,8 @@
-import { SavePopupDemo } from "../demo/save-popup";
+import { ProductVideo } from "../video/product-video";
 
 export function SaveSection() {
 	return (
-		<section
-			id="save"
-			className="landing-section"
-			aria-labelledby="save-title"
-		>
+		<section id="save" className="landing-section" aria-labelledby="save-title">
 			<div className="v2-split v2-split-reverse container">
 				<div className="v2-split-copy">
 					<p className="landing-eyebrow">Saving</p>
@@ -18,12 +14,18 @@ export function SaveSection() {
 						page you were reading keeps its place.
 					</p>
 					<p className="mt-6 max-w-[36ch] text-[14px] text-muted-foreground leading-relaxed">
-						Try it. Choose a folder and save this sample page.
+						Pick the folder it belongs to, and the page is on your start page
+						before the tab even closes.
 					</p>
 				</div>
 
 				<div className="v2-split-demo">
-					<SavePopupDemo />
+					<ProductVideo
+						src="/landing/video/save.mp4"
+						poster="/landing/video/save.webp"
+						label="Saving the Apple homepage to the Reading folder with kTab: the popup, the folder choice and the confirmation."
+						aspect="20 / 23"
+					/>
 				</div>
 			</div>
 		</section>
