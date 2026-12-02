@@ -8,6 +8,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type RefObject, useEffect, useRef, useState } from "react";
 
+import { KtabSymbol } from "../v2/ktab-symbol";
 import { InstallCtaLink, NavCtaLink } from "./install-cta";
 
 /**
@@ -47,17 +48,9 @@ const LAYER_OUT =
  */
 function Wordmark() {
 	return (
-		<span className="flex items-center gap-1.5">
-			{/* biome-ignore lint/performance/noImgElement: fixed-size brand mark */}
-			<img
-				src="/brand/ktab-symbol.svg"
-				alt=""
-				width={28}
-				height={24}
-				className="h-6 w-auto shrink-0"
-				draggable={false}
-			/>
-			<span className="font-medium font-sans text-[24px] leading-none tracking-[-0.05em]">
+		<span className="flex items-center gap-2">
+			<KtabSymbol size={26} />
+			<span className="font-sans font-semibold text-[22px] leading-none tracking-[-0.045em]">
 				kTab
 			</span>
 		</span>

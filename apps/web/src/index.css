@@ -1,71 +1,24 @@
 @import "@ktab/ui/globals.css";
+@import "@ktab/ui/ktab-product.css";
 @source "../node_modules/streamdown/dist/*.js";
 
-/* Landing typography. next/font exposes the families as CSS variables on
-   <body> (see app/layout.tsx); here they become the theme's sans and
-   heading fonts. The extension keeps the system stack — this override is
-   web-only, scoped to this stylesheet's build. */
+/* Web typography: Inter across display and body. The extension keeps the
+   platform system stack; this override is scoped to apps/web. */
 @theme inline {
-	/* The landing runs the L2 face end to end. Sizes, weights and hierarchy
-	   stay with the L1 template; only the family comes from the L2. */
 	--font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 	--font-heading: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 	--font-brand: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
-/* =========================================================
-   kTab landing — foundations
-   =========================================================
-   The page extends the product's own design system: the corner
-   scale from apps/extension/src/styles/tokens.css (the shipped
-   "soft" tier), the machined Flat material and Liquid Glass from
-   packages/ui, and the shared motion vocabulary (expo-out curves,
-   transform/opacity only, exits faster than entrances).
-
-   Chromium renders corner-shape: squircle from the radius; the
-   paired fallback keeps Gecko calibrated. */
-/* =========================================================
-   Landing palette — this website only
-   =========================================================
-   The extension and packages/ui keep their own theme tokens. These
-   landing-local aliases apply the chosen neutrals without changing
-   the product's shared design system. OKLCH drives the light palette;
-   dark keeps the exact base and card values from the brief. */
 :root {
-	--landing-background: oklch(100% 0 89.9);
-	--landing-card: oklch(96.72% 0 89.9);
-	--background: var(--landing-background);
-	--card: var(--landing-card);
-	--landing-muted: oklch(42% 0 89.9);
-
-	--shape-panel: 32px;
-	--shape-panel-fallback: 19px;
-	--shape-section: 26px;
-	--shape-section-fallback: 16px;
-	--shape-surface: 22px;
-	--shape-surface-fallback: 13px;
-	--shape-card: 22px;
-	--shape-card-fallback: 13px;
-	--shape-control: 18px;
-	--shape-control-fallback: 11px;
-	--shape-pill: 16px;
-	--shape-pill-fallback: 10px;
-	--shape-thumb: 14px;
-	--shape-thumb-fallback: 8px;
-	--shape-search-collapsed: 26px;
 	--ktab-toolbar-radius: 9999px;
 
-	/* The landing's brand accent. Deeper than the product's default
-	   blue so white ink holds on it in both themes. */
-	--landing-accent: oklch(0.47 0.17 262.44);
-
-	/* Landing rhythm. One container width, one gutter, one section gap.
-	   The spacing ladder is the only source of vertical and inner air on
-	   the landing: sections, headings, media, cards and controls all read
-	   from it instead of one-off values. */
-	--landing-container: 76rem;
+	/* Apple-calibrated spacing ladder */
+	--landing-container: 75rem;
 	--landing-gutter: clamp(1.25rem, 4vw, 2.5rem);
-	--landing-section-gap: clamp(5rem, 9vw, 8rem);
+	--landing-section-space: clamp(5rem, 2.5rem + 5.5vw, 8.5rem);
+	--landing-headline-air: clamp(2.5rem, 1.5rem + 3vw, 4rem);
+	--landing-image-air: clamp(2.75rem, 1.5rem + 3.5vw, 4.5rem);
 	--landing-space-2xs: 0.5rem;
 	--landing-space-xs: 0.75rem;
 	--landing-space-sm: 1rem;
@@ -73,221 +26,36 @@
 	--landing-space-lg: 2.5rem;
 	--landing-space-xl: 4rem;
 	--landing-space-2xl: 6rem;
-	--landing-space-3xl: 8rem;
-	/* One radius for every card and every media surface. Pills stay full
-	   capsules; small chrome gets its own compact value. */
-	--landing-radius-media: 24px;
+	--landing-radius-media: 22px;
 	--landing-radius-chrome: 12px;
 	--landing-nav-height: 3.5rem;
-	--landing-nav-inset: 1.25rem;
-	/* Ink shadow for text that sits on a photograph, never on a surface. */
-	--landing-on-photo-shadow:
-		0 1px 2px rgb(0 0 0 / 0.22), 0 8px 32px rgb(0 0 0 / 0.18);
+
+	/* Surfaces & Ink */
+	--landing-surface-white: #ffffff;
+	--landing-surface-parchment: #f5f5f7;
+	--landing-surface-stage: #0b0b0d;
+	--landing-ink: #1d1d1f;
+	--landing-ink-muted: #5c5c61;
+	--landing-ink-on-dark: #f5f5f7;
+	--landing-ink-muted-on-dark: #a1a1a6;
+	--landing-hairline: rgb(0 0 0 / 0.1);
 }
 
 .dark {
-	/* Pure black base. Every surface above it is lifted just enough to keep
-	   cards, chips and hairlines readable without turning the page grey. */
-	--landing-background: #000000;
-	--landing-card: #1b1b1b;
-	--landing-muted: oklch(0.76 0 89.9);
+	--landing-surface-white: #000000;
+	--landing-surface-parchment: #101012;
+	--landing-surface-stage: #050506;
+	--landing-ink: #f5f5f7;
+	--landing-ink-muted: #a1a1a6;
+	--landing-hairline: rgb(255 255 255 / 0.14);
 }
 
-/* =========================================================
-   L1 frame + L2 sky blue
-   =========================================================
-   The L1 section structure reads the shadcn tokens. These aliases keep the
-   template's spacing and hierarchy but replace its cream with the L2 sky
-   blue, including in dark mode — the L1 dark grey never takes over. */
-.landing-l1 {
-	--background: oklch(1 0 0);
-	--foreground: oklch(0.21 0.012 250);
-	--card: oklch(1 0 0);
-	--card-foreground: var(--foreground);
-	/* Approximately #2a91ff, the blue sampled from the L2 blur assets. */
-	--primary: oklch(0.68 0.17 250);
-	--primary-foreground: oklch(1 0 0);
-	--muted: oklch(0.965 0.012 245);
-	/* 4.95:1 on white: the subtitle grey is its own step, never the title. */
-	--muted-foreground: #717171;
-	--border: oklch(0.91 0.01 245);
-	--input: oklch(0.91 0.01 245);
-	--radius: 0.5rem;
-	font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+@media (max-width: 40rem) {
+	:root {
+		--landing-radius-media: 18px;
+	}
 }
 
-.dark .landing-l1 {
-	--background: #000000;
-	--foreground: oklch(0.97 0 0);
-	/* On pure black the card sits at #1b1b1b; the hairline border carries
-	   the separation, not a brighter face. */
-	--card: #1b1b1b;
-	--card-foreground: var(--foreground);
-	--primary: oklch(0.71 0.16 250);
-	--primary-foreground: oklch(0.15 0.02 250);
-	--muted: oklch(0.26 0.02 250);
-	--muted-foreground: #a1a1a6;
-	--border: oklch(1 0 0 / 0.16);
-	--input: oklch(1 0 0 / 0.2);
-}
-
-/* The L1 container: 1220px with a 1.5rem gutter, overriding Tailwind's
-   breakpoint container only inside the landing page. */
-.landing-l1 .container {
-	width: 100%;
-	max-width: 1220px;
-	margin-inline: auto;
-	padding-inline: 1.5rem;
-}
-
-/* L1 display faces, now set in the L2 family. */
-.landing-l1 .font-display,
-.landing-l1 h1,
-.landing-l1 h2 {
-	font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-	font-weight: 600;
-	font-feature-settings:
-		"ss02" on,
-		"ss03" on,
-		"ss04" on;
-}
-
-/* The signature blue, one geometry in four places. Each instance is two
-   glows anchored in the corners of a single edge: strongest at the corner,
-   almost gone at the middle of that edge, so the colour reads as a diagonal
-   wash instead of a band. Every copy fades out by roughly half of the
-   surface it belongs to, never reaching the copy below.
-   Strength lives in the two variables so dark mode can land less of the same
-   blue on black without duplicating the geometry. */
-.landing-hero-wash {
-	--hero-wash-height: clamp(22rem, 32vw, 32rem);
-	--hero-wash-core: 68%;
-	--hero-wash-mid: 26%;
-	height: var(--hero-wash-height);
-	background-image:
-		radial-gradient(
-			58% 82% at 0% 0%,
-			color-mix(in oklab, var(--primary) var(--hero-wash-core), transparent) 0%,
-			color-mix(in oklab, var(--primary) var(--hero-wash-mid), transparent) 38%,
-			transparent 74%
-		),
-		radial-gradient(
-			58% 82% at 100% 0%,
-			color-mix(in oklab, var(--primary) var(--hero-wash-core), transparent) 0%,
-			color-mix(in oklab, var(--primary) var(--hero-wash-mid), transparent) 38%,
-			transparent 74%
-		);
-	-webkit-mask-image: linear-gradient(
-		to bottom,
-		#000 0%,
-		#000 46%,
-		transparent 100%
-	);
-	mask-image: linear-gradient(to bottom, #000 0%, #000 46%, transparent 100%);
-}
-
-/* On black the same blue only needs a rim: enough for the corners to read,
-   not enough to turn the top of the hero into a blue field. */
-.dark .landing-hero-wash {
-	--hero-wash-core: 34%;
-	--hero-wash-mid: 13%;
-}
-
-/* A quieter instance for the gallery intro and the FAQ: the same corners,
-   shorter and lighter, so a white tile keeps a blue detail without a tint. */
-.landing-wash-soft {
-	--hero-wash-height: clamp(14rem, 20vw, 20rem);
-	--hero-wash-core: 32%;
-	--hero-wash-mid: 12%;
-}
-
-.dark .landing-wash-soft {
-	--hero-wash-core: 16%;
-	--hero-wash-mid: 6%;
-}
-
-/* The same corners, mirrored to the bottom edge of the first frame. The layer
-   sits inside the last opaque section of that frame, so the wash is not buried
-   by the section's own surface; it carries the upward fade and never affects
-   the page content behind it. */
-.landing-wash-bottom-layer {
-	--bottom-wash-height: clamp(20rem, 28vw, 28rem);
-	--bottom-wash-core: 68%;
-	--bottom-wash-mid: 26%;
-	background-image:
-		radial-gradient(
-			48% 78% at 0% 100%,
-			color-mix(in oklab, var(--primary) var(--bottom-wash-core), transparent)
-				0%,
-			color-mix(in oklab, var(--primary) var(--bottom-wash-mid), transparent)
-				40%,
-			transparent 76%
-		),
-		radial-gradient(
-			48% 78% at 100% 100%,
-			color-mix(in oklab, var(--primary) var(--bottom-wash-core), transparent)
-				0%,
-			color-mix(in oklab, var(--primary) var(--bottom-wash-mid), transparent)
-				40%,
-			transparent 76%
-		);
-	position: absolute;
-	inset-inline: 0;
-	bottom: 0;
-	height: var(--bottom-wash-height);
-	pointer-events: none;
-	-webkit-mask-image: linear-gradient(
-		to top,
-		#000 0%,
-		#000 46%,
-		transparent 100%
-	);
-	mask-image: linear-gradient(to top, #000 0%, #000 46%, transparent 100%);
-}
-
-/* On black the bottom wash only needs a rim, like the hero. */
-.dark .landing-wash-bottom-layer {
-	--bottom-wash-core: 34%;
-	--bottom-wash-mid: 13%;
-}
-
-/* The L1 footer closes with the giant wordmark, cropped by the frame. It is
-   monochrome: the theme foreground at the top fading into the surface below.
-   The size is viewport-relative so kTab spans the frame at 1440 and still
-   reads at 390, where the same crop applies. */
-.landing-wordmark {
-	background-image: linear-gradient(
-		to bottom,
-		color-mix(in oklab, var(--foreground) 82%, transparent) 0%,
-		color-mix(in oklab, var(--foreground) 45%, transparent) 55%,
-		transparent 100%
-	);
-	background-clip: text;
-	-webkit-background-clip: text;
-	font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-	font-size: 52vw;
-	font-weight: 600;
-	letter-spacing: -0.075em;
-	line-height: 0.8;
-	color: transparent;
-}
-
-/* The visible slice of the footer wordmark. It sits flush on the frame's
-   bottom edge, so the glyphs are cropped, never floated with padding. */
-.landing-footer-wordmark {
-	height: clamp(6rem, 28vw, 28rem);
-	overflow: hidden;
-}
-
-.scrollbar-none {
-	scrollbar-width: none;
-}
-
-.scrollbar-none::-webkit-scrollbar {
-	display: none;
-}
-
-/* Sticky chrome must never hide an anchored heading or a focused control. */
 html {
 	scroll-behavior: smooth;
 	scroll-padding-block-start: calc(var(--landing-nav-height) + 3rem);
@@ -300,459 +68,96 @@ html {
 }
 
 body {
+	background-color: var(--landing-surface-white);
+	color: var(--landing-ink);
 	-webkit-tap-highlight-color: transparent;
 	text-rendering: optimizeLegibility;
 }
 
 /* =========================================================
-   Focus
-   =========================================================
-   packages/ui removes outlines globally; every landing control
-   gets one unmistakable indicator back, in a single treatment,
-   so nothing depends on a component remembering a ring. */
-:focus-visible {
-	outline: 2px solid var(--ring);
-	outline-offset: 2px;
-}
-
-/* Photos and glass sit behind focus rings on dark photography; a
-   second, darker halo keeps the ring legible on any wallpaper. */
-[data-on-photo] :focus-visible {
-	outline-color: rgb(255 255 255 / 0.92);
-	box-shadow: 0 0 0 4px rgb(0 0 0 / 0.35);
-}
-
-::selection {
-	background: color-mix(in oklch, var(--foreground) 16%, transparent);
-}
-
-/* =========================================================
-   Type scale
-   =========================================================
-   The landing loads Inter (body) and Instrument Sans (display
-   headings) through next/font; the product itself keeps the
-   system stack. Hierarchy still comes from weight, tracking and
-   scale, now across the two families. */
-
-/* The page statement. Set once per page. */
-@utility landing-display {
-	font-family: var(--font-heading);
-	font-size: clamp(2.75rem, 1.5rem + 6vw, 5.5rem);
-	line-height: 1.02;
-	letter-spacing: -0.042em;
-	font-weight: 640;
-	text-wrap: balance;
-}
-
-/* Section statement. */
-@utility landing-h2 {
-	font-family: var(--font-heading);
-	font-size: clamp(1.9rem, 1.35rem + 2.4vw, 2.9rem);
-	line-height: 1.08;
-	letter-spacing: -0.032em;
-	font-weight: 620;
-	text-wrap: balance;
-}
-
-/* Tile / card statement. */
-@utility landing-h3 {
-	font-family: var(--font-heading);
-	font-size: 1.25rem;
-	line-height: 1.3;
-	letter-spacing: -0.02em;
-	font-weight: 620;
-}
-
-/* Body copy. */
-@utility landing-lede {
-	font-size: clamp(1.0625rem, 1rem + 0.35vw, 1.1875rem);
-	line-height: 1.65;
-	letter-spacing: -0.006em;
-	color: var(--landing-muted);
-	text-wrap: pretty;
-}
-
-@utility landing-body {
-	font-size: 0.9375rem;
-	line-height: 1.6;
-	letter-spacing: -0.004em;
-	color: var(--landing-muted);
-}
-
-/* =========================================================
-   Bento illustrations
-   =========================================================
-   Their surfaces follow the shared squircle roles. Capsules stay
-   reserved for the layout switch; everything else uses KtabShape. */
-
-.bento-visual {
-	--demo-ink: oklch(25% 0 89.9);
-	--demo-ink-muted: oklch(48% 0 89.9);
-	--demo-surface: oklch(100% 0 89.9);
-	--demo-line: rgb(0 0 0 / 0.08);
-	--demo-hover: rgb(0 0 0 / 0.045);
-}
-
-.dark .bento-visual {
-	--demo-ink: oklch(95% 0 89.9);
-	--demo-ink-muted: oklch(75% 0 89.9);
-	--demo-surface: oklch(28% 0 89.9);
-	--demo-line: rgb(255 255 255 / 0.1);
-	--demo-hover: rgb(255 255 255 / 0.065);
-}
-
-.demo-panel {
-	background: var(--demo-surface);
-	color: var(--demo-ink);
-	box-shadow: 0 16px 40px -24px rgb(0 0 0 / 0.3);
-}
-
-.demo-control {
-	min-height: 36px;
-	transition:
-		background-color 160ms ease,
-		color 160ms ease,
-		transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-.demo-control:active {
-	transform: scale(0.97);
-}
-
-.demo-key {
-	display: inline-flex;
-	min-height: 24px;
-	align-items: center;
-	justify-content: center;
-	border: 1px solid var(--demo-line);
-	border-bottom-width: 2px;
-	border-radius: 6px;
-	padding-inline: 7px;
-	color: var(--demo-ink-muted);
-	font-size: 11px;
-	font-weight: 500;
-	line-height: 1;
-	font-variant-numeric: tabular-nums;
-}
-
-.folder-drop-card {
-	box-shadow: 0 20px 36px -20px rgb(0 0 0 / 0.5);
-}
-
-.folder-path-line {
-	stroke-dasharray: 1;
-	stroke-dashoffset: 0;
-}
-
-.wallpaper-choice {
-	transition:
-		transform 160ms cubic-bezier(0.23, 1, 0.32, 1),
-		box-shadow 160ms ease;
-}
-
-.wallpaper-choice:active {
-	transform: scale(0.97);
-}
-
-@media (hover: hover) and (pointer: fine) {
-	.demo-control:hover {
-		background-color: var(--demo-hover);
-	}
-
-	.wallpaper-choice:hover {
-		transform: translateY(-2px);
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.demo-control,
-	.wallpaper-choice {
-		transition-property: background-color, color, box-shadow;
-	}
-
-	.demo-control:active,
-	.wallpaper-choice:active {
-		transform: none;
-	}
-}
-
-/* =========================================================
-   Landing utilities
+   Landing v2 Scope & Surface System
+   Full-bleed alternating surfaces act as the only section
+   dividers. One interactive accent: neutral ink.
    ========================================================= */
-
-/* A hairline that reads as light, not as a drawn rule. */
-@utility landing-hairline {
-	background: linear-gradient(
-		to right,
-		transparent,
-		color-mix(in oklch, var(--foreground) 12%, transparent),
-		transparent
-	);
-	height: 1px;
+.landing-l1 {
+	--background: var(--landing-surface-white);
+	--foreground: var(--landing-ink);
+	--card: var(--landing-surface-white);
+	--card-foreground: var(--landing-ink);
+	--primary: var(--landing-ink);
+	--primary-foreground: var(--landing-surface-white);
+	--muted: var(--landing-surface-parchment);
+	--muted-foreground: var(--landing-ink-muted);
+	--border: var(--landing-hairline);
+	--input: var(--landing-hairline);
+	--radius: 0.625rem;
+	font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+	background: var(--landing-surface-white);
+	color: var(--landing-ink);
 }
 
-/* Deterministic hue wash for demo card faces — the product's own fallback
-   treatment when a screenshot is not available yet. Opaque enough that white
-   labels hold contrast over any wallpaper, in either theme. */
-.demo-face {
-	background-image: linear-gradient(
-		152deg,
-		hsl(var(--demo-hue, 220) 46% 31% / 0.94),
-		hsl(calc(var(--demo-hue, 220) + 40) 40% 14% / 0.9)
-	);
+.landing-l1 .container {
+	width: 100%;
+	max-width: 1200px;
+	margin-inline: auto;
+	padding-inline: var(--landing-gutter);
 }
 
-/* The wallpaper-stage ink — a white that stays white over a photo
-   instead of inheriting the page foreground. */
-@utility ink-on-photo {
-	color: var(--foreground-on-wallpaper);
-	text-shadow: var(--landing-on-photo-shadow);
-}
-
-@utility ink-on-photo-muted {
-	color: var(--foreground-on-wallpaper-muted);
-	text-shadow: var(--landing-on-photo-shadow);
-}
-
-/* A deliberate dark band (privacy) that holds its own values in both
-   themes, the way the product's dark graphite ladder does. */
-.landing-dark {
-	background: #111111;
-	color: #f2f2f2;
-	--landing-dark-ink-muted: rgb(255 255 255 / 0.64);
-	--landing-dark-edge: rgb(255 255 255 / 0.1);
-	--landing-dark-card: #1c1c1c;
-}
-
-/* =========================================================
-   Motion — the shared vocabulary as keyframes
-   =========================================================
-   All compositor-friendly (transform / opacity). Loops live here
-   so they run off the main thread; scripted demos toggle classes
-   instead of animating style properties. */
-
-/* The product's wake choreography: rise 10px, settle, fade in. */
-@keyframes landing-wake {
-	from {
-		opacity: 0;
-		transform: translateY(10px);
-	}
-	to {
-		opacity: 1;
-		transform: translateY(0);
-	}
-}
-
-@keyframes landing-wake-scale {
-	from {
-		opacity: 0;
-		transform: translateY(14px) scale(0.985);
-	}
-	to {
-		opacity: 1;
-		transform: translateY(0) scale(1);
-	}
-}
-
-/* Ambient drift for floating satellites. Small, slow, linear-ish. */
-@keyframes landing-float {
-	0%,
-	100% {
-		transform: translateY(0);
-	}
-	50% {
-		transform: translateY(-5px);
-	}
-}
-
-/* The slow drift on Rest mode's wallpaper. */
-@keyframes landing-kenburns {
-	from {
-		transform: scale(1);
-	}
-	to {
-		transform: scale(1.07);
-	}
-}
-
-.kenburns {
-	animation: landing-kenburns 26s ease-in-out infinite alternate;
-}
-
-/* Thumbnail shimmer — the product's own 1800 ms loading cycle. */
-@keyframes landing-shimmer {
-	from {
-		transform: translateX(-100%);
-	}
-	to {
-		transform: translateX(100%);
-	}
-}
-
-@keyframes landing-blink {
-	0%,
-	45% {
-		opacity: 1;
-	}
-	50%,
-	95% {
-		opacity: 0;
-	}
-}
-
-/* SVG draw-on with pathLength="1" normalization. */
-@keyframes landing-draw {
-	to {
-		stroke-dashoffset: 0;
-	}
-}
-
-/* One-shot entrance for stage elements that appear as part of a
-   scripted beat (a popover, a saved card). */
-@keyframes landing-arrive {
-	from {
-		opacity: 0;
-		transform: translateY(8px) scale(0.96);
-	}
-	to {
-		opacity: 1;
-		transform: translateY(0) scale(1);
-	}
-}
-
-.wake {
-	animation: landing-wake var(--wake-duration, 0.42s)
-		var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)) both;
-	animation-delay: var(--wake-delay, 0s);
-}
-
-.wake-scale {
-	animation: landing-wake-scale var(--wake-duration, 0.5s)
-		var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)) both;
-	animation-delay: var(--wake-delay, 0s);
-}
-
-.arrive {
-	animation: landing-arrive 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-/* Reduced motion: loops and scripted travel stop; opacity fades may
-   remain. Posters (the settled frame) are always the resting state. */
-@media (prefers-reduced-motion: reduce) {
-	.wake,
-	.wake-scale,
-	.arrive,
-	.kenburns,
-	.landing-float-loop,
-	.landing-shimmer-loop {
-		animation-duration: 0.01s !important;
-		animation-delay: 0s !important;
-	}
-	.kenburns {
-		animation: none !important;
-	}
-}
-
-.landing-float-loop {
-	animation: landing-float 7s ease-in-out infinite;
-	animation-delay: var(--float-delay, 0s);
-}
-
-/* =========================================================
-   Apple tier — one surface language, one type ladder
-   =========================================================
-   These classes are shared by the landing and every secondary
-   route. Blue remains only in the signature corner washes; all
-   interactive colour is neutral ink. */
-:root {
-	/* 64px on a phone, ~116px at 1440, capped at 128px. */
-	--landing-section-space: clamp(4rem, 1.5rem + 6.4vw, 8rem);
-	--landing-headline-air: clamp(2.5rem, 1.5rem + 3vw, 4rem);
-	--landing-image-air: clamp(3rem, 1.5rem + 4vw, 5rem);
-}
-
-@media (max-width: 40rem) {
-	:root {
-		--landing-radius-media: 18px;
-	}
+.landing-l1 h1,
+.landing-l1 h2,
+.landing-l1 h3 {
+	font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+	font-weight: 600;
+	font-optical-sizing: auto;
 }
 
 .landing-l1 :focus-visible {
-	outline-color: var(--foreground);
+	outline: 2px solid var(--foreground);
+	outline-offset: 2px;
 }
 
-/* A full-bleed tile. The colour change, never a border or a
-   gradient, is the section divider. Tokens are restated so plain
-   Tailwind foreground utilities inherit the tile's palette. */
-/* Every full-bleed tile is pure white in light and pure black in dark. No
-   parchment grey: the colour change and the blue corner washes are the only
-   dividers. */
-.landing-tile-light,
-.landing-tile-parchment {
-	background: #fff;
-	--foreground: #1d1d1f;
-	--muted-foreground: #717171;
-	--landing-tile-surface: #fff;
+::selection {
+	background: color-mix(in oklch, var(--foreground) 15%, transparent);
 }
 
-.landing-tile-parchment {
-	background: #fff;
+/* Full-bleed surfaces */
+.landing-tile-light {
+	background: var(--landing-surface-white);
+	--background: var(--landing-surface-white);
+	--foreground: var(--landing-ink);
+	--muted-foreground: var(--landing-ink-muted);
+	--border: var(--landing-hairline);
+	--landing-tile-surface: var(--landing-surface-white);
 }
 
-/* A quiet step between two white tiles: parchment in light, black in dark.
-   The carousel uses it so the gallery is a full-bleed divider in both
-   themes without forcing a black band in light mode. */
+.landing-tile-parchment,
 .landing-tile-soft {
-	background: #f5f5f7;
-	--foreground: #1d1d1f;
-	--muted-foreground: #717171;
-	--landing-tile-surface: #f5f5f7;
+	background: var(--landing-surface-parchment);
+	--background: var(--landing-surface-parchment);
+	--foreground: var(--landing-ink);
+	--muted-foreground: var(--landing-ink-muted);
+	--border: var(--landing-hairline);
+	--landing-tile-surface: var(--landing-surface-parchment);
 }
 
 .landing-tile-dark {
-	background: #000;
-	color: #fff;
-	--foreground: #fff;
-	--muted-foreground: #a1a1a6;
-	--landing-tile-surface: #000;
-}
-
-.dark .landing-tile-light,
-.dark .landing-tile-parchment {
-	background: #000;
+	background: #0a0a0c;
+	color: #f5f5f7;
+	--background: #0a0a0c;
 	--foreground: #f5f5f7;
 	--muted-foreground: #a1a1a6;
-	--landing-tile-surface: #000;
-}
-
-.dark .landing-tile-soft {
-	background: #000;
-	--foreground: #f5f5f7;
-	--muted-foreground: #a1a1a6;
-	--landing-tile-surface: #000;
-}
-
-/* Every card and media surface shares one radius, and the radius steps
-   down once on a phone. */
-.landing-media {
-	border-radius: var(--landing-radius-media);
+	--border: rgb(255 255 255 / 0.14);
+	--landing-tile-surface: #0a0a0c;
 }
 
 .landing-frame-footer {
-	background: #fff;
-}
-
-.dark .landing-frame-footer {
-	background: #000;
+	background: var(--landing-surface-white);
 }
 
 .landing-section {
 	padding-block: var(--landing-section-space);
 }
 
-/* Secondary routes start their first tile at the frame's top edge and
-   reserve the floating navbar's height here, so the corner wash begins under
-   the navbar instead of stopping at a white strip above it. */
 .landing-page-frame > *:first-child {
 	padding-block-start: calc(var(--landing-section-space) + 76px);
 }
@@ -767,34 +172,37 @@ body {
 	margin-bottom: var(--landing-headline-air);
 }
 
-.landing-title {
-	font-size: 2.5rem;
+/* =========================================================
+   Type Scale (Inter, tight negative tracking, weight 600)
+   ========================================================= */
+.landing-hero-title {
+	font-size: clamp(2.625rem, 1.5rem + 4.2vw, 4.25rem);
 	font-weight: 600;
-	line-height: 1.1;
-	letter-spacing: -0.01em;
+	line-height: 1.05;
+	letter-spacing: -0.032em;
 	text-wrap: balance;
 }
 
-.landing-hero-title {
-	font-size: clamp(2.5rem, 1.5rem + 4.2vw, 3.5rem);
+.landing-title {
+	font-size: clamp(2rem, 1.4rem + 2.2vw, 3rem);
 	font-weight: 600;
-	line-height: 1.07;
-	letter-spacing: -0.02em;
+	line-height: 1.08;
+	letter-spacing: -0.025em;
 	text-wrap: balance;
 }
 
 .landing-card-title {
 	font-size: 1.3125rem;
 	font-weight: 600;
-	line-height: 1.2;
-	letter-spacing: -0.01em;
+	line-height: 1.25;
+	letter-spacing: -0.015em;
 }
 
 .landing-body-copy {
 	font-size: 1.0625rem;
 	font-weight: 400;
-	line-height: 1.5;
-	letter-spacing: -0.01em;
+	line-height: 1.52;
+	letter-spacing: -0.008em;
 	color: var(--muted-foreground);
 	text-wrap: pretty;
 }
@@ -802,24 +210,23 @@ body {
 .landing-caption {
 	font-size: 0.875rem;
 	line-height: 1.45;
-	letter-spacing: -0.01em;
+	letter-spacing: -0.006em;
 	color: var(--muted-foreground);
 }
 
 .landing-utility-copy {
 	font-size: 0.75rem;
 	line-height: 1.4;
-	letter-spacing: -0.01em;
+	letter-spacing: 0;
 }
 
-@media (max-width: 40rem) {
-	.landing-title {
-		font-size: 2rem;
-	}
+.landing-media {
+	border-radius: var(--landing-radius-media);
 }
 
-/* Flat neutral pill. No shadow, no blue; the press is the only
-   motion a control needs. */
+/* =========================================================
+   Neutral Ink Pill CTAs (flat, no shadow, scale(0.95) press)
+   ========================================================= */
 .landing-cta {
 	display: inline-flex;
 	min-height: 44px;
@@ -850,8 +257,6 @@ body {
 	}
 }
 
-/* The navbar's persistent action: the same destination as the hero, a
-   tighter object that never competes with it. */
 .landing-cta-compact {
 	display: inline-flex;
 	min-height: 36px;
@@ -881,37 +286,43 @@ body {
 	}
 }
 
-/* On the inverted featured plan the pill flips with the card. */
-.landing-cta-inverse {
-	background: var(--background);
+.landing-cta-secondary {
+	display: inline-flex;
+	min-height: 44px;
+	align-items: center;
+	justify-content: center;
+	gap: 0.45rem;
+	width: fit-content;
+	border-radius: 9999px;
+	border: 1px solid var(--border);
+	background: transparent;
 	color: var(--foreground);
+	padding-inline: 20px;
+	font-size: 0.875rem;
+	font-weight: 500;
+	letter-spacing: -0.01em;
+	white-space: nowrap;
+	transition:
+		transform 160ms var(--ease-out-expo),
+		background-color 160ms var(--ease-out-expo);
 }
 
-/* The hero shot sits in a bare mockup frame: a single neutral hairline-thick
-   border, no fill and no padding. Nothing but the product screenshot lives
-   inside it. */
-.landing-mockup-frame {
-	border: 3px solid #d2d2d7;
+.landing-cta-secondary:active {
+	transform: scale(0.95);
 }
 
-.dark .landing-mockup-frame {
-	border-color: #3a3a3c;
+@media (hover: hover) and (pointer: fine) {
+	.landing-cta-secondary:hover {
+		background-color: color-mix(in oklch, var(--foreground) 6%, transparent);
+	}
 }
 
-.landing-plan-price {
-	font-size: 3rem;
-	font-weight: 600;
-	line-height: 1;
-	letter-spacing: -0.03em;
-	font-variant-numeric: tabular-nums;
-}
-
-/* The navbar is one surface that contracts. Only the surface's width and
-   height animate; the two content layers crossfade in place so no label
-   ever reflows. */
+/* =========================================================
+   Navbar Contracting Surface
+   ========================================================= */
 .landing-nav-surface {
 	width: 100%;
-	max-width: 80rem;
+	max-width: 76rem;
 	height: 76px;
 	transition:
 		width 420ms var(--ease-out-expo),
@@ -925,7 +336,7 @@ body {
 }
 
 .landing-nav-surface[data-docked="true"] {
-	width: 168px;
+	width: 176px;
 	height: 48px;
 }
 
@@ -941,31 +352,65 @@ body {
 	}
 }
 
-/* Wallpaper layers. Both crops come from the committed 1440 /
-   1920 / 2560 set; the theme only crossfades the two layers. */
-.landing-wallpaper {
-	position: absolute;
-	inset: 0;
-	height: 100%;
-	width: 100%;
-	object-fit: cover;
-	transition: opacity 320ms ease;
+/* =========================================================
+   Product Stage Frame (resting product shadow only)
+   ========================================================= */
+.landing-product-stage {
+	box-shadow: 0 24px 64px -20px rgb(0 0 0 / 0.28);
 }
 
-.landing-wallpaper-dark {
+.dark .landing-product-stage {
+	box-shadow: 0 28px 72px -18px rgb(0 0 0 / 0.72);
+}
+
+/* =========================================================
+   SVG Animation (svg-animation skill: pathLength="1")
+   ========================================================= */
+.ktab-svg-stroke {
+	stroke-dasharray: 1;
+	stroke-dashoffset: 1;
+	animation: ktab-svg-draw 0.8s var(--ease-out-expo) forwards;
+}
+
+.ktab-svg-layer {
 	opacity: 0;
+	transform: translateY(6px);
+	animation: ktab-svg-settle 0.56s var(--ease-out-expo) forwards;
 }
 
-.dark .landing-wallpaper-dark {
-	opacity: 1;
+.ktab-svg-layer-1 {
+	animation-delay: 160ms;
+}
+.ktab-svg-layer-2 {
+	animation-delay: 80ms;
+}
+.ktab-svg-layer-3 {
+	animation-delay: 0ms;
 }
 
-.dark .landing-wallpaper-light {
-	opacity: 0;
+.ktab-search-sweep-path {
+	stroke-dasharray: 1;
+	stroke-dashoffset: 1;
+	animation: ktab-svg-draw 1.1s var(--ease-out-expo) 150ms forwards;
 }
 
-/* The hero screenshot settles on first paint. */
-.landing-hero-shot {
+@keyframes ktab-svg-draw {
+	to {
+		stroke-dashoffset: 0;
+	}
+}
+
+@keyframes ktab-svg-settle {
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+/* =========================================================
+   Motion: Wake & FAQ
+   ========================================================= */
+.landing-wake-stage {
 	opacity: 1;
 	transform: none;
 	transition:
@@ -974,41 +419,18 @@ body {
 }
 
 @starting-style {
-	.landing-hero-shot {
+	.landing-wake-stage {
 		opacity: 0;
 		transform: translateY(12px) scale(0.985);
 	}
 }
 
-/* Pricing cards enter together with a short, bounded stagger. */
-.landing-plan {
-	opacity: 1;
-	transform: none;
-	transition:
-		opacity 420ms var(--ease-out-expo),
-		transform 420ms var(--ease-out-expo);
-	transition-delay: var(--plan-delay, 0s);
-}
-
-@starting-style {
-	.landing-plan {
-		opacity: 0;
-		transform: translateY(16px);
-	}
-}
-
-/* FAQ: a real state change, animated only where it helps. */
 .landing-faq-item + .landing-faq-item {
-	border-top: 1px solid color-mix(in oklch, var(--foreground) 14%, transparent);
+	border-top: 1px solid var(--border);
 }
 
 .landing-faq-trigger {
 	list-style: none;
-	cursor: pointer;
-}
-
-.landing-faq-trigger::-webkit-details-marker {
-	display: none;
 }
 
 .landing-faq-panel {
@@ -1037,60 +459,52 @@ body {
 	transform: rotate(180deg);
 }
 
-/* Scroll-driven storytelling: the browser owns momentum and
-   snapping; captions stay put inside their own panel. The track begins on
-   the same vertical line as the section's heading, so the gallery lines up
-   with the page instead of hugging the frame's edge. */
-.landing-story-track {
-	--story-inset: max(1.5rem, calc((100% - 1220px) / 2 + 1.5rem));
-	scroll-snap-type: x mandatory;
-	padding-inline: var(--story-inset);
-	scroll-padding-inline: var(--story-inset);
-	overscroll-behavior-inline: contain;
-	scroll-behavior: smooth;
-	/* Nothing peeks through the page margin on the left; the next panel still
-	   peeks at the viewport edge on the right. */
-	clip-path: inset(0 0 0 var(--story-inset));
+.landing-plan-price {
+	font-size: 3rem;
+	font-weight: 600;
+	line-height: 1;
+	letter-spacing: -0.03em;
+	font-variant-numeric: tabular-nums;
+}
+
+.landing-wordmark {
+	font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+	font-size: clamp(7rem, 34vw, 24rem);
+	font-weight: 600;
+	letter-spacing: -0.065em;
+	line-height: 0.78;
+	color: color-mix(in oklch, var(--foreground) 10%, transparent);
+}
+
+.landing-footer-wordmark {
+	height: clamp(4.5rem, 18vw, 13rem);
+	overflow: hidden;
+}
+
+.scrollbar-none {
+	scrollbar-width: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+	display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.landing-story-track {
-		scroll-behavior: auto;
-	}
-}
-
-.landing-story-panel {
-	scroll-snap-align: start;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.landing-wallpaper,
-	.landing-hero-shot,
-	.landing-plan,
+	.landing-wake-stage,
 	.landing-faq-panel,
-	.landing-faq-chevron {
-		transition-duration: 0.01ms;
-		transition-delay: 0s;
+	.landing-faq-chevron,
+	.landing-cta,
+	.landing-cta-compact,
+	.landing-cta-secondary {
+		transition-duration: 120ms;
+		transform: none !important;
 	}
-
-	.landing-hero-shot,
-	.landing-plan {
+	.ktab-svg-stroke,
+	.ktab-svg-layer,
+	.ktab-search-sweep-path {
+		animation: none;
+		opacity: 1;
 		transform: none;
-	}
-
-	.landing-cta:active,
-	.landing-cta-compact:active {
-		transform: none;
-	}
-
-	/* Keep the opacity cue, drop the travel. */
-	@starting-style {
-		.landing-hero-shot,
-		.landing-plan {
-			transform: none;
-			opacity: 0;
-		}
+		stroke-dashoffset: 0;
 	}
 }
-
-/* touch: force recompile */
