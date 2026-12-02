@@ -5,7 +5,6 @@ const PAGE_CONTEXT_MENU_CONTENT_SELECTOR = [
 	"[data-speed-dial-app-toolbar]",
 	"[data-settings-panel]",
 	"[data-settings-ui]",
-	"[data-quick-links]",
 	"[data-search-overlay]",
 	"button",
 	"a[href]",

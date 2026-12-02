@@ -7,7 +7,9 @@ test("global context menu only accepts unoccupied page surfaces", () => {
 		<div id="background"></div>
 		<div id="search"><input /></div>
 		<div data-widget-slot-id="music"><div data-widget="music"></div></div>
-		<div data-quick-links="true"><a href="https://example.com">Site</a></div>
+		<nav data-quick-links="true">
+			<div id="quick-row"><a href="https://example.com">Site</a></div>
+		</nav>
 		<div data-local-context-menu><button>Open local menu</button></div>
 		<div data-speed-dial-app-toolbar><button>Search</button></div>
 		<p id="copy">A visible component</p>
@@ -24,6 +26,16 @@ test("global context menu only accepts unoccupied page surfaces", () => {
 			document.querySelector('[data-widget="music"]'),
 		),
 	).toBe(false);
+	// The Quick Links rail is a page surface: right-clicking its empty row
+	// opens the app menu. Only its items own a dedicated menu.
+	expect(
+		isPageBackgroundContextMenuTarget(document.querySelector("#quick-row")),
+	).toBe(true);
+	expect(
+		isPageBackgroundContextMenuTarget(
+			document.querySelector("[data-quick-links]"),
+		),
+	).toBe(true);
 	expect(
 		isPageBackgroundContextMenuTarget(
 			document.querySelector("[data-quick-links] a"),
