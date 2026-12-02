@@ -197,12 +197,33 @@ export function BackgroundLayer({
 
 			if (type === "pexels") {
 				const fetchKey = `${pexelsQuery}|${pexelsFrequency}`;
+				// Per-tab means a genuinely new photo each open, so the previous
+				// one is never shown. Every other frequency keeps the cached photo
+				// on screen immediately; rotation continues behind it instead of
+				// blocking the first frame on a network round-trip.
+				const paintCached = pexelsFrequency !== "per-tab" && !!pexelsImageId;
+				if (paintCached) {
+					const cachedCss = await resolveImage(pexelsImageId);
+					if (!isCurrent()) return;
+					if (cachedCss) {
+						commitBackground(cachedCss);
+						setDisplayedPhoto(pexelsPhoto ?? null);
+					}
+				}
+
 				if (lastFetchedKeyRef.current !== fetchKey) {
 					lastFetchedKeyRef.current = fetchKey;
 					pendingRefreshRef.current = refreshWallpaper();
 				}
 				// StrictMode and store updates must await the same startup rotation.
-				await pendingRefreshRef.current;
+				const rotation = pendingRefreshRef.current;
+				if (paintCached) {
+					// Never let the successor cache slow down the cached frame.
+					void rotation
+						?.then(() => prepareNextWallpaper())
+						.catch(() => undefined);
+				}
+				await rotation;
 				if (!isCurrent()) return;
 
 				const fresh = useSetupStore.getState().settings.background;
@@ -216,7 +237,8 @@ export function BackgroundLayer({
 								? pexelsPhoto
 								: fresh.pexelsPhoto) ?? null,
 						);
-						void prepareNextWallpaper().catch(() => undefined);
+						if (!paintCached)
+							void prepareNextWallpaper().catch(() => undefined);
 					} else if (isCurrent()) {
 						await refreshWallpaper(true);
 					}
@@ -232,12 +254,18 @@ export function BackgroundLayer({
 
 			if (type === "wallpaper" && wallpaperId) {
 				lastFetchedKeyRef.current = "";
+				const css = resolvePackagedWallpaper(wallpaperId);
+				// The seeded first render (and the prehydrate shim) already show
+				// this wallpaper: no second decode on every new tab.
+				if (css && currentCssRef.current === css) {
+					setDisplayedPhoto(null);
+					return;
+				}
 				const wallpaper = WALLPAPERS.find((w) => w.id === wallpaperId);
 				if (wallpaper) {
 					if (!(await decodeWallpaper(wallpaper.src))) return;
 				}
 				if (!isCurrent()) return;
-				const css = resolvePackagedWallpaper(wallpaperId);
 				commitBackground(css || fallback);
 				setDisplayedPhoto(null);
 				return;

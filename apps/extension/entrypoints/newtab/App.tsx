@@ -669,7 +669,9 @@ export default function App() {
 	const [historyOpen, setHistoryOpen] = useState(false);
 	const unifiedSearchRef = useRef<UnifiedSearchHandle>(null);
 	const [restMode, setRestMode] = useState(false);
-	const [wakeActive, setWakeActive] = useState(true);
+	// New tabs are opened many times a day: no entrance animation. The wake
+	// class is reserved for the one deliberate transition (Rest Mode exit).
+	const [wakeActive, setWakeActive] = useState(false);
 	const [compactSearch, setCompactSearch] = useState(false);
 	const searchControls = searchAccess(
 		{ enabled: searchEnabled, quickAccessEnabled: searchQuickAccessEnabled },
@@ -679,11 +681,6 @@ export default function App() {
 	const triggerWake = useCallback(() => {
 		setWakeActive(true);
 		window.setTimeout(() => setWakeActive(false), 520);
-	}, []);
-
-	useEffect(() => {
-		const timer = window.setTimeout(() => setWakeActive(false), 520);
-		return () => window.clearTimeout(timer);
 	}, []);
 
 	const handleCloseSettings = useCallback(() => {

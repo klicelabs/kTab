@@ -17,6 +17,7 @@ const {
 	writeWallpaperSnapshot,
 	readWallpaperSnapshot,
 	snapshotToCss,
+	snapshotToBackgroundPatch,
 } = await import("../src/lib/wallpaper-snapshot");
 
 function bg(overrides: Record<string, unknown>) {
@@ -42,7 +43,14 @@ test("bundled wallpaper round-trips with its discriminator", () => {
 	});
 	const snap = readWallpaperSnapshot();
 	expect(snap).toEqual({ type: "bundled", id: "bonsai-rock-milky-way" });
-	expect(snapshotToCss(snap!)).toContain("bonsai-rock-milky-way.avif");
+	if (!snap) throw new Error("bundled snapshot missing");
+	expect(snapshotToCss(snap)).toContain("bonsai-rock-milky-way.avif");
+	expect(snapshotToBackgroundPatch(snap)).toEqual({
+		type: "wallpaper",
+		wallpaperId: "bonsai-rock-milky-way",
+		imageId: null,
+		gradientId: null,
+	});
 });
 
 test("solid colour round-trips; non-hex colours never reach the mirror", () => {
@@ -67,6 +75,12 @@ test("custom image maps to the neutral surface, never the default image", () => 
 	const css = snapshotToCss({ type: "custom", id: "bg-123" });
 	expect(css).toBe(WALLPAPER_SNAPSHOT_NEUTRAL);
 	expect(css).not.toContain("url(");
+	expect(snapshotToBackgroundPatch({ type: "custom", id: "bg-123" })).toEqual({
+		type: "image",
+		imageId: "bg-123",
+		wallpaperId: null,
+		gradientId: null,
+	});
 });
 
 test("none round-trips to the clean light surface recipe", () => {
@@ -77,12 +91,69 @@ test("none round-trips to the clean light surface recipe", () => {
 	expect(css).toBe("linear-gradient(180deg,#f6f7fa,#e9edf3)");
 });
 
-test("gradient/pexels/unknown ids keep no mirror; malformed mirror reads null", () => {
+test("gradient mirrors its id and paints without a network request", () => {
 	mem.clear();
 	writeWallpaperSnapshot(bg({ type: "gradient", gradientId: "sunset" }));
-	expect(mem.has(WALLPAPER_SNAPSHOT_KEY)).toBe(false);
-	writeWallpaperSnapshot(bg({ type: "pexels", pexelsImageId: "p1" }));
-	expect(mem.has(WALLPAPER_SNAPSHOT_KEY)).toBe(false);
+	expect(readWallpaperSnapshot()).toEqual({ type: "gradient", id: "sunset" });
+	const css = snapshotToCss({ type: "gradient", id: "sunset" });
+	expect(css).toContain("linear-gradient");
+	expect(snapshotToBackgroundPatch({ type: "gradient", id: "sunset" })).toEqual(
+		{
+			type: "gradient",
+			gradientId: "sunset",
+			wallpaperId: null,
+			imageId: null,
+		},
+	);
+	// Unknown ids never reach a <style> payload.
+	expect(snapshotToCss({ type: "gradient", id: "deleted" })).toBeNull();
+});
+
+test("pexels mirrors its identity and paints neutral, never the default wallpaper", () => {
+	mem.clear();
+	writeWallpaperSnapshot(
+		bg({
+			type: "pexels",
+			pexelsImageId: "pexels_1",
+			pexelsPosition: "top",
+			pexelsQuery: "forest",
+			pexelsFrequency: "hourly",
+			pexelsLastFetched: 1234,
+		}),
+	);
+	const snap = readWallpaperSnapshot();
+	expect(snap).toEqual({
+		type: "pexels",
+		id: "pexels_1",
+		position: "top",
+		query: "forest",
+		frequency: "hourly",
+		lastFetched: 1234,
+	});
+	if (!snap) throw new Error("pexels snapshot missing");
+	const css = snapshotToCss(snap);
+	expect(css).toBe(WALLPAPER_SNAPSHOT_NEUTRAL);
+	expect(css).not.toContain("url(");
+	expect(snapshotToBackgroundPatch(snap)).toMatchObject({
+		type: "pexels",
+		pexelsImageId: "pexels_1",
+		pexelsPosition: "top",
+		pexelsQuery: "forest",
+		pexelsFrequency: "hourly",
+		pexelsLastFetched: 1234,
+		wallpaperId: null,
+		imageId: null,
+		gradientId: null,
+	});
+
+	// No photo downloaded yet: still mirrors, so frame 1 is a neutral surface
+	// rather than the bundled default.
+	writeWallpaperSnapshot(bg({ type: "pexels", pexelsImageId: null }));
+	expect(readWallpaperSnapshot()).toMatchObject({ type: "pexels", id: null });
+});
+
+test("unknown ids keep no mirror; malformed mirror reads null", () => {
+	mem.clear();
 	writeWallpaperSnapshot(
 		bg({ type: "wallpaper", wallpaperId: "deleted-pack" }),
 	);
@@ -91,6 +162,11 @@ test("gradient/pexels/unknown ids keep no mirror; malformed mirror reads null", 
 	mem.set(WALLPAPER_SNAPSHOT_KEY, "{not json");
 	expect(readWallpaperSnapshot()).toBeNull();
 	mem.set(WALLPAPER_SNAPSHOT_KEY, JSON.stringify({ type: "bundled" }));
+	expect(readWallpaperSnapshot()).toBeNull();
+	mem.set(
+		WALLPAPER_SNAPSHOT_KEY,
+		JSON.stringify({ type: "pexels", id: "p1", position: "diagonal" }),
+	);
 	expect(readWallpaperSnapshot()).toBeNull();
 	mem.delete(WALLPAPER_SNAPSHOT_KEY);
 	expect(readWallpaperSnapshot()).toBeNull();

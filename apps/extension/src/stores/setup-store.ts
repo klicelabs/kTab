@@ -28,6 +28,7 @@ import {
 	repairItemOrder,
 } from "../lib/item-order";
 import { prepareQuickLink, reorderQuickLinks } from "../lib/quick-links";
+import { readSetupSnapshot } from "../lib/setup-snapshot";
 import {
 	beginReset,
 	cancelPendingPersist,
@@ -37,6 +38,10 @@ import {
 } from "../lib/storage";
 import { clampInt, uid as generateId, safeTileSize } from "../lib/utils";
 import { resetWallpaperCache } from "../lib/wallpaper-coordination";
+import {
+	readWallpaperSnapshot,
+	snapshotToBackgroundPatch,
+} from "../lib/wallpaper-snapshot";
 import type { Card, QuickLink, Settings, Setup } from "../types";
 import { useHistoryStore } from "./history-store";
 import { useImageStore } from "./image-store";
@@ -244,10 +249,36 @@ function applyNestedSettingsUpdate<K extends NestedSettingsKey>(
  * once it resolves.
  */
 function preHydratedInitialState(): Setup {
-	const base = normalizeState(null);
+	// polish/newtab-entry: start from the last persisted setup so the first
+	// render already carries the user's folders, cards and active view.
+	// normalizeState validates the mirror exactly like storage; storage still
+	// wins once it resolves.
+	const base = normalizeState(readSetupSnapshot());
 	const snap = readFirstPaintSnapshot();
-	if (!snap || Object.keys(snap).length === 0) return base;
-	return { ...base, ...snapshotPatch(base, snap) };
+	const displayPatch =
+		snap && Object.keys(snap).length > 0 ? snapshotPatch(base, snap) : null;
+	// polish/newtab-entry: seed the background too, so the first React render
+	// already owns the user's source (gradient/Pexels/none/solid included)
+	// instead of DEFAULT_BACKGROUND's bundled wallpaper. Without this the CSS
+	// shim was the only guard, and it had no mirror for gradient/Pexels.
+	const wallpaper = readWallpaperSnapshot();
+	const backgroundPatch = wallpaper
+		? snapshotToBackgroundPatch(wallpaper)
+		: null;
+	if (!displayPatch && !backgroundPatch) return base;
+	const mergedSettings = displayPatch?.settings ?? base.settings;
+	const settings: Setup["settings"] = backgroundPatch
+		? {
+				...mergedSettings,
+				background: {
+					...base.settings.background,
+					...backgroundPatch,
+				},
+			}
+		: mergedSettings;
+	// `settings` is spread twice on purpose: the display patch may carry other
+	// setting overrides, and the final key is the merged one above.
+	return { ...base, ...displayPatch, settings };
 }
 
 export const useSetupStore = create<SetupStore>()(
