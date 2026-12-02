@@ -6,7 +6,7 @@ import {
 	GRADIENTS,
 	WALLPAPERS,
 } from "../../../../lib/constants";
-import { clampGlassIntensity } from "../../../../lib/glass";
+import { clampGlassIntensity } from "@ktab/ui/product/glass";
 import { cn } from "../../../../lib/utils";
 import { useImageStore } from "../../../../stores/image-store";
 import { useSetupStore } from "../../../../stores/setup-store";

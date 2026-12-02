@@ -8,7 +8,7 @@ import {
 import { Icon } from "@ktab/ui/icons/icon";
 import { type ReactNode, useCallback, useState } from "react";
 import { isInsideSettingsScope } from "../../lib/context-scope";
-import { glassDropdownItem, glassMenu } from "../../lib/glass";
+import { glassDropdownItem, glassMenu } from "@ktab/ui/product/glass";
 import { isPageBackgroundContextMenuTarget } from "../../lib/page-context-menu";
 import { REFRESH_STRINGS } from "../../lib/thumbnail-refresh";
 import { cn } from "../../lib/utils";

@@ -20,7 +20,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { glassDropdownItem, glassMenu } from "../../lib/glass";
+import { glassDropdownItem, glassMenu } from "@ktab/ui/product/glass";
 import { cn } from "../../lib/utils";
 import { requestWidgetAction } from "../../lib/widget-actions";
 import { moveWidget } from "../../lib/widget-order";

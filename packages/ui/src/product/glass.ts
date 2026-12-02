@@ -5,7 +5,7 @@ import {
 import { type KtabShapeName, ktabShape } from "@ktab/ui/lib/shapes";
 import type { FlatElevation } from "@ktab/ui/lib/surface";
 import { flatSunken, flatSurface } from "@ktab/ui/lib/surface";
-import { cn } from "./utils";
+import { cn } from "../lib/utils";
 
 export type GlassShape = KtabShapeName;
 
@@ -284,6 +284,7 @@ export function glassCardMaterial(isLiquid: boolean): string {
  * Classic: standard opaque popover.
  */
 export function glassDropdown(isLiquid: boolean, resolvedDark = true): string {
+	void resolvedDark;
 	return cn(
 		glassMaterial(isLiquid, "menu", "dense"),
 		glassShape("section"),
@@ -316,6 +317,7 @@ export function glassDropdownItem(
 	resolvedDark = true,
 	opts?: { pillOwned?: boolean },
 ): string {
+	void resolvedDark;
 	const shape = `${glassShape("menuControl")} px-3 py-2 text-[13px] font-normal transition-colors duration-100 motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-40`;
 	// Pill-owned rows: the motion pill is the single background (active rows
 	// get the accent pill + accent foreground from the menu primitive; the
@@ -344,6 +346,7 @@ export function glassDropdownItemPill(
 	isLiquid: boolean,
 	resolvedDark = true,
 ): string {
+	void resolvedDark;
 	const shape =
 		"rounded-full px-3 py-2 text-[13px] font-normal transition-colors duration-100 motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-40";
 	if (isLiquid) {
@@ -375,6 +378,7 @@ export function glassMenuInset(): string {
 }
 
 export function glassMenu(isLiquid: boolean, resolvedDark = true): string {
+	void resolvedDark;
 	const layout = cn("min-w-44", glassMenuInset(), glassShape("section"));
 
 	if (isLiquid) {
@@ -521,6 +525,7 @@ export function glassText(
 	variant: "primary" | "secondary" | "muted" = "primary",
 	resolvedDark = true,
 ): string {
+	void resolvedDark;
 	if (isLiquid) {
 		switch (variant) {
 			case "primary":

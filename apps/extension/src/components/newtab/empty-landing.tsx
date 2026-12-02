@@ -10,7 +10,7 @@ import {
 	glassMaterial,
 	HERO_TEXT_SHADOW,
 	wallpaperText,
-} from "../../lib/glass";
+} from "@ktab/ui/product/glass";
 import { RECOMMENDED_SITES } from "../../lib/recommended-sites";
 import { faviconUrl } from "../../lib/url";
 import { cn } from "../../lib/utils";

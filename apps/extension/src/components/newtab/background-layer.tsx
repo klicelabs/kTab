@@ -5,7 +5,7 @@ import {
 	GRADIENTS,
 	WALLPAPERS,
 } from "../../lib/constants";
-import { glassForeground } from "../../lib/glass";
+import { glassForeground } from "@ktab/ui/product/glass";
 import { cn, cssUrl } from "../../lib/utils";
 import {
 	decodeWallpaper,

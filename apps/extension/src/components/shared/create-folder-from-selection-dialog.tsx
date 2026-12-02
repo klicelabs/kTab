@@ -10,7 +10,7 @@ import { Input } from "@ktab/ui/components/input";
 import { Icon } from "@ktab/ui/icons/icon";
 import { useEffect, useState } from "react";
 import { SETTINGS_SCOPE_CLASS } from "../../lib/context-scope";
-import { glassShape } from "../../lib/glass";
+import { glassShape } from "@ktab/ui/product/glass";
 import { cn } from "../../lib/utils";
 import {
 	SETTINGS_ACTION,

@@ -1,6 +1,6 @@
 import { Icon, type IconName } from "@ktab/ui/icons/icon";
 import type { ComponentProps } from "react";
-import { glassShape } from "../../../../lib/glass";
+import { glassShape } from "@ktab/ui/product/glass";
 import { cn } from "../../../../lib/utils";
 import {
 	SETTINGS_ACTION,

@@ -1,7 +1,7 @@
 /**
  * Shared Liquid Glass material family (CSS half of the system).
  *
- * The optical half lives in `apps/extension/src/lib/glass.ts`:
+ * The optical half lives in `packages/ui/src/product/glass.ts`:
  * `glassIntensityParams()` interpolates the global `glassIntensity` 0…100
  * slider into the LiquidGlass props (blur / refraction / saturation / bezel)
  * consumed through GlassSurface:

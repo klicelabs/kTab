@@ -14,7 +14,7 @@ import { Icon } from "@ktab/ui/icons/icon";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { SETTINGS_SCOPE_CLASS } from "../../lib/context-scope";
 import { buildTree, type FolderTreeNode } from "../../lib/folder-tree";
-import { glassForeground, glassMaterial, glassShape } from "../../lib/glass";
+import { glassForeground, glassMaterial, glassShape } from "@ktab/ui/product/glass";
 import { cn } from "../../lib/utils";
 import type { Folder } from "../../types";
 import {

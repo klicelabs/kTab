@@ -20,15 +20,16 @@ import { createPortal } from "react-dom";
 import { useSvgIcon } from "../../../hooks/use-svg-icon";
 import { SEARCH_ENGINES } from "../../../lib/constants";
 import { getBreadcrumb } from "../../../lib/folder-tree";
-import { glassForeground } from "../../../lib/glass";
+import { glassForeground } from "@ktab/ui/product/glass";
 import { createSearchIndex } from "../../../lib/search-index";
 import { SEARCH_ENGINE_TO_SVGL } from "../../../lib/svgl-mapping";
 import { faviconUrl } from "../../../lib/url";
+import { KtabSearchField } from "@ktab/ui/product/search-field";
 import { cn } from "../../../lib/utils";
 import { fetchAllSvgs } from "../../../services/svgl";
 import { useSetupStore } from "../../../stores/setup-store";
 import { SvgIcon } from "../../shared/svg-icon";
-import { useAppearance } from "../appearance-provider";
+import { useAppearance, useGlassAppearance } from "../appearance-provider";
 import { GlassSurface } from "../toolbar/glass-surface";
 import { searchAccess } from "./search-access";
 import {
@@ -100,7 +101,20 @@ export const UnifiedSearch = forwardRef<
 	UnifiedSearchHandle,
 	UnifiedSearchProps
 >(function UnifiedSearch({ onNavigateFolder }, ref) {
-	const { isLiquid, resolvedDark } = useAppearance();
+	const {
+		isLiquid,
+		resolvedDark,
+		prefersContrastMore,
+		cornerScale,
+	} = useAppearance();
+	const { glassParams } = useGlassAppearance();
+	const fieldAppearance = {
+		isLiquid,
+		resolvedDark,
+		prefersContrastMore,
+		cornerScale,
+		glassParams,
+	};
 	const reduceMotion = useReducedMotion() ?? false;
 	const search = useSetupStore((s) => s.settings.search);
 	const { available } = searchAccess(search);
@@ -623,27 +637,19 @@ export const UnifiedSearch = forwardRef<
 				} as CSSProperties
 			}
 		>
-			<GlassSurface
-				variant="hero"
-				shape="searchCollapsed"
-				className={cn("ktab-search-field", present && "invisible")}
-			>
-				<button
-					ref={launcherRef}
-					type="button"
-					onClick={openSearch}
-					aria-label="Search saved pages or the web"
-					aria-haspopup="listbox"
-					aria-expanded={open}
-					className={cn("ktab-search-launcher", ink)}
-				>
-					{icon}
-					<span className="min-w-0 flex-1 truncate text-left opacity-65">
-						{placeholder}
-					</span>
-					{search.quickAccessEnabled && <kbd>{isMac ? "⌘ K" : "Ctrl K"}</kbd>}
-				</button>
-			</GlassSurface>
+			<KtabSearchField
+				{...fieldAppearance}
+				mode="collapsed"
+				hidden={present}
+				placeholder={placeholder}
+				icon={icon}
+				expanded={open}
+				shortcut={
+					search.quickAccessEnabled ? (isMac ? "⌘ K" : "Ctrl K") : undefined
+				}
+				launcherRef={launcherRef}
+				onLauncherClick={openSearch}
+			/>
 			{present &&
 				createPortal(
 					<search
@@ -680,136 +686,128 @@ export const UnifiedSearch = forwardRef<
 								close();
 						}}
 					>
-						<BorderBeam
-							size="md"
-							colorVariant="colorful"
-							theme={resolvedDark ? "dark" : "light"}
-							strength={1}
-							brightness={1.6}
-							glowSize={1.1}
-							duration={6}
-							active={beamActive}
-							className="ktab-search-beam"
-							// The package clips its layers with `inset(… round R)`,
-							// which is always a circular corner. kTab's field is a
-							// squircle, so hand the clip to the wrapper (same radius,
-							// same corner-shape) and let its overflow do the cut.
-							css={`[data-beam="{id}"]::after, [data-beam="{id}"]::before, [data-beam="{id}"] [data-beam-bloom] { clip-path: none; corner-shape: squircle; }`}
-						>
-							<GlassSurface
-								variant="hero"
-								shape="searchCollapsed"
-								className="ktab-search-field"
-							>
-								<form
-									className="ktab-search-input-row"
-									onSubmit={(event) => {
-										event.preventDefault();
-										if (activeItem) selectItem(activeItem);
-									}}
-								>
-									{icon}
-									{activeTemplate && (
-										<button
-											type="button"
-											className={cn(
-												"ktab-search-template-badge",
-												ktabShape("pill"),
-											)}
-											aria-label={`Remove ${activeTemplate.label} search`}
-											title={`Remove ${activeTemplate.label} search`}
-											onClick={() => {
-												setActiveTemplate(null);
-												setQuery("");
-												setScope("all");
-												setActiveId(null);
-												setResponse(null);
-												inputRef.current?.focus({ preventScroll: true });
-											}}
-										>
-											<span>{activeTemplate.label}</span>
-											<Icon name="x" size={12} aria-hidden="true" />
-										</button>
-									)}
-									<input
-										ref={inputRef}
-										data-unified-search-input
-										type="text"
-										role="combobox"
-										value={query}
-										onChange={(event) => {
-											setQuery(event.target.value);
+						<KtabSearchField
+							{...fieldAppearance}
+							mode="expanded"
+							value={query}
+							onChange={(next) => {
+								setQuery(next);
+								setActiveId(null);
+							}}
+							placeholder={
+								activeTemplate
+									? `Search ${activeTemplate.label}`
+									: placeholder
+							}
+							icon={icon}
+							inputRef={inputRef}
+							inputProps={{
+								"aria-label": activeTemplate
+									? `Search ${activeTemplate.label}`
+									: "Search saved pages or the web",
+								"aria-expanded": open,
+								"aria-controls": "ktab-search-results",
+								"aria-activedescendant": activeItem
+									? `ktab-search-option-${activeIndex}`
+									: undefined,
+								"aria-autocomplete": "list",
+								"aria-describedby":
+									[
+										tabTemplate && query.trim()
+											? "ktab-search-template-hint"
+											: null,
+										!items.length ? "ktab-search-empty-help" : null,
+									]
+										.filter(Boolean)
+										.join(" ") || undefined,
+							}}
+							onInputKeyDown={handleKeyDown}
+							onSubmit={(event) => {
+								event.preventDefault();
+								if (activeItem) selectItem(activeItem);
+							}}
+							badge={
+								activeTemplate ? (
+									<button
+										type="button"
+										className={cn(
+											"ktab-search-template-badge",
+											ktabShape("pill"),
+										)}
+										aria-label={`Remove ${activeTemplate.label} search`}
+										title={`Remove ${activeTemplate.label} search`}
+										onClick={() => {
+											setActiveTemplate(null);
+											setQuery("");
+											setScope("all");
 											setActiveId(null);
+											setResponse(null);
+											inputRef.current?.focus({ preventScroll: true });
 										}}
-										onKeyDown={handleKeyDown}
-										placeholder={
-											activeTemplate
-												? `Search ${activeTemplate.label}`
-												: placeholder
-										}
-										aria-label={
-											activeTemplate
-												? `Search ${activeTemplate.label}`
-												: "Search saved pages or the web"
-										}
-										aria-expanded={open}
-										aria-controls="ktab-search-results"
-										aria-activedescendant={
-											activeItem
-												? `ktab-search-option-${activeIndex}`
-												: undefined
-										}
-										aria-autocomplete="list"
-										aria-describedby={
-											[
-												tabTemplate && query.trim()
-													? "ktab-search-template-hint"
-													: null,
-												!items.length ? "ktab-search-empty-help" : null,
-											]
-												.filter(Boolean)
-												.join(" ") || undefined
-										}
-										autoComplete="off"
-										autoCapitalize="off"
-										spellCheck={false}
-									/>
-									{tabTemplate && query.trim() && (
-										<span
-											id="ktab-search-template-hint"
-											className="ktab-search-tab-hint"
-											title={`Search ${tabTemplate.label}`}
-										>
-											<kbd>Tab</kbd>
-											<span>{tabTemplate.label}</span>
-										</span>
-									)}
-									{query ? (
-										<button
-											type="button"
-											aria-label="Clear search"
-											className="ktab-search-dismiss"
-											onClick={() => {
-												setQuery("");
-												setActiveId(null);
-												inputRef.current?.focus({ preventScroll: true });
-											}}
-										>
-											<Icon name="x" size={16} />
-										</button>
-									) : (
-										<button
-											type="button"
-											aria-label="Close search"
-											className="ktab-search-dismiss"
-											onClick={() => close(true)}
-										>
-											<kbd>Esc</kbd>
-										</button>
-									)}
-								</form>
-							</GlassSurface>
-						</BorderBeam>
+									>
+										<span>{activeTemplate.label}</span>
+										<Icon name="x" size={12} aria-hidden="true" />
+									</button>
+								) : undefined
+							}
+							hint={
+								tabTemplate && query.trim() ? (
+									<span
+										id="ktab-search-template-hint"
+										className="ktab-search-tab-hint"
+										title={`Search ${tabTemplate.label}`}
+									>
+										<kbd>Tab</kbd>
+										<span>{tabTemplate.label}</span>
+									</span>
+								) : undefined
+							}
+							dismiss={
+								query ? (
+									<button
+										type="button"
+										aria-label="Clear search"
+										className="ktab-search-dismiss"
+										onClick={() => {
+											setQuery("");
+											setActiveId(null);
+											inputRef.current?.focus({ preventScroll: true });
+										}}
+									>
+										<Icon name="x" size={16} />
+									</button>
+								) : (
+									<button
+										type="button"
+										aria-label="Close search"
+										className="ktab-search-dismiss"
+										onClick={() => close(true)}
+									>
+										<kbd>Esc</kbd>
+									</button>
+								)
+							}
+							fieldWrapper={(node) => (
+								<BorderBeam
+									size="md"
+									colorVariant="colorful"
+									theme={resolvedDark ? "dark" : "light"}
+									strength={1}
+									brightness={1.6}
+									glowSize={1.1}
+									duration={6}
+									active={beamActive}
+									className="ktab-search-beam"
+									// The package clips its layers with `inset(… round R)`,
+									// which is always a circular corner. kTab's field is a
+									// squircle, so hand the clip to the wrapper (same radius,
+									// same corner-shape) and let its overflow do the cut.
+									css={`[data-beam="{id}"]::after, [data-beam="{id}"]::before, [data-beam="{id}"] [data-beam-bloom] { clip-path: none; corner-shape: squircle; }`}
+								>
+									{node}
+								</BorderBeam>
+							)}
+						/>
 						<GlassSurface
 							variant="search"
 							shape="searchResults"

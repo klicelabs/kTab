@@ -13,7 +13,7 @@ import {
 	glassLiquidProps,
 	HERO_TEXT_SHADOW,
 	wallpaperText,
-} from "../../../lib/glass";
+} from "@ktab/ui/product/glass";
 import type { NavigationDirection } from "../../../lib/navigation";
 import {
 	TOOLBAR,
@@ -21,7 +21,7 @@ import {
 	TOOLBAR_ICON,
 	toolbarIconClass,
 	toolbarIconSize,
-} from "../../../lib/toolbar-tokens";
+} from "@ktab/ui/product/toolbar-tokens";
 import { cn } from "../../../lib/utils";
 import type { InsertPosition } from "../../../stores/setup-store";
 import type { Folder } from "../../../types";

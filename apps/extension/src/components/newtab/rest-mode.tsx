@@ -1,6 +1,6 @@
 import { Icon } from "@ktab/ui/icons/icon";
 import { useClock } from "../../hooks/use-clock";
-import { wallpaperText } from "../../lib/glass";
+import { wallpaperText } from "@ktab/ui/product/glass";
 import { cn } from "../../lib/utils";
 
 interface RestModeProps {

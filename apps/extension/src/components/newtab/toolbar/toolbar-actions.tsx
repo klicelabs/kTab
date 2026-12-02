@@ -8,13 +8,13 @@ import {
 	glassForeground,
 	glassLensVeil,
 	glassLiquidProps,
-} from "../../../lib/glass";
+} from "@ktab/ui/product/glass";
 import {
 	TOOLBAR,
 	TOOLBAR_ICON,
 	toolbarIconClass,
 	toolbarIconSize,
-} from "../../../lib/toolbar-tokens";
+} from "@ktab/ui/product/toolbar-tokens";
 import { cn } from "../../../lib/utils";
 import { useAppearance, useGlassAppearance } from "../appearance-provider";
 

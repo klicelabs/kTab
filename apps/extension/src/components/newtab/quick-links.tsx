@@ -8,7 +8,7 @@ import {
 import { Icon } from "@ktab/ui/icons/icon";
 import { useState } from "react";
 import { useQuickLinkReorder } from "../../hooks/use-quick-link-reorder";
-import { glassDropdownItem, glassFocusRing, glassMenu } from "../../lib/glass";
+import { glassDropdownItem, glassFocusRing, glassMenu } from "@ktab/ui/product/glass";
 import { faviconUrl } from "../../lib/url";
 import { cn } from "../../lib/utils";
 import { useSetupStore } from "../../stores/setup-store";

@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { SETTINGS_SCOPE_CLASS } from "../../lib/context-scope";
 import { getSubtreeIds } from "../../lib/folder-tree";
-import { glassShape } from "../../lib/glass";
+import { glassShape } from "@ktab/ui/product/glass";
 import { buildHistoryEntry, snapshotSetup } from "../../lib/history-capture";
 import { describeMoveGroup } from "../../lib/move-selection";
 import { cn } from "../../lib/utils";

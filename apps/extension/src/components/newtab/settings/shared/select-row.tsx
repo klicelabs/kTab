@@ -9,7 +9,7 @@ import {
 import type { IconName } from "@ktab/ui/icons/icon";
 import type { ReactNode } from "react";
 import { SETTINGS_SCOPE_CLASS } from "../../../../lib/context-scope";
-import { glassShape } from "../../../../lib/glass";
+import { glassShape } from "@ktab/ui/product/glass";
 import { cn } from "../../../../lib/utils";
 import { SettingRow } from "./setting-row";
 import {

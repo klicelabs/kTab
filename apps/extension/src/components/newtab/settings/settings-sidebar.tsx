@@ -11,7 +11,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { glassShape } from "../../../lib/glass";
+import { glassShape } from "@ktab/ui/product/glass";
 import {
 	PAGE_VARIANTS,
 	type PageMotionContext,
