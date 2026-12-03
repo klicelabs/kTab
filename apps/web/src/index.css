@@ -821,7 +821,9 @@ body {
 
 /* The morph grid is a real product grid: `data-layout` swaps the cell's own
    size contract, so the icon box and the card box are the extension's exact
-   values. Only the item between them is animated by the scroll stage. */
+   values. The scrub re-applies `data-layout="icon"` (the tile is sized by
+   `--icon-size`, which only exists in icon layout) and GSAP owns the item's
+   px box, so only the folder between them moves. */
 .v2-morph-grid {
 	position: absolute;
 	inset: 0;
@@ -858,7 +860,10 @@ body {
 	height: calc(var(--tile-w, 160px) * var(--card-height-ratio, 1.12));
 }
 
-/* While scrubbing, GSAP owns the item's px box; the grid only centres it. */
+/* While scrubbing, the item's px box belongs to GSAP and the grid only
+   centres it. The icon layout contract stays on, so `.icon-folder-tile` keeps
+   its `--icon-size` (76px) and both product surfaces crossfade inside the box
+   instead of one of them collapsing. */
 .v2-morph-grid[data-morph-phase="scrub"] {
 	display: flex;
 	align-items: center;

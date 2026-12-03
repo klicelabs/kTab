@@ -47,6 +47,8 @@ export function FoldersSection() {
 					const item = pin.querySelector<HTMLElement>("[data-morph-item]");
 					const iconTile = pin.querySelector<HTMLElement>("[data-morph-icon]");
 					const cardTile = pin.querySelector<HTMLElement>("[data-morph-card]");
+					const iconSurface =
+						pin.querySelector<HTMLElement>(".icon-folder-tile");
 					const captions = gsap.utils.toArray<HTMLElement>(
 						"[data-morph-caption]",
 						pin,
@@ -73,11 +75,20 @@ export function FoldersSection() {
 						width: item.offsetWidth,
 						height: item.offsetHeight,
 					};
+
+					// Keep the icon layout contract live for the whole scrub. The
+					// folder tile is sized by `--icon-size`, which only exists on
+					// `.dial-grid[data-layout="icon"]`; leaving the grid on "card"
+					// here removes it and collapses the tile to a sliver. GSAP pins
+					// the item's own px box inline, so the grid's cell rules never
+					// fight the tween.
+					grid.dataset.layout = "icon";
 					grid.dataset.morphPhase = "scrub";
 
 					gsap.set(item, iconBox);
 					gsap.set(cardTile, { autoAlpha: 0, scale: 0.96 });
 					gsap.set(stepItems, { autoAlpha: 0.4 });
+					gsap.set(stepItems[0], { autoAlpha: 1 });
 					gsap.set(captions[1], { autoAlpha: 0, y: 8 });
 
 					const timeline = gsap.timeline({
@@ -95,29 +106,17 @@ export function FoldersSection() {
 
 					timeline
 						.to(item, { ...cardBox, ease: "none", duration: 1 }, 0)
-						// The icon tile keeps its product size while the box opens, then
-						// hands the surface to the card tile.
-						.to(
-							iconTile,
-							{
-								scale: iconBox.width / cardBox.width,
-								autoAlpha: 0,
-								ease: "none",
-								duration: 0.42,
-							},
-							0.16,
-						)
+						// The box tween carries the size change, so the icon tile is
+						// never ratio-scaled: it keeps its product size until the card
+						// grows out behind it and takes the surface over.
 						.to(
 							cardTile,
-							{
-								autoAlpha: 1,
-								scale: 1,
-								ease: "none",
-								duration: 0.44,
-							},
-							0.34,
+							{ autoAlpha: 1, scale: 1, ease: "none", duration: 0.42 },
+							0.14,
 						)
-						.to(stepItems[1], { autoAlpha: 1, duration: 0.2 }, 0.76)
+						.to(iconTile, { autoAlpha: 0, ease: "none", duration: 0.24 }, 0.36)
+						.to(stepItems[0], { autoAlpha: 0.4, duration: 0.2 }, 0.5)
+						.to(stepItems[1], { autoAlpha: 1, duration: 0.2 }, 0.55)
 						.to(captions[0], { autoAlpha: 0, y: -8, duration: 0.1 }, 0.45)
 						.to(captions[1], { autoAlpha: 1, y: 0, duration: 0.1 }, 0.55);
 
@@ -130,10 +129,33 @@ export function FoldersSection() {
 						);
 					}
 
+					// Dev-only regression guard for the invariant above: the icon
+					// surface must stay at its resting product width for the whole
+					// pin (>= 95% of it) and the morph item must keep a box. A
+					// future layout change that drops `--icon-size` shows up here
+					// instead of silently shipping a collapsed tile.
+					if (process.env.NODE_ENV !== "production" && iconSurface) {
+						const restingIconWidth = iconSurface.offsetWidth;
+						timeline.eventCallback("onUpdate", () => {
+							const iconWidth = iconSurface.offsetWidth;
+							if (iconWidth < restingIconWidth * 0.95) {
+								console.warn(
+									`[folders] icon tile collapsed to ${iconWidth}px (resting ${restingIconWidth}px) during the morph.`,
+								);
+							}
+							if (item.offsetWidth === 0 || item.offsetHeight === 0) {
+								console.warn("[folders] morph stage lost its item box.");
+							}
+						});
+					}
+
 					return () => {
 						timeline.scrollTrigger?.kill();
 						timeline.kill();
-						delete grid.dataset.layout;
+						// The section's static presentation is icon mode; restore it so
+						// resizing out of the pinned range never leaves a card contract
+						// without `--icon-size`.
+						grid.dataset.layout = "icon";
 						delete grid.dataset.morphPhase;
 					};
 				},
