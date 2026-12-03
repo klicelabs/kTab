@@ -702,17 +702,15 @@ body {
 	color: var(--stage-ink-dim);
 }
 
-.ktab-stage-key {
-	display: inline-flex;
-	height: 2.4cqw;
-	min-width: 2.4cqw;
-	align-items: center;
-	justify-content: center;
-	border-radius: calc(2.4cqw * 0.28);
-	--squircle-r: calc(2.4cqw * 0.16);
-	background: rgb(255 255 255 / 0.1);
-	font-size: max(6px, 0.9cqw);
-	color: var(--stage-ink-dim);
+/* Same shortcut readout as the product: one plain kbd, never a pair of
+   pills, and inheriting the field's type rather than the mono default. */
+.ktab-stage-kbd {
+	font-family: inherit;
+	font-size: max(6px, 0.92cqw);
+	line-height: 1;
+	letter-spacing: 0.01em;
+	white-space: nowrap;
+	color: rgb(255 255 255 / 0.5);
 }
 
 .ktab-stage-dial,
@@ -754,14 +752,13 @@ body {
 		inset 0 0 0 1px rgb(255 255 255 / 0.14),
 		0 10px 26px -16px rgb(0 0 0 / 0.8);
 	backdrop-filter: blur(10px);
-	transition:
-		transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
-		background-color 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* The extension never lifts a closed folder: its mini icons brighten under
+   the pointer and the grid cell supplies the milk-glass halo. */
 @media (hover: hover) and (pointer: fine) {
-	.ktab-stage-folder:hover .ktab-icon-folder-tile {
-		transform: translateY(-0.5cqw) scale(1.02);
+	.ktab-stage-mini:hover {
+		filter: brightness(1.08) saturate(1.06);
 	}
 }
 
@@ -881,11 +878,7 @@ body {
 		font-size: max(7px, 2.2cqw);
 	}
 
-	.ktab-stage-key {
-		height: 4.6cqw;
-		min-width: 4.6cqw;
-		border-radius: calc(9cqw * 0.12);
-		--squircle-r: calc(9cqw * 0.07);
+	.ktab-stage-kbd {
 		font-size: max(6px, 1.7cqw);
 	}
 

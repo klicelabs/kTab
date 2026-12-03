@@ -89,9 +89,11 @@ export function KtabAppRow({ apps }: { apps: readonly DemoApp[] }) {
 
 function FolderTile({ folder }: { folder: DemoFolder }) {
 	return (
-		<div className="ktab-stage-folder">
+		<div className="ktab-stage-folder ktab-grid-cell">
+			{/* The product's own 3x3 folder geometry, rendered a size up from the
+			    app icons so the previews stay legible in the showcase. */}
 			<div
-				className="ktab-icon-folder-tile ktab-stage-folder-tile ktab-squircle"
+				className="ktab-icon-folder-tile ktab-squircle"
 				style={{ ["--icon-size" as string]: "9.4cqw" }}
 			>
 				<div className="ktab-icon-folder-grid">
@@ -114,7 +116,7 @@ function FolderTile({ folder }: { folder: DemoFolder }) {
 
 function AppTile({ app }: { app: DemoApp }) {
 	return (
-		<div className="ktab-stage-app">
+		<div className="ktab-stage-app ktab-grid-cell">
 			<span className="ktab-icon-tile ktab-stage-app-tile">
 				<Favicon app={app} className="size-[72%] object-contain" />
 			</span>
@@ -180,8 +182,7 @@ export function KtabStage({
 			<div className="ktab-stage-search">
 				<Search className="size-[1.5cqw] min-h-3 min-w-3 shrink-0" />
 				<span className="truncate">Search or enter a website</span>
-				<span className="ktab-stage-key ktab-squircle">⌘</span>
-				<span className="ktab-stage-key ktab-squircle">K</span>
+				<kbd className="ktab-stage-kbd">⌘ K</kbd>
 			</div>
 
 			{mode === "icon" ? (
