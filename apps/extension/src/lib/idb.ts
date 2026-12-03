@@ -8,6 +8,7 @@
 
 import type { CachedWeather, Setup } from "../types";
 import { withIndexedDbWriteLock } from "./idb-write-lock";
+import { cardScaleDataUrl } from "./thumbnail-image";
 
 // "perch-db" is the legacy database name; kept so existing installs retain
 // their thumbnails and backgrounds after the rename to kTab.
@@ -397,10 +398,18 @@ function imageId(prefix: string): string {
 	return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/** Save a thumbnail data URL and return its generated key. */
+/**
+ * Save a thumbnail data URL and return its generated key.
+ *
+ * Every capture (popup, context menu, auto-capture, refresh) is persisted here,
+ * so this is the one place that keeps IDB card-scale: a full-viewport capture is
+ * re-encoded before the write, and the card never has to decode megapixels on
+ * its first read. `cardScaleDataUrl` is total — a platform that cannot decode
+ * the capture stores it unchanged (see lib/thumbnail-image.ts).
+ */
 export async function saveThumbnail(dataUrl: string): Promise<string> {
 	const id = imageId("thumb");
-	await idbPut(STORE_THUMBS, id, dataUrl);
+	await idbPut(STORE_THUMBS, id, await cardScaleDataUrl(dataUrl));
 	return id;
 }
 
