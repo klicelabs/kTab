@@ -200,26 +200,31 @@ export const WALLPAPERS = [
 	{
 		id: "flow",
 		name: "Flow",
+		dark: true,
 		src: "/landing/assets/wallpapers/macos-flow-dark-1920.webp",
 	},
 	{
 		id: "violet",
 		name: "Violet",
+		dark: true,
 		src: "/landing/assets/wallpapers/product/violet-curves.webp",
 	},
 	{
 		id: "tokyo",
 		name: "Tokyo",
+		dark: true,
 		src: "/landing/assets/wallpapers/product/tokyo-skyline.webp",
 	},
 	{
 		id: "dusk",
 		name: "Dusk",
+		dark: true,
 		src: "/landing/assets/wallpapers/product/matterhorn-at-dusk.webp",
 	},
 	{
 		id: "flow-light",
 		name: "Flow, light",
+		dark: false,
 		src: "/landing/assets/wallpapers/macos-flow-light-1920.webp",
 	},
 ] as const;

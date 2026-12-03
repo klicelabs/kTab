@@ -1,204 +1,420 @@
-import { ChevronLeft, Search, Settings2 } from "lucide-react";
+"use client";
+
+import { cn } from "@ktab/ui/lib/utils";
+import {
+	HERO_TEXT_SHADOW,
+	KtabCardTile,
+	type KtabFolderPillItem,
+	KtabFolderTile,
+	KtabSearchField,
+	KtabToolbarPill,
+	wallpaperText,
+} from "@ktab/ui/product";
+import { Search } from "lucide-react";
+import {
+	type CSSProperties,
+	type ReactNode,
+	type Ref,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 
 import { type DemoApp, type DemoFolder, FOLDERS, PINNED } from "./data";
+import {
+	folderCardPreviews,
+	folderIconPreviews,
+	folderItemCount,
+	IconAppBody,
+	STAGE_APPEARANCE,
+	type StageAppearance,
+} from "./stage-kit";
 
-const TOOLBAR_ITEMS = ["Home", "Work", "Design", "Reading", "Weekly"];
+/** The extension's canvas. Everything inside keeps these exact pixels. */
+export const STAGE_WIDTH = 1440;
+export const STAGE_HEIGHT = 900;
 
-export function Favicon({
-	app,
-	className,
-}: {
-	app: DemoApp;
+interface StageFrameProps {
+	appearance: StageAppearance;
+	stageRef?: Ref<HTMLDivElement>;
 	className?: string;
+	decorative?: boolean;
+	children: ReactNode;
+}
+
+/**
+ * The only scaling in the stage. The canvas stays 1440x900 at real product
+ * sizes and a single wrapper transform fits it to the page, so no component
+ * needs container units or a per-element size.
+ */
+export function StageFrame({
+	appearance,
+	stageRef,
+	className,
+	decorative = false,
+	children,
+}: StageFrameProps) {
+	const { frameRef, scale } = useStageScale();
+
+	return (
+		<div ref={frameRef} className="ktab-stage-frame">
+			<div
+				ref={stageRef}
+				aria-hidden={decorative || undefined}
+				data-ktab-corner={appearance.cornerScale}
+				className={cn(
+					"ktab-stage",
+					appearance.resolvedDark && "dark",
+					className,
+				)}
+				style={{ transform: `scale(${scale})` }}
+			>
+				{children}
+			</div>
+		</div>
+	);
+}
+
+/** Frame width / 1440, measured before paint and kept in sync on resize. */
+function useStageScale() {
+	const frameRef = useRef<HTMLDivElement>(null);
+	const [scale, setScale] = useState(1);
+
+	useLayoutEffect(() => {
+		const frame = frameRef.current;
+		if (!frame) return;
+
+		const update = () => {
+			const width = frame.clientWidth;
+			if (width > 0) setScale(width / STAGE_WIDTH);
+		};
+		update();
+
+		const observer = new ResizeObserver(update);
+		observer.observe(frame);
+		return () => observer.disconnect();
+	}, []);
+
+	return { frameRef, scale };
+}
+
+interface StageWallpaperProps {
+	src: string;
+}
+
+export function StageWallpaper({ src }: StageWallpaperProps) {
+	return (
+		<>
+			{/* biome-ignore lint/performance/noImgElement: bundled wallpaper */}
+			<img
+				src={src}
+				alt=""
+				aria-hidden
+				draggable={false}
+				className="ktab-stage-wallpaper"
+			/>
+			<div className="ktab-stage-veil" />
+		</>
+	);
+}
+
+interface StageToolbarProps {
+	appearance: StageAppearance;
+	folders: readonly { id: string; name: string }[];
+	activeId: string;
+	onSelectFolder?: (id: string) => void;
+}
+
+/** The real folder pill in the real 56px toolbar lane. */
+export function StageToolbar({
+	appearance,
+	folders,
+	activeId,
+	onSelectFolder,
+}: StageToolbarProps) {
+	const items: KtabFolderPillItem[] = folders.map((folder) => ({
+		id: folder.id,
+		name: folder.name,
+		active: folder.id === activeId,
+	}));
+
+	return (
+		<div
+			className="speed-dial-app-toolbar"
+			data-speed-dial-app-toolbar
+			data-material={appearance.isLiquid ? "liquid" : "flat"}
+		>
+			<div className="flex h-14 items-center justify-center px-[var(--speed-dial-toolbar-gutter)]">
+				<KtabToolbarPill
+					{...appearance}
+					folders={items}
+					activeId={activeId}
+					navigationDirection="forward"
+					onSelectFolder={onSelectFolder ?? (() => {})}
+					overflow={{
+						folders: [],
+						activeId,
+						onSelectFolder: onSelectFolder ?? (() => {}),
+						onAddFolder: () => "",
+					}}
+					className="pointer-events-auto"
+				/>
+			</div>
+		</div>
+	);
+}
+
+/** Clock / date readout, using the extension's own wallpaper text ladder. */
+export function StageClock({ time, date }: { time: string; date: string }) {
+	return (
+		<div className="clock-widget flex flex-col items-center">
+			<div className="clock-readout flex flex-col items-center gap-[var(--speed-dial-space-tight)]">
+				<span
+					className={cn(
+						wallpaperText("secondary"),
+						"clock-date font-semibold leading-[1.15] tracking-[-0.015em]",
+					)}
+					style={{ fontSize: 20, textShadow: HERO_TEXT_SHADOW }}
+				>
+					{date}
+				</span>
+				<span
+					className={cn(
+						wallpaperText("primary"),
+						"clock-time font-semibold leading-[0.88] tracking-[-0.055em]",
+					)}
+					style={{
+						fontSize: 56,
+						fontVariantNumeric: "tabular-nums",
+						textShadow: HERO_TEXT_SHADOW,
+					}}
+				>
+					{time}
+				</span>
+			</div>
+		</div>
+	);
+}
+
+/** The collapsed Search hero, at its default 672px product width. */
+export function StageSearch({
+	appearance,
+	width = 672,
+}: {
+	appearance: StageAppearance;
+	width?: number;
 }) {
 	return (
-		// biome-ignore lint/performance/noImgElement: macOS app artwork, fixed tile
-		<img
-			src={app.icon}
-			alt=""
-			aria-hidden
-			draggable={false}
-			className={className}
-		/>
+		<div className="ktab-stage-search">
+			<div style={{ width }} className="max-w-full">
+				<KtabSearchField
+					{...appearance}
+					mode="collapsed"
+					placeholder="Search saved pages or the web"
+					shortcut="⌘ K"
+					icon={<Search aria-hidden className="size-4 shrink-0 opacity-70" />}
+				/>
+			</div>
+		</div>
 	);
 }
 
 /**
- * The start page's top bar. It is inert inside the hero's decorative stage and
- * becomes the folder switcher in the home section, which passes `onSelect`.
+ * The real product grid geometry: `.dial-grid[data-layout]` owns the cell
+ * boxes, gaps and icon variables; every tile inside is the shared component.
  */
-export function KtabToolbar({
-	active = 0,
-	onSelect,
+export function StageIconGrid({
+	appearance,
+	apps,
+	folders = [],
 }: {
-	active?: number;
-	onSelect?: (index: number) => void;
+	appearance: StageAppearance;
+	apps: readonly DemoApp[];
+	folders?: readonly DemoFolder[];
 }) {
 	return (
-		<div className="ktab-stage-toolbar">
-			<span className="ktab-stage-toolbar-icon">
-				<ChevronLeft className="size-[1.2cqw] min-h-3 min-w-3" />
-			</span>
-			<div className="ktab-stage-folders">
-				{TOOLBAR_ITEMS.map((item, index) => (
-					<button
-						key={item}
-						type="button"
-						disabled={!onSelect}
-						aria-pressed={onSelect ? index === active : undefined}
-						onClick={onSelect ? () => onSelect(index) : undefined}
-						className="ktab-stage-chip"
-						data-active={index === active ? "true" : undefined}
-					>
-						{item}
-					</button>
-				))}
-				<span className="ktab-stage-chip">•••</span>
-			</div>
-			<span className="ktab-stage-toolbar-icon">
-				<Settings2 className="size-[1.2cqw] min-h-3 min-w-3" />
-			</span>
-		</div>
-	);
-}
-
-export function KtabClock({
-	time = "09:41",
-	date = "Tuesday, December 2",
-}: {
-	time?: string;
-	date?: string;
-}) {
-	return (
-		<div className="ktab-stage-clock">
-			<span className="ktab-stage-date">{date}</span>
-			<span className="ktab-stage-time">{time}</span>
-		</div>
-	);
-}
-
-export function KtabAppRow({ apps }: { apps: readonly DemoApp[] }) {
-	return (
-		<div className="ktab-stage-app-row">
+		<div
+			className="dial-grid"
+			data-layout="icon"
+			data-tile="medium"
+			style={{
+				display: "grid",
+				gridTemplateColumns: "repeat(4, var(--icon-cell-w, 104px))",
+				gap: "var(--icon-row-gap) var(--icon-column-gap)",
+				justifyContent: "center",
+			}}
+		>
+			{folders.map((folder) => (
+				<FolderIconCell
+					key={`folder-${folder.id}`}
+					folder={folder}
+					appearance={appearance}
+				/>
+			))}
 			{apps.map((app) => (
-				<AppTile key={app.slug} app={app} />
+				<div key={app.slug} className="dial-cell">
+					<KtabCardTile
+						variant="icon"
+						theme={appearance.isLiquid ? "glass" : "flat"}
+						title={app.name}
+						url={`https://${app.domain}`}
+						iconBody={<IconAppBody app={app} />}
+						draggable={false}
+						onOpen={(event) => event.preventDefault()}
+					/>
+				</div>
 			))}
 		</div>
 	);
 }
 
-function FolderTile({ folder }: { folder: DemoFolder }) {
+function FolderIconCell({
+	folder,
+	appearance,
+}: {
+	folder: DemoFolder;
+	appearance: StageAppearance;
+}) {
+	const count = folderItemCount(folder);
 	return (
-		<div className="ktab-stage-folder ktab-grid-cell">
-			{/* The product's own 3x3 folder geometry, rendered a size up from the
-			    app icons so the previews stay legible in the showcase. */}
-			<div className="ktab-icon-folder-tile ktab-squircle">
-				<div className="ktab-icon-folder-grid">
-					{folder.items.slice(0, 9).map((app) => (
-						<span key={app.slug} className="ktab-stage-mini">
-							<Favicon app={app} className="size-full object-contain" />
-						</span>
-					))}
+		<div className="dial-cell dial-icon-folder-cell">
+			<KtabFolderTile
+				variant="icon"
+				name={folder.name}
+				itemCount={count}
+				iconPreviewCount={count}
+				iconPreviews={folderIconPreviews(folder)}
+				theme={appearance.isLiquid ? "glass" : "flat"}
+				draggable={false}
+				onClick={(event) => event.preventDefault()}
+			/>
+		</div>
+	);
+}
+
+export function StageCardGrid({
+	appearance,
+	apps,
+	folders = [],
+}: {
+	appearance: StageAppearance;
+	apps: readonly DemoApp[];
+	folders?: readonly DemoFolder[];
+}) {
+	return (
+		<div
+			className="dial-grid"
+			data-layout="card"
+			data-tile="medium"
+			style={
+				{
+					display: "grid",
+					gridTemplateColumns: "repeat(4, var(--tile-w, 160px))",
+					gap: "var(--grid-gap, 22px)",
+					justifyContent: "center",
+					"--card-height-ratio": "1.12",
+				} as CSSProperties
+			}
+		>
+			{folders.map((folder) => (
+				<div key={`folder-${folder.id}`} className="dial-cell">
+					<KtabFolderTile
+						variant="card"
+						name={folder.name}
+						itemCount={folderItemCount(folder)}
+						previews={folderCardPreviews(folder)}
+						theme={appearance.isLiquid ? "glass" : "flat"}
+						draggable={false}
+						onClick={(event) => event.preventDefault()}
+					/>
 				</div>
-				{folder.overflow ? (
-					<span className="ktab-icon-folder-overflow bg-white/22 text-white backdrop-blur-md">
-						+{folder.overflow}
-					</span>
-				) : null}
-			</div>
-			<span className="ktab-icon-label ktab-stage-label">{folder.name}</span>
-		</div>
-	);
-}
-
-function AppTile({ app }: { app: DemoApp }) {
-	return (
-		<div className="ktab-stage-app ktab-grid-cell">
-			{/* macOS app artwork is its own tile: no plate, ring or shadow behind it. */}
-			<span className="ktab-stage-app-tile">
-				<Favicon app={app} className="size-full object-contain" />
-			</span>
-			<span className="ktab-icon-label ktab-stage-label">{app.name}</span>
-		</div>
-	);
-}
-
-function Card({ app }: { app: DemoApp }) {
-	return (
-		<div className="ktab-stage-card">
-			<span className="ktab-stage-card-thumb ktab-squircle">
-				{/* biome-ignore lint/performance/noImgElement: real capture, fixed card */}
-				<img src={app.thumb} alt="" aria-hidden draggable={false} />
-				<span className="ktab-card-footer-fade ktab-stage-card-footer">
-					<Favicon app={app} className="size-[0.9cqw] min-h-2 min-w-2" />
-					<span className="ktab-card-footer-fade-title truncate">
-						{app.name}
-					</span>
-				</span>
-			</span>
+			))}
+			{apps.map((app) => (
+				<div key={app.slug} className="dial-cell">
+					<KtabCardTile
+						variant="card"
+						theme={appearance.isLiquid ? "glass" : "flat"}
+						title={app.name}
+						url={`https://${app.domain}`}
+						favicon={
+							// biome-ignore lint/performance/noImgElement: bundled app artwork
+							<img
+								src={app.icon}
+								alt=""
+								draggable={false}
+								className="favicon h-4 w-4 shrink-0 rounded-full"
+							/>
+						}
+						thumb={
+							// biome-ignore lint/performance/noImgElement: bundled page capture
+							<img
+								src={app.thumb}
+								alt=""
+								draggable={false}
+								className="thumb-media absolute inset-0 size-full object-cover object-center"
+							/>
+						}
+						draggable={false}
+						onOpen={(event) => event.preventDefault()}
+					/>
+				</div>
+			))}
 		</div>
 	);
 }
 
 /**
- * A live, vector-built kTab start page. Every tile is DOM: favicons, folder
- * grids and card captures stay crisp at any size and inherit the same shape
- * tokens as the extension.
+ * A live, vector-built kTab start page composed from the shared product
+ * surfaces. The landing supplies data and appearance only; geometry, material
+ * and corner behaviour come from `@ktab/ui/product`.
  */
 export function KtabStage({
 	mode = "icon",
+	appearance = STAGE_APPEARANCE,
 	wallpaper = "/landing/assets/wallpapers/macos-flow-dark-1920.webp",
 	time = "09:41",
 	date = "Tuesday, December 2",
 	className,
 }: {
 	mode?: "icon" | "card";
+	appearance?: StageAppearance;
 	wallpaper?: string;
 	time?: string;
 	date?: string;
 	className?: string;
 }) {
 	return (
-		<div
-			className={`ktab-stage ktab-squircle ${className ?? ""}`}
-			data-mode={mode}
-			aria-hidden="true"
-		>
-			{/* biome-ignore lint/performance/noImgElement: wallpaper, decorative */}
-			<img
-				src={wallpaper}
-				alt=""
-				draggable={false}
-				className="ktab-stage-wallpaper"
+		<StageFrame appearance={appearance} className={className} decorative>
+			<StageWallpaper src={wallpaper} />
+
+			<StageToolbar
+				appearance={appearance}
+				folders={FOLDERS}
+				activeId={FOLDERS[0].id}
 			/>
-			<div className="ktab-stage-veil" />
 
-			<KtabToolbar />
+			<div className="ktab-stage-stack">
+				<div className="ktab-stage-hero">
+					<StageClock time={time} date={date} />
+					<StageSearch appearance={appearance} />
+				</div>
 
-			<KtabClock time={time} date={date} />
-
-			<div className="ktab-stage-search">
-				<Search className="size-[1.5cqw] min-h-3 min-w-3 shrink-0" />
-				<span className="truncate">Search or enter a website</span>
-				<kbd className="ktab-stage-kbd">⌘ K</kbd>
+				<div className="ktab-stage-grid-region">
+					{mode === "icon" ? (
+						<StageIconGrid
+							appearance={appearance}
+							apps={PINNED}
+							folders={FOLDERS}
+						/>
+					) : (
+						<StageCardGrid
+							appearance={appearance}
+							apps={PINNED.slice(0, 4)}
+							folders={FOLDERS}
+						/>
+					)}
+				</div>
 			</div>
-
-			{mode === "icon" ? (
-				<div className="ktab-stage-dial">
-					<div className="ktab-stage-folder-row">
-						{FOLDERS.map((folder) => (
-							<FolderTile key={folder.id} folder={folder} />
-						))}
-					</div>
-					<KtabAppRow apps={PINNED} />
-				</div>
-			) : (
-				<div className="ktab-stage-cards">
-					{PINNED.slice(0, 6).map((app) => (
-						<Card key={app.slug} app={app} />
-					))}
-				</div>
-			)}
-		</div>
+		</StageFrame>
 	);
 }

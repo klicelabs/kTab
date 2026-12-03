@@ -1,6 +1,29 @@
 @import "@ktab/ui/globals.css";
-@import "@ktab/ui/ktab-product.css";
+@import "@ktab/ui/product.css";
 @source "../node_modules/streamdown/dist/*.js";
+
+/* product.css carries the newtab's document-level rules. The landing is a
+   scrolling page, so it keeps its own flow; only the surfaces inside the
+   stage use the product material. */
+html,
+body {
+	height: auto;
+	overflow: visible;
+}
+
+html.dark {
+	background-color: #000;
+}
+
+/* The extension's standing rule is the default arrow everywhere. A website
+   still needs the pointer on anything the person can act on. */
+a[href],
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+summary,
+label[for] {
+	cursor: pointer;
+}
 
 /* Web typography: Inter across display and body. The extension keeps the
    platform system stack; this override is scoped to apps/web. */
@@ -532,30 +555,55 @@ body {
 
 /* =========================================================
    Landing v2 - Live kTab start-page stage
-   A real DOM surface, built from the same geometry tokens as
-   the extension. Container units keep every tile, gap and
-   type step proportional at any rendered width, so nothing
-   is ever an upscaled bitmap.
+   A real 1440 x 900 kTab window built from the product's own
+   components at their native pixel sizes. One wrapper scales
+   the finished surface, so every radius, height and padding
+   inside stays exactly the value the extension computes.
    ========================================================= */
-.ktab-stage {
-	--stage-ink: #fff;
-	--stage-ink-dim: rgb(255 255 255 / 0.66);
-	--stage-glass: rgb(24 24 28 / 0.42);
-	--stage-hairline: rgb(255 255 255 / 0.16);
-
+.ktab-stage-frame {
 	position: relative;
-	isolation: isolate;
 	width: 100%;
-	aspect-ratio: 16 / 10;
+	/* The canvas is 1440 x 900; the frame reserves exactly its scaled height. */
+	aspect-ratio: 1440 / 900;
+}
+
+.ktab-stage {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 1440px;
+	height: 900px;
+	transform-origin: top left;
 	overflow: hidden;
 	border-radius: var(--landing-radius-media);
 	--squircle-r: var(--shape-panel-fallback, 17px);
-	background: #07070a;
-	color: var(--stage-ink);
-	container-type: inline-size;
+	background: #000;
+	color: #fff;
 	font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 	-webkit-user-select: none;
 	user-select: none;
+	/* The newtab's rhythm is viewport-relative. The stage IS a 1440x900
+	   viewport, so its values are pinned to that size; otherwise a shorter
+	   browser window (or the phone breakpoint) would re-space the canvas. */
+	--speed-dial-space-tight: 8px;
+	--speed-dial-space-medium: 31.5px;
+	--speed-dial-space-large: 49.5px;
+	--speed-dial-space-xlarge: 99px;
+	--speed-dial-hero-top: 99px;
+	--speed-dial-hero-gap: 49.5px;
+	--speed-dial-home-stack-gap: 49.5px;
+	--speed-dial-grid-bottom: 80px;
+	--speed-dial-content-gutter: 24px;
+	--speed-dial-toolbar-gutter: 20px;
+	--grid-gap: 22px;
+	--tile-w: 160px;
+	--tile-h: 176px;
+}
+
+/* Product CSS drops the toolbar gutter to 8px on phones. The stage keeps the
+   desktop gutter because its canvas never becomes a phone. */
+.ktab-stage .speed-dial-app-toolbar {
+	padding-inline: var(--speed-dial-toolbar-gutter);
 }
 
 .ktab-stage-wallpaper {
@@ -584,363 +632,93 @@ body {
 		);
 }
 
-.ktab-stage-toolbar {
-	position: absolute;
-	top: 3.4%;
-	right: 3%;
-	left: 3%;
-	z-index: 2;
+/* The stage's flow is the newtab's own: toolbar lane, hero column, grid
+   region. Everything inside is px-true; only the frame scales. */
+.ktab-stage-stack {
+	position: relative;
+	z-index: 1;
 	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 1.4cqw;
+	height: 100%;
+	flex-direction: column;
+	padding-top: 56px;
 }
 
-.ktab-stage-toolbar-icon {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 3.2cqw;
-	height: 3.2cqw;
-	border-radius: 50%;
-	background: var(--stage-glass);
-	backdrop-filter: blur(20px) saturate(1.3);
-	box-shadow: inset 0 0 0 1px var(--stage-hairline);
-	color: var(--stage-ink);
-}
-
-.ktab-stage-folders {
+.ktab-stage-hero {
 	display: flex;
+	width: 100%;
+	flex-direction: column;
 	align-items: center;
-	gap: 0.25cqw;
-	padding: 0.3cqw;
-	border-radius: 9999px;
-	background: var(--stage-glass);
-	backdrop-filter: blur(24px) saturate(1.4);
-	box-shadow: inset 0 0 0 1px var(--stage-hairline);
-}
-
-.ktab-stage-chip {
-	border: 0;
-	background: transparent;
-	font-family: inherit;
-	transition:
-		background-color 200ms var(--ease-out-expo),
-		color 200ms var(--ease-out-expo);
-	padding: 0.5cqw 1.15cqw;
-	border-radius: 9999px;
-	font-size: max(6px, 1.02cqw);
-	font-weight: 500;
-	line-height: 1;
-	letter-spacing: -0.01em;
-	white-space: nowrap;
-	color: var(--stage-ink-dim);
-}
-
-.ktab-stage-chip[data-active="true"] {
-	background: rgb(255 255 255 / 0.18);
-	color: var(--stage-ink);
-}
-
-.ktab-stage-chip:not([data-active]):not(:disabled):hover {
-	background: rgb(255 255 255 / 0.1);
-	color: rgb(255 255 255 / 0.9);
-}
-
-.ktab-stage-chip:focus-visible {
-	outline: 1px solid rgb(255 255 255 / 0.5);
-	outline-offset: 2px;
+	gap: var(--speed-dial-hero-gap);
+	padding: var(--speed-dial-hero-top) var(--speed-dial-content-gutter) 0;
 }
 
 .ktab-stage-clock {
-	position: absolute;
-	top: 14%;
-	right: 0;
-	left: 0;
-	z-index: 1;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: 0.5cqw;
+	gap: var(--speed-dial-space-tight);
 }
 
 .ktab-stage-date {
-	font-size: max(7px, 1.05cqw);
-	font-weight: 500;
-	letter-spacing: 0.01em;
-	color: var(--stage-ink-dim);
-	text-shadow:
-		0 1px 12px rgb(0 0 0 / 0.45),
-		0 1px 2px rgb(0 0 0 / 0.35);
+	font-size: 20px;
+	font-weight: 600;
+	line-height: 1.15;
+	letter-spacing: -0.015em;
+	color: rgb(255 255 255 / 0.82);
 }
 
 .ktab-stage-time {
-	font-size: 8.6cqw;
-	font-weight: 300;
-	line-height: 0.96;
-	letter-spacing: -0.045em;
+	font-size: 56px;
+	font-weight: 600;
+	line-height: 0.88;
+	letter-spacing: -0.055em;
 	font-variant-numeric: tabular-nums;
-	color: var(--stage-ink);
-	/* HERO_TEXT_SHADOW, verbatim: the clock and the date are the product's
-	   wallpaper content and keep its exact contrast treatment. */
-	text-shadow:
-		0 1px 12px rgb(0 0 0 / 0.45),
-		0 1px 2px rgb(0 0 0 / 0.35);
+	color: #fff;
 }
 
 .ktab-stage-search {
-	position: absolute;
-	top: 39%;
-	left: 50%;
-	z-index: 2;
 	display: flex;
-	width: 40cqw;
-	height: 4.4cqw;
-	align-items: center;
-	gap: 0.9cqw;
-	padding-inline: 1.5cqw;
-	transform: translateX(-50%);
-	border-radius: 9999px;
-	background: var(--stage-glass);
-	backdrop-filter: blur(26px) saturate(1.4);
-	box-shadow:
-		inset 0 0 0 1px var(--stage-hairline),
-		0 8px 28px -18px rgb(0 0 0 / 0.7);
-	font-size: max(7px, 1.15cqw);
-	color: var(--stage-ink-dim);
-}
-
-/* Same shortcut readout as the product: one plain kbd, never a pair of
-   pills, and inheriting the field's type rather than the mono default. */
-.ktab-stage-kbd {
-	font-family: inherit;
-	font-size: max(6px, 0.92cqw);
-	line-height: 1;
-	letter-spacing: 0.01em;
-	white-space: nowrap;
-	color: rgb(255 255 255 / 0.5);
-}
-
-.ktab-stage-dial,
-.ktab-stage-cards {
-	position: absolute;
-	right: 4%;
-	left: 4%;
-	z-index: 1;
-}
-
-.ktab-stage-dial {
-	top: 53%;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 3.2cqw;
-}
-
-.ktab-stage-folder-row {
-	display: flex;
-	justify-content: center;
-	gap: 4.4cqw;
-}
-
-.ktab-stage-folder {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 0.8cqw;
-}
-
-.ktab-stage-folder .ktab-icon-folder-tile {
-	--icon-size: 9.4cqw;
-	border-radius: calc(9.4cqw * var(--icon-radius-ratio, 0.3));
-	--squircle-r: calc(9.4cqw * var(--icon-radius-fallback-ratio, 0.18));
-	background:
-		linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.06)),
-		rgb(20 20 24 / 0.55);
-	box-shadow:
-		inset 0 0 0 1px rgb(255 255 255 / 0.14),
-		0 10px 26px -16px rgb(0 0 0 / 0.8);
-	backdrop-filter: blur(10px);
-}
-
-/* The extension never lifts a closed folder: its mini icons brighten under
-   the pointer and the grid cell supplies the milk-glass halo. */
-@media (hover: hover) and (pointer: fine) {
-	.ktab-stage-mini:hover {
-		filter: brightness(1.08) saturate(1.06);
-	}
-}
-
-.ktab-stage-mini {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-}
-
-.ktab-stage-label {
-	font-size: max(6px, 0.95cqw);
-	line-height: 1.2;
-	letter-spacing: 0.01em;
-}
-
-.ktab-stage-app-row {
-	display: flex;
-	justify-content: center;
-	gap: 3.4cqw;
-}
-
-.ktab-stage-app {
-	display: flex;
-	width: 5.6cqw;
-	flex-direction: column;
-	align-items: center;
-	gap: 0.7cqw;
-}
-
-.ktab-stage-app-tile {
-	display: flex;
-	width: 5.6cqw;
-	height: 5.6cqw;
-	align-items: center;
-	justify-content: center;
-}
-
-.ktab-stage-cards {
-	top: 55%;
-	display: flex;
-	justify-content: center;
-	gap: 1.4cqw;
-}
-
-.ktab-stage-card {
-	width: 14cqw;
-}
-
-.ktab-stage-card-thumb {
-	position: relative;
-	display: block;
-	aspect-ratio: 4 / 3;
-	overflow: hidden;
-	border-radius: calc(14cqw * 0.12);
-	--squircle-r: calc(14cqw * 0.07);
-	background: rgb(20 20 24 / 0.6);
-	box-shadow:
-		inset 0 0 0 1px rgb(255 255 255 / 0.12),
-		0 10px 26px -18px rgb(0 0 0 / 0.8);
-}
-
-.ktab-stage-card-thumb > img {
-	position: absolute;
-	inset: 0;
 	width: 100%;
-	height: 100%;
-	object-fit: cover;
-	object-position: top;
+	justify-content: center;
 }
 
-.ktab-stage-card-footer {
-	height: 1.9cqw;
-	padding: 0 0.6cqw 0.4cqw;
-	gap: 0.3cqw;
-	font-size: max(6px, 0.85cqw);
+.ktab-stage-grid-region {
+	display: flex;
+	flex: 1;
+	align-items: flex-start;
+	justify-content: center;
+	padding: var(--speed-dial-space-large) var(--speed-dial-content-gutter)
+		var(--speed-dial-grid-bottom);
+}
+
+/* The icon layout's own cell rhythm: 104 x 124 with the product gaps. */
+.ktab-stage-grid {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	justify-content: center;
+	column-gap: var(--icon-column-gap, 28px);
+	row-gap: var(--icon-row-gap, 22px);
+}
+
+.ktab-stage-cell {
+	width: var(--icon-cell-w, 104px);
+	height: var(--icon-cell-h, 124px);
+}
+
+.ktab-stage-grid[data-mode="card"] .ktab-stage-cell {
+	width: var(--tile-w, 160px);
+	height: var(--tile-h, 176px);
 }
 
 @media (max-width: 40rem) {
-	.ktab-stage {
-		aspect-ratio: 4 / 4.4;
-	}
-
-	.ktab-stage-toolbar {
-		top: 4%;
-	}
-
-	.ktab-stage-toolbar-icon {
-		width: 6.4cqw;
-		height: 6.4cqw;
-	}
-
-	.ktab-stage-chip {
-		padding: 1.3cqw 2.4cqw;
-		font-size: max(6px, 1.9cqw);
-	}
-
-	.ktab-stage-date {
-		font-size: max(7px, 2.1cqw);
-	}
-
-	.ktab-stage-time {
-		font-size: 15cqw;
-	}
-
-	.ktab-stage-clock {
-		top: 16%;
-	}
-
-	.ktab-stage-search {
-		top: 34%;
-		width: 70cqw;
-		height: 9cqw;
-		gap: 1.8cqw;
-		padding-inline: 3cqw;
-		font-size: max(7px, 2.2cqw);
-	}
-
-	.ktab-stage-kbd {
-		font-size: max(6px, 1.7cqw);
-	}
-
-	.ktab-stage-dial {
-		top: 46%;
-		gap: 5cqw;
-	}
-
-	.ktab-stage-folder-row {
-		display: grid;
-		grid-template-columns: repeat(2, auto);
-		gap: 4.5cqw 8cqw;
-	}
-
-	.ktab-stage-folder .ktab-icon-folder-tile {
-		width: 20cqw;
-		height: 20cqw;
-		--icon-size: 20cqw;
-	}
-
-	.ktab-stage-label {
-		font-size: max(7px, 1.9cqw);
-	}
-
-	.ktab-stage-app-row {
-		display: none;
-	}
-
-	.ktab-stage-app,
-	.ktab-stage-app-tile {
-		width: 9cqw;
-	}
-
-	.ktab-stage-app-tile {
-		height: 9cqw;
-	}
-
-	.ktab-stage-cards {
-		top: 50%;
-		flex-wrap: wrap;
-		gap: 3cqw;
-	}
-
-	.ktab-stage-card {
-		width: 38cqw;
-	}
-
-	.ktab-stage-card-thumb {
-		border-radius: calc(38cqw * 0.12);
-		--squircle-r: calc(38cqw * 0.07);
-	}
-
-	.ktab-stage-card-footer {
-		height: 4.4cqw;
-		font-size: max(6px, 1.8cqw);
+	/* A phone-width canvas would shrink the desktop layout into an illegible
+	   postage stamp, so the stage keeps its 1440 canvas and simply scales
+	   down; the section reads as one clean product plate. */
+	.ktab-stage-frame {
+		overflow: hidden;
+		border-radius: var(--landing-radius-media);
+		--squircle-r: var(--shape-panel-fallback, 17px);
 	}
 }
 
@@ -1007,7 +785,7 @@ body {
 	position: relative;
 }
 
-/* ---------- Folders: icon grid morphing into card mode ---------- */
+/* ---------- Folders: one folder tile, icon tile <-> card tile ---------- */
 .v2-morph-stage {
 	position: relative;
 	isolation: isolate;
@@ -1041,116 +819,64 @@ body {
 		linear-gradient(to bottom, rgb(0 0 0 / 0.24), rgb(0 0 0 / 0.38));
 }
 
+/* The morph grid is a real product grid: `data-layout` swaps the cell's own
+   size contract, so the icon box and the card box are the extension's exact
+   values. Only the item between them is animated by the scroll stage. */
 .v2-morph-grid {
-	--morph-tile: 84px;
-	--morph-height: 84px;
-	--morph-radius: 25px;
-	--morph-radius-fallback: 15px;
 	position: absolute;
 	inset: 0;
 	z-index: 1;
 	padding: clamp(2rem, 4vw, 4rem);
-	/* keeps the resting rows clear of the caption pill */
+	/* keeps the resting tile clear of the caption pill */
 	padding-bottom: 5.25rem;
+	place-content: center;
+	justify-items: center;
 }
 
 /* Resting layouts are measured by the scroll stage; without one (mobile,
-   reduced motion) the icon row is the static presentation. */
-.v2-morph-grid:not([data-layout]),
-.v2-morph-grid[data-layout="row"] {
+   reduced motion) the icon tile is the static presentation. */
+.v2-morph-grid[data-layout="icon"],
+.v2-morph-grid:not([data-layout]) {
 	display: grid;
-	grid-template-columns: repeat(4, minmax(0, 1fr));
-	column-gap: clamp(1.1rem, 2.2vw, 1.5rem);
-	row-gap: clamp(1.75rem, 4vh, 2.5rem);
-	align-content: center;
-	justify-items: center;
 }
 
 .v2-morph-grid[data-layout="card"] {
 	display: grid;
-	grid-template-columns: repeat(4, var(--morph-tile));
-	column-gap: 1.9rem;
-	row-gap: 2rem;
-	align-content: center;
-	justify-content: center;
-}
-
-.v2-morph-grid[data-layout="absolute"] {
-	display: block;
 }
 
 .v2-morph-item {
-	display: flex;
-	width: var(--morph-tile);
-	flex-direction: column;
-	align-items: center;
-	gap: 0.55rem;
-}
-
-.v2-morph-grid[data-layout="absolute"] .v2-morph-item {
-	position: absolute;
-	top: 0;
-	left: 0;
-}
-
-.v2-morph-media {
 	position: relative;
-	width: 100%;
-	height: var(--morph-height);
-	overflow: hidden;
-	border-radius: var(--morph-radius);
-	--squircle-r: var(--morph-radius-fallback);
 }
 
-/* The card material belongs to the capture, so the icon row stays bare
-   macOS artwork on the wallpaper instead of a second plate per icon. */
-.v2-morph-thumb {
+.v2-morph-grid[data-layout="icon"] .v2-morph-item {
+	width: var(--icon-cell-w, 104px);
+	height: var(--icon-cell-h, 124px);
+}
+
+.v2-morph-grid[data-layout="card"] .v2-morph-item {
+	width: var(--tile-w, 160px);
+	height: calc(var(--tile-w, 160px) * var(--card-height-ratio, 1.12));
+}
+
+/* While scrubbing, GSAP owns the item's px box; the grid only centres it. */
+.v2-morph-grid[data-morph-phase="scrub"] {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+/* Both product variants live in the same item. GSAP crossfades between the
+   icon tile and the card tile while the item grows, so the scene never
+   rebuilds DOM mid-scrub. */
+.v2-morph-tile {
 	position: absolute;
 	inset: 0;
-	display: block;
-	/* GSAP reveals the captures; without a scroll stage they stay hidden. */
+}
+
+/* The card tile waits for the scroll stage to reveal it; the icon tile is
+   the resting presentation. */
+.v2-morph-tile[data-morph-card] {
 	visibility: hidden;
-	background:
-		linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.05)),
-		rgb(20 20 24 / 0.55);
-	box-shadow:
-		inset 0 0 0 1px rgb(255 255 255 / 0.14),
-		0 10px 26px -16px rgb(0 0 0 / 0.8);
-	backdrop-filter: blur(10px);
-}
-
-.v2-morph-thumb > img {
-	width: 100%;
-	height: 100%;
-	object-fit: cover;
-	object-position: top;
-}
-
-.v2-morph-icon {
-	position: absolute;
-	inset: 0;
-	display: grid;
-	place-items: center;
-}
-
-.v2-morph-icon-image {
-	width: 100%;
-	height: 100%;
-	object-fit: contain;
-}
-
-.v2-morph-label {
-	display: block;
-	max-width: 100%;
-	overflow: hidden;
-	font-size: 0.8125rem;
-	font-weight: 500;
-	letter-spacing: 0.01em;
-	line-height: 1.2;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	color: #fff;
-	text-shadow: 0 1px 2px rgb(0 0 0 / 0.72);
 }
 
 .v2-morph-caption:nth-of-type(2) {
@@ -1246,11 +972,8 @@ body {
 	}
 
 	.v2-morph-grid {
-		--morph-tile: 60px;
-		--morph-height: 60px;
 		padding: 1.5rem;
 		padding-bottom: 4rem;
-		gap: 0.875rem;
 	}
 
 	.v2-scroll-steps {
@@ -1575,65 +1298,15 @@ body {
 }
 
 /* ---------- Search ---------- */
+/* Field and results are the product's own composition, with the same 10px
+   beat the extension's overlay uses between them. */
 .v2-search-demo {
+	display: flex;
 	width: 100%;
 	max-width: 34rem;
+	flex-direction: column;
+	gap: 10px;
 	margin-inline: auto;
-}
-
-.v2-search-field {
-	display: flex;
-	height: 3.5rem;
-	align-items: center;
-	gap: 0.625rem;
-	padding-inline: 1rem;
-	border-radius: var(--shape-surface, 18px);
-	--squircle-r: var(--shape-surface-fallback, 11px);
-	background: rgb(255 255 255 / 0.07);
-	box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
-	transition: box-shadow 200ms var(--ease-out-expo);
-}
-
-.v2-search-field:focus-within {
-	box-shadow:
-		inset 0 0 0 1px rgb(255 255 255 / 0.45),
-		0 0 0 4px rgb(255 255 255 / 0.06);
-}
-
-.v2-search-input {
-	min-width: 0;
-	flex: 1;
-	background: transparent;
-	font-size: 0.9375rem;
-	letter-spacing: -0.01em;
-	color: #fff;
-	outline: none;
-}
-
-.v2-search-input::placeholder {
-	color: rgb(255 255 255 / 0.4);
-}
-
-.v2-search-input::-webkit-search-cancel-button {
-	display: none;
-}
-
-.v2-search-hint,
-.v2-search-clear {
-	display: inline-flex;
-	height: 1.5rem;
-	min-width: 1.5rem;
-	align-items: center;
-	justify-content: center;
-	border-radius: calc(var(--shape-thumb, 12px) * 0.55);
-	--squircle-r: calc(var(--shape-thumb-fallback, 7px) * 0.55);
-	background: rgb(255 255 255 / 0.1);
-	font-size: 0.6875rem;
-	color: rgb(255 255 255 / 0.5);
-}
-
-.v2-search-clear:hover {
-	color: #fff;
 }
 
 .v2-search-suggestions {
@@ -1641,13 +1314,13 @@ body {
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 0.375rem;
-	margin-top: 0.875rem;
+	margin-top: 0.375rem;
 }
 
 .v2-search-suggestions-label {
+	margin-right: 0.25rem;
 	font-size: 0.75rem;
 	color: rgb(255 255 255 / 0.55);
-	margin-right: 0.25rem;
 }
 
 .v2-search-chip {
@@ -1664,101 +1337,10 @@ body {
 	color: #fff;
 }
 
-.v2-search-results {
-	margin-top: 1.25rem;
-	border-radius: var(--shape-surface, 18px);
-	--squircle-r: var(--shape-surface-fallback, 11px);
-	background: rgb(255 255 255 / 0.045);
-	box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09);
-	padding: 0.5rem;
-}
-
-.v2-search-group {
-	padding: 0.5rem 0.75rem 0.375rem;
-	font-size: 0.6875rem;
-	font-weight: 500;
-	letter-spacing: 0.03em;
-	text-transform: uppercase;
-	color: rgb(255 255 255 / 0.55);
-}
-
-.v2-search-list {
-	display: flex;
-	flex-direction: column;
-}
-
-.v2-search-row {
-	display: flex;
-	align-items: center;
-	gap: 0.75rem;
-	padding: 0.5625rem 0.75rem;
-	border-radius: var(--shape-control, 16px);
-	--squircle-r: var(--shape-control-fallback, 10px);
-	transition: background-color 140ms var(--ease-out-expo);
-}
-
-.v2-search-row:hover,
-.v2-search-row:focus-within {
-	background: rgb(255 255 255 / 0.07);
-}
-
-.v2-search-row-icon {
-	display: inline-flex;
-	width: 1.75rem;
-	height: 1.75rem;
-	flex: 0 0 auto;
-	align-items: center;
-	justify-content: center;
-	overflow: hidden;
-}
-
-.v2-search-row-icon > img {
-	width: 100%;
-	height: 100%;
-	object-fit: contain;
-}
-
-.v2-search-enter {
-	margin-left: auto;
-	font-size: 0.75rem;
-	color: rgb(255 255 255 / 0.45);
-}
-
-.v2-search-web {
-	display: flex;
-	align-items: center;
-	gap: 0.75rem;
-	margin-top: 0.25rem;
-	padding: 0.5625rem 0.75rem;
-	border-top: 1px solid rgb(255 255 255 / 0.08);
-}
-
-.v2-search-web .v2-search-row-icon {
-	background: transparent;
-}
-
-.v2-search-empty {
-	padding: 1.5rem 0.75rem;
-	font-size: 0.8125rem;
-	color: rgb(255 255 255 / 0.45);
-}
-
 /* ---------- Home ---------- */
 /* The desk you land on. A scene sits behind the whole page and the folder bar
    opens it from the tab that was pressed, so the wallpaper reveals instead of
    swapping in place. */
-.home-stage .ktab-stage-clock {
-	top: 16%;
-}
-
-.home-stage .ktab-stage-app-row {
-	position: absolute;
-	top: 70%;
-	right: 0;
-	left: 0;
-	z-index: 1;
-}
-
 /* The incoming scene grows out of the tab that was pressed. */
 .home-iris {
 	z-index: 0;
@@ -1814,29 +1396,6 @@ body {
 	border-radius: 50%;
 	background: rgb(255 255 255 / 0.55);
 	box-shadow: 0 0 0 1px rgb(255 255 255 / 0.28);
-}
-
-/* The hero hides its icon row on phones; the home section is the one place
-   where the row is the point, so it keeps it and trades spacing for it. */
-@media (max-width: 40rem) {
-	.home-stage .ktab-stage-app-row {
-		display: flex;
-		top: 68%;
-		gap: 2.2cqw;
-	}
-
-	.home-stage .ktab-stage-app,
-	.home-stage .ktab-stage-app-tile {
-		width: 8cqw;
-	}
-
-	.home-stage .ktab-stage-app-tile {
-		height: 8cqw;
-	}
-
-	.home-stage .ktab-stage-label {
-		font-size: max(7px, 1.55cqw);
-	}
 }
 
 @media (prefers-reduced-motion: reduce) {

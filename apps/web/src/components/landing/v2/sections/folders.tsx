@@ -1,35 +1,28 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { KtabFolderTile } from "@ktab/ui/product";
+import { type CSSProperties, useEffect, useRef } from "react";
 
 import { loadScrollStage, refreshScrollStage } from "@/lib/scroll-stage";
 
-import { type DemoApp, FOLDERS, PINNED } from "../demo/data";
+import { FOLDERS } from "../demo/data";
+import {
+	folderCardPreviews,
+	folderIconPreviews,
+	folderItemCount,
+	STAGE_APPEARANCE,
+} from "../demo/stage-kit";
 
-const SHOWCASE = PINNED.slice(0, 8);
+const FOLDER = FOLDERS[0];
 const STEPS = ["Icon view", "Card view"] as const;
-
-type LayoutRect = { x: number; y: number; width: number };
-
-function Favicon({ app }: { app: DemoApp }) {
-	return (
-		// biome-ignore lint/performance/noImgElement: captured favicon, fixed tile
-		<img
-			src={app.icon}
-			alt=""
-			aria-hidden
-			draggable={false}
-			className="v2-morph-icon-image"
-		/>
-	);
-}
+const LINKS = folderItemCount(FOLDER);
 
 /**
  * The folder section is the second scroll-driven moment. The stage pins and
- * scroll position drives a real layout change: the same eight bookmarks move
- * from the icon row into card view, revealing their live page captures as they
- * grow. Both layouts are measured once, then GSAP interpolates each tile's
- * position and width, so nothing ever reflows mid-scrub.
+ * scroll position drives a real layout change: one folder moves from its icon
+ * tile into card view, revealing the page captures inside. Both resting sizes
+ * are measured from the product grid's own cells, then GSAP interpolates the
+ * box between them, so the tiles never reflow mid-scrub.
  */
 export function FoldersSection() {
 	const pinRef = useRef<HTMLDivElement>(null);
@@ -51,18 +44,9 @@ export function FoldersSection() {
 				"(min-width: 64rem) and (prefers-reduced-motion: no-preference)",
 				() => {
 					const grid = pin.querySelector<HTMLElement>("[data-morph-grid]");
-					const items = gsap.utils.toArray<HTMLElement>(
-						"[data-morph-item]",
-						pin,
-					);
-					const icons = gsap.utils.toArray<HTMLElement>(
-						"[data-morph-icon]",
-						pin,
-					);
-					const thumbs = gsap.utils.toArray<HTMLElement>(
-						"[data-morph-thumb]",
-						pin,
-					);
+					const item = pin.querySelector<HTMLElement>("[data-morph-item]");
+					const iconTile = pin.querySelector<HTMLElement>("[data-morph-icon]");
+					const cardTile = pin.querySelector<HTMLElement>("[data-morph-card]");
 					const captions = gsap.utils.toArray<HTMLElement>(
 						"[data-morph-caption]",
 						pin,
@@ -74,46 +58,27 @@ export function FoldersSection() {
 					const progress = pin.querySelector<HTMLElement>(
 						"[data-scroll-progress]",
 					);
-					if (!grid || !items.length) return;
+					if (!grid || !item || !iconTile || !cardTile) return;
 
-					// Measure the two resting layouts from the real DOM, then take the
-					// tiles out of flow and drive them between those exact positions.
-					const measure = (layout: "row" | "card"): LayoutRect[] => {
-						grid.dataset.layout = layout;
-						grid.style.setProperty(
-							"--morph-tile",
-							layout === "row" ? "84px" : "204px",
-						);
-						grid.style.setProperty(
-							"--morph-height",
-							layout === "row" ? "84px" : "150px",
-						);
-						const box = grid.getBoundingClientRect();
-						return items.map((item) => {
-							const rect = item.getBoundingClientRect();
-							return {
-								x: rect.left - box.left,
-								y: rect.top - box.top,
-								width: rect.width,
-							};
-						});
+					// Measure the two resting cells from the real product grid. The
+					// layout attribute swaps the cell's own size contract; offset*
+					// reads layout pixels, which stay true even inside a scaled stage.
+					grid.dataset.layout = "icon";
+					const iconBox = {
+						width: item.offsetWidth,
+						height: item.offsetHeight,
 					};
+					grid.dataset.layout = "card";
+					const cardBox = {
+						width: item.offsetWidth,
+						height: item.offsetHeight,
+					};
+					grid.dataset.morphPhase = "scrub";
 
-					const rowLayout = measure("row");
-					const cardLayout = measure("card");
-
-					grid.dataset.layout = "absolute";
-					grid.style.setProperty("--morph-tile", "84px");
-					grid.style.setProperty("--morph-height", "84px");
-
-					gsap.set(items, {
-						x: (index) => rowLayout[index].x,
-						y: (index) => rowLayout[index].y,
-						width: (index) => rowLayout[index].width,
-					});
+					gsap.set(item, iconBox);
+					gsap.set(cardTile, { autoAlpha: 0, scale: 0.96 });
 					gsap.set(stepItems, { autoAlpha: 0.4 });
-					gsap.set(thumbs, { autoAlpha: 0, scale: 1.06 });
-					gsap.set(captions, { autoAlpha: 0, y: 8 });
+					gsap.set(captions[1], { autoAlpha: 0, y: 8 });
 
 					const timeline = gsap.timeline({
 						scrollTrigger: {
@@ -129,49 +94,28 @@ export function FoldersSection() {
 					});
 
 					timeline
+						.to(item, { ...cardBox, ease: "none", duration: 1 }, 0)
+						// The icon tile keeps its product size while the box opens, then
+						// hands the surface to the card tile.
 						.to(
-							items,
+							iconTile,
 							{
-								x: (index) => cardLayout[index].x,
-								y: (index) => cardLayout[index].y,
-								width: (index) => cardLayout[index].width,
-								ease: "none",
-								duration: 1,
-							},
-							0,
-						)
-						.to(
-							grid,
-							{
-								"--morph-height": "150px",
-								"--morph-radius": "18px",
-								"--morph-radius-fallback": "11px",
-								ease: "none",
-								duration: 1,
-							},
-							0,
-						)
-						.to(
-							icons,
-							{
+								scale: iconBox.width / cardBox.width,
 								autoAlpha: 0,
-								scale: 0.72,
-								stagger: 0.03,
 								ease: "none",
-								duration: 0.22,
+								duration: 0.42,
 							},
-							0.14,
+							0.16,
 						)
 						.to(
-							thumbs,
+							cardTile,
 							{
 								autoAlpha: 1,
 								scale: 1,
-								stagger: 0.03,
 								ease: "none",
-								duration: 0.3,
+								duration: 0.44,
 							},
-							0.2,
+							0.34,
 						)
 						.to(stepItems[1], { autoAlpha: 1, duration: 0.2 }, 0.76)
 						.to(captions[0], { autoAlpha: 0, y: -8, duration: 0.1 }, 0.45)
@@ -190,8 +134,7 @@ export function FoldersSection() {
 						timeline.scrollTrigger?.kill();
 						timeline.kill();
 						delete grid.dataset.layout;
-						grid.style.removeProperty("--morph-tile");
-						grid.style.removeProperty("--morph-height");
+						delete grid.dataset.morphPhase;
 					};
 				},
 			);
@@ -239,35 +182,46 @@ export function FoldersSection() {
 						/>
 						<div className="v2-morph-veil" />
 
-						<div className="v2-morph-grid" data-morph-grid>
-							{SHOWCASE.map((app) => (
-								<div key={app.slug} className="v2-morph-item" data-morph-item>
-									<div className="v2-morph-media ktab-squircle">
-										<span className="v2-morph-thumb" data-morph-thumb>
-											{/* biome-ignore lint/performance/noImgElement: real page capture */}
-											<img
-												src={app.thumb}
-												alt=""
-												aria-hidden
-												draggable={false}
-											/>
-										</span>
-										<span className="v2-morph-icon" data-morph-icon>
-											<Favicon app={app} />
-										</span>
-									</div>
-									<span className="v2-morph-label">{app.name}</span>
+						<div
+							className="dial-grid v2-morph-grid"
+							data-morph-grid
+							data-layout="icon"
+							style={{ "--card-height-ratio": "1.12" } as CSSProperties}
+						>
+							<div className="v2-morph-item" data-morph-item>
+								<div className="v2-morph-tile" data-morph-icon>
+									<KtabFolderTile
+										variant="icon"
+										name={FOLDER.name}
+										itemCount={LINKS}
+										iconPreviewCount={LINKS}
+										iconPreviews={folderIconPreviews(FOLDER)}
+										theme={STAGE_APPEARANCE.isLiquid ? "glass" : "flat"}
+										draggable={false}
+										onClick={(event) => event.preventDefault()}
+									/>
 								</div>
-							))}
+								<div className="v2-morph-tile" data-morph-card>
+									<KtabFolderTile
+										variant="card"
+										name={FOLDER.name}
+										itemCount={LINKS}
+										previews={folderCardPreviews(FOLDER)}
+										theme={STAGE_APPEARANCE.isLiquid ? "glass" : "flat"}
+										draggable={false}
+										onClick={(event) => event.preventDefault()}
+									/>
+								</div>
+							</div>
 						</div>
 
 						<p className="v2-morph-caption" data-morph-caption>
 							<span className="v2-morph-caption-index">01</span>
-							Eight sites, one square each
+							{LINKS} links, one square
 						</p>
 						<p className="v2-morph-caption" data-morph-caption>
 							<span className="v2-morph-caption-index">02</span>
-							The same eight, as living cards
+							The same folder, as living cards
 						</p>
 					</div>
 
@@ -282,7 +236,7 @@ export function FoldersSection() {
 							</li>
 						))}
 						<li className="v2-scroll-step v2-scroll-step-note">
-							{FOLDERS[0].items.length} links · {FOLDERS[0].name}
+							{LINKS} links · {FOLDER.name}
 						</li>
 					</ol>
 				</div>

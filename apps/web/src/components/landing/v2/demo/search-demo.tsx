@@ -1,55 +1,188 @@
 "use client";
 
-import { ArrowUpRight, Search, X } from "lucide-react";
+import { Icon } from "@ktab/ui/icons/icon";
+import { ktabShape } from "@ktab/ui/lib/shapes";
+import { KtabGlassSurface, KtabSearchField } from "@ktab/ui/product";
 import { useDeferredValue, useMemo, useState } from "react";
 
-import { SAVED_PAGES } from "./data";
+import { SAVED_PAGES, type SavedPage } from "./data";
+import { STAGE_APPEARANCE } from "./stage-kit";
 
 const SUGGESTIONS = ["figma", "github", "notion", "linear"];
+const SCOPES = ["All", "Saved", "Web"] as const;
 
+type ResultRow = { page: SavedPage; detail: string };
+
+/**
+ * The expanded Search is the extension's own surface: the shared field, the
+ * shared results panel, and the product's result-row geometry. The landing
+ * only supplies the resolved pages and the query state.
+ */
 export function SearchDemo() {
 	const [query, setQuery] = useState("");
+	const [scope, setScope] = useState<(typeof SCOPES)[number]>("All");
 	const deferred = useDeferredValue(query.trim().toLowerCase());
 
-	const results = useMemo(() => {
-		if (!deferred) return SAVED_PAGES.slice(0, 4);
-		return SAVED_PAGES.filter((page) =>
-			`${page.title} ${page.app.domain} ${page.folder}`
-				.toLowerCase()
-				.includes(deferred),
-		).slice(0, 5);
+	const rows = useMemo<ResultRow[]>(() => {
+		const filtered = deferred
+			? SAVED_PAGES.filter((page) =>
+					`${page.title} ${page.app.domain} ${page.folder}`
+						.toLowerCase()
+						.includes(deferred),
+				)
+			: SAVED_PAGES;
+
+		return filtered.slice(0, deferred ? 5 : 4).map((page) => ({
+			page,
+			detail: `${page.app.domain} · ${page.folder}`,
+		}));
 	}, [deferred]);
+
+	const webSelected = scope === "Web";
+	const webLabel = query.trim()
+		? `Search the web for "${query.trim()}"`
+		: "Search the web";
 
 	return (
 		<div className="v2-search-demo">
-			<div className="v2-search-field ktab-squircle">
-				<Search aria-hidden className="size-4 shrink-0 text-white/50" />
-				<label htmlFor="v2-search" className="sr-only">
-					Search saved pages
-				</label>
-				<input
-					id="v2-search"
-					type="search"
-					value={query}
-					onChange={(event) => setQuery(event.target.value)}
-					placeholder="Search saved pages"
-					autoComplete="off"
-					spellCheck={false}
-					className="v2-search-input"
-				/>
-				{query ? (
+			<KtabSearchField
+				{...STAGE_APPEARANCE}
+				mode="expanded"
+				value={query}
+				onChange={setQuery}
+				placeholder="Search saved pages or the web"
+				focused
+				icon={<Icon name="search" size={16} aria-hidden="true" />}
+				dismiss={
+					query ? (
+						<button
+							type="button"
+							aria-label="Clear search"
+							className="ktab-search-dismiss"
+							onClick={() => setQuery("")}
+						>
+							<Icon name="x" size={16} />
+						</button>
+					) : (
+						<button
+							type="button"
+							aria-label="Close search"
+							className="ktab-search-dismiss"
+						>
+							<kbd>Esc</kbd>
+						</button>
+					)
+				}
+			/>
+
+			<KtabGlassSurface
+				{...STAGE_APPEARANCE}
+				variant="search"
+				shape="searchResults"
+				className="ktab-search-results-panel"
+			>
+				<fieldset className="ktab-search-scopes" aria-label="Search in">
+					{SCOPES.map((label) => (
+						<button
+							key={label}
+							type="button"
+							aria-pressed={scope === label}
+							className={`ktab-search-scope ${ktabShape("pill")}`}
+							onClick={() => setScope(label)}
+						>
+							{label}
+						</button>
+					))}
+				</fieldset>
+
+				<div className="ktab-search-results-list">
+					<div role="listbox" aria-label="Search results">
+						{scope !== "Web" && rows.length > 0 ? (
+							// biome-ignore lint/a11y/useSemanticElements: extension markup
+							<div
+								role="group"
+								aria-label={deferred ? "Saved pages" : "Recently saved"}
+								className="ktab-search-result-group"
+							>
+								{rows.map((row, index) => (
+									<button
+										key={row.page.id}
+										type="button"
+										role="option"
+										aria-selected={index === 0}
+										className={`ktab-search-option ${ktabShape("control")}`}
+									>
+										{/* biome-ignore lint/performance/noImgElement: macOS app artwork */}
+										<img
+											src={row.page.app.icon}
+											alt=""
+											aria-hidden
+											draggable={false}
+											className="ktab-search-app-icon squircle"
+										/>
+										<span className="ktab-search-result-copy">
+											<span>{row.page.title}</span>
+											<small>{row.detail}</small>
+										</span>
+										<Icon
+											name="external-link"
+											size={15}
+											aria-hidden="true"
+											className="ktab-search-row-action"
+										/>
+									</button>
+								))}
+							</div>
+						) : null}
+						{/* biome-ignore lint/a11y/useSemanticElements: extension markup */}
+						<div
+							role="group"
+							aria-label="Web"
+							className="ktab-search-result-group"
+						>
+							<button
+								type="button"
+								role="option"
+								aria-selected={webSelected}
+								className={`ktab-search-option ${ktabShape("control")}`}
+							>
+								<span className="ktab-search-result-icon">
+									<Icon name="search" size={18} aria-hidden="true" />
+								</span>
+								<span className="ktab-search-result-copy">
+									<span>{webLabel}</span>
+									<small>Web</small>
+								</span>
+								<Icon
+									name="external-link"
+									size={15}
+									aria-hidden="true"
+									className="ktab-search-row-action"
+								/>
+							</button>
+						</div>
+					</div>
+				</div>
+
+				<div className="ktab-search-footer">
+					<span role="status" aria-live="polite">
+						{scope === "Web"
+							? query.trim()
+								? "Press Enter to search the web"
+								: "Type a query to search the web"
+							: query.trim()
+								? `${rows.length} ${rows.length === 1 ? "result" : "results"}`
+								: "Find your next destination"}
+					</span>
 					<button
 						type="button"
-						onClick={() => setQuery("")}
-						aria-label="Clear search"
-						className="v2-search-clear"
+						className="ktab-search-go"
+						disabled={scope === "Web" ? !query.trim() : !rows.length}
 					>
-						<X aria-hidden className="size-3.5" />
+						Open <kbd>↵</kbd>
 					</button>
-				) : (
-					<span className="v2-search-hint ktab-squircle">⌘ K</span>
-				)}
-			</div>
+				</div>
+			</KtabGlassSurface>
 
 			<div className="v2-search-suggestions">
 				<span className="v2-search-suggestions-label">Try</span>
@@ -63,60 +196,6 @@ export function SearchDemo() {
 						{word}
 					</button>
 				))}
-			</div>
-
-			<div className="v2-search-results ktab-squircle" aria-live="polite">
-				<p className="v2-search-group">
-					{deferred ? "Saved pages" : "Recently saved"}
-				</p>
-
-				{results.length ? (
-					<ul className="v2-search-list">
-						{results.map((page) => (
-							<li key={page.id} className="v2-search-row ktab-squircle">
-								<span className="v2-search-row-icon">
-									{/* biome-ignore lint/performance/noImgElement: macOS app artwork */}
-									<img
-										src={page.app.icon}
-										alt=""
-										aria-hidden
-										draggable={false}
-									/>
-								</span>
-								<span className="flex min-w-0 flex-col">
-									<span className="truncate font-medium text-[14px] text-white">
-										{page.title}
-									</span>
-									<span className="truncate text-[12px] text-white/60">
-										{page.app.domain} · {page.folder}
-									</span>
-								</span>
-								<span className="v2-search-enter" aria-hidden>
-									↵
-								</span>
-							</li>
-						))}
-					</ul>
-				) : (
-					<p className="v2-search-empty">
-						No saved page matches “{query.trim()}”.
-					</p>
-				)}
-
-				<div className="v2-search-web">
-					<span className="v2-search-row-icon ktab-squircle">
-						<Search aria-hidden className="size-4 text-white/55" />
-					</span>
-					<span className="min-w-0 flex-1 truncate text-[13px] text-white/70">
-						{query.trim()
-							? `Search the web for “${query.trim()}”`
-							: "Search the web"}
-					</span>
-					<ArrowUpRight
-						aria-hidden
-						className="size-3.5 shrink-0 text-white/45"
-					/>
-				</div>
 			</div>
 		</div>
 	);

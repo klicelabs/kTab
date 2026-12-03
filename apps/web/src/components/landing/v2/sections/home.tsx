@@ -3,7 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { PINNED, WALLPAPERS } from "../demo/data";
-import { KtabAppRow, KtabClock, KtabToolbar } from "../demo/ktab-stage";
+import {
+	STAGE_WIDTH,
+	StageClock,
+	StageFrame,
+	StageIconGrid,
+	StageToolbar,
+} from "../demo/ktab-stage";
+import { STAGE_APPEARANCE } from "../demo/stage-kit";
 
 /**
  * The five folder tabs are paired with the bundled scenes one to one. That
@@ -33,8 +40,8 @@ export function HomeSection() {
 
 	/**
 	 * Switch scenes from the centre of the tab that was pressed, so the new
-	 * wallpaper opens out of the bar itself. Reads the chip's box instead of
-	 * threading refs through the shared toolbar.
+	 * wallpaper opens out of the bar itself. The tab owns `data-tab-id`, so the
+	 * landing reads its box instead of threading refs through the shared pill.
 	 */
 	const pick = useCallback(
 		(index: number) => {
@@ -48,13 +55,14 @@ export function HomeSection() {
 				return;
 			}
 
-			const chip = stage.querySelectorAll(".ktab-stage-chip")[index];
-			if (chip) {
+			const tab = stage.querySelectorAll<HTMLElement>("[data-tab-id]")[index];
+			if (tab) {
 				const box = stage.getBoundingClientRect();
-				const rect = chip.getBoundingClientRect();
+				const rect = tab.getBoundingClientRect();
+				const scale = box.width > 0 ? box.width / STAGE_WIDTH : 1;
 				setOrigin({
-					x: rect.left - box.left + rect.width / 2,
-					y: rect.top - box.top + rect.height / 2,
+					x: (rect.left - box.left + rect.width / 2) / scale,
+					y: (rect.top - box.top + rect.height / 2) / scale,
 				});
 			}
 
@@ -63,6 +71,14 @@ export function HomeSection() {
 			setRevealing(true);
 		},
 		[reduced],
+	);
+
+	const selectFolder = useCallback(
+		(id: string) => {
+			const index = SCENES.findIndex((scene) => scene.id === id);
+			if (index >= 0) pick(index);
+		},
+		[pick],
 	);
 
 	useEffect(() => {
@@ -82,6 +98,11 @@ export function HomeSection() {
 		setRevealing(false);
 	};
 
+	const appearance = {
+		...STAGE_APPEARANCE,
+		resolvedDark: SCENES[resting].dark,
+	};
+
 	return (
 		<section id="home" className="landing-section" aria-labelledby="home-title">
 			<div className="container">
@@ -97,7 +118,11 @@ export function HomeSection() {
 				</div>
 
 				<div className="mx-auto mt-[var(--landing-space-2xl)] w-full max-w-[1120px]">
-					<div ref={stageRef} className="ktab-stage ktab-squircle home-stage">
+					<StageFrame
+						appearance={appearance}
+						stageRef={stageRef}
+						className="home-stage"
+					>
 						{/* biome-ignore lint/performance/noImgElement: bundled wallpaper */}
 						<img
 							src={SCENES[resting].src}
@@ -128,9 +153,22 @@ export function HomeSection() {
 
 						<div className="ktab-stage-veil" />
 
-						<KtabToolbar active={active} onSelect={pick} />
-						<KtabClock time="09:41" date="Tuesday, December 2" />
-						<KtabAppRow apps={PINNED} />
+						<StageToolbar
+							appearance={appearance}
+							folders={SCENES}
+							activeId={SCENES[active].id}
+							onSelectFolder={selectFolder}
+						/>
+
+						<div className="ktab-stage-stack">
+							<div className="ktab-stage-hero">
+								<StageClock time="09:41" date="Tuesday, December 2" />
+							</div>
+
+							<div className="ktab-stage-grid-region">
+								<StageIconGrid appearance={appearance} apps={PINNED} />
+							</div>
+						</div>
 
 						<p className="home-scene">
 							<span className="home-scene-dot" aria-hidden />
@@ -138,7 +176,7 @@ export function HomeSection() {
 							<span aria-hidden>·</span>
 							{SCENES[active].name}
 						</p>
-					</div>
+					</StageFrame>
 				</div>
 			</div>
 		</section>
