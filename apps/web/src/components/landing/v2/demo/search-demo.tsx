@@ -5,7 +5,7 @@ import { useDeferredValue, useMemo, useState } from "react";
 
 import { SAVED_PAGES } from "./data";
 
-const SUGGESTIONS = ["apple", "github", "notion", "vite"];
+const SUGGESTIONS = ["figma", "github", "notion", "linear"];
 
 export function SearchDemo() {
 	const [query, setQuery] = useState("");
@@ -74,8 +74,8 @@ export function SearchDemo() {
 					<ul className="v2-search-list">
 						{results.map((page) => (
 							<li key={page.id} className="v2-search-row ktab-squircle">
-								<span className="v2-search-row-icon ktab-squircle">
-									{/* biome-ignore lint/performance/noImgElement: captured favicon */}
+								<span className="v2-search-row-icon">
+									{/* biome-ignore lint/performance/noImgElement: macOS app artwork */}
 									<img
 										src={page.app.icon}
 										alt=""

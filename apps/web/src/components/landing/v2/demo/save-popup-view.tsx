@@ -33,10 +33,10 @@ export function SavePopupView({
 			style={style}
 		>
 			<div className="v2-save-head">
-				<span className="v2-save-appicon ktab-squircle">
-					{/* biome-ignore lint/performance/noImgElement: captured favicon */}
+				<span className="v2-save-appicon">
+					{/* biome-ignore lint/performance/noImgElement: macOS app artwork */}
 					<img
-						src="/landing/assets/apps/apple.png"
+						src="/landing/assets/apps/figma.webp"
 						alt=""
 						aria-hidden
 						draggable={false}
@@ -44,7 +44,7 @@ export function SavePopupView({
 				</span>
 				<div className="min-w-0">
 					<p className="font-semibold text-[13px] text-white">Save to kTab</p>
-					<p className="truncate text-[11px] text-white/50">apple.com</p>
+					<p className="truncate text-[11px] text-white/50">figma.com</p>
 				</div>
 				<button
 					type="button"
@@ -56,7 +56,7 @@ export function SavePopupView({
 				</button>
 			</div>
 
-			<p className="v2-save-title ktab-squircle">MacBook Pro</p>
+			<p className="v2-save-title ktab-squircle">kTab design system</p>
 
 			<p className="v2-save-label">Save to folder</p>
 			<div className="v2-save-folders">

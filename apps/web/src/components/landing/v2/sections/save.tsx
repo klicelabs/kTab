@@ -23,7 +23,7 @@ export function SaveSection() {
 					<ProductVideo
 						src="/landing/video/save.mp4"
 						poster="/landing/video/save.webp"
-						label="Saving the Apple homepage to the Reading folder with kTab: the popup, the folder choice and the confirmation."
+						label="Saving a Figma file to the Design folder with kTab: the popup, the folder choice and the confirmation."
 						aspect="20 / 23"
 					/>
 				</div>

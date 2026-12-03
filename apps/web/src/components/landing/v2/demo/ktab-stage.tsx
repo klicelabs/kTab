@@ -12,7 +12,7 @@ export function Favicon({
 	className?: string;
 }) {
 	return (
-		// biome-ignore lint/performance/noImgElement: captured favicon, fixed tile
+		// biome-ignore lint/performance/noImgElement: macOS app artwork, fixed tile
 		<img
 			src={app.icon}
 			alt=""
@@ -92,13 +92,10 @@ function FolderTile({ folder }: { folder: DemoFolder }) {
 		<div className="ktab-stage-folder ktab-grid-cell">
 			{/* The product's own 3x3 folder geometry, rendered a size up from the
 			    app icons so the previews stay legible in the showcase. */}
-			<div
-				className="ktab-icon-folder-tile ktab-squircle"
-				style={{ ["--icon-size" as string]: "9.4cqw" }}
-			>
+			<div className="ktab-icon-folder-tile ktab-squircle">
 				<div className="ktab-icon-folder-grid">
 					{folder.items.slice(0, 9).map((app) => (
-						<span key={app.slug} className="ktab-stage-mini ktab-squircle">
+						<span key={app.slug} className="ktab-stage-mini">
 							<Favicon app={app} className="size-full object-contain" />
 						</span>
 					))}
@@ -117,8 +114,9 @@ function FolderTile({ folder }: { folder: DemoFolder }) {
 function AppTile({ app }: { app: DemoApp }) {
 	return (
 		<div className="ktab-stage-app ktab-grid-cell">
-			<span className="ktab-icon-tile ktab-stage-app-tile">
-				<Favicon app={app} className="size-[72%] object-contain" />
+			{/* macOS app artwork is its own tile: no plate, ring or shadow behind it. */}
+			<span className="ktab-stage-app-tile">
+				<Favicon app={app} className="size-full object-contain" />
 			</span>
 			<span className="ktab-icon-label ktab-stage-label">{app.name}</span>
 		</div>

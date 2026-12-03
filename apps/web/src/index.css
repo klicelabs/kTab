@@ -751,6 +751,7 @@ body {
 }
 
 .ktab-stage-folder .ktab-icon-folder-tile {
+	--icon-size: 9.4cqw;
 	border-radius: calc(9.4cqw * var(--icon-radius-ratio, 0.3));
 	--squircle-r: calc(9.4cqw * var(--icon-radius-fallback-ratio, 0.18));
 	background:
@@ -774,8 +775,6 @@ body {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	overflow: hidden;
-	border-radius: 22%;
 }
 
 .ktab-stage-label {
@@ -1101,6 +1100,16 @@ body {
 	overflow: hidden;
 	border-radius: var(--morph-radius);
 	--squircle-r: var(--morph-radius-fallback);
+}
+
+/* The card material belongs to the capture, so the icon row stays bare
+   macOS artwork on the wallpaper instead of a second plate per icon. */
+.v2-morph-thumb {
+	position: absolute;
+	inset: 0;
+	display: block;
+	/* GSAP reveals the captures; without a scroll stage they stay hidden. */
+	visibility: hidden;
 	background:
 		linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.05)),
 		rgb(20 20 24 / 0.55);
@@ -1108,14 +1117,6 @@ body {
 		inset 0 0 0 1px rgb(255 255 255 / 0.14),
 		0 10px 26px -16px rgb(0 0 0 / 0.8);
 	backdrop-filter: blur(10px);
-}
-
-.v2-morph-thumb {
-	position: absolute;
-	inset: 0;
-	display: block;
-	/* GSAP reveals the captures; without a scroll stage they stay hidden. */
-	visibility: hidden;
 }
 
 .v2-morph-thumb > img {
@@ -1133,8 +1134,8 @@ body {
 }
 
 .v2-morph-icon-image {
-	width: 62%;
-	height: 62%;
+	width: 100%;
+	height: 100%;
 	object-fit: contain;
 }
 
@@ -1709,14 +1710,11 @@ body {
 	align-items: center;
 	justify-content: center;
 	overflow: hidden;
-	border-radius: var(--shape-thumb, 12px);
-	--squircle-r: var(--shape-thumb-fallback, 7px);
-	background: rgb(255 255 255 / 0.08);
 }
 
 .v2-search-row-icon > img {
-	width: 70%;
-	height: 70%;
+	width: 100%;
+	height: 100%;
 	object-fit: contain;
 }
 
@@ -1895,14 +1893,11 @@ body {
 	flex: 0 0 auto;
 	align-items: center;
 	justify-content: center;
-	border-radius: calc(var(--shape-control, 16px) * 0.6);
-	--squircle-r: calc(var(--shape-control-fallback, 10px) * 0.6);
-	background: rgb(255 255 255 / 0.08);
 }
 
 .v2-save-appicon > img {
-	width: 62%;
-	height: 62%;
+	width: 100%;
+	height: 100%;
 	object-fit: contain;
 }
 

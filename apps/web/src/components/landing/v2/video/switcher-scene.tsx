@@ -13,12 +13,12 @@ type Tab = { title: string; app: DemoApp };
 
 /** Six open tabs, one per site capture the landing already ships. */
 const TABS: Tab[] = [
-	{ title: "MacBook Pro - Apple", app: APPS.apple },
-	{ title: "Stripe | Payments", app: APPS.stripe },
-	{ title: "klicelabs/ktab", app: APPS.github },
-	{ title: "Linear - Plan and build", app: APPS.linear },
-	{ title: "Notion", app: APPS.notion },
+	{ title: "kTab design system — Figma", app: APPS.figma },
+	{ title: "Slack | #design", app: APPS.slack },
+	{ title: "Linear — Plan and build", app: APPS.linear },
+	{ title: "Notion — Product notes", app: APPS.notion },
 	{ title: "Raycast", app: APPS.raycast },
+	{ title: "Spotify — Web Player", app: APPS.spotify },
 ];
 
 /** Each pass of the selection container: out to the last tab, then home. */

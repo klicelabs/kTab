@@ -17,7 +17,7 @@ import "./video-scene.css";
 const DURATION = 3.8;
 
 type Point = { x: number; y: number };
-type Targets = { reading: Point; save: Point };
+type Targets = { design: Point; save: Point };
 
 type SaveFrame = {
 	folder: string;
@@ -34,7 +34,7 @@ type SaveFrame = {
 
 /**
  * The save clip: a page sits behind the kTab save popup, a pointer picks the
- * Reading folder, saves, and the popup hands off to the next page. The hand-off
+ * Design folder, saves, and the popup hands off to the next page. The hand-off
  * returns the scene to its first frame, so the clip loops without a cut.
  *
  * Every value derives from `time`, and nothing animates on its own: the
@@ -59,13 +59,13 @@ export function SaveScene() {
 					y: rect.top - box.top + rect.height / 2,
 				};
 			};
-			const reading = centre(
-				root.querySelectorAll(".v2-save-folder")[2] ?? null,
+			const design = centre(
+				root.querySelectorAll(".v2-save-folder")[1] ?? null,
 			);
 			const save = centre(root.querySelector(".v2-save-action"));
-			if (!reading || !save) return;
-			setTargets({ reading, save });
-			setFrame(compute(0, { reading, save }));
+			if (!design || !save) return;
+			setTargets({ design, save });
+			setFrame(compute(0, { design, save }));
 		};
 
 		void document.fonts.ready.then(measure);
@@ -86,7 +86,7 @@ export function SaveScene() {
 		<div ref={rootRef} className="pv-save">
 			{/* biome-ignore lint/performance/noImgElement: real page capture */}
 			<img
-				src="/landing/assets/thumbs/apple.webp"
+				src="/landing/assets/thumbs/figma.webp"
 				alt=""
 				draggable={false}
 				className="pv-save-backdrop"
@@ -156,12 +156,12 @@ function compute(time: number, targets: Targets | null): SaveFrame {
 	// selected and nothing is saved, so the clip ends exactly where it began.
 	const fresh = time >= 2.86;
 	const saved = !fresh && time >= 1.4;
-	const folder = !fresh && time >= 0.78 ? "Reading" : "Work";
+	const folder = !fresh && time >= 0.78 ? "Design" : "Work";
 
-	// The pointer enters from the lower right, lands on Reading, then Save.
-	const reading = targets?.reading ?? { x: 0, y: 0 };
+	// The pointer enters from the lower right, lands on Design, then Save.
+	const design = targets?.design ?? { x: 0, y: 0 };
 	const save = targets?.save ?? { x: 0, y: 0 };
-	const origin = { x: reading.x + 96, y: reading.y + 120 };
+	const origin = { x: design.x + 96, y: design.y + 120 };
 
 	const toChip = easeGlide(span(time, 0.12, 0.62));
 	const toSave = easeGlide(span(time, 0.94, 1.3));
@@ -169,12 +169,12 @@ function compute(time: number, targets: Targets | null): SaveFrame {
 	// The pointer's hotspot is its arrow tip, so land it just below the label.
 	const cursorX =
 		(atChip
-			? lerp(origin.x, reading.x, toChip)
-			: lerp(reading.x, save.x, toSave)) + 9;
+			? lerp(origin.x, design.x, toChip)
+			: lerp(design.x, save.x, toSave)) + 9;
 	const cursorY =
 		(atChip
-			? lerp(origin.y, reading.y, toChip)
-			: lerp(reading.y, save.y, toSave)) + 11;
+			? lerp(origin.y, design.y, toChip)
+			: lerp(design.y, save.y, toSave)) + 11;
 
 	const folderPress = clamp01(1 - Math.abs(time - 0.78) / 0.09);
 	const actionPress = clamp01(1 - Math.abs(time - 1.42) / 0.09);
