@@ -4,7 +4,13 @@ import { type DemoApp, type DemoFolder, FOLDERS, PINNED } from "./data";
 
 const TOOLBAR_ITEMS = ["Home", "Work", "Design", "Reading", "Weekly"];
 
-function Favicon({ app, className }: { app: DemoApp; className?: string }) {
+export function Favicon({
+	app,
+	className,
+}: {
+	app: DemoApp;
+	className?: string;
+}) {
 	return (
 		// biome-ignore lint/performance/noImgElement: captured favicon, fixed tile
 		<img
@@ -14,6 +20,70 @@ function Favicon({ app, className }: { app: DemoApp; className?: string }) {
 			draggable={false}
 			className={className}
 		/>
+	);
+}
+
+/**
+ * The start page's top bar. It is inert inside the hero's decorative stage and
+ * becomes the folder switcher in the home section, which passes `onSelect`.
+ */
+export function KtabToolbar({
+	active = 0,
+	onSelect,
+}: {
+	active?: number;
+	onSelect?: (index: number) => void;
+}) {
+	return (
+		<div className="ktab-stage-toolbar">
+			<span className="ktab-stage-toolbar-icon">
+				<ChevronLeft className="size-[1.2cqw] min-h-3 min-w-3" />
+			</span>
+			<div className="ktab-stage-folders">
+				{TOOLBAR_ITEMS.map((item, index) => (
+					<button
+						key={item}
+						type="button"
+						disabled={!onSelect}
+						aria-pressed={onSelect ? index === active : undefined}
+						onClick={onSelect ? () => onSelect(index) : undefined}
+						className="ktab-stage-chip"
+						data-active={index === active ? "true" : undefined}
+					>
+						{item}
+					</button>
+				))}
+				<span className="ktab-stage-chip">•••</span>
+			</div>
+			<span className="ktab-stage-toolbar-icon">
+				<Settings2 className="size-[1.2cqw] min-h-3 min-w-3" />
+			</span>
+		</div>
+	);
+}
+
+export function KtabClock({
+	time = "09:41",
+	date = "Tuesday, December 2",
+}: {
+	time?: string;
+	date?: string;
+}) {
+	return (
+		<div className="ktab-stage-clock">
+			<span className="ktab-stage-date">{date}</span>
+			<span className="ktab-stage-time">{time}</span>
+		</div>
+	);
+}
+
+export function KtabAppRow({ apps }: { apps: readonly DemoApp[] }) {
+	return (
+		<div className="ktab-stage-app-row">
+			{apps.map((app) => (
+				<AppTile key={app.slug} app={app} />
+			))}
+		</div>
 	);
 }
 
@@ -103,31 +173,9 @@ export function KtabStage({
 			/>
 			<div className="ktab-stage-veil" />
 
-			<div className="ktab-stage-toolbar">
-				<span className="ktab-stage-toolbar-icon">
-					<ChevronLeft className="size-[1.2cqw] min-h-3 min-w-3" />
-				</span>
-				<div className="ktab-stage-folders">
-					{TOOLBAR_ITEMS.map((item, index) => (
-						<span
-							key={item}
-							className="ktab-stage-chip"
-							data-active={index === 0 ? "true" : undefined}
-						>
-							{item}
-						</span>
-					))}
-					<span className="ktab-stage-chip">•••</span>
-				</div>
-				<span className="ktab-stage-toolbar-icon">
-					<Settings2 className="size-[1.2cqw] min-h-3 min-w-3" />
-				</span>
-			</div>
+			<KtabToolbar />
 
-			<div className="ktab-stage-clock">
-				<span className="ktab-stage-date">{date}</span>
-				<span className="ktab-stage-time">{time}</span>
-			</div>
+			<KtabClock time={time} date={date} />
 
 			<div className="ktab-stage-search">
 				<Search className="size-[1.5cqw] min-h-3 min-w-3 shrink-0" />
@@ -143,11 +191,7 @@ export function KtabStage({
 							<FolderTile key={folder.id} folder={folder} />
 						))}
 					</div>
-					<div className="ktab-stage-app-row">
-						{PINNED.map((app) => (
-							<AppTile key={app.slug} app={app} />
-						))}
-					</div>
+					<KtabAppRow apps={PINNED} />
 				</div>
 			) : (
 				<div className="ktab-stage-cards">

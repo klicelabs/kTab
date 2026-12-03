@@ -6,12 +6,12 @@ import { LandingSkipLink } from "@/components/landing/l1/page-shell";
 import { FinalCta } from "@/components/landing/v2/sections/final-cta";
 import { FoldersSection } from "@/components/landing/v2/sections/folders";
 import { HeroV2 } from "@/components/landing/v2/sections/hero";
+import { HomeSection } from "@/components/landing/v2/sections/home";
 import { PricingV2 } from "@/components/landing/v2/sections/pricing";
 import { PrivacySection } from "@/components/landing/v2/sections/privacy";
 import { SaveSection } from "@/components/landing/v2/sections/save";
 import { SearchSection } from "@/components/landing/v2/sections/search";
 import { SwitchSection } from "@/components/landing/v2/sections/switch";
-import { WallpaperSection } from "@/components/landing/v2/sections/wallpapers";
 
 export default function Home() {
 	return (
@@ -22,7 +22,7 @@ export default function Home() {
 			<main id="main" className="relative">
 				<HeroV2 />
 				<FoldersSection />
-				<WallpaperSection />
+				<HomeSection />
 				<SwitchSection />
 				<SearchSection />
 				<SaveSection />

@@ -621,6 +621,12 @@ body {
 }
 
 .ktab-stage-chip {
+	border: 0;
+	background: transparent;
+	font-family: inherit;
+	transition:
+		background-color 200ms var(--ease-out-expo),
+		color 200ms var(--ease-out-expo);
 	padding: 0.5cqw 1.15cqw;
 	border-radius: 9999px;
 	font-size: max(6px, 1.02cqw);
@@ -634,6 +640,16 @@ body {
 .ktab-stage-chip[data-active="true"] {
 	background: rgb(255 255 255 / 0.18);
 	color: var(--stage-ink);
+}
+
+.ktab-stage-chip:not([data-active]):not(:disabled):hover {
+	background: rgb(255 255 255 / 0.1);
+	color: rgb(255 255 255 / 0.9);
+}
+
+.ktab-stage-chip:focus-visible {
+	outline: 1px solid rgb(255 255 255 / 0.5);
+	outline-offset: 2px;
 }
 
 .ktab-stage-clock {
@@ -1728,136 +1744,104 @@ body {
 	color: rgb(255 255 255 / 0.45);
 }
 
-/* ---------- Wallpapers ---------- */
-.v2-wallpaper-section {
-	position: relative;
-	isolation: isolate;
-	display: flex;
-	min-height: clamp(34rem, 62vw, 44rem);
-	align-items: center;
-	overflow: hidden;
-	padding-block: var(--landing-section-space);
-	background: #000;
-	color: #fff;
+/* ---------- Home ---------- */
+/* The desk you land on. A scene sits behind the whole page and the folder bar
+   opens it from the tab that was pressed, so the wallpaper reveals instead of
+   swapping in place. */
+.home-stage .ktab-stage-clock {
+	top: 16%;
 }
 
-.v2-wallpaper-bg {
+.home-stage .ktab-stage-app-row {
 	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: 100%;
-	object-fit: cover;
-}
-
-/* The copy sits on the busiest part of every scene, so the scrim is a
-   deliberate dark pool on the left rather than a light vignette. It has to
-   hold across all four wallpapers, including the bright Tokyo bridge. */
-.v2-wallpaper-veil {
-	position: absolute;
-	inset: 0;
-	background:
-		radial-gradient(
-			130% 105% at 8% 44%,
-			rgb(0 0 0 / 0.92) 0%,
-			rgb(0 0 0 / 0.84) 34%,
-			rgb(0 0 0 / 0.48) 62%,
-			rgb(0 0 0 / 0.06) 88%
-		),
-		linear-gradient(
-			100deg,
-			rgb(0 0 0 / 0.55) 0%,
-			rgb(0 0 0 / 0.22) 55%,
-			transparent 100%
-		),
-		linear-gradient(to top, rgb(0 0 0 / 0.55), transparent 58%);
-}
-
-.v2-wallpaper-body {
-	position: relative;
+	top: 70%;
+	right: 0;
+	left: 0;
 	z-index: 1;
-	display: flex;
-	flex-direction: column;
-	gap: clamp(3rem, 6vw, 5rem);
 }
 
-.v2-wallpaper-list {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.75rem;
-	margin: 0;
-	padding: 0;
-	border: 0;
-	min-width: 0;
+/* The incoming scene grows out of the tab that was pressed. */
+.home-iris {
+	z-index: 0;
+	clip-path: circle(0% at var(--x) var(--y));
+	animation:
+		home-iris-in 820ms cubic-bezier(0.33, 0.12, 0.18, 1) both,
+		home-iris-zoom 820ms cubic-bezier(0.33, 0.12, 0.18, 1) both;
 }
 
-.v2-wallpaper-option {
-	display: flex;
-	width: 10rem;
-	flex: 0 0 auto;
-	flex-direction: column;
-	gap: 0.5rem;
-	text-align: left;
-}
-
-.v2-wallpaper-thumb {
-	display: block;
-	aspect-ratio: 16 / 10;
-	overflow: hidden;
-	border-radius: var(--shape-thumb, 12px);
-	--squircle-r: var(--shape-thumb-fallback, 7px);
-	box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
-	transition:
-		transform 200ms var(--ease-out-expo),
-		box-shadow 200ms var(--ease-out-expo);
-}
-
-.v2-wallpaper-thumb > img {
-	width: 100%;
-	height: 100%;
-	object-fit: cover;
-}
-
-.v2-wallpaper-option[data-active="true"] .v2-wallpaper-thumb {
-	box-shadow:
-		inset 0 0 0 2px #fff,
-		0 8px 24px -14px rgb(0 0 0 / 0.7);
-}
-
-.v2-wallpaper-option:hover .v2-wallpaper-thumb {
-	transform: translateY(-2px);
-}
-
-.v2-wallpaper-option:active .v2-wallpaper-thumb {
-	transform: scale(0.97);
-}
-
-.v2-wallpaper-name {
-	font-size: 0.75rem;
-	font-weight: 500;
-	color: rgb(255 255 255 / 0.55);
-}
-
-.v2-wallpaper-option[data-active="true"] .v2-wallpaper-name {
-	color: #fff;
-}
-
-@media (max-width: 40rem) {
-	.v2-wallpaper-option {
-		width: 6.5rem;
+@keyframes home-iris-in {
+	from {
+		clip-path: circle(0% at var(--x) var(--y));
 	}
 
-	/* On phones the copy spans the full width, so the scrim starts as solid
-	   ink behind the text and clears toward the thumbnails, where the scene
-	   can show. */
-	.v2-wallpaper-veil {
-		background: linear-gradient(
-			to bottom,
-			#0a0a0c 0%,
-			rgb(10 10 12 / 0.97) 34%,
-			rgb(10 10 12 / 0.78) 52%,
-			rgb(10 10 12 / 0.32) 74%,
-			rgb(10 10 12 / 0.14) 100%
-		);
+	to {
+		clip-path: circle(145% at var(--x) var(--y));
+	}
+}
+
+@keyframes home-iris-zoom {
+	from {
+		transform: scale(1.06);
+	}
+
+	to {
+		transform: scale(1);
+	}
+}
+
+.home-scene {
+	position: absolute;
+	bottom: 3.6%;
+	left: 3%;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	font-size: max(9px, 1.02cqw);
+	font-weight: 500;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: rgb(255 255 255 / 0.62);
+}
+
+.home-scene-key {
+	color: rgb(255 255 255 / 0.4);
+}
+
+.home-scene-dot {
+	width: 0.4rem;
+	height: 0.4rem;
+	border-radius: 50%;
+	background: rgb(255 255 255 / 0.55);
+	box-shadow: 0 0 0 1px rgb(255 255 255 / 0.28);
+}
+
+/* The hero hides its icon row on phones; the home section is the one place
+   where the row is the point, so it keeps it and trades spacing for it. */
+@media (max-width: 40rem) {
+	.home-stage .ktab-stage-app-row {
+		display: flex;
+		top: 68%;
+		gap: 2.2cqw;
+	}
+
+	.home-stage .ktab-stage-app,
+	.home-stage .ktab-stage-app-tile {
+		width: 8cqw;
+	}
+
+	.home-stage .ktab-stage-app-tile {
+		height: 8cqw;
+	}
+
+	.home-stage .ktab-stage-label {
+		font-size: max(7px, 1.55cqw);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.home-iris {
+		animation: none;
 	}
 }
 
