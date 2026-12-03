@@ -204,4 +204,9 @@ export const WALLPAPERS = [
 		name: "Dusk",
 		src: "/landing/assets/wallpapers/product/matterhorn-at-dusk.webp",
 	},
+	{
+		id: "flow-light",
+		name: "Flow, light",
+		src: "/landing/assets/wallpapers/macos-flow-light-1920.webp",
+	},
 ] as const;

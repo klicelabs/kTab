@@ -669,6 +669,9 @@ body {
 	font-weight: 500;
 	letter-spacing: 0.01em;
 	color: var(--stage-ink-dim);
+	text-shadow:
+		0 1px 12px rgb(0 0 0 / 0.45),
+		0 1px 2px rgb(0 0 0 / 0.35);
 }
 
 .ktab-stage-time {
@@ -678,6 +681,11 @@ body {
 	letter-spacing: -0.045em;
 	font-variant-numeric: tabular-nums;
 	color: var(--stage-ink);
+	/* HERO_TEXT_SHADOW, verbatim: the clock and the date are the product's
+	   wallpaper content and keep its exact contrast treatment. */
+	text-shadow:
+		0 1px 12px rgb(0 0 0 / 0.45),
+		0 1px 2px rgb(0 0 0 / 0.35);
 }
 
 .ktab-stage-search {
@@ -1795,6 +1803,7 @@ body {
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
 	color: rgb(255 255 255 / 0.62);
+	text-shadow: 0 1px 3px rgb(0 0 0 / 0.32);
 }
 
 .home-scene-key {

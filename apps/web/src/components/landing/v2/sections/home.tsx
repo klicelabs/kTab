@@ -2,41 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { PINNED } from "../demo/data";
+import { PINNED, WALLPAPERS } from "../demo/data";
 import { KtabAppRow, KtabClock, KtabToolbar } from "../demo/ktab-stage";
 
 /**
- * The five folder tabs of the start page, each paired with a bundled scene.
- * The pairing is this section's device: pressing a tab opens its scene, so the
+ * The five folder tabs are paired with the bundled scenes one to one. That
+ * pairing is the section's device: pressing a tab opens its scene, so the
  * wallpaper is what changes while the page around it stays put.
  */
-const SCENES = [
-	{
-		id: "flow",
-		label: "Flow",
-		src: "/landing/assets/wallpapers/macos-flow-dark-1920.webp",
-	},
-	{
-		id: "violet",
-		label: "Violet",
-		src: "/landing/assets/wallpapers/product/violet-curves.webp",
-	},
-	{
-		id: "tokyo",
-		label: "Tokyo",
-		src: "/landing/assets/wallpapers/product/tokyo-skyline.webp",
-	},
-	{
-		id: "dusk",
-		label: "Dusk",
-		src: "/landing/assets/wallpapers/product/matterhorn-at-dusk.webp",
-	},
-	{
-		id: "flow-light",
-		label: "Flow, light",
-		src: "/landing/assets/wallpapers/macos-flow-light-1920.webp",
-	},
-];
+const SCENES = WALLPAPERS;
 
 const ADVANCE_MS = 5000;
 
@@ -162,7 +136,7 @@ export function HomeSection() {
 							<span className="home-scene-dot" aria-hidden />
 							<span className="home-scene-key">Wallpaper</span>
 							<span aria-hidden>·</span>
-							{SCENES[active].label}
+							{SCENES[active].name}
 						</p>
 					</div>
 				</div>
