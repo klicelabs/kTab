@@ -1,0 +1,643 @@
+import type {
+	DragEvent,
+	HTMLAttributes,
+	KeyboardEvent,
+	MouseEvent,
+	ReactElement,
+	ReactNode,
+	Ref,
+} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+	InputGroup,
+	InputGroupAddon,
+	InputGroupInput,
+} from "../components/input-group";
+import {
+	ContextMenu,
+	ContextMenuTrigger,
+} from "../components/motion/context-menu";
+import {
+	MorphPopover,
+	MorphPopoverContent,
+	MorphPopoverTrigger,
+} from "../components/motion/popover-morph";
+import { Tabs, TabsList, TabsTrigger } from "../components/motion/tabs";
+import { Icon } from "../icons/icon";
+import { flatControl } from "../lib/surface";
+import { cn } from "../lib/utils";
+import {
+	glassDropdownItem,
+	glassField,
+	glassFocusRing,
+	glassForeground,
+	glassMenu,
+	glassText,
+} from "./glass";
+import type { GlassAppearance } from "./glass-surface";
+import { KtabGlassSurface } from "./glass-surface";
+import { KtabToolbarIconButton } from "./toolbar-icon-button";
+import {
+	TOOLBAR,
+	TOOLBAR_ICON,
+	toolbarControlClassic,
+	toolbarControlLiquid,
+} from "./toolbar-tokens";
+
+export type InsertPosition = "before" | "after";
+
+export interface KtabFolderPillItem {
+	id: string;
+	name: string;
+	active?: boolean;
+	isActiveLocation?: boolean;
+	selected?: boolean;
+	insertion?: InsertPosition | null;
+	nestActive?: boolean;
+	blocked?: boolean;
+	editing?: boolean;
+	/** Inline rename field, rendered inside the trigger while editing. */
+	renameControl?: ReactNode;
+	onClick?: (event: MouseEvent<HTMLButtonElement>) => void;
+	onDragStart?: (event: DragEvent<HTMLButtonElement>) => void;
+	onDragEnd?: (event: DragEvent<HTMLButtonElement>) => void;
+	/** Host-owned context menu / Base UI trigger wrapper. */
+	wrap?: (node: ReactElement) => ReactElement;
+}
+
+export interface KtabToolbarOverflowProps {
+	folders: Array<{ id: string; name: string }>;
+	activeId: string;
+	onSelectFolder: (id: string) => void;
+	onAddFolder: (name: string) => string;
+	/** Wraps a row with the host's full context menu (default: bare ContextMenu). */
+	rowMenu?: (id: string, node: ReactElement) => ReactElement;
+	/** Host resolves the opaque drag payload and returns whether it is accepted. */
+	onRowDragOver?: (folderId: string, event: DragEvent) => boolean;
+	onRowDrop?: (folderId: string, event: DragEvent) => void;
+	editingId?: string | null;
+	renameControl?: (folder: { id: string; name: string }) => ReactNode;
+	onCommitRename?: (id: string, name: string) => void;
+	onCancelRename?: () => void;
+}
+
+export interface KtabToolbarPillProps extends GlassAppearance {
+	folders: KtabFolderPillItem[];
+	activeId: string;
+	overflow: KtabToolbarOverflowProps;
+	navigationDirection: "forward" | "back";
+	showAddButton?: boolean;
+	onAddRoot?: () => void;
+	onSelectFolder: (id: string) => void;
+	onToggleSelect?: (id: string) => void;
+	barRef?: Ref<HTMLDivElement>;
+	/** Bar-level drag handlers (the host resolves drop intent). */
+	barHandlers?: Pick<
+		HTMLAttributes<HTMLDivElement>,
+		"onDragOver" | "onDragLeave" | "onDrop"
+	>;
+	/** Called by the host's drag handlers before/after a gesture. */
+	className?: string;
+}
+
+/**
+ * The folder tab bar visual. All product decisions are injected: tab data,
+ * active state, drop intent, rename writes and overflow actions. The component
+ * owns only geometry, material, the shared Tabs primitive and the "⋯" menu.
+ */
+export function KtabToolbarPill({
+	folders,
+	activeId,
+	overflow,
+	navigationDirection,
+	showAddButton = false,
+	onAddRoot,
+	onSelectFolder,
+	onToggleSelect,
+	barRef,
+	barHandlers,
+	className,
+	...appearance
+}: KtabToolbarPillProps) {
+	const { isLiquid, resolvedDark } = appearance;
+	return (
+		<KtabGlassSurface
+			shadowless
+			variant="toolbar"
+			className={cn(
+				TOOLBAR.groupPadding,
+				"w-max min-w-0 max-w-full gap-0.5",
+				className,
+			)}
+			{...appearance}
+		>
+			<Tabs
+				value={activeId}
+				variant="pill"
+				direction={navigationDirection}
+				onValueChange={onSelectFolder}
+				className="flex items-center"
+			>
+				<div
+					ref={barRef}
+					role="none"
+					className="flex min-w-0 items-center"
+					{...barHandlers}
+				>
+					<TabsList
+						ariaLabel="Folders"
+						className="gap-0.5 rounded-full bg-transparent p-0"
+					>
+						{folders.map((folder) => (
+							<KtabFolderPill
+								key={folder.id}
+								folder={folder}
+								isLiquid={isLiquid}
+								onToggleSelect={onToggleSelect}
+							/>
+						))}
+					</TabsList>
+				</div>
+			</Tabs>
+			{showAddButton && (
+				<button
+					type="button"
+					onClick={onAddRoot}
+					aria-label="New folder"
+					title="New folder"
+					className={cn(
+						TOOLBAR.innerSize,
+						"flex shrink-0 items-center justify-center rounded-full transition-colors duration-150",
+						glassFocusRing(isLiquid),
+						isLiquid
+							? `${glassForeground()} hover:bg-foreground/[0.10] hover:text-[var(--ktab-glass-foreground-primary)] active:bg-foreground/15`
+							: "text-flat-ink hover:bg-[var(--flat-wash-hover)] active:bg-[var(--flat-wash-press)]",
+					)}
+				>
+					<Icon name="plus" size={15} strokeWidth={TOOLBAR_ICON.strokeWidth} />
+				</button>
+			)}
+			{overflow.folders.length > 0 && (
+				<KtabToolbarOverflow
+					{...overflow}
+					isLiquid={isLiquid}
+					resolvedDark={resolvedDark}
+				/>
+			)}
+		</KtabGlassSurface>
+	);
+}
+
+interface KtabFolderPillProps {
+	folder: KtabFolderPillItem;
+	isLiquid: boolean;
+	onToggleSelect?: (id: string) => void;
+}
+
+function KtabFolderPill({
+	folder,
+	isLiquid,
+	onToggleSelect,
+}: KtabFolderPillProps) {
+	const {
+		id,
+		name,
+		active = false,
+		selected = false,
+		insertion = null,
+		nestActive = false,
+		blocked = false,
+		editing = false,
+		renameControl,
+		onDragStart,
+		onDragEnd,
+		wrap,
+	} = folder;
+
+	const baseClass = cn(
+		"max-w-[160px] select-none truncate px-3 text-[13px] [-webkit-user-drag:element]",
+		glassFocusRing(isLiquid),
+		active && "font-medium",
+		isLiquid ? toolbarControlLiquid(active) : toolbarControlClassic(active),
+		selected &&
+			(isLiquid
+				? "ring-1 ring-foreground/40 ring-inset"
+				: "ring-1 ring-flat-edge-strong ring-inset"),
+	);
+
+	const dropClass = nestActive
+		? isLiquid
+			? cn("bg-foreground/10 ring-1 ring-foreground/30", glassForeground())
+			: "bg-[var(--flat-wash-hover)] text-flat-ink ring-1 ring-flat-edge-strong"
+		: "";
+	const indicatorClass = cn(
+		"pointer-events-none",
+		isLiquid ? "bg-foreground/10" : "bg-[var(--flat-wash-press)] shadow-none",
+		nestActive &&
+			(isLiquid ? "ring-1 ring-foreground/30" : "ring-1 ring-flat-edge-strong"),
+	);
+
+	if (editing) {
+		return (
+			<TabsTrigger
+				value={id}
+				className={cn(baseClass, "flex items-center")}
+				indicatorClassName={indicatorClass}
+				render={
+					<div className="flex max-w-[160px] items-center px-3">
+						{renameControl}
+					</div>
+				}
+			/>
+		);
+	}
+
+	const trigger = (
+		<TabsTrigger
+			value={id}
+			className={cn(
+				baseClass,
+				dropClass,
+				insertion === "before" && "tab-insert-before",
+				insertion === "after" && "tab-insert-after",
+			)}
+			indicatorClassName={indicatorClass}
+			render={
+				<ContextMenuTrigger title={name}>
+					<button
+						data-local-context-menu
+						data-tab-id={id}
+						data-drop-blocked={blocked || undefined}
+						type="button"
+						title={name}
+						draggable
+						onClick={(event) => {
+							if (event.metaKey || event.ctrlKey) {
+								event.preventDefault();
+								onToggleSelect?.(id);
+							}
+						}}
+						onDragStart={onDragStart}
+						onDragEnd={onDragEnd}
+					>
+						{name}
+					</button>
+				</ContextMenuTrigger>
+			}
+		/>
+	);
+	return wrap ? wrap(trigger) : <ContextMenu>{trigger}</ContextMenu>;
+}
+
+type InternalOverflowProps = KtabToolbarOverflowProps & {
+	isLiquid: boolean;
+	resolvedDark: boolean;
+};
+
+function RowMenu({
+	id,
+	menu,
+	children,
+}: {
+	id: string;
+	menu?: (id: string, node: ReactElement) => ReactElement;
+	children: ReactElement;
+}) {
+	const trigger = (
+		<ContextMenuTrigger>
+			{children as ReactElement<HTMLAttributes<HTMLElement>>}
+		</ContextMenuTrigger>
+	);
+	return menu ? menu(id, trigger) : <ContextMenu>{trigger}</ContextMenu>;
+}
+
+/**
+ * The "⋯" dropdown. Same geometry as every other toolbar control; the top
+ * field switches into create mode in place instead of stacking a second input.
+ */
+function KtabToolbarOverflow({
+	folders,
+	activeId,
+	onSelectFolder,
+	onAddFolder,
+	rowMenu,
+	onRowDragOver,
+	onRowDrop,
+	editingId,
+	renameControl,
+	isLiquid,
+	resolvedDark,
+}: InternalOverflowProps) {
+	const [open, setOpen] = useState(false);
+	const [query, setQuery] = useState("");
+	const [creating, setCreating] = useState(false);
+	const [newName, setNewName] = useState("");
+	const [dropId, setDropId] = useState<string | null>(null);
+	const [justCreatedId, setJustCreatedId] = useState<string | null>(null);
+	const listRef = useRef<HTMLDivElement>(null);
+	const inputRef = useRef<HTMLInputElement>(null);
+	const contextMenuPress = useRef(false);
+
+	const filtered = query.trim()
+		? folders.filter((f) => f.name.toLowerCase().includes(query.toLowerCase()))
+		: folders;
+	const canConfirm = newName.trim().length > 0;
+
+	const closeMenu = useCallback(() => {
+		setOpen(false);
+		setQuery("");
+		setCreating(false);
+		setNewName("");
+		setDropId(null);
+		setJustCreatedId(null);
+	}, []);
+
+	const handleSelect = useCallback(
+		(id: string) => {
+			onSelectFolder(id);
+			closeMenu();
+		},
+		[onSelectFolder, closeMenu],
+	);
+
+	const handleCreate = useCallback(() => {
+		const name = newName.trim();
+		if (!name) return;
+		const id = onAddFolder(name);
+		setCreating(false);
+		setNewName("");
+		setQuery("");
+		setJustCreatedId(id);
+		requestAnimationFrame(() => {
+			listRef.current
+				?.querySelector(`[data-folder-row="${id}"]`)
+				?.scrollIntoView({ block: "nearest" });
+		});
+	}, [newName, onAddFolder]);
+
+	function enterCreateMode() {
+		setCreating(true);
+		requestAnimationFrame(() => inputRef.current?.select());
+	}
+	function exitCreateMode() {
+		setCreating(false);
+		setNewName("");
+		requestAnimationFrame(() => inputRef.current?.focus());
+	}
+
+	useEffect(() => {
+		if (!open) return;
+		const mark = (event: PointerEvent) => {
+			const target = event.target as Element | null;
+			contextMenuPress.current = !!target?.closest?.(
+				"[data-context-menu-portal]",
+			);
+			queueMicrotask(() => {
+				contextMenuPress.current = false;
+			});
+		};
+		window.addEventListener("pointerdown", mark, true);
+		return () => window.removeEventListener("pointerdown", mark, true);
+	}, [open]);
+
+	const handleOpenChange = useCallback(
+		(next: boolean) => {
+			if (!next && contextMenuPress.current) return;
+			if (next) setOpen(true);
+			else closeMenu();
+		},
+		[closeMenu],
+	);
+
+	function handleRowDragOver(folder: { id: string; name: string }) {
+		return (e: DragEvent) => {
+			if (onRowDragOver?.(folder.id, e)) setDropId(folder.id);
+			else setDropId((prev) => (prev === folder.id ? null : prev));
+		};
+	}
+
+	function handleRowDrop(folder: { id: string; name: string }) {
+		return (e: DragEvent) => {
+			e.preventDefault();
+			e.stopPropagation();
+			setDropId(null);
+			onRowDrop?.(folder.id, e);
+		};
+	}
+
+	useEffect(() => {
+		if (!open) return;
+		const id = setTimeout(() => inputRef.current?.focus(), 60);
+		return () => clearTimeout(id);
+	}, [open]);
+
+	return (
+		<MorphPopover open={open} onOpenChange={handleOpenChange}>
+			<MorphPopoverTrigger>
+				<span className="inline-flex">
+					<KtabToolbarIconButton
+						icon="ellipsis"
+						label="More folders"
+						active={open}
+						insideSurface
+						onClick={() => setOpen(!open)}
+						isLiquid={isLiquid}
+						resolvedDark={resolvedDark}
+					/>
+				</span>
+			</MorphPopoverTrigger>
+			<MorphPopoverContent
+				side="bottom"
+				align="end"
+				sideOffset={6}
+				className={cn(
+					glassMenu(isLiquid, resolvedDark),
+					"flex max-h-[260px] w-52 min-w-0 max-w-[calc(100vw-1.5rem)] flex-col",
+				)}
+			>
+				<div className="contents">
+					<div className="pb-1">
+						<InputGroup
+							className={cn("h-9 w-full min-w-0", glassField(isLiquid))}
+						>
+							<InputGroupAddon
+								align="inline-start"
+								className="py-0 pr-0.5 pl-3"
+							>
+								<Icon
+									name="search"
+									size={14}
+									aria-hidden="true"
+									className={cn("size-3.5 shrink-0", glassForeground())}
+								/>
+							</InputGroupAddon>
+							<InputGroupInput
+								ref={inputRef}
+								type="text"
+								placeholder={creating ? "Folder name..." : "Search folders..."}
+								aria-label={creating ? "New folder name" : "Search folders"}
+								value={creating ? newName : query}
+								onChange={(e) =>
+									creating
+										? setNewName(e.target.value)
+										: setQuery(e.target.value)
+								}
+								onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+									if (e.key === "Enter" && creating) {
+										e.preventDefault();
+										handleCreate();
+									} else if (e.key === "Escape" && creating) {
+										e.stopPropagation();
+										exitCreateMode();
+									}
+								}}
+								className={cn(
+									"h-9 min-w-0 py-0 text-[13px]",
+									isLiquid
+										? cn(
+												glassForeground(),
+												"placeholder:text-[var(--ktab-glass-foreground-secondary)]",
+											)
+										: "text-foreground placeholder:text-muted-foreground",
+								)}
+							/>
+							<InputGroupAddon align="inline-end" className="py-0 pr-1 pl-0">
+								<button
+									type="button"
+									aria-label={
+										creating
+											? canConfirm
+												? "Create folder"
+												: "Folder name required"
+											: "New folder"
+									}
+									aria-expanded={creating}
+									onClick={() => {
+										if (!creating) enterCreateMode();
+										else if (canConfirm) handleCreate();
+									}}
+									className={cn(
+										"flex size-6 shrink-0 items-center justify-center rounded-full transition-colors",
+										creating && canConfirm
+											? isLiquid
+												? cn(
+														"bg-foreground/10 hover:bg-foreground/15",
+														glassForeground(),
+													)
+												: `${flatControl()} text-flat-ink`
+											: isLiquid
+												? cn(
+														glassForeground(),
+														"hover:bg-foreground/10 hover:text-[var(--ktab-glass-foreground-primary)] active:bg-foreground/15",
+													)
+												: "text-flat-ink-muted hover:bg-flat-sunken-raised hover:text-flat-ink active:bg-flat-sunken",
+									)}
+								>
+									<Icon
+										name={creating && canConfirm ? "check" : "plus"}
+										size={13}
+									/>
+								</button>
+							</InputGroupAddon>
+						</InputGroup>
+					</div>
+					<div
+						ref={listRef}
+						className="scrollbar-hidden max-h-[196px] min-h-0 flex-1 overflow-y-auto overscroll-contain"
+					>
+						{filtered.length === 0 ? (
+							<div
+								className={cn(
+									"px-3 py-4 text-center text-[12px]",
+									glassText(isLiquid, "muted", resolvedDark),
+								)}
+							>
+								{creating
+									? "Type a name, then press Enter"
+									: "No folders found"}
+							</div>
+						) : (
+							filtered.map((folder) =>
+								editingId === folder.id ? (
+									<div
+										key={folder.id}
+										className={cn(
+											"flex w-full items-center gap-2",
+											glassDropdownItem(isLiquid, resolvedDark),
+										)}
+									>
+										<Icon
+											name="folder"
+											size={14}
+											className={cn("shrink-0", isLiquid && glassForeground())}
+										/>
+										{renameControl?.(folder) ?? <span>{folder.name}</span>}
+									</div>
+								) : (
+									<RowMenu key={folder.id} id={folder.id} menu={rowMenu}>
+										<button
+											type="button"
+											data-local-context-menu
+											data-folder-row={folder.id}
+											onClick={() => handleSelect(folder.id)}
+											onDragOver={handleRowDragOver(folder)}
+											onDragLeave={() =>
+												setDropId((prev) => (prev === folder.id ? null : prev))
+											}
+											onDrop={handleRowDrop(folder)}
+											className={cn(
+												"flex w-full items-center gap-2",
+												glassDropdownItem(isLiquid, resolvedDark),
+												folder.id === activeId
+													? isLiquid
+														? "bg-foreground/10"
+														: "bg-muted"
+													: "",
+												dropId === folder.id &&
+													(isLiquid
+														? cn(
+																"bg-foreground/15 ring-1 ring-foreground/30",
+																glassForeground(),
+															)
+														: "bg-accent text-accent-foreground ring-1 ring-ring"),
+												justCreatedId === folder.id &&
+													(isLiquid
+														? cn(
+																"bg-foreground/10 ring-1 ring-foreground/25",
+																glassForeground(),
+															)
+														: "bg-accent/70 text-accent-foreground ring-1 ring-ring/40"),
+											)}
+										>
+											<Icon
+												name="folder"
+												size={14}
+												className={cn(
+													"shrink-0",
+													isLiquid && glassForeground(),
+												)}
+											/>
+											<span className="truncate">{folder.name}</span>
+											{folder.id === activeId && (
+												<Icon
+													name="check"
+													size={13}
+													className={cn(
+														"ml-auto shrink-0",
+														isLiquid && glassForeground(),
+													)}
+												/>
+											)}
+										</button>
+									</RowMenu>
+								),
+							)
+						)}
+					</div>
+				</div>
+			</MorphPopoverContent>
+		</MorphPopover>
+	);
+}
+
+export { KtabToolbarOverflow };

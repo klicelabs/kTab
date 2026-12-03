@@ -1,0 +1,2930 @@
+/* Override shadcn/globals.css body background so BackgroundLayer (-z-10) is visible.
+   Without this, bg-background (dark opaque color) covers the BackgroundLayer entirely. */
+html.dark {
+	background-color: #111111;
+}
+html.dark body {
+	background-color: transparent;
+	color: #f2f2f2;
+}
+
+/* João's standing rule: the default arrow cursor everywhere — never pointer,
+   on any element, interactive or not (see agents.md, "UI rules"). */
+* {
+	cursor: default;
+}
+
+/* Semantic interaction accent. The provider swaps the selected light/dark
+   value at runtime; the legacy alias remains for older semantic surfaces. */
+:root {
+	--ktab-accent: #007aff;
+	--ktab-accent-foreground: #ffffff;
+	--ktab-accent-rgb: 0 122 255;
+	/* Fixed System Settings selection blue. Decoupled from the accent so the
+	   white category label keeps 4.5:1 for every accent choice. */
+	--ktab-nav-selection: #0066cc;
+	--ktab-nav-selection-foreground: #ffffff;
+	/* Liquid Glass intensity 0 (Ultra Clear) … 1 (Fully Tinted). The provider
+	   overwrites this at runtime; the default matches the calibrated middle
+	   (60) so first paint already uses the intended density. */
+	--ktab-glass-intensity: 0.6;
+	/* Ambient copy sits directly on user artwork, so it never follows the
+	   Light/Dark surface palette. */
+	--foreground-on-wallpaper: #ffffff;
+	--foreground-on-wallpaper-muted: rgb(255 255 255 / 0.84);
+	--foreground-on-wallpaper-subtle: rgb(255 255 255 / 0.64);
+	--wallpaper-overlay-text-shadow: 0 1px 3px rgb(0 0 0 / 0.32);
+	/* Liquid Glass toolbar ink. Light uses black primary ink; Dark overrides the
+	   same ladder to white primary ink below. The selectors at the bottom keep older
+	   utility-shaped consumers on this single theme-aware source. */
+	--liquid-glass-toolbar-foreground-active: var(
+		--ktab-glass-foreground-primary
+	);
+	--liquid-glass-toolbar-foreground-normal: var(
+		--ktab-glass-foreground-primary
+	);
+	--liquid-glass-toolbar-foreground-secondary: var(
+		--ktab-glass-foreground-secondary
+	);
+	--liquid-glass-toolbar-foreground-muted: var(--ktab-glass-foreground-muted);
+	--liquid-glass-toolbar-foreground-disabled: var(
+		--ktab-glass-foreground-disabled
+	);
+	--apple-blue: var(--ktab-accent);
+	--ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+	--ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+	--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+	--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+	--motion-toolbar-duration: 180ms;
+	--motion-thumbnail-cycle: 1800ms;
+}
+
+/* ── Semantic corner scale ─────────────────────────────────────────────
+   One preference drives THREE coordinate systems, so every radius in the
+   product moves together and no component picks a value by feel:
+
+   1. Shape roles (--shape-*): panels, sections, surfaces, cards, controls,
+      pills, thumbnails. KtabShape roles read them; Chromium renders
+      corner-shape: squircle from the radius and Gecko (no corner-shape)
+      falls back to the paired --shape-*-fallback (≈60% of the Chromium
+      radius, the calibrated circular match for the squircle).
+   2. The Tailwind/shadcn scale: --radius is remapped per tier below. The
+      engine-agnostic rounded-* utilities (menus, dialogs, inputs, selects,
+      popovers, cards in packages/ui) derive from it, so they follow the
+      preference without per-component overrides.
+   3. Search geometry (--shape-search-*): the field follows the section step
+      (12/22/28px; 28px is the capsule ceiling at half the 56px field
+      height). Soft/Discreet results share the field radius and calibrated
+      Gecko fallback. Rounded keeps a capsule field and a separate,
+      softer squircle panel for the results.
+
+   Deliberately OUTSIDE the scale (intentional geometry):
+   - toolbar surfaces and controls: always true capsules (--ktab-toolbar-
+     radius / KtabShape.toolbar*), the pill-shaped exception;
+   - icon-mode tiles: Home-Screen squircle geometry (--icon-radius-ratio);
+   - micro details inside thumbnails (favicons);
+   - circles (rounded-full badges/icon buttons) and proportional marks.
+
+   Newtab/Settings set [data-ktab-corner] on <html> from Settings →
+   Appearance; changing it repaints instantly (live preview). Selectors are
+   `:root[data-ktab-corner]` so the --radius override outranks globals.css'
+   `:root` block regardless of stylesheet order. */
+:root {
+	--shape-panel: 28px;
+	--shape-panel-fallback: 17px;
+	--shape-section: 22px;
+	--shape-section-fallback: 13px;
+	--shape-surface: 18px;
+	--shape-surface-fallback: 11px;
+	--shape-card: 18px;
+	--shape-card-fallback: 10px;
+	--shape-control: 16px;
+	--shape-control-fallback: 10px;
+	/* Quiet menu controls (rows + inset field) follow the motion menu's
+	   `rounded-lg` = `--radius`, so both compute to the same radius in every
+	   tier. The Gecko fallback keeps the calibrated squircle match (≈60%). */
+	--shape-menu-control: var(--radius);
+	--shape-menu-control-fallback: calc(var(--radius) * 0.6);
+	--shape-pill: 14px;
+	--shape-pill-fallback: 9px;
+	--shape-thumb: 12px;
+	--shape-thumb-fallback: 7px;
+	/* Share field/list geometry in Soft/Discreet; Rounded overrides the list. */
+	--shape-search-collapsed: 22px;
+	--shape-search-results: var(--shape-search-collapsed);
+	--shape-search-results-fallback: var(--shape-section-fallback);
+	/* Icon corner geometry — the one shape role that is a FRACTION of the
+	   icon size, because icons come in three sizes (64/76/92) and every
+	   corner tier has to move them together.
+
+	   Chromium renders `corner-shape: squircle`, whose curvature is
+	   perceptually softer than a circular corner of the same radius: a
+	   squircle needs a NUMERICALLY LARGER radius to read as equally rounded.
+	   The paired fallback ratio is the calibrated circular (Gecko) radius for
+	   the same perceived rounding — the same pairing contract the
+	   --shape-* roles use, at the icon's own scale. */
+	--icon-radius-ratio: 0.3;
+	--icon-radius-fallback-ratio: 0.18;
+}
+
+/* Discreet: furniture sits low; panels barely round off. */
+:root[data-ktab-corner="discreet"] {
+	/* 0.625rem (10px) → 0.375rem: scales the whole rounded-sm…4xl ladder. */
+	--radius: 0.375rem;
+	--shape-panel: 14px;
+	--shape-panel-fallback: 9px;
+	--shape-section: 12px;
+	--shape-section-fallback: 7px;
+	--shape-surface: 10px;
+	--shape-surface-fallback: 6px;
+	--shape-card: 10px;
+	--shape-card-fallback: 5px;
+	--shape-control: 8px;
+	--shape-control-fallback: 5px;
+	--shape-pill: 8px;
+	--shape-pill-fallback: 5px;
+	--shape-thumb: 8px;
+	--shape-thumb-fallback: 5px;
+	--shape-search-collapsed: 12px;
+	/* Icons stay rounder than furniture, but they follow the tier: a
+	   discreet icon is closer to a rounded square, a rounded one reads as a
+	   true squircle. */
+	--icon-radius-ratio: 0.22;
+	--icon-radius-fallback-ratio: 0.132;
+}
+
+/* Rounded: the expressive end of the scale. */
+:root[data-ktab-corner="rounded"] {
+	/* 0.625rem (10px) → 0.9375rem: scales the whole rounded-sm…4xl ladder. */
+	--radius: 0.9375rem;
+	--shape-panel: 36px;
+	--shape-panel-fallback: 22px;
+	--shape-section: 28px;
+	--shape-section-fallback: 17px;
+	--shape-surface: 24px;
+	--shape-surface-fallback: 14px;
+	--shape-card: 24px;
+	--shape-card-fallback: 13px;
+	--shape-control: 20px;
+	--shape-control-fallback: 12px;
+	--shape-pill: 16px;
+	--shape-pill-fallback: 10px;
+	--shape-thumb: 16px;
+	--shape-thumb-fallback: 10px;
+	/* The field is a capsule at this tier; the list keeps its own
+	   larger squircle geometry, independently of the field height. */
+	--shape-search-collapsed: 28px;
+	--shape-search-results: 46px;
+	--shape-search-results-fallback: 28px;
+	/* The expressive end: icons become the roundest silhouette in the app,
+	   close to a home-screen icon. */
+	--icon-radius-ratio: 0.38;
+	--icon-radius-fallback-ratio: 0.228;
+}
+
+/* Rounded search is a true capsule in both engines; the other tiers retain
+   their calibrated squircle. Results remain an independent, softer panel. */
+:root[data-ktab-corner="rounded"] .ktab-search-field {
+	border-radius: 28px;
+	corner-shape: round;
+	--squircle-r: 28px;
+}
+/* The beam wrapper clips the light to the field's contour, so it must use the
+   same corner shape at this tier (a 28px squircle is not a capsule). */
+:root[data-ktab-corner="rounded"] .ktab-search-beam {
+	corner-shape: round;
+}
+
+/* Text painted directly on the Home wallpaper has its own contrast role. It
+   stays white in both themes and never leaks into cards, menus or Settings. */
+.wallpaper-overlay-text,
+.wallpaper-overlay-text-secondary,
+.wallpaper-overlay-text-muted {
+	text-shadow: var(--wallpaper-overlay-text-shadow);
+}
+
+.wallpaper-overlay-text {
+	color: var(--foreground-on-wallpaper);
+}
+
+.wallpaper-overlay-text-secondary {
+	color: var(--foreground-on-wallpaper-muted);
+}
+
+.wallpaper-overlay-text-muted {
+	color: var(--foreground-on-wallpaper-subtle);
+}
+.dark {
+	--apple-blue: var(--ktab-accent);
+	--ktab-nav-selection: #0077d7;
+	--ktab-nav-selection-foreground: #ffffff;
+	--liquid-glass-toolbar-foreground-active: var(
+		--ktab-glass-foreground-primary
+	);
+	--liquid-glass-toolbar-foreground-normal: var(
+		--ktab-glass-foreground-primary
+	);
+	--liquid-glass-toolbar-foreground-secondary: var(
+		--ktab-glass-foreground-secondary
+	);
+	--liquid-glass-toolbar-foreground-muted: var(--ktab-glass-foreground-muted);
+	--liquid-glass-toolbar-foreground-disabled: var(
+		--ktab-glass-foreground-disabled
+	);
+	--search-frame-brightness: 0.88;
+}
+
+/* The new-tab workspace owns its scroll regions. Keep the browser viewport
+   fixed so the Speed Dial's internal scroll is the only page-level scroll. */
+html,
+body,
+#root {
+	height: 100%;
+	overflow: hidden;
+}
+
+/* Switch — system blue when active, white thumb always */
+html [data-slot="switch"][data-checked] {
+	background-color: var(--ktab-accent);
+	border-color: var(--ktab-accent);
+}
+html [data-slot="switch"] [data-slot="switch-thumb"] {
+	background-color: #ffffff;
+}
+html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
+	background-color: #ffffff;
+}
+
+@layer base {
+	:root {
+		--tile-w: 160px;
+		/* Fallback height only — the grid overrides --tile-h with a value derived
+		   from --tile-w × the active aspect ratio (see DialGrid). Kept ≈1.12× so
+		   any fallback still reads slightly-taller-than-wide, Vivaldi-style. */
+		--tile-h: 176px;
+		--grid-gap: 22px;
+		--grid-max-width: 1216px;
+		/* Interaction-safe overflow space for card grids (outlines, drop
+		   rings, shadows, small transforms). Mirrored by a negative stage
+		   margin so content alignment never shifts. */
+		--grid-safe-padding: 12px; /* Uniform Speed-Dial footer height (favicon + name + breathing room). */
+		--card-footer-h: 30px;
+		/* Speed Dial composition rhythm. These tokens keep the ambient hero,
+		   navigation toolbar and grid in one spacing system. */
+		--speed-dial-content-gutter: 24px;
+		--speed-dial-toolbar-gutter: 20px;
+		--speed-dial-toolbar-compact-gap: 8px;
+		--speed-dial-widget-max-width: 1280px;
+		--speed-dial-widget-gap: 16px;
+		/* THE shared toolbar control height: the single outer height every
+		   toolbar cluster resolves to (Back/Forward group, Tabbar shell,
+		   Settings, compact Search). The TS mirror is TOOLBAR_HEIGHT.surface
+		   in toolbar-tokens.ts — the two must stay in sync because Tailwind
+		   needs literal classes and cannot consume this var for sizing. */
+		--toolbar-control-height: 34px;
+		--speed-dial-toolbar-compact-size: var(--toolbar-control-height);
+		/* Vertical rhythm scale: tight inside an information unit, then clear
+		   steps between ambient content and functional controls. */
+		--speed-dial-space-tight: 8px;
+		--speed-dial-space-medium: clamp(28px, 3.5vh, 36px);
+		--speed-dial-space-large: clamp(42px, 5.5vh, 56px);
+		--speed-dial-space-xlarge: clamp(80px, 11vh, 112px);
+		/* Reserve balanced side lanes without starving the positioned Back slot
+		   or the compact Search anchor on narrow viewports. The 11rem cap
+		   preserves desktop geometry. */
+		--speed-dial-navigation-rail: clamp(7rem, 10vw, 11rem);
+		/* Semantic workspace layers. Keep the material surfaces stable and move
+		   whole interaction families between these boundaries. */
+		--speed-dial-layer-content: 0;
+		--speed-dial-layer-navigation: 30;
+		--speed-dial-layer-app-toolbar: 60;
+		--speed-dial-layer-popover: 70;
+		--speed-dial-layer-search: 80;
+		--speed-dial-hero-top: var(--speed-dial-space-xlarge);
+		--speed-dial-hero-gap: var(--speed-dial-space-large);
+		--speed-dial-hero-bottom: 0px;
+		/* One responsive beat between Search, Quick Links and the grid. */
+		--speed-dial-home-stack-gap: var(--speed-dial-space-large);
+		--speed-dial-grid-bottom: 80px;
+		/* Search recession. The page keeps its geometry: only the shared frame
+		   wrapper blurs and dims, so opening Search never reads as a zoom-out.
+		   The field itself carries the BorderBeam.
+
+		   Duration mirrors SEARCH_TRANSITION_MS (use-search-presence.ts): the
+		   panel lives 160ms, so the page must finish receding and return in the
+		   same window. At 240ms the exit kept blurring for 80ms after the panel
+		   was gone, which read as the page stalling on the way back.
+
+		   Blur stays under 20px on purpose: the radius is animated, and every
+		   frame re-convolves a full-viewport layer. 26px nearly doubled that
+		   per-frame cost for a difference the dim already covers. */
+		--search-frame-duration: 160ms;
+		--search-frame-blur: 18px;
+		--search-frame-brightness: 0.92;
+	}
+}
+
+/* Icon layout: one measured Home Screen rhythm. Card layout stays separate.
+   Gutter ≈ edge margin (launcher-grid research §5.1); hover/press scales and
+   glass-tile padding scale with the icon slot. */
+.dial-grid[data-layout="icon"] {
+	--icon-cell-w: 104px;
+	--icon-cell-h: 124px;
+	--icon-size: 76px;
+	--icon-favicon-size: 48px;
+	--icon-column-gap: 28px;
+	--icon-row-gap: 22px;
+	--icon-label-gap: 7px;
+	--icon-folder-span: 1;
+	--icon-label-line-height: 14px;
+	/* Glass pane: the padding and the label gap are sized so the pane
+	   (icon + gap + label + 2×padding) always FITS the cell — otherwise the
+	   label is the flex item that gets squeezed out of existence. */
+	--icon-glass-pad: 12px;
+	--icon-glass-gap: 6px;
+	--icon-press-scale: 0.96;
+	grid-auto-rows: var(--icon-cell-h);
+}
+
+/* Small / large tiers shift the interaction physics + glass padding;
+   geometry (cells, icons) is injected inline by dial-grid.tsx. */
+.dial-grid[data-layout="icon"][data-tile="small"] {
+	--icon-glass-pad: 10px;
+	--icon-glass-gap: 5px;
+	--icon-press-scale: 0.965;
+}
+
+.dial-grid[data-layout="icon"][data-tile="large"] {
+	--icon-glass-pad: 14px;
+	--icon-glass-gap: 6px;
+	--icon-press-scale: 0.955;
+}
+
+/* The grid remains centered visually, but its context owns a generous full-
+   width drop surface. This keeps one-row pages easy to target. */
+.dial-grid-wrap[data-layout="icon"] {
+	min-height: max(320px, calc(100dvh - 280px));
+	border-radius: 28px;
+	transition: background-color 180ms var(--ease-out);
+}
+
+/* Card mode owns the same broad interaction surface: marquee selection
+   and drops need empty space to start from, whatever the row count. */
+.dial-grid-wrap[data-layout="card"] {
+	min-height: max(320px, calc(100dvh - 280px));
+}
+
+.dial-grid-wrap[data-layout="icon"][data-drag-active="true"] {
+	background: rgb(var(--ktab-accent-rgb) / 0.035);
+}
+
+/* Same broad drop-surface acknowledgement as icon mode: one token, one
+   feedback language in both layouts. */
+.dial-grid-wrap[data-layout="card"][data-drag-active="true"] {
+	border-radius: 28px;
+	background: rgb(var(--ktab-accent-rgb) / 0.035);
+}
+
+/* Keep transform, shadow, outline and insertion feedback inside a measured
+   breathing room. The outer wrapper remains the broad drop target. */
+.dial-grid-stage-icon {
+	padding: var(--icon-safe-padding, 24px);
+}
+
+.dial-grid[data-layout="icon"] .dial-cell {
+	width: var(--icon-cell-w);
+	height: var(--icon-cell-h);
+	min-width: var(--icon-cell-w);
+	min-height: var(--icon-cell-h);
+	/* Keep Chromium from laying out offscreen launcher cells. DialGrid also
+	   windows large grids by row, and restores the full DOM during gestures. */
+	content-visibility: auto;
+	contain-intrinsic-size: var(--icon-cell-w) var(--icon-cell-h);
+}
+
+/* A glass tile nearly fills its icon cell; its selected outline and hover
+   scale intentionally extend beyond that cell. `content-visibility: auto`
+   applies paint containment even while the cell is visible, clipping those
+   effects to the cell's border box (the corner fragments seen on selected
+   tiles). Keep virtualization for ordinary cells, but let glass surfaces
+   paint into the grid's measured safe padding. */
+.dial-grid[data-layout="icon"] .dial-cell:has(.icon-glass-tile) {
+	content-visibility: visible;
+}
+
+/* A folder occupies ONE cell, exactly like an app icon (iOS behaviour): the
+   3×3 preview lives INSIDE the icon-sized squircle, so the grid rhythm never
+   breaks. */
+.dial-grid[data-layout="icon"] .dial-icon-folder-cell {
+	overflow: visible;
+}
+
+.icon-bookmark-layout {
+	gap: var(--icon-label-gap);
+	justify-content: flex-start;
+	padding: 6px 2px;
+}
+
+.icon-bookmark-layout:has(.icon-glass-tile) {
+	padding: 0;
+}
+
+.icon-label {
+	display: -webkit-box;
+	width: 100%;
+	overflow: hidden;
+	max-width: var(--icon-cell-w);
+	max-height: calc(var(--icon-label-line-height) * var(--icon-label-lines, 2));
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: var(--icon-label-lines, 2);
+	font-size: 12px;
+	font-weight: 500;
+	line-height: var(--icon-label-line-height);
+	letter-spacing: 0.2px; /* launcher-grid research §5.2: +0.2px at tiny sizes */
+	text-align: center;
+	color: #fff;
+	-webkit-text-fill-color: #fff;
+	-webkit-text-stroke: 0.3px rgb(0 0 0 / 0.52);
+	text-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+:root.light[data-ktab-material="flat"] .icon-glass-tile .icon-label {
+	color: #000;
+	-webkit-text-fill-color: #000;
+	-webkit-text-stroke: 0;
+	text-shadow: none;
+}
+
+.dial-grid[data-layout="icon"][data-tile="small"] .icon-label {
+	--icon-label-lines: 1;
+	--icon-label-line-height: 13px;
+	font-size: 11px;
+}
+
+.dial-grid[data-layout="icon"][data-tile="large"] .icon-label {
+	--icon-label-line-height: 16px;
+	font-size: 13px;
+	letter-spacing: 0;
+}
+
+/* Icon face — the same soft-light neutral in both themes. A launcher tile is
+   the artwork's stage, never a coloured frame: marks sit on this face while
+   app-scale artwork covers it completely. */
+.icon-app-tile {
+	background: linear-gradient(180deg, #f8f9fb 0%, #edf0f4 100%);
+	/* Corner geometry follows the global corner scale — and the TILE's own
+	   size, not the grid's: the same component renders at 48px in the
+	   suggestion rail, 64/76/92 in the grid and a third of that inside a
+	   folder, so the radius is a PERCENTAGE of the box. Chromium renders
+	   the squircle from it, Gecko uses the calibrated circular fallback. */
+	border-radius: calc(var(--icon-radius-ratio) * 100%);
+	--squircle-r: calc(var(--icon-radius-fallback-ratio) * 100%);
+	box-shadow:
+		0 10px 20px -14px rgb(4 8 18 / 0.55),
+		0 1px 3px rgb(4 8 18 / 0.16),
+		inset 0 0 0 1px var(--icon-app-tile-rim, rgb(91 103 121 / 0.14));
+	/* Hover lift is a quick tween (research §5.3); press belongs to the
+	   surface below so the icon+label scale as one object. */
+	transition:
+		transform 180ms var(--ease-out),
+		box-shadow 180ms var(--ease-out),
+		filter 160ms var(--ease-out);
+}
+
+/* Mini tiles (folder previews) are a third of the icon, so their corner
+   radius scales with them — the same ratio, never a fixed number. They also
+   drop the plate and the shadow: inside a folder the artwork speaks for
+   itself, and a plate per mini icon would read as noise. */
+.icon-app-tile[data-mini="true"] {
+	border-radius: calc(var(--icon-mini-size) * var(--icon-radius-ratio));
+	--squircle-r: calc(var(--icon-mini-size) * var(--icon-radius-fallback-ratio));
+	background: transparent;
+	box-shadow: none;
+}
+
+/* Resolved-icon media slots (see lib/icon-resolver.ts treatment classes).
+   An app tile paints edge-to-edge under the tile's own squircle clip; glyphs
+   keep their native cap when smaller and high-resolution marks share one
+   optical maximum. Folder previews use a slightly larger relative cap. */
+.icon-app-tile .icon-media-glyph {
+	width: min(64%, var(--icon-media-native, 64%));
+	height: min(64%, var(--icon-media-native, 64%));
+	object-fit: contain;
+	filter: drop-shadow(0 0 1px rgb(23 29 40 / 0.34));
+}
+
+/* Optical cap is shared with raster marks so vectors do not dominate. */
+.icon-app-tile .icon-media-vector {
+	width: 64%;
+	height: 64%;
+}
+
+/* Mini previews need a larger relative mark to remain recognizable. */
+.icon-app-tile[data-mini="true"] .icon-media-glyph {
+	width: min(86%, var(--icon-media-native, 86%));
+	height: min(86%, var(--icon-media-native, 86%));
+}
+
+.icon-app-tile[data-mini="true"] .icon-media-vector {
+	width: 82%;
+	height: 82%;
+}
+
+.icon-app-tile .icon-media-full {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: center;
+}
+
+/* Letter-mark: the deterministic fallback when a site has no icon at all.
+   It reads as a neutral monogram on the tile's face, never a colourful
+   badge. */
+.icon-fallback-letter {
+	font-size: calc(var(--icon-size, 76px) * 0.42);
+	font-weight: 500;
+	letter-spacing: 0.01em;
+	color: rgb(0 0 0 / 0.46);
+}
+
+.dark .icon-fallback-letter {
+	color: rgb(255 255 255 / 0.6);
+}
+
+.icon-app-tile[data-mini="true"] .icon-fallback-letter {
+	font-size: calc(var(--icon-mini-size) * 0.5);
+}
+
+/* Letter-mark inside card-mode media too (theme-agnostic ink pair). */
+.icon-letter-mark {
+	font-size: 26px;
+	font-weight: 600;
+	letter-spacing: 0;
+	color: rgb(0 0 0 / 0.5);
+}
+
+.dark .icon-letter-mark {
+	color: rgb(255 255 255 / 0.62);
+}
+
+@keyframes ktab-icon-swap {
+	from {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1);
+	}
+}
+
+.icon-swap-in {
+	animation: ktab-icon-swap 240ms var(--ease-out) both;
+}
+
+/* ── Opt-in glass tile (Icon Mode only, disabled by default) ────────────────
+   One physical pane carries icon + label. The MATERIAL is the shared house
+   glass (GlassSurface, role "tile") — this block only owns geometry: the
+   pane size, the padding and the double-radius rule that keeps the
+   curvature continuous from the icon face to the pane edge
+   (outer r = icon r + padding).
+
+   Backdrop-root ancestry contract (research §4.3): no painted ancestor of an
+   icon-mode tile may carry opacity<1, filter, or mask — wallpaper opacity
+   must stay on a dedicated layer for the pane's backdrop-filter to sample
+   through. content-visibility:auto on cells keeps paint deferred; the pane
+   renders on first visibility. */
+.icon-glass-tile {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--icon-glass-gap, 4px);
+	box-sizing: border-box;
+	width: calc(var(--icon-size) + var(--icon-glass-pad) * 2);
+	padding: var(--icon-glass-pad);
+	border-radius: calc(
+		var(--icon-size) *
+		var(--icon-radius-ratio) +
+		var(--icon-glass-pad)
+	);
+	--squircle-r: calc(
+		var(--icon-size) *
+		var(--icon-radius-fallback-ratio) +
+		var(--icon-glass-pad)
+	);
+	/* Panes lift as ONE object (research §5.3 applies transforms to the glass). */
+	transition: transform 200ms var(--ease-out);
+}
+
+/* Offscreen surfaces do not need a live backdrop. Settings leaves Home's
+   geometry and filters untouched, including while the drawer is moving. */
+.icon-glass-tile[data-glass-backdrop="idle"] {
+	-webkit-backdrop-filter: none !important;
+	backdrop-filter: none !important;
+}
+
+/* The glass pane already separates the launcher from the wallpaper. Keep
+   its icon face clean so its own inset rim does not read as a second frame. */
+.icon-glass-tile .icon-app-tile {
+	--icon-app-tile-rim: transparent;
+}
+
+/* The glass variant only changes label fit: one line with ellipsis. Text
+   color and contrast stay shared with labels drawn directly over wallpaper. */
+.icon-label-glass {
+	display: block;
+	flex: 0 0 auto;
+	width: auto;
+	-webkit-line-clamp: unset;
+	max-height: calc(var(--icon-label-line-height) + 4px);
+	max-width: 100%;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* Hover feedback for these panes comes from the grid's shared
+   .dial-hover-veil, which wraps the whole pane — see the Home hover section. */
+
+/* Pressure: the surface class no longer hardcodes active:scale-[0.97] —
+   the press scale follows the tile tier. */
+.icon-mode-surface:active {
+	transform: scale(var(--icon-press-scale));
+}
+
+/* Selection rings move onto the pane when it owns the visual identity. */
+.dial-grid[data-layout="icon"] .dial-icon-item[data-selected="true"]
+	.icon-glass-tile,
+.icon-mode-surface[data-selected="true"] .icon-glass-tile {
+	outline: 1px solid rgb(var(--ktab-accent-rgb) / 0.65);
+	outline-offset: 3px;
+}
+
+/* ...double-selecting both pane and inner tile is doubled ink; when the pane
+   exists, silence the tile's own ring. */
+.dial-grid[data-layout="icon"]:has(
+		.icon-glass-tile
+	) .dial-icon-item[data-selected="true"]
+	.icon-app-tile {
+	outline: none;
+}
+
+/* Reduced transparency: the house material loses its blur and the pane
+   becomes an opaque surface. The tile role paints no lens, so the
+   backdrop-filter comes from a class and can be switched off here. */
+@media (prefers-reduced-transparency: reduce) {
+	.icon-glass-tile {
+		backdrop-filter: none;
+		background: rgb(242 242 242 / 0.98);
+		border-color: transparent;
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.3),
+			0 4px 10px rgb(0 0 0 / 0.1);
+	}
+
+	.dark .icon-glass-tile {
+		background: rgb(21 23 26 / 0.98);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.1),
+			0 6px 14px rgb(0 0 0 / 0.25);
+	}
+}
+
+/* Reduced motion keeps the press state in place without travel; hover is
+   opacity-only (the pane overlay and cell container) and needs no reset. */
+@media (prefers-reduced-motion: reduce) {
+	.icon-mode-surface:active {
+		transform: none;
+	}
+
+	.icon-swap-in {
+		animation: none;
+	}
+}
+
+.icon-folder-layout {
+	gap: var(--icon-label-gap);
+	justify-content: flex-start;
+	padding: 4px 0;
+}
+
+.icon-folder-layout:has(.icon-glass-tile) {
+	padding: 0;
+}
+
+/* A closed folder is ONE icon (iOS behaviour): an icon-sized squircle that
+   holds a 3×3 grid of mini icons. The tile keeps the app-icon silhouette,
+   so the grid rhythm never breaks and nothing looks "inflated".
+   Every dimension derives from --icon-size, so the folder scales with the
+   icon size setting and the corner scale like everything else. */
+.icon-folder-tile {
+	position: relative;
+	flex: 0 0 auto;
+	width: var(--icon-size);
+	height: var(--icon-size);
+	--squircle-r: calc(var(--icon-size) * var(--icon-radius-fallback-ratio));
+	border-radius: calc(var(--icon-size) * var(--icon-radius-ratio));
+	--icon-folder-pad: calc(var(--icon-size) * 0.1);
+	--icon-folder-gap: calc(var(--icon-size) * 0.045);
+	--icon-mini-size: calc(
+		(
+			var(--icon-size) -
+			2 *
+			var(--icon-folder-pad) -
+			2 *
+			var(--icon-folder-gap)
+		) /
+		3
+	);
+	--icon-mini-radius: calc(var(--icon-mini-size) * var(--icon-radius-ratio));
+	--icon-mini-radius-fallback: calc(
+		var(--icon-mini-size) *
+		var(--icon-radius-fallback-ratio)
+	);
+}
+
+.icon-folder-open-surface {
+	border: 0;
+	background: transparent;
+}
+
+.icon-folder-preview {
+	display: grid;
+	grid-template-columns: repeat(3, var(--icon-mini-size));
+	grid-template-rows: repeat(3, var(--icon-mini-size));
+	gap: var(--icon-folder-gap);
+	width: var(--icon-size);
+	height: var(--icon-size);
+	padding: var(--icon-folder-pad);
+	pointer-events: none;
+}
+
+/* "+N" badge: a closed folder can only show nine mini icons, so the
+   remainder is summarised on the tile itself. */
+.icon-folder-overflow-badge {
+	position: absolute;
+	right: calc(var(--icon-folder-pad) * 0.4);
+	bottom: calc(var(--icon-folder-pad) * 0.4);
+	z-index: 20;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: calc(var(--icon-size) * 0.26);
+	height: calc(var(--icon-size) * 0.26);
+	padding: 0 calc(var(--icon-size) * 0.05);
+	border-radius: 9999px;
+	font-size: calc(var(--icon-size) * 0.115);
+	font-weight: 600;
+	line-height: 1;
+	color: rgb(0 0 0 / 0.62);
+	background: color-mix(in srgb, #ffffff 78%, transparent);
+	box-shadow: 0 1px 4px rgb(0 0 0 / 0.28);
+	pointer-events: none;
+}
+
+.dark .icon-folder-overflow-badge {
+	color: rgb(255 255 255 / 0.82);
+	background: color-mix(in srgb, #101318 78%, transparent);
+}
+
+.icon-folder-preview > * {
+	min-width: 0;
+	min-height: 0;
+}
+
+.icon-folder-preview-motion-cell {
+	width: 100%;
+	height: 100%;
+	min-width: 0;
+	min-height: 0;
+}
+
+.icon-folder-preview-motion-cell > .icon-folder-preview-link {
+	width: 100%;
+	height: 100%;
+}
+
+.icon-folder-preview-link {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 0;
+	min-height: 0;
+	pointer-events: auto;
+	border-radius: var(--icon-mini-radius);
+}
+
+/* No zoom on preview links either — brightness is the whole hover. */
+.icon-folder-preview-link:hover .icon-app-tile {
+	filter: brightness(1.08) saturate(1.06);
+}
+
+.icon-folder-preview-link:focus-visible {
+	outline: 2px solid var(--ktab-accent);
+	outline-offset: 2px;
+}
+
+.icon-folder-preview-insert-before,
+.icon-folder-preview-insert-after,
+.icon-folder-preview-link[data-preview-insertion="before"],
+.icon-folder-preview-link[data-preview-insertion="after"] {
+	position: relative;
+}
+
+.icon-folder-preview-insert-before::before,
+.icon-folder-preview-insert-after::after,
+.icon-folder-preview-link[data-preview-insertion="before"]::before,
+.icon-folder-preview-link[data-preview-insertion="after"]::after {
+	position: absolute;
+	right: -4px;
+	left: -4px;
+	height: 2px;
+	z-index: 20;
+	border-radius: 999px;
+	background: var(--ktab-accent);
+	box-shadow: 0 0 0 2px rgb(var(--ktab-accent-rgb) / 0.14);
+	content: "";
+	pointer-events: none;
+}
+
+.icon-folder-preview-insert-before::before {
+	top: -4px;
+}
+
+.icon-folder-preview-link[data-preview-insertion="before"]::before {
+	top: -4px;
+}
+
+.icon-folder-preview-insert-after::after {
+	bottom: -4px;
+}
+
+.icon-folder-preview-link[data-preview-insertion="after"]::after {
+	bottom: -4px;
+}
+
+/* H7/P2 (decisão A): the folder preview refuses a multi-item group —
+   amber ring + stop cursor instead of a fake insertion cue. */
+.dial-card[data-group-refused] {
+	cursor: not-allowed;
+}
+
+.dial-card[data-group-refused]::after {
+	position: absolute;
+	inset: 0;
+	z-index: 25;
+	border-radius: inherit;
+	outline: 2px dashed var(--amber-9, #f5a623);
+	outline-offset: -3px;
+	content: "";
+	pointer-events: none;
+}
+
+.icon-folder-preview-empty {
+	border-radius: var(--icon-mini-radius);
+	background: linear-gradient(
+		145deg,
+		rgb(255 255 255 / 0.56),
+		rgb(212 218 228 / 0.7)
+	);
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.48);
+}
+
+.dark .icon-folder-preview-empty {
+	background: linear-gradient(
+		145deg,
+		rgb(255 255 255 / 0.13),
+		rgb(0 0 0 / 0.2)
+	);
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
+}
+
+.icon-folder-empty {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: 100%;
+	color: rgb(0 0 0 / 0.38);
+}
+
+.dark .icon-folder-empty {
+	color: rgb(255 255 255 / 0.46);
+}
+
+/* Icon mode feedback belongs to the visible surface, never the label cell. */
+.dial-grid[data-layout="icon"] .dial-icon-item[data-selected="true"]
+	.icon-app-tile,
+.icon-mode-surface[data-selected="true"] .icon-app-tile,
+.dial-grid[data-layout="icon"]
+	.dial-icon-folder-cell[data-selected="true"]
+	.icon-folder-tile {
+	outline: 1px solid rgb(var(--ktab-accent-rgb) / 0.65);
+	outline-offset: 3px;
+}
+
+.icon-app-tile-drop-active,
+.icon-folder-tile-drop-active {
+	outline: 2px solid var(--ktab-accent);
+	outline-offset: 4px;
+	box-shadow:
+		0 0 0 7px rgb(var(--ktab-accent-rgb) / 0.15),
+		0 14px 28px -17px rgb(0 0 0 / 0.7);
+}
+
+.dial-grid[data-layout="icon"] .icon-app-tile-dragging {
+	filter: saturate(0.82);
+	transform: scale(0.97);
+}
+.icon-mode-surface .icon-app-tile-dragging {
+	filter: saturate(0.82);
+	transform: scale(0.97);
+}
+
+.dark .icon-app-tile-drop-active,
+.dark .icon-folder-tile-drop-active {
+	box-shadow:
+		0 0 0 7px rgb(var(--ktab-accent-rgb) / 0.2),
+		0 16px 30px -17px rgb(0 0 0 / 0.9);
+}
+
+.icon-drop-insert-before,
+.icon-drop-insert-after {
+	position: relative;
+}
+
+.icon-drop-insert-before::before,
+.icon-drop-insert-after::after {
+	position: absolute;
+	right: -5px;
+	left: -5px;
+	height: 3px;
+	z-index: 20;
+	border-radius: 999px;
+	background: var(--ktab-accent);
+	content: "";
+	pointer-events: none;
+}
+
+.icon-drop-insert-before::before {
+	top: -7px;
+}
+
+.icon-drop-insert-after::after {
+	bottom: -7px;
+}
+
+/* data-tile lives on the grid wrapper, NOT on :root. Only the WIDTH changes
+   across size variants — the aspect ratio (and thus the card proportions) is
+   identical for Small / Medium / Large. */
+[data-tile="small"] {
+	--tile-w: 132px;
+	--tile-h: 148px;
+}
+[data-tile="large"] {
+	--tile-w: 196px;
+	--tile-h: 220px;
+}
+
+/* =========================================================
+   8.1 — Animações (Emil Kowalski + Apple HIG)
+   ========================================================= */
+.dial-card {
+	transition:
+		transform 180ms var(--ease-out),
+		box-shadow 180ms var(--ease-out);
+}
+
+/* Card-mode title treatment. The old Liquid Glass footer remains available
+   through cardFooterMaterial("glass"). The active footer is a real overlay
+   inside the card, so the thumbnail keeps its geometry while the title sits
+   over a soft scrim.
+
+   Two constraints shape this gradient, and both were arrived at by rendering
+   the real build rather than by reasoning about the numbers:
+
+   1. The ramp is sampled (every 10%), not written as three or four coarse
+      stops. A card this small magnifies the joins between linear segments:
+      coarse stops meet at visible angles and the scrim reads as a hard-edged
+      black bar rather than depth.
+
+   2. Alpha holds across the text band before falling away, instead of decaying
+      from the first pixel. The footer is 30px tall but the favicon and title
+      sit 7-24px above the card's bottom edge — the upper half of the ramp, not
+      the bottom. A monotonic decay starves exactly the pixels the glyphs need,
+      so titles wash out over bright thumbnails no matter how high the peak is.
+
+   The level is 0.60. Legibility is not the binding constraint here (the shadow
+   below carries a lot of it) — visual weight is. A short box means the falloff
+   starts near the top, and the plateau is what keeps that top edge from turning
+   hard while the scrim stays light enough to read as depth over the thumbnail
+   rather than as a black band laid on top of it. */
+.dial-card[data-card-footer="fade"] .card-footer-fade {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	z-index: 6;
+	display: flex;
+	height: clamp(30px, 15%, 42px);
+	align-items: flex-end;
+	padding: 0 10px 7px;
+	background: linear-gradient(
+		to top,
+		rgb(0 0 0 / 0.6) 0%,
+		rgb(0 0 0 / 0.59) 10%,
+		rgb(0 0 0 / 0.58) 20%,
+		rgb(0 0 0 / 0.56) 30%,
+		rgb(0 0 0 / 0.53) 40%,
+		rgb(0 0 0 / 0.48) 50%,
+		rgb(0 0 0 / 0.4) 60%,
+		rgb(0 0 0 / 0.29) 70%,
+		rgb(0 0 0 / 0.16) 80%,
+		rgb(0 0 0 / 0.06) 90%,
+		rgb(0 0 0 / 0) 100%
+	);
+	color: #fff;
+}
+
+/* Two shadows, not one: the tight pass defines the glyph edge, the wide pass
+   separates the word from whatever the image is doing behind it. A single
+   mid-blur shadow does neither well once the scrim is this light. */
+.dial-card[data-card-footer="fade"] .card-footer-fade .title {
+	color: #fff;
+	text-shadow:
+		0 1px 2px rgb(0 0 0 / 0.7),
+		0 1px 8px rgb(0 0 0 / 0.45);
+}
+
+.dial-card[data-card-footer="fade"] .card-footer-fade.pr-8 {
+	padding-right: 32px;
+}
+
+/* Give the image its own top-corner clip. The outer card still clips
+   the whole card; this inner clip prevents Gecko's transformed image layer
+   from painting through the card's squircle edge. */
+.dial-grid[data-layout="card"] .dial-card .thumb {
+	border-radius: var(--shape-card, 18px) var(--shape-card, 18px) 0 0;
+}
+
+@supports not (corner-shape: squircle) {
+	.dial-grid[data-layout="card"] .dial-card .thumb {
+		border-radius: var(--shape-card-fallback, 10px)
+			var(--shape-card-fallback, 10px) 0 0;
+	}
+}
+
+/* A neutral skeleton, not an accent-coloured beam. Keep an existing preview
+   recognizable beneath a light matte; empty previews use a solid surface.
+   Only transform + opacity move. Exit immediately stops the previous sweep. */
+.thumbnail-refresh-mask {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	overflow: hidden;
+	background: var(--muted);
+}
+.thumbnail-refresh-mask[data-preview="true"] {
+	background: color-mix(in srgb, var(--background) 8%, transparent);
+}
+.thumbnail-refresh-light {
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(
+		100deg,
+		transparent,
+		rgb(255 255 255 / 0.025) 25%,
+		rgb(255 255 255 / 0.11) 50%,
+		rgb(255 255 255 / 0.025) 75%,
+		transparent
+	);
+	transform: translateX(-100%);
+}
+.thumbnail-refresh-mask[data-active="true"] .thumbnail-refresh-light {
+	animation: ktab-thumbnail-shimmer var(--motion-thumbnail-cycle) linear
+		infinite;
+}
+@keyframes ktab-thumbnail-shimmer {
+	to {
+		transform: translateX(100%);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.thumbnail-refresh-mask[data-active="true"] .thumbnail-refresh-light {
+		animation: none;
+	}
+}
+
+/* Keep operation feedback clear of the selection shelf on compact windows. */
+@media (max-width: 960px) {
+	body:has([data-selection-tray]) .refresh-progress-surface {
+		margin-bottom: 250px;
+	}
+}
+
+/* SelectionCheckbox wrapper: absolute placement + visibility only. The
+   inner control stays the official beUI default (20px geometry, draw-on
+   mark, spring press) — this layer never touches its animation. */
+.dial-card .selection-checkbox {
+	position: absolute;
+	top: 10px;
+	right: 10px;
+	z-index: 30;
+	display: inline-flex;
+	width: 20px;
+	height: 20px;
+	opacity: 0;
+	pointer-events: none;
+}
+/* Genuine 32px hit area owned by the control itself, so padding presses
+   land on the button (keeping focus) and bubble once to the wrapper.
+   A wrapper-level ::after would paint above the button and steal its
+   presses, blurring focus and dropping the toggle. */
+.dial-card .selection-checkbox [role="checkbox"] {
+	position: relative;
+	/* 5px matches the design-system checkbox (`rounded-[5px]`): the app
+	   theme scales `rounded-md` up to 8px, which reads circular at 20px.
+	   Motion, geometry and the draw-on mark stay beUI's. */
+	border-radius: 5px;
+}
+.dial-card .selection-checkbox [role="checkbox"]::after {
+	/* Padding box is 16px (20px control minus its 2px border), so -8px
+	   yields the genuine 32px pressed area the regression suite probes. */
+	position: absolute;
+	inset: -8px;
+	content: "";
+}
+/* Checked selection follows the kTab accent so the control reads as one
+   with the card's selected contour; unchecked keeps beUI's default face. */
+.dial-card .selection-checkbox [data-state="checked"] {
+	border-color: var(--ktab-accent);
+	background: var(--ktab-accent);
+	color: var(--ktab-accent-foreground);
+}
+/* Visible while selected, while selection mode is active, or when keyboard
+   focus is visible. Pointer focus from opening a bookmark does not reveal it. */
+.dial-card:focus-within:has(:focus-visible) .selection-checkbox,
+.dial-card[data-selected="true"] .selection-checkbox,
+.dial-grid-wrap[data-selection-active="true"] .selection-checkbox {
+	opacity: 1;
+	pointer-events: auto;
+}
+.dial-card:has(a:focus-visible) {
+	outline: 2px solid var(--ktab-accent);
+	outline-offset: 3px;
+}
+@media (hover: none) {
+	.dial-card .selection-checkbox {
+		opacity: 1;
+		pointer-events: auto;
+	}
+}
+
+/* A quiet state layer + thin contour, not a competing drop/focus ring. */
+.dial-grid[data-layout="card"] .dial-card[data-selected="true"]::before {
+	position: absolute;
+	inset: 0;
+	z-index: 20;
+	border: 1px solid rgb(var(--ktab-accent-rgb) / 0.65);
+	background: rgb(var(--ktab-accent-rgb) / 0.07);
+	border-radius: inherit;
+	corner-shape: inherit;
+	content: "";
+	pointer-events: none;
+}
+
+.dial-card:active {
+	transform: scale(0.97);
+}
+
+.dial-grid-stage {
+	display: grid;
+	min-width: 0;
+}
+
+/* Departing and arriving pages occupy the same track while they cross. */
+.dial-grid-stage > .dial-grid {
+	grid-area: 1 / 1;
+}
+
+/* Card grids gain the same breathing room icon grids already own
+   (--icon-safe-padding): selection/drop outlines, shadows and small
+   transforms render inside the padding instead of clipping at the stage
+   edge. The mirrored negative margin keeps the stage's outer footprint —
+   and therefore the content's alignment with Search, clock and headings —
+   exactly where it was. Applies to every folder/subfolder page using the
+   shared grid primitive. */
+.dial-grid-stage:not(.dial-grid-stage-icon) {
+	padding: var(--grid-safe-padding);
+	margin: calc(var(--grid-safe-padding) * -1);
+}
+
+/* Contain the stage's compensating negative vertical margin: without a new
+   block formatting context it would collapse through the wrap and tug the
+   hero/composition rhythm. Outer layout behavior is unchanged. */
+.dial-grid-wrap {
+	display: flow-root;
+}
+
+/* One wake language for the first new-tab paint and Rest Mode exit. The
+   wallpaper is already present; content resolves in a short, readable order. */
+@keyframes ktabWakeClock {
+	from {
+		opacity: 0;
+		transform: translateY(8px) scale(0.985);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
+
+@keyframes ktabWakeContent {
+	from {
+		opacity: 0;
+		transform: translateY(10px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.ktab-wake .clock-widget {
+	animation: ktabWakeClock 360ms var(--ease-out) both;
+}
+
+.ktab-wake .speed-dial-search-anchor {
+	animation: ktabWakeContent 360ms 70ms var(--ease-out) both;
+}
+
+.ktab-wake .dial-grid-wrap {
+	animation: ktabWakeContent 420ms 130ms var(--ease-out) both;
+}
+
+.rest-mode-hidden {
+	visibility: hidden;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.rest-mode {
+	animation: ktabWakeClock 420ms var(--ease-out) both;
+}
+
+.rest-mode-cta {
+	background: linear-gradient(
+		180deg,
+		rgb(255 255 255 / 0.2),
+		rgb(255 255 255 / 0.11)
+	);
+	box-shadow:
+		inset 0 1px 0 rgb(255 255 255 / 0.3),
+		inset 0 -1px 2px rgb(0 0 0 / 0.18),
+		0 8px 24px -12px rgb(0 0 0 / 0.6);
+	transition:
+		transform 150ms var(--ease-out),
+		box-shadow 150ms var(--ease-out);
+}
+
+.rest-mode-cta:hover {
+	box-shadow:
+		inset 0 1px 0 rgb(255 255 255 / 0.38),
+		inset 0 -1px 2px rgb(0 0 0 / 0.18),
+		0 10px 28px -12px rgb(0 0 0 / 0.7);
+}
+
+.rest-mode-cta:active {
+	transform: scale(0.97);
+}
+
+/* Card-layout cells (cards + folders + placeholder) derive height from the
+   fixed track width and the DialGrid-provided card height ratio. */
+.dial-grid[data-layout="card"] .dial-cell {
+	width: var(--tile-w);
+	height: calc(var(--tile-w) * var(--card-height-ratio, 1.12));
+	min-width: var(--tile-w);
+	min-height: calc(var(--tile-w) * var(--card-height-ratio, 1.12));
+	/* P4 (see icon-layout note): skip offscreen layout/paint; intrinsic
+	   size keeps scrollbar geometry stable before first paint. */
+	content-visibility: auto;
+	contain-intrinsic-size: var(--tile-w)
+		calc(var(--tile-w) * var(--card-height-ratio, 1.12));
+}
+
+/* ── Home hover: one shared container, switcher glide, zero zoom ───────
+   João's rule: no zoom or lift on Home items. Instead of a per-cell veil,
+   the grid owns ONE frame (DialHoverVeil, its first child) that springs
+   between items with the tab switcher's SPRING_LAYOUT — the same glide its
+   selection container uses. It wraps the card (Card layout), the whole
+   glass pane exactly edge-to-edge (Icon layout + Icon surfaces), or the
+   bare tile square (flat Icon layout, label left outside the glass).
+
+   The frame wears the app material for the active theme: milky light glass
+   in Light, a GRAY smoked glass in Dark (white-ink mix, not black — João
+   found the black recipe too heavy for this one component), both driven by
+   --ktab-glass-intensity. Being inside .dial-grid is what lets its radii
+   resolve the grid-owned icon vars. Cells paint above it by DOM order, and
+   it paints inside the padded grid so the 8px outset never clips. Hover is
+   pointer-only; keyboard focus reuses it. */
+.dial-grid-stage {
+	position: relative;
+}
+
+.dial-grid-stage > .dial-grid {
+	position: relative;
+	z-index: 1;
+}
+
+.dial-hover-veil {
+	--veil-radius: calc(var(--shape-card, 18px) + 8px);
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 0;
+	height: 0;
+	z-index: 0;
+	pointer-events: none;
+	opacity: 0;
+	border: 0.5px solid rgb(255 255 255 / 0.14);
+	border-radius: var(--veil-radius);
+	corner-shape: squircle;
+	background: rgb(
+		255 255 255 /
+		calc(0.1 + var(--ktab-glass-intensity, 0.6) * 0.08)
+	);
+	box-shadow:
+		inset 0 1px 0 rgb(255 255 255 / 0.16),
+		inset 0 -10px 22px -12px rgb(0 0 0 / 0.28);
+	backdrop-filter: blur(calc(2px + var(--ktab-glass-intensity, 0.6) * 4px))
+		saturate(1.06);
+	-webkit-backdrop-filter: blur(
+			calc(2px + var(--ktab-glass-intensity, 0.6) * 4px)
+		)
+		saturate(1.06);
+	transition: opacity 180ms var(--ease-out);
+	will-change: transform;
+}
+
+.dial-hover-veil[data-veil="pane"] {
+	/* Edge-to-edge: same radius as the pane itself, no outset padding. */
+	--veil-radius: calc(
+		var(--icon-size) *
+		var(--icon-radius-ratio) +
+		var(--icon-glass-pad)
+	);
+}
+
+.dial-hover-veil[data-veil="icon"] {
+	--veil-radius: calc(var(--icon-size) * var(--icon-radius-ratio) + 8px);
+}
+
+/* Light theme keeps the switcher's milky material; the app's dark theme
+   swaps in the smoked toolbar veil instead of that always-light panel. */
+:root.light .dial-hover-veil {
+	border-color: rgb(0 0 0 / 0.1);
+	background: rgb(
+		255 255 255 /
+		calc(0.34 + var(--ktab-glass-intensity, 0.6) * 0.1)
+	);
+	box-shadow:
+		inset 0 1px 0 rgb(0 0 0 / 0.08),
+		inset 0 -10px 22px -10px rgb(60 90 140 / 0.08);
+}
+
+.dial-hover-veil.on {
+	opacity: 1;
+}
+
+:root[data-ktab-material="flat"] .dial-hover-veil {
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+}
+
+@supports not (corner-shape: squircle) {
+	.dial-hover-veil {
+		border-radius: calc(var(--shape-card-fallback, 10px) + 8px);
+	}
+	.dial-hover-veil[data-veil="pane"] {
+		border-radius: calc(
+			var(--icon-size) *
+			var(--icon-radius-fallback-ratio) +
+			var(--icon-glass-pad)
+		);
+	}
+	.dial-hover-veil[data-veil="icon"] {
+		border-radius: calc(
+			var(--icon-size) *
+			var(--icon-radius-fallback-ratio) +
+			8px
+		);
+	}
+}
+
+@media (prefers-reduced-transparency: reduce) {
+	.dial-hover-veil {
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+		background: rgb(96 102 112 / 0.96);
+		border-color: transparent;
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.14),
+			0 6px 14px rgb(0 0 0 / 0.25);
+	}
+	:root.light .dial-hover-veil {
+		background: rgb(242 242 242 / 0.98);
+		border-color: transparent;
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.3),
+			0 4px 10px rgb(0 0 0 / 0.1);
+	}
+}
+
+/* Empty landing — unified stack entrance */
+@keyframes emptyLandingIn {
+	from {
+		opacity: 0;
+		transform: scale(0.96) translateY(12px);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1) translateY(0);
+	}
+}
+
+/* =========================================================
+   8.2 — prefers-reduced-motion
+   ========================================================= */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	::before,
+	::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+	}
+	.ktab-wake .clock-widget,
+	.ktab-wake .speed-dial-search-anchor,
+	.ktab-wake .dial-grid-wrap,
+	.rest-mode {
+		animation: none;
+	}
+	.dial-card,
+	.dial-card:active,
+	.dial-grid-stage > * {
+		transform: none !important;
+	}
+}
+
+/* =========================================================
+   8.3 — Responsividade
+   ========================================================= */
+@media (max-width: 900px) {
+	:root {
+		--grid-gap: 16px;
+		--speed-dial-content-gutter: 20px;
+		--speed-dial-space-medium: clamp(24px, 3.5vh, 32px);
+		--speed-dial-space-large: clamp(36px, 5vh, 48px);
+		--speed-dial-space-xlarge: clamp(64px, 10vh, 88px);
+	}
+}
+
+@media (max-width: 480px) {
+	:root {
+		--grid-gap: 12px;
+		--tile-w: 132px;
+		--tile-h: 148px;
+		--speed-dial-content-gutter: 16px;
+		--speed-dial-space-medium: clamp(20px, 4vh, 28px);
+		--speed-dial-space-large: clamp(30px, 5vh, 40px);
+		--speed-dial-space-xlarge: clamp(52px, 9vh, 72px);
+	}
+}
+
+@media (max-width: 480px) {
+	.clock-date {
+		font-size: 17px;
+	}
+	.clock-greeting {
+		font-size: 27px;
+	}
+}
+
+/* =========================================================
+   8.4 — Scrollbar estilizada (WebKit + Firefox)
+   ========================================================= */
+::-webkit-scrollbar {
+	width: 6px;
+	height: 6px;
+}
+::-webkit-scrollbar-thumb {
+	background: rgba(255, 255, 255, 0.18);
+	border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+	background: rgba(255, 255, 255, 0.32);
+}
+::-webkit-scrollbar-track {
+	background: transparent;
+}
+/* Scrollable but visually scrollbar-free. Wheel, trackpad, keyboard and touch
+   scrolling all keep working — only the bar is hidden, so this must never be
+   swapped for `overflow: hidden`. `scrollbar-width` covers Firefox and
+   Chromium 121+; the WebKit rule covers older Chromium and Safari. */
+.scrollbar-hidden {
+	scrollbar-width: none;
+}
+.scrollbar-hidden::-webkit-scrollbar {
+	display: none;
+}
+
+/* Settings window.
+   One floating, centered System Settings-style window over a dimmed Home.
+   Only this layer and its backdrop move; Home's layout and wallpaper stay
+   byte-identical through open/close. */
+.settings-workspace {
+	/* Toolbar/sidebar layers are local to the workspace. Body-portaled
+	   controls (selects, menus, tooltips, dialogs) must paint above them.
+	   Isolation establishes that boundary without transforming their anchors. */
+	isolation: isolate;
+	/* The window travels on its own layer; Home never changes size. */
+	--workspace-motion-duration: 280ms;
+	--workspace-motion-ease: var(--ease-drawer);
+}
+
+/* Do not animate or reserve space in the live grid. Per-frame padding caused
+   layout, glass geometry work and repainting proportional to page contents. */
+[data-settings-workspace-panels] {
+	position: relative;
+	padding: 0;
+}
+
+[data-settings-sidebar-slot] {
+	position: absolute;
+	inset: 0;
+	z-index: var(--speed-dial-layer-app-toolbar);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+	contain: layout paint;
+	pointer-events: none;
+}
+[data-settings-sidebar-slot][data-settings-open="true"] {
+	pointer-events: auto;
+}
+
+/* The backdrop owns outside clicks. It is a button for pointer semantics but
+   never enters the tab order; the window's focus loop stays inside the panel. */
+[data-settings-backdrop] {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	border: 0;
+	border-radius: 0;
+	background: rgb(0 0 0 / 0.22);
+	opacity: 0;
+	transition: opacity var(--workspace-motion-duration)
+		var(--workspace-motion-ease);
+}
+[data-settings-sidebar-slot][data-settings-open="true"]
+	> [data-settings-backdrop] {
+	opacity: 1;
+}
+.dark [data-settings-backdrop],
+[data-settings-sidebar-slot] .dark [data-settings-backdrop] {
+	background: rgb(0 0 0 / 0.42);
+}
+
+/* The window itself: one constant-size surface that scales and fades from the
+   center. A fixed footprint keeps every pane's measurement stable. */
+[data-settings-sidebar-slot] > [data-slot="sidebar"] {
+	width: min(900px, 100%);
+	height: min(640px, 100%);
+	max-height: 100%;
+	overflow: hidden;
+	opacity: 0;
+	transform: translate3d(0, 12px, 0) scale(0.98);
+	transform-origin: 50% 50%;
+	box-shadow:
+		0 0 0 0.5px rgb(0 0 0 / 0.12),
+		0 28px 80px rgb(0 0 0 / 0.34),
+		0 2px 8px rgb(0 0 0 / 0.16);
+	transition:
+		opacity var(--workspace-motion-duration) var(--workspace-motion-ease),
+		transform var(--workspace-motion-duration) var(--workspace-motion-ease);
+}
+[data-settings-sidebar-slot][data-settings-open="true"]
+	> [data-slot="sidebar"] {
+	opacity: 1;
+	transform: translate3d(0, 0, 0) scale(1);
+}
+
+.dark [data-settings-sidebar-slot] > [data-slot="sidebar"] {
+	box-shadow:
+		0 0 0 0.5px rgb(255 255 255 / 0.1),
+		0 28px 90px rgb(0 0 0 / 0.6),
+		0 2px 10px rgb(0 0 0 / 0.35);
+}
+
+/* An open before idle preparation mounts the panel cold. Give its first frame
+   the same off-position as the existing open transition. */
+@starting-style {
+	[data-settings-sidebar-slot][data-settings-open="true"]
+		> [data-slot="sidebar"] {
+		opacity: 0;
+		transform: translate3d(0, 12px, 0) scale(0.98);
+	}
+}
+
+/* The original full-size Home clip and wallpaper stay stable. */
+[data-speed-dial-frame] {
+	border-radius: 0;
+}
+
+@media (max-width: 760px) {
+	[data-settings-sidebar-slot] {
+		padding: 12px;
+	}
+	[data-settings-sidebar-slot] > [data-slot="sidebar"] {
+		width: 100%;
+		height: 100%;
+	}
+	[data-settings-sidebar-column] {
+		width: 100%;
+		height: auto;
+	}
+}
+
+@media (max-width: 560px) {
+	[data-settings-sidebar-slot] {
+		padding: 8px;
+	}
+}
+
+/* A tall glass sidebar only pays for a live backdrop while it is on screen. */
+[data-settings-sidebar-column][data-glass-backdrop="idle"] {
+	-webkit-backdrop-filter: none !important;
+	backdrop-filter: none !important;
+}
+
+/* Search never resizes the frame. The page keeps its exact geometry while
+   Search is open — only the shared content wrapper blurs — so the transition
+   reads as focus, not as a zoom-out. */
+
+@media (prefers-reduced-motion: reduce) {
+	.settings-workspace,
+	[data-settings-workspace-panels],
+	[data-settings-sidebar-slot],
+	[data-speed-dial-frame],
+	[data-settings-backdrop],
+	[data-settings-sidebar-slot] > [data-slot="sidebar"] {
+		transition: none;
+		transform: none;
+	}
+	[data-settings-sidebar-slot][data-settings-open="false"] {
+		visibility: hidden;
+	}
+}
+
+.settings-content-scroll {
+	overscroll-behavior: contain;
+}
+.dark .settings-content-scroll {
+	scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+.settings-content-scroll::-webkit-scrollbar {
+	width: 6px;
+}
+.settings-content-scroll::-webkit-scrollbar-thumb {
+	background: rgba(15, 23, 42, 0.2);
+	border-radius: 9999px;
+}
+.dark .settings-content-scroll::-webkit-scrollbar-thumb {
+	background: rgba(255, 255, 255, 0.2);
+}
+.settings-content-scroll::-webkit-scrollbar-thumb:hover {
+	background: rgba(15, 23, 42, 0.34);
+}
+.dark .settings-content-scroll::-webkit-scrollbar-thumb:hover {
+	background: rgba(255, 255, 255, 0.3);
+}
+.settings-content-scroll::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+/* Speed Dial composition primitives. The vertical zones keep one rhythm
+   across viewport sizes. */
+.speed-dial-app-toolbar {
+	position: absolute;
+	inset-inline: 0;
+	top: 0;
+	z-index: var(--speed-dial-layer-app-toolbar);
+	padding-inline: var(--speed-dial-toolbar-gutter);
+}
+
+/* Three-region toolbar contract:
+	  - the side tracks are stable slots with minimum rails;
+	  - the center track is the sole Tabbar measurement lane, capped at 880px;
+	  - side controls never widen that lane. */
+[data-speed-dial-navigation] {
+	display: flex;
+	align-items: center;
+	pointer-events: none;
+}
+
+[data-speed-dial-navigation] > :first-child {
+	display: grid;
+	width: 100%;
+	min-width: 0;
+	grid-template-columns:
+		minmax(var(--speed-dial-navigation-rail), 1fr)
+		minmax(0, 880px)
+		minmax(var(--speed-dial-navigation-rail), 1fr);
+	grid-template-rows: minmax(0, 1fr);
+	align-items: center;
+}
+
+[data-speed-dial-navigation] > :first-child > :first-child {
+	display: flex;
+	grid-column: 1;
+	min-width: 0;
+	width: 100%;
+	align-items: center;
+	gap: var(--speed-dial-toolbar-compact-gap);
+	overflow: hidden;
+	pointer-events: auto;
+}
+
+[data-speed-dial-navigation] > :first-child > :first-child > span {
+	min-width: 0;
+	flex: 1 1 auto;
+}
+
+[data-speed-dial-frame][data-compact-search="true"]
+	[data-speed-dial-navigation]
+	> :first-child
+	> :first-child
+	> span {
+	max-width: calc(
+		100% -
+		var(--speed-dial-toolbar-compact-size) -
+		var(--speed-dial-toolbar-compact-gap)
+	);
+}
+
+[data-speed-dial-navigation] > :first-child > :nth-child(2) {
+	grid-column: 2;
+	width: 100%;
+	max-width: 880px;
+	min-width: 0;
+	margin-inline: 0;
+	justify-self: center;
+	pointer-events: auto;
+}
+
+[data-speed-dial-navigation] > :first-child > :last-child {
+	display: flex;
+	grid-column: 3;
+	width: 100%;
+	min-width: 0;
+	align-items: center;
+	justify-content: flex-end;
+	pointer-events: auto;
+}
+
+[data-toolbar-actions]
+	button:is(:hover, :active, :focus-visible)
+	.toolbar-action-hover {
+	opacity: 1;
+}
+[data-toolbar-actions]:has(> button:is(:hover, :active, :focus-visible))
+	[data-toolbar-action-divider] {
+	opacity: 0;
+}
+
+/* Semantic Liquid Glass toolbar foreground. Flat controls keep their
+   text-flat-* classes and therefore do not enter these selectors. */
+[data-speed-dial-navigation] [class~="text-white"],
+[data-speed-dial-app-toolbar] [class~="text-white"] {
+	color: var(--liquid-glass-toolbar-foreground-active);
+}
+
+[data-speed-dial-navigation] [class~="text-white/85"],
+[data-speed-dial-navigation] [class~="text-white/90"],
+[data-speed-dial-navigation] [class~="text-white/75"],
+[data-speed-dial-navigation] [class~="text-white/70"],
+[data-speed-dial-app-toolbar] [class~="text-white/85"],
+[data-speed-dial-app-toolbar] [class~="text-white/90"],
+[data-speed-dial-app-toolbar] [class~="text-white/75"],
+[data-speed-dial-app-toolbar] [class~="text-white/70"] {
+	color: var(--liquid-glass-toolbar-foreground-normal);
+}
+
+[data-speed-dial-navigation] [class~="text-white/65"],
+[data-speed-dial-navigation] [class~="text-white/60"],
+[data-speed-dial-app-toolbar] [class~="text-white/65"],
+[data-speed-dial-app-toolbar] [class~="text-white/60"] {
+	color: var(--liquid-glass-toolbar-foreground-secondary);
+}
+
+[data-speed-dial-navigation] [class~="text-white/55"],
+[data-speed-dial-app-toolbar] [class~="text-white/55"] {
+	color: var(--liquid-glass-toolbar-foreground-muted);
+}
+
+[data-speed-dial-navigation] [class~="hover:text-white"]:hover,
+[data-speed-dial-app-toolbar] [class~="hover:text-white"]:hover {
+	color: var(--liquid-glass-toolbar-foreground-active);
+}
+
+/* Disabled ink follows the active material. This rule must ONLY match the
+   Liquid Glass toolbar: without the [data-material="liquid"] gate it also
+   matched Flat buttons (its unlayered specificity outranks every text-flat-*
+   utility), painting disabled glyphs near-white and invisible on light faces.
+   Flat buttons keep the library's own disabled treatment — dimmed strong ink.
+   The marker lives on the app-toolbar root, which owns both the navigation
+   cluster and the Settings action. */
+[data-speed-dial-app-toolbar][data-material="liquid"]
+	[data-speed-dial-navigation]
+	:is(button, [role="tab"]):is(:disabled, [aria-disabled="true"]),
+[data-speed-dial-app-toolbar][data-material="liquid"]
+	:is(button, [role="button"]):is(:disabled, [aria-disabled="true"]) {
+	color: var(--liquid-glass-toolbar-foreground-disabled);
+}
+
+@media (max-width: 640px) {
+	[data-speed-dial-navigation] {
+		padding-inline: 8px;
+	}
+
+	[data-speed-dial-app-toolbar] {
+		padding-inline: 8px;
+	}
+}
+
+.speed-dial-hero {
+	position: relative;
+	display: flex;
+	width: 100%;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--speed-dial-hero-gap);
+	padding: var(--speed-dial-hero-top) var(--speed-dial-content-gutter)
+		var(--speed-dial-hero-bottom);
+}
+
+.speed-dial-home-stack {
+	display: flex;
+	width: 100%;
+	flex-direction: column;
+	gap: var(--speed-dial-home-stack-gap);
+}
+
+/* Search recession — blur, never a zoom. Every layer of Home (wallpaper,
+   toolbar, clock, widgets, grid) lives in one wrapper that takes a real filter
+   blur on open, so nothing inside stays crisp while the frame keeps its exact
+   geometry. Only the portaled Search (field + results) sits above it, sharp,
+   carrying its own BorderBeam. */
+.ktab-search-frame-content {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	min-width: 0;
+	min-height: 0;
+	flex-direction: column;
+	/* The recession is a full-viewport filter. Promote the layer while Home
+	   is still sharp so the first animated frame never pays for a mid-flight
+	   layer promotion; the content underneath is static during the morph, so
+	   the compositor can keep reusing its texture. */
+	will-change: filter;
+	transition: filter var(--search-frame-duration) var(--ease-spring);
+}
+html[data-search-receding] .ktab-search-frame-content {
+	filter: blur(var(--search-frame-blur))
+		brightness(var(--search-frame-brightness));
+}
+
+/* The main Search reserves a stable slot in the hero. Its expanded surface is
+   anchored to this box and can overlap the functional content below without
+   changing the document geometry. */
+.speed-dial-search-anchor {
+	position: relative;
+	/* Closed search stays with content. Opening it promotes this whole
+	   ancestor above the toolbar so its Glass surface and results share one
+	   stacking boundary. */
+	z-index: var(--speed-dial-layer-content);
+	display: flex;
+	width: 100%;
+	height: 56px;
+	align-items: flex-start;
+	justify-content: center;
+}
+.speed-dial-search-anchor:not(:has(> [data-unified-search]:not([hidden]))) {
+	display: none;
+}
+.speed-dial-search-anchor > [data-unified-search] {
+	position: absolute;
+	top: 0;
+	right: 0;
+	left: 0;
+	width: 100%;
+	max-width: 100%;
+	margin-inline: auto;
+}
+.speed-dial-search-anchor:has([data-search-open="true"]) {
+	z-index: var(--speed-dial-layer-search);
+}
+
+/* Search has two independent material surfaces. The input responds at once;
+   only the list settles in. Exit retains content and can reverse in place. */
+.ktab-search-anchor {
+	height: 56px;
+}
+.ktab-search-overlay {
+	position: fixed;
+	top: 0;
+	left: 0;
+	z-index: var(--speed-dial-layer-search, 80);
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	text-align: left;
+}
+.ktab-search-field {
+	width: 100%;
+	height: 56px;
+	overflow: hidden;
+}
+/* BorderBeam wrapper. The package clips every light layer with a circular
+   `inset(… round R)`; kTab's field is a squircle, so the wrapper takes the
+   clip instead (same auto-detected radius, same corner-shape) and the
+   instance removes the package's circular clip-path. The field carries no
+   outer shadow, so clipping the wrapper costs nothing. */
+.ktab-search-beam {
+	width: 100%;
+	overflow: hidden;
+	corner-shape: squircle;
+}
+/* Search morph. The field keeps its exact box from launcher to input, so the
+   surface never scales: only its content crossfades with a 3px lift, and the
+   results panel unfolds from the field's bottom edge. Transform and opacity
+   only — text never distorts. */
+.ktab-search-input-row {
+	transition:
+		opacity var(--search-motion-duration) var(--ease-out),
+		transform var(--search-motion-duration) var(--ease-out);
+}
+@starting-style {
+	.ktab-search-input-row {
+		opacity: 0;
+		transform: translate3d(0, 3px, 0);
+	}
+}
+.ktab-search-launcher,
+.ktab-search-input-row {
+	display: flex;
+	width: 100%;
+	height: 56px;
+	align-items: center;
+	gap: 13px;
+	padding-inline: 20px 14px;
+	font-size: 16px;
+}
+.ktab-search-launcher {
+	cursor: text;
+	outline: none;
+}
+.ktab-search-launcher:focus-visible {
+	box-shadow: inset 0 0 0 2px var(--ktab-accent);
+	border-radius: inherit;
+}
+.ktab-search-input-row input {
+	width: 100%;
+	min-width: 0;
+	flex: 1;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	outline: none;
+	caret-color: var(--ktab-accent);
+}
+.ktab-search-input-row input::placeholder {
+	color: currentColor;
+	opacity: 0.65;
+}
+.ktab-search-template-badge {
+	display: flex;
+	max-width: 32%;
+	min-width: 0;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 8px;
+	border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+	background: color-mix(in srgb, currentColor 9%, transparent);
+	font-size: 12px;
+	line-height: 1;
+}
+.ktab-search-template-badge span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.ktab-search-template-badge:hover {
+	background: color-mix(in srgb, currentColor 13%, transparent);
+}
+.ktab-search-template-badge:focus-visible {
+	outline: 2px solid var(--ktab-accent);
+	outline-offset: 2px;
+}
+.ktab-search-tab-hint {
+	display: flex;
+	max-width: 32%;
+	min-width: 0;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: 5px;
+	font-size: 11px;
+	white-space: nowrap;
+	opacity: 0.7;
+}
+.ktab-search-tab-hint span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.ktab-search-tab-hint kbd {
+	opacity: 1;
+}
+.ktab-search-overlay kbd,
+.ktab-search-launcher kbd {
+	font: inherit;
+	font-size: 11px;
+	white-space: nowrap;
+	opacity: 0.65;
+}
+.ktab-search-dismiss {
+	display: flex;
+	min-width: 30px;
+	height: 30px;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	border-radius: 50%;
+}
+.ktab-search-dismiss:hover {
+	background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.ktab-search-results-panel {
+	display: flex;
+	width: 100%;
+	max-height: var(--search-results-height, 432px);
+	min-height: 0;
+	flex-direction: column;
+	align-items: stretch;
+	overflow: hidden;
+	opacity: 1;
+	transform: translate3d(0, 0, 0);
+	transform-origin: top center;
+	transition:
+		opacity var(--search-motion-duration) var(--ease-out),
+		transform var(--search-motion-duration) var(--ease-out);
+	/* The field leads, the list follows: a 30ms stagger is enough to read as
+	   one surface unfolding instead of two elements appearing at once. */
+	transition-delay: 30ms;
+}
+@starting-style {
+	.ktab-search-results-panel {
+		opacity: 0;
+		transform: translate3d(0, -10px, 0);
+	}
+}
+.ktab-search-overlay[data-search-state="closing"] {
+	pointer-events: none;
+}
+.ktab-search-overlay[data-search-state="closing"] .ktab-search-results-panel {
+	opacity: 0;
+	transform: translate3d(0, -10px, 0);
+	/* Exit is immediate: no stagger when the user is already leaving. */
+	transition-delay: 0ms;
+}
+.ktab-search-overlay[data-search-floating="true"] .ktab-search-field {
+	transition: opacity var(--search-motion-duration) var(--ease-out);
+}
+.ktab-search-overlay[data-search-state="closing"][data-search-floating="true"]
+	.ktab-search-field {
+	opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+	.ktab-search-results-panel,
+	.ktab-search-input-row,
+	.ktab-search-overlay[data-search-floating="true"] .ktab-search-field {
+		transition: none;
+	}
+	.ktab-search-results-panel,
+	.ktab-search-input-row {
+		transform: none;
+	}
+}
+.ktab-search-scopes {
+	display: flex;
+	flex-shrink: 0;
+	gap: 3px;
+	overflow-x: auto;
+	padding: 10px 14px 7px;
+}
+.ktab-search-scope {
+	min-height: 27px;
+	padding: 4px 10px;
+	font-size: 12px;
+	white-space: nowrap;
+	opacity: 0.7;
+}
+/* Match the search field's capsule geometry in Rounded, including Gecko. */
+:root[data-ktab-corner="rounded"] .ktab-search-scope {
+	border-radius: 9999px;
+	corner-shape: round;
+	--squircle-r: 9999px;
+}
+.ktab-search-scope[aria-pressed="true"] {
+	background: color-mix(in srgb, currentColor 12%, transparent);
+	font-weight: 500;
+	opacity: 1;
+}
+.ktab-search-results-list {
+	min-height: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+	/* The first row needs its own breathing room under the scope bar: without
+	   the top step the highlighted tab-to-search row sits flush against the
+	   tabs and reads as part of their container. */
+	padding: 6px 8px 6px;
+	scrollbar-width: thin;
+	scrollbar-color: color-mix(in srgb, currentColor 20%, transparent) transparent;
+}
+.ktab-search-result-group + .ktab-search-result-group {
+	margin-top: 4px;
+}
+.ktab-search-option {
+	position: relative;
+	display: flex;
+	width: 100%;
+	min-height: 44px;
+	align-items: center;
+	gap: 10px;
+	padding: 7px 12px;
+	text-align: left;
+	outline: none;
+}
+.ktab-search-option[aria-selected="true"] {
+	background: color-mix(in srgb, currentColor 11%, transparent);
+}
+.ktab-search-result-icon {
+	position: relative;
+	display: flex;
+	width: 28px;
+	height: 28px;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	color: inherit;
+	opacity: 0.7;
+}
+.ktab-search-app-icon {
+	--icon-size: 28px;
+	width: 28px;
+	height: 28px;
+	background: #fff;
+	box-shadow: 0 1px 2px rgb(4 8 18 / 0.12);
+}
+.ktab-search-app-icon .icon-fallback-letter {
+	color: rgb(0 0 0 / 0.55);
+}
+.ktab-search-result-copy {
+	display: flex;
+	min-width: 0;
+	flex: 1;
+	flex-direction: row;
+	align-items: baseline;
+	gap: 7px;
+}
+.ktab-search-result-copy > span {
+	overflow: hidden;
+	font-size: 14px;
+	font-weight: 500;
+	max-width: 70%;
+	flex: 0 1 auto;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.ktab-search-result-copy small {
+	overflow: hidden;
+	min-width: 0;
+	flex: 1;
+	font-size: 12px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	opacity: 0.6;
+}
+.ktab-search-result-copy small::before {
+	content: "—";
+	margin-inline-end: 7px;
+}
+.ktab-search-row-action {
+	flex-shrink: 0;
+	opacity: 0;
+}
+.ktab-search-option[aria-selected="true"] .ktab-search-row-action {
+	opacity: 0.6;
+}
+.ktab-search-footer {
+	display: flex;
+	min-height: 35px;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 6px 20px 10px;
+	font-size: 10px;
+}
+.ktab-search-footer > span {
+	opacity: 0.6;
+}
+.ktab-search-go {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 5px 10px;
+	border-radius: var(--shape-pill);
+	background: color-mix(in srgb, currentColor 9%, transparent);
+	font-size: 11px;
+	white-space: nowrap;
+}
+.ktab-search-go:disabled {
+	opacity: 0.35;
+}
+.ktab-search-empty {
+	display: flex;
+	min-height: 170px;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	padding: 24px;
+	text-align: center;
+}
+.ktab-search-empty p {
+	font-size: 14px;
+	font-weight: 500;
+}
+.ktab-search-empty > span {
+	max-width: 32ch;
+	font-size: 12px;
+	opacity: 0.7;
+}
+.ktab-search-empty button {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px;
+	font-size: 12px;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.ktab-search-overlay button:focus-visible {
+	outline: 2px solid var(--ktab-accent);
+	outline-offset: -2px;
+}
+.ktab-search-overlay:is(
+		[data-search-layout="compact"],
+		[data-search-layout="minimal"]
+	)
+	.ktab-search-footer,
+.ktab-search-overlay[data-search-layout="minimal"] .ktab-search-scopes {
+	display: none;
+}
+@media (max-width: 480px) {
+	.ktab-search-launcher,
+	.ktab-search-input-row {
+		gap: 10px;
+		padding-inline: 16px 10px;
+		font-size: 15px;
+	}
+	.ktab-search-option {
+		gap: 10px;
+		padding-inline: 8px;
+	}
+}
+
+.speed-dial-grid-region {
+	/* Spacing rhythm lives on .dial-grid-wrap below, so the interaction
+	   surface (marquee selection + DnD drops) covers the full content
+	   region — side bands and rhythm space included — not just the grid. */
+	padding: 0;
+}
+
+/* Quick Links are a quiet launch rail, not a second bookmark grid. Pull the
+   compact row into the hero/grid rhythm without changing either surface. */
+.speed-dial-quick-links {
+	--icon-size: 48px;
+	--icon-favicon-size: 30px;
+	--icon-cell-w: 76px;
+	--icon-label-gap: 4px;
+	--icon-label-lines: 1;
+	--icon-label-line-height: 13px;
+	display: flex;
+	width: 100%;
+	justify-content: center;
+	padding-inline: var(--speed-dial-content-gutter);
+}
+
+/* Widgets get their own responsive shelf between Quick Links and the grid.
+   Its width is intentionally independent of the user-selected bookmark grid. */
+.speed-dial-widget-section {
+	display: flex;
+	width: 100%;
+	max-width: min(92vw, 1760px);
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 14px;
+	margin-inline: auto;
+	padding-inline: var(--speed-dial-content-gutter);
+}
+
+.speed-dial-widget-slot {
+	min-width: 0;
+	max-width: 100%;
+}
+
+/* Widget cards share one measured row height. Width is the only layout
+   choice: one tile (172px) or the twice-wide player / GitHub card (356px). */
+.dashboard-widget-card {
+	position: relative;
+	box-sizing: border-box;
+	height: 172px;
+	min-height: 172px;
+	max-height: 172px;
+	flex: 0 0 auto;
+	align-items: stretch;
+	padding: 12px;
+	font-variant-numeric: tabular-nums;
+	overflow: hidden;
+}
+
+.dashboard-widget-card[data-widget-size="compact"] {
+	width: 172px;
+	max-width: 100%;
+}
+
+.dashboard-widget-card[data-widget-size="expanded"] {
+	width: 356px;
+	max-width: min(356px, calc(100vw - 32px));
+}
+
+/* Floating forecast panel: overlaid on the grid, so it never reflows the
+   widget row. Its generous padding and height are the card's breathing room,
+   not a scaled-up copy of the compact surface. */
+.dashboard-widget-card[data-widget-size="tall"] {
+	width: 356px;
+	max-width: min(356px, calc(100vw - 32px));
+	height: auto;
+	min-height: 400px;
+	max-height: none;
+	padding: 24px;
+}
+
+.dashboard-widget-muted {
+	color: var(--flat-ink-muted);
+}
+
+.dashboard-widget-card[data-widget-appearance="glass"] .dashboard-widget-muted {
+	color: var(--ktab-glass-foreground-secondary);
+}
+
+.dashboard-widget-card[data-widget-appearance="atmospheric"]
+	.dashboard-widget-muted,
+.dashboard-widget-card[data-widget-appearance="album-blur"][data-photo-backed]
+	.dashboard-widget-muted {
+	color: rgb(255 255 255 / 0.76);
+}
+
+.dashboard-widget-card[data-widget-appearance="oled"] {
+	background: #000;
+	background-image: none;
+	border: 0;
+	box-shadow: none;
+	color: #fff;
+}
+
+.dashboard-widget-card[data-widget-appearance="oled"] .dashboard-widget-muted {
+	color: rgb(255 255 255 / 0.68);
+}
+
+.dashboard-widget-card[data-widget="market"] {
+	--market-negative: #b91c1c;
+	--market-positive: #15803d;
+}
+
+.dark .dashboard-widget-card[data-widget="market"] {
+	--market-negative: #fb7185;
+	--market-positive: #4ade80;
+}
+
+.dashboard-widget-card[data-widget="market"][data-widget-appearance="oled"] {
+	--market-negative: #fb7185;
+	--market-positive: #4ade80;
+}
+
+.dashboard-widget-card[data-widget="weather"][data-widget-appearance="atmospheric"] {
+	border: 0;
+	box-shadow: none;
+	outline: 0;
+}
+
+.dashboard-widget-track {
+	background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.dashboard-widget-progress-fill {
+	background: currentColor;
+	opacity: 0.8;
+}
+
+.dashboard-widget-card[data-widget-appearance="atmospheric"][data-widget="weather"] {
+	--weather-time-gradient: linear-gradient(
+		148deg,
+		#2b83a8 0%,
+		#23649a 48%,
+		#263d76 100%
+	);
+	--weather-time-glow: radial-gradient(
+		ellipse at 91% 7%,
+		rgb(210 240 255 / 36%),
+		transparent 40%
+	);
+	--weather-condition-texture: none;
+	background-color: #1c3855;
+	background-image:
+		var(--weather-condition-texture), var(--weather-time-glow),
+		var(--weather-time-gradient);
+}
+
+.dashboard-widget-card[data-widget="weather"][data-widget-appearance="atmospheric"][data-time="dawn"] {
+	--weather-time-gradient: linear-gradient(
+		145deg,
+		#e29476 0%,
+		#89617f 45%,
+		#27395a 100%
+	);
+	--weather-time-glow: radial-gradient(
+		ellipse at 92% 1%,
+		rgb(255 207 141 / 52%),
+		transparent 42%
+	);
+}
+
+.dashboard-widget-card[data-widget="weather"][data-widget-appearance="atmospheric"][data-time="day"] {
+	--weather-time-gradient: linear-gradient(
+		148deg,
+		#2b83a8 0%,
+		#23649a 48%,
+		#263d76 100%
+	);
+	--weather-time-glow: radial-gradient(
+		ellipse at 91% 7%,
+		rgb(210 240 255 / 36%),
+		transparent 40%
+	);
+}
+
+.dashboard-widget-card[data-widget="weather"][data-widget-appearance="atmospheric"][data-time="sunset"] {
+	--weather-time-gradient: linear-gradient(
+		148deg,
+		#c66c5b 0%,
+		#71476e 49%,
+		#242f58 100%
+	);
+	--weather-time-glow: radial-gradient(
+		ellipse at 92% 12%,
+		rgb(255 204 133 / 55%),
+		transparent 39%
+	);
+}
+
+.dashboard-widget-card[data-widget="weather"][data-widget-appearance="atmospheric"][data-time="night"] {
+	--weather-time-gradient: linear-gradient(
+		145deg,
+		#141d3a 0%,
+		#10182e 58%,
+		#101f30 100%
+	);
+	--weather-time-glow: radial-gradient(
+		ellipse at 90% 4%,
+		rgb(144 176 242 / 18%),
+		transparent 38%
+	);
+}
+
+.dashboard-widget-card[data-widget="weather"][data-widget-appearance="atmospheric"][data-condition="clouds"] {
+	--weather-condition-texture:
+		radial-gradient(ellipse at 82% 4%, rgb(223 237 245 / 25%), transparent 47%),
+		linear-gradient(145deg, rgb(103 146 164 / 26%), rgb(25 37 60 / 32%));
+}
+
+.dashboard-widget-card[data-widget="weather"][data-widget-appearance="atmospheric"][data-condition="rain"],
+.dashboard-widget-card[data-widget="weather"][data-widget-appearance="atmospheric"][data-condition="wind"] {
+	--weather-condition-texture:
+		repeating-linear-gradient(
+			118deg,
+			transparent 0 24px,
+			rgb(255 255 255 / 5%) 25px,
+			transparent 26px 42px
+		),
+		radial-gradient(ellipse at 88% 0%, rgb(144 192 222 / 18%), transparent 42%),
+		linear-gradient(145deg, rgb(61 102 128 / 32%), rgb(18 37 59 / 36%));
+}
+
+.dashboard-widget-card[data-widget="weather"][data-widget-appearance="atmospheric"][data-condition="storm"] {
+	--weather-condition-texture:
+		radial-gradient(ellipse at 82% 5%, rgb(173 143 213 / 26%), transparent 42%),
+		linear-gradient(145deg, rgb(73 64 105 / 33%), rgb(17 29 52 / 39%));
+}
+
+.dashboard-widget-card[data-widget="weather"][data-widget-appearance="atmospheric"][data-condition="snow"] {
+	--weather-condition-texture:
+		radial-gradient(ellipse at 88% 0%, rgb(235 246 255 / 35%), transparent 40%),
+		linear-gradient(145deg, rgb(141 183 208 / 28%), rgb(28 54 87 / 36%));
+}
+
+.dashboard-widget-card[data-widget="weather"][data-widget-appearance="atmospheric"][data-condition="fog"] {
+	--weather-condition-texture:
+		repeating-linear-gradient(
+			170deg,
+			transparent 0 22px,
+			rgb(255 255 255 / 7%) 26px 30px,
+			transparent 34px 54px
+		),
+		linear-gradient(145deg, rgb(154 177 184 / 30%), rgb(36 50 69 / 40%));
+}
+
+.dashboard-widget-card[data-widget="weather"][data-widget-appearance="atmospheric"]::before,
+.dashboard-widget-card[data-widget="weather"][data-widget-appearance="atmospheric"]::after {
+	position: absolute;
+	content: "";
+	pointer-events: none;
+}
+
+.dashboard-widget-card[data-widget="weather"][data-widget-appearance="atmospheric"][data-time="night"]::before {
+	width: 1px;
+	height: 1px;
+	border-radius: 50%;
+	background: rgb(255 255 255 / 85%);
+	box-shadow:
+		18px 25px 0 0 rgb(255 255 255 / 55%),
+		65px 10px 0 0 rgb(255 255 255 / 60%),
+		98px 43px 0 0 rgb(255 255 255 / 45%),
+		145px 24px 0 0 rgb(255 255 255 / 55%),
+		126px 76px 0 0 rgb(255 255 255 / 34%),
+		46px 93px 0 0 rgb(255 255 255 / 38%);
+	opacity: 0.55;
+}
+
+.dashboard-widget-card[data-widget="weather"][data-widget-appearance="atmospheric"]::after {
+	inset: 0;
+	background: linear-gradient(180deg, transparent 43%, rgb(5 12 24 / 17%) 100%);
+}
+
+.music-output-label-viewport {
+	min-width: 0;
+	flex: 1 1 auto;
+	overflow: hidden;
+}
+
+.music-output-label {
+	display: block;
+	width: max-content;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.music-output-device:hover .music-output-label.has-overflow,
+.music-output-device:focus-visible .music-output-label.has-overflow {
+	max-width: none;
+	overflow: visible;
+	text-overflow: clip;
+	animation: music-output-marquee 3.8s linear infinite;
+}
+
+@keyframes music-output-marquee {
+	0%,
+	18% {
+		transform: translateX(0);
+	}
+	82%,
+	100% {
+		transform: translateX(var(--audio-output-overflow, 0));
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.music-output-device:hover .music-output-label.has-overflow,
+	.music-output-device:focus-visible .music-output-label.has-overflow {
+		animation: none;
+		max-width: 100%;
+		overflow: visible;
+		text-overflow: clip;
+		white-space: normal;
+		overflow-wrap: anywhere;
+		transform: none;
+	}
+}
+
+.music-widget-bars {
+	display: flex;
+	height: 18px;
+	align-items: center;
+	gap: 2px;
+}
+.dashboard-widget-card[data-widget="music"] .music-widget-bars span {
+	width: 2px;
+	height: 5px;
+	border-radius: 999px;
+	background: currentColor;
+	opacity: 0.65;
+}
+.dashboard-widget-card[data-widget="music"] .music-widget-bars.is-playing span {
+	animation: music-widget-wave 680ms var(--ease-out) infinite alternate;
+}
+.dashboard-widget-card[data-widget="music"]
+	.music-widget-bars.is-playing
+	span:nth-child(2) {
+	animation-delay: -420ms;
+}
+.dashboard-widget-card[data-widget="music"]
+	.music-widget-bars.is-playing
+	span:nth-child(3) {
+	animation-delay: -180ms;
+}
+.dashboard-widget-card[data-widget="music"]
+	.music-widget-bars.is-playing
+	span:nth-child(4) {
+	animation-delay: -520ms;
+}
+@keyframes music-widget-wave {
+	from {
+		height: 5px;
+		opacity: 0.45;
+	}
+	to {
+		height: 16px;
+		opacity: 1;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.dashboard-widget-card[data-widget="music"]
+		.music-widget-bars.is-playing
+		span {
+		animation: none;
+		height: 10px;
+		opacity: 0.85;
+	}
+}
+
+/* Quick Links scale the established Icon mode tokens for a compact rail. The
+   tile surface, hover shadow, label treatment and focus state remain the
+   shared Icon mode system. */
+.quick-link-icon {
+	width: 76px;
+	height: 78px;
+	flex: 0 0 auto;
+}
+
+.quick-link-icon .icon-label {
+	font-size: 10px;
+	line-height: 13px;
+}
+
+.quick-link-reorder-horizontal[data-quick-link-drop]::after,
+.quick-link-reorder-vertical[data-quick-link-drop]::after {
+	position: absolute;
+	border-radius: 2px;
+	background: var(--ktab-accent);
+	content: "";
+	pointer-events: none;
+}
+.quick-link-reorder-horizontal[data-quick-link-drop]::after {
+	top: 6px;
+	bottom: 6px;
+	width: 2px;
+}
+.quick-link-reorder-horizontal[data-quick-link-drop="before"]::after {
+	left: -3px;
+}
+.quick-link-reorder-horizontal[data-quick-link-drop="after"]::after {
+	right: -3px;
+}
+.quick-link-reorder-vertical[data-quick-link-drop]::after {
+	right: 0;
+	left: 0;
+	height: 2px;
+}
+.quick-link-reorder-vertical[data-quick-link-drop="before"]::after {
+	top: 0;
+}
+.quick-link-reorder-vertical[data-quick-link-drop="after"]::after {
+	bottom: 0;
+}
+
+/* The wrap is the full-bleed interaction surface: it owns the vertical
+   rhythm (previously the region's padding) so presses and drags work
+   anywhere in the blue content area. Track width/centering live on the
+   stage, so content alignment is pixel-identical. */
+.dial-grid-wrap {
+	padding-top: 0;
+	padding-bottom: var(--speed-dial-grid-bottom);
+}
+
+/* Accent-derived elevation for semantic primary actions. */
+.accent-action-shadow {
+	box-shadow: 0 6px 14px rgb(var(--ktab-accent-rgb) / 0.24);
+}
+
+/* =========================================================
+   8.5 — Drag-and-drop insertion indicators
+   ========================================================= */
+/* Static insertion rails (no layout shift, transform/opacity-free) marking
+   the live position while dragging. They remain neutral in Flat and inherit
+   the existing accent in Glass through the shared token. */
+.drop-insert-before {
+	position: relative;
+}
+.drop-insert-after {
+	position: relative;
+}
+.drop-insert-before::after,
+.drop-insert-after::after {
+	position: absolute;
+	right: 8px;
+	left: 8px;
+	height: 2px;
+	border-radius: 999px;
+	background: var(--flat-edge-strong);
+	content: "";
+	pointer-events: none;
+}
+.drop-insert-before::after {
+	top: -5px;
+}
+.drop-insert-after::after {
+	bottom: -5px;
+}
+
+/* Tab-bar reorder rail: a VERTICAL line standing in the gap between two tabs,
+   so the destination reads as a slot rather than as a neighbour (Finder /
+   Notion / VS Code). The rails above are horizontal because grid items stack
+   into rows; the tab lane is a single row, so its rail turns 90deg. Drawn by
+   the tab the item is about to land in front of, which is why the inset is
+   one gap-width rather than centred on the boundary. */
+.tab-insert-before,
+.tab-insert-after {
+	position: relative;
+}
+.tab-insert-before::after,
+.tab-insert-after::after {
+	position: absolute;
+	top: 5px;
+	bottom: 5px;
+	width: 2px;
+	z-index: 20;
+	border-radius: 999px;
+	background: var(--ktab-accent);
+	content: "";
+	pointer-events: none;
+}
+.tab-insert-before::after {
+	left: -2px;
+}
+.tab-insert-after::after {
+	right: -2px;
+}
+
+/* Refused nest target: a folder dropped on itself or on one of its own
+   descendants. Reuses the amber dashed outline the folder preview shows for a
+   refused group, so "this drop will not happen" reads identically everywhere
+   instead of being silently ignored. */
+[data-drop-blocked] {
+	cursor: not-allowed;
+}
+[data-drop-blocked]::after {
+	position: absolute;
+	inset: 0;
+	z-index: 25;
+	border-radius: inherit;
+	outline: 2px dashed var(--amber-9, #f5a623);
+	outline-offset: -3px;
+	content: "";
+	pointer-events: none;
+}
+
+/* Marquee (rubber-band) selection region. Wallpaper-direct geometry, not a
+   surface: translucent accent fill plus a thin accent edge, squircle
+   corners, no shadow or glow. Identical in Glass and Flat, Dark and Light.
+   Positioned `fixed` in client space and mutated per frame (never through
+   React state), so tracking stays 1:1 with the pointer by construction. */
+.marquee-box {
+	position: fixed;
+	z-index: 30;
+	margin: 0;
+	padding: 0;
+	pointer-events: none;
+	border: 1px solid var(--ktab-accent);
+	border-radius: 10px;
+	background: rgb(var(--ktab-accent-rgb) / 0.12);
+}
+
+/* Insertion rails fade in on zone change (opacity-only, interruptible) so
+   scrubbing an edge boundary does not strobe. Position still snaps — only
+   the rail's presence softens, and it must never lag the pointer. */
+.drop-insert-before::after,
+.drop-insert-after::after,
+.icon-drop-insert-before::before,
+.icon-drop-insert-after::after,
+.tab-insert-before::after,
+.tab-insert-after::after {
+	animation: drop-rail-in 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes drop-rail-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+/* History spring-navigation dwell progress: a thin bottom-anchored fill
+   whose 750ms linear sweep matches the traversal dwell exactly. It
+   communicates "hold here to navigate" with no scale, glow, or motion. */
+.history-spring-fill {
+	transform-origin: left center;
+	animation: history-spring-fill 750ms linear forwards;
+}
+@keyframes history-spring-fill {
+	from {
+		transform: scaleX(0);
+	}
+	to {
+		transform: scaleX(1);
+	}
+}
+
+/* History controls keep their segmented layout; only the interaction wash is
+   circular. The seam fades while a usable segment is hovered or focused. */
+[data-history-control] [data-history-hover-face] {
+	opacity: 0;
+}
+
+[data-history-control]:not(:disabled):hover [data-history-hover-face],
+[data-history-control]:not(:disabled):active [data-history-hover-face],
+[data-history-control]:not(:disabled):focus-visible [data-history-hover-face] {
+	opacity: 1;
+}
+
+[data-history-controls]:has(> [data-history-control]:not(:disabled):hover)
+	[data-history-divider],
+[data-history-controls]:has(
+		> [data-history-control]:not(:disabled):focus-visible
+	)
+	[data-history-divider] {
+	opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.drop-insert-before::after,
+	.drop-insert-after::after,
+	.icon-drop-insert-before::before,
+	.icon-drop-insert-after::after {
+		animation-duration: 1ms;
+	}
+	.history-spring-fill {
+		animation-timing-function: steps(2, end);
+	}
+}
+
+/* =========================================================
+   Seleção — follows the accent via --selection tokens set by
+   AppearanceProvider (accent fill + accent foreground ink).
+   ========================================================= */
+::selection {
+	background: var(--selection, rgba(10, 132, 255, 0.4));
+	color: var(--selection-foreground, #ffffff);
+}
