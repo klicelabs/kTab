@@ -5,7 +5,6 @@
 	"type": "module",
 	"exports": {
 		"./globals.css": "./src/styles/globals.css",
-		"./ktab-product.css": "./src/styles/ktab-product.css",
 		"./lib/*": "./src/lib/*.ts",
 		"./components/*": "./src/components/*.tsx",
 		"./hooks/*": "./src/hooks/*.ts",
