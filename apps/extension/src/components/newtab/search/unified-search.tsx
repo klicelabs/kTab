@@ -1,5 +1,6 @@
 "use client";
 
+import { SharedLayoutBg } from "@ktab/ui/components/motion/shared-layout-bg";
 import { Icon } from "@ktab/ui/icons/icon";
 import { ktabShape } from "@ktab/ui/lib/shapes";
 import { BorderBeam } from "border-beam";
@@ -622,7 +623,6 @@ export const UnifiedSearch = forwardRef<
 				};
 		}
 	};
-	let rowIndex = 0;
 	return (
 		<div
 			ref={anchorRef}
@@ -833,68 +833,68 @@ export const UnifiedSearch = forwardRef<
 								</fieldset>
 							)}
 							<div ref={listRef} className="ktab-search-results-list">
-								<div
+								{/* One flat listbox: the shared-layout pill IS the selection surface,
+								   so rows must be direct children for a single pill to slide between
+								   them — including across what used to be group boundaries. Origin
+								   stays legible through the scope tabs and each row detail line. */}
+								<SharedLayoutBg
 									id="ktab-search-results"
 									role="listbox"
 									aria-label="Search results"
+									inset={8}
+									activeKey={activeItem?.id ?? null}
+									pillClassName={cn(
+										ktabShape("control"),
+										"ktab-search-option-pill",
+									)}
 								>
-									{groups.map((group) => (
-										// biome-ignore lint/a11y/useSemanticElements: this is an ARIA listbox option group, not a form fieldset.
-										<div
-											key={group.id}
-											role="group"
-											aria-label={group.label}
-											className="ktab-search-result-group"
-										>
-											{group.items.map((item) => {
-												const index = rowIndex++;
-												const selected = index === activeIndex;
-												const content = describe(item);
-												return (
-													<button
-														key={item.id}
-														type="button"
-														role="option"
-														aria-selected={selected}
-														tabIndex={-1}
-														id={`ktab-search-option-${index}`}
-														data-search-index={index}
-														className={cn(
-															"ktab-search-option",
-															ktabShape("control"),
-														)}
-														onMouseEnter={() => setActiveId(item.id)}
-														onPointerDown={(event) => {
-															if (event.pointerType === "mouse")
-																event.preventDefault();
-														}}
-														onClick={() => selectItem(item)}
-													>
-														<SearchResultIcon
-															url={content.url}
-															favicon={content.favicon}
-															icon={content.icon}
-														/>
-														<span className="ktab-search-result-copy">
-															<span>{content.title}</span>
-															<small>{content.detail}</small>
-														</span>
-														<Icon
-															name={
-																item.type === "folder"
-																	? "chevron-right"
-																	: "external-link"
+									{items.map((item, index) => {
+										const selected = index === activeIndex;
+										const content = describe(item);
+										return (
+											<div key={item.id}>
+												<button
+													type="button"
+													role="option"
+													aria-selected={selected}
+													tabIndex={-1}
+													id={`ktab-search-option-${index}`}
+													data-search-index={index}
+													className={cn(
+														"ktab-search-option",
+														ktabShape("control"),
+													)}
+													onMouseEnter={() => setActiveId(item.id)}
+													onPointerDown={(event) => {
+														if (event.pointerType === "mouse")
+															event.preventDefault();
+													}}
+													onClick={() => selectItem(item)}
+												>
+													<SearchResultIcon
+														url={content.url}
+														favicon={content.favicon}
+														icon={content.icon}
+													/>
+													<span className="ktab-search-result-copy">
+														<span>{content.title}</span>
+														<small>{content.detail}</small>
+													</span>
+													<Icon
+														name={
+															item.type === "folder"
+																? "chevron-right"
+																: "external-link"
 															}
-															size={15}
-															aria-hidden="true"
-															className="ktab-search-row-action"
-														/>
-													</button>
-												);
-											})}
-										</div>
-									))}
-								</div>
+														size={15}
+														aria-hidden="true"
+														className="ktab-search-row-action"
+													/>
+												</button>
+											</div>
+										);
+									})}
+								</SharedLayoutBg>
 								{!items.length && (
 									<div className="ktab-search-empty">
 										<Icon name="search" size={22} aria-hidden="true" />

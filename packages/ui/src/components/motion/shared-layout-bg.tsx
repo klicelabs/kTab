@@ -78,21 +78,30 @@ export const SharedLayoutBg = forwardRef<HTMLElement, SharedLayoutBgProps>(
 		// one surface; uncontrolled keeps the legacy hover-only pill.
 		const effectiveActiveKey = activeKey !== undefined ? activeKey : hoveredKey;
 
-		const renderedChildren = Children.toArray(children)
-			.filter(isValidElement)
-			.map((child, index) => {
-				const el = child as ReactElement<{
-					className?: string;
-					onMouseEnter?: () => void;
-					children?: ReactNode;
-					["data-shared-bg-skip"]?: unknown;
-				}>;
-				const childKey = el.key ? String(el.key) : `item-${index}`;
-				// Non-interactive rows (section labels, empty states) opt out
-				// via data-shared-bg-skip: rendered untouched, never hosting
-				// the pill, never stealing it on hover.
-				if ("data-shared-bg-skip" in el.props) return el;
-				return cloneElement(
+		// Children.toArray escapes element keys ("row" becomes ".$row"), which
+		// would break the controlled activeKey contract — consumers pass their
+		// own ids. Walk the children manually so childKey stays the RAW key.
+		const renderedChildren: ReactNode[] = [];
+		let itemIndex = 0;
+		Children.forEach(children, (child) => {
+			if (!isValidElement(child)) return;
+			const el = child as ReactElement<{
+				className?: string;
+				onMouseEnter?: () => void;
+				children?: ReactNode;
+				["data-shared-bg-skip"]?: unknown;
+			}>;
+			const index = itemIndex++;
+			const childKey = el.key !== null ? String(el.key) : `item-${index}`;
+			// Non-interactive rows (section labels, empty states) opt out
+			// via data-shared-bg-skip: rendered untouched, never hosting
+			// the pill, never stealing it on hover.
+			if ("data-shared-bg-skip" in el.props) {
+				renderedChildren.push(el);
+				return;
+			}
+			renderedChildren.push(
+				cloneElement(
 					el,
 					{
 						key: childKey,
@@ -122,8 +131,11 @@ export const SharedLayoutBg = forwardRef<HTMLElement, SharedLayoutBgProps>(
 											layoutId={`shared-bg-${uid}`}
 											transition={reduce ? { duration: 0 } : SPRING_LAYOUT}
 											className={cn(
-												"pointer-events-none h-full w-full rounded-2xl bg-primary/[0.06]",
-												pillClassName,
+												"pointer-events-none h-full w-full",
+												// pillClassName REPLACES the default tint and radius so a
+												// consumer own surface language never fights the default
+												// utilities in the class list.
+												pillClassName ?? "rounded-2xl bg-primary/[0.06]",
 											)}
 										/>
 									) : null}
@@ -132,8 +144,9 @@ export const SharedLayoutBg = forwardRef<HTMLElement, SharedLayoutBgProps>(
 						</AnimatePresence>
 						<div className="relative z-10">{el.props.children}</div>
 					</>,
-				);
-			});
+				),
+			);
+		});
 
 		const handleMouseLeave = (event: MouseEvent<HTMLElement>) => {
 			setHoveredKey(null);

@@ -2165,9 +2165,6 @@ html[data-search-receding] .ktab-search-frame-content {
 	scrollbar-width: thin;
 	scrollbar-color: color-mix(in srgb, currentColor 20%, transparent) transparent;
 }
-.ktab-search-result-group + .ktab-search-result-group {
-	margin-top: 4px;
-}
 .ktab-search-option {
 	position: relative;
 	display: flex;
@@ -2179,7 +2176,9 @@ html[data-search-receding] .ktab-search-frame-content {
 	text-align: left;
 	outline: none;
 }
-.ktab-search-option[aria-selected="true"] {
+/* The selection pill rendered by SharedLayoutBg: same wash the old
+   aria-selected rows painted, but ONE surface that slides between rows. */
+.ktab-search-option-pill {
 	background: color-mix(in srgb, currentColor 11%, transparent);
 }
 .ktab-search-result-icon {

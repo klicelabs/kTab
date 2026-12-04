@@ -1,0 +1,79 @@
+/**
+ * Search results selection: ONE shared-layout pill slides between rows
+ * (the same primitive the context menus use) instead of each row painting
+ * its own aria-selected background.
+ * Run: cd apps/extension && bun test --isolate scripts/
+ */
+
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { parseHTML } from "linkedom";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+const { SharedLayoutBg } = await import(
+	"@ktab/ui/components/motion/shared-layout-bg"
+);
+
+const productCss = readFileSync(
+	new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
+	"utf8",
+);
+const searchSource = readFileSync(
+	new URL("../src/components/newtab/search/unified-search.tsx", import.meta.url),
+	"utf8",
+);
+
+function render(activeKey: string | null) {
+	return parseHTML(
+		renderToStaticMarkup(
+			h(
+				SharedLayoutBg,
+				{
+					activeKey,
+					inset: 8,
+					pillClassName: "ktab-search-option-pill",
+				},
+				h("div", { key: "row-1" }, h("button", null, "One")),
+				h("div", { key: "row-2" }, h("button", null, "Two")),
+				h("div", { key: "row-3" }, h("button", null, "Three")),
+			),
+		),
+	).document;
+}
+
+test("the active row hosts exactly one shared pill", () => {
+	const document = render("row-2");
+	const pills = document.querySelectorAll(".ktab-search-option-pill");
+	expect(pills).toHaveLength(1);
+	const pill = pills[0];
+	const host = pill?.closest("div.relative");
+	expect(host?.textContent).toContain("Two");
+});
+
+test("no active row means no pill at all", () => {
+	const document = render(null);
+	expect(document.querySelectorAll(".ktab-search-option-pill")).toHaveLength(0);
+});
+
+test("the painted per-row selection background is gone from the CSS", () => {
+	expect(productCss).not.toContain('.ktab-search-option[aria-selected="true"] {');
+	expect(productCss).toContain(".ktab-search-option-pill {");
+	expect(productCss).toContain(
+		"background: color-mix(in srgb, currentColor 11%, transparent);",
+	);
+});
+
+test("the search list drives the pill from the single selection state", () => {
+	expect(searchSource).toContain("SharedLayoutBg");
+	expect(searchSource).toContain("activeKey={activeItem?.id ?? null}");
+	expect(searchSource).toContain('pillClassName={cn(');
+	// Keyboard selection, scroll-into-view and combobox semantics survive:
+	// rows stay options with stable ids and data-search-index anchors.
+	expect(searchSource).toContain('role="option"');
+	expect(searchSource).toContain("aria-selected={selected}");
+	expect(searchSource).toContain("data-search-index={index}");
+	expect(searchSource).toContain("[data-search-index=\"${activeIndex}\"]");
+	// The flat listbox renders straight from the merged result items.
+	expect(searchSource).toContain("items.map((item, index) => {");
+});
