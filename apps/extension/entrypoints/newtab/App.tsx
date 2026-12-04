@@ -504,8 +504,13 @@ export default function App() {
 	);
 
 	const allCards = useSetupStore((s) => s.cards as Card[]);
-	const missingPreviewCount = useSetupStore(
-		(s) => s.cards.filter((c) => !c.thumbId).length,
+	// Icon mode shows favicons, never captured previews, so the missing-preview
+	// entry does not exist there: the count (and the menu item it gates) is
+	// computed only in card mode — this is the single dialLayout check.
+	const missingPreviewCount = useSetupStore((s) =>
+		s.settings.dialLayout === "card"
+			? s.cards.filter((c) => !c.thumbId).length
+			: 0,
 	);
 	const cards = useMemo(
 		() =>
