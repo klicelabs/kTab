@@ -79,7 +79,7 @@ test("navigating after going back truncates the forward trail", () => {
 });
 
 test("a deep-linked pane starts its own single-entry history", () => {
-	const pexels = createSettingsNavigation("pexels");
-	expect(pexels).toEqual({ entries: ["pexels"], index: 0 });
-	expect(canStepSettingsNavigation(pexels, "back")).toBe(false);
+	const search = createSettingsNavigation("search");
+	expect(search).toEqual({ entries: ["search"], index: 0 });
+	expect(canStepSettingsNavigation(search, "back")).toBe(false);
 });

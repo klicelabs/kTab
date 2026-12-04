@@ -3,7 +3,6 @@ import { SidebarProvider } from "@ktab/ui/components/sidebar";
 import { parseHTML } from "linkedom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { PexelsDetailView } from "../src/components/newtab/settings/panes/pexels-controls";
 import { WallpaperPane } from "../src/components/newtab/settings/panes/wallpaper-pane";
 import { SettingsSidebar } from "../src/components/newtab/settings/settings-sidebar";
 import { useSetupStore } from "../src/stores/setup-store";
@@ -77,7 +76,7 @@ async function mountPane(inSidebar = false) {
 					/>
 				</SidebarProvider>
 			) : (
-				<WallpaperPane onOpenPexels={() => undefined} />
+				<WallpaperPane />
 			),
 		);
 	});
@@ -176,6 +175,69 @@ test("picking a colour on the solid tile applies it live", async () => {
 	expect(background.imageId).toBeNull();
 });
 
+test("the Random tile activates Random without leaving the pane", async () => {
+	useSetupStore.getState().updateBackground({
+		type: "pexels",
+		pexelsQuery: "Spider-Man Japan",
+		pexelsFrequency: "daylight",
+	});
+	await mountPane(true);
+	const card = document.querySelector('[data-wallpaper-tile="random"]');
+	expect(card?.className).toContain("aspect-[4/3]");
+	expect(card?.querySelector("img")?.getAttribute("src")).toStartWith(
+		"https://images.pexels.com/",
+	);
+	expect(card?.querySelector("button")?.getAttribute("aria-pressed")).toBe(
+		"true",
+	);
+	expect(document.getElementById("pexels-query-input")).toBeNull();
+	expect(document.getElementById("settings-panel-title")?.textContent).toBe(
+		"Wallpaper",
+	);
+	// The Random source keeps its stored query and frequency; no detail page
+	// is opened and no theme grid or search field exists anywhere.
+	expect(document.querySelectorAll("[data-pexels-theme]")).toHaveLength(0);
+	expect(document.body.textContent).not.toContain("Pexels");
+	expect(document.body.textContent).toContain("Next photo");
+	expect(document.body.textContent).toContain("Change photo");
+
+	// Leaving Random removes the photo controls; coming back re-enables them
+	// from the tile itself, keeping the stored query and frequency.
+	useSetupStore
+		.getState()
+		.updateBackground({ type: "gradient", gradientId: "sunset" });
+	await act(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 30));
+	});
+	expect(document.body.textContent).not.toContain("Next photo");
+	expect(
+		document
+			.querySelector('[data-wallpaper-tile="random"] button')
+			?.getAttribute("aria-pressed"),
+	).toBe("false");
+	await click('[data-wallpaper-tile="random"] button');
+	expect(useSetupStore.getState().settings.background.type).toBe("pexels");
+	expect(useSetupStore.getState().settings.background.pexelsQuery).toBe(
+		"Spider-Man Japan",
+	);
+	expect(useSetupStore.getState().settings.background.pexelsFrequency).toBe(
+		"daylight",
+	);
+	expect(
+		document
+			.querySelector('[data-wallpaper-tile="random"] button')
+			?.getAttribute("aria-pressed"),
+	).toBe("true");
+});
+
+// The Random controls only make sense while Random is the active source:
+// other sources show the library alone, with no frequency or credit rows.
+test("other wallpaper sources never render the Random photo controls", async () => {
+	await mountPane();
+	expect(document.body.textContent).not.toContain("Next photo");
+	expect(document.body.textContent).not.toContain("Change photo");
+});
+
 async function click(selector: string) {
 	const element = document.querySelector(selector);
 	if (!element) throw new Error(`Missing control: ${selector}`);
@@ -188,86 +250,3 @@ async function click(selector: string) {
 		await new Promise((resolve) => setTimeout(resolve, 50));
 	});
 }
-
-test("Pexels opens from a library card and preserves custom query and frequency", async () => {
-	useSetupStore.getState().updateBackground({
-		type: "pexels",
-		pexelsQuery: "Spider-Man Japan",
-		pexelsFrequency: "daylight",
-	});
-	await mountPane(true);
-	const card = document.querySelector('[data-wallpaper-tile="pexels"]');
-	expect(card?.className).toContain("aspect-[4/3]");
-	expect(card?.querySelector("img")?.getAttribute("src")).toStartWith(
-		"https://images.pexels.com/",
-	);
-	expect(card?.querySelector("button")?.getAttribute("aria-pressed")).toBe(
-		"true",
-	);
-	expect(document.getElementById("pexels-query-input")).toBeNull();
-	expect(document.getElementById("settings-panel-title")?.textContent).toBe(
-		"Wallpaper",
-	);
-	await click('[data-wallpaper-tile="pexels"] button');
-	expect(
-		document.getElementById("pexels-query-input")?.getAttribute("value"),
-	).toBe("Spider-Man Japan");
-	expect(document.querySelectorAll("[data-pexels-theme]")).toHaveLength(7);
-	expect(document.getElementById("settings-panel-title")?.textContent).toBe(
-		"Pexels",
-	);
-	expect(document.querySelectorAll("h2")).toHaveLength(1);
-	expect(
-		document.querySelectorAll(
-			'fieldset img[src^="https://images.pexels.com/"]',
-		),
-	).toHaveLength(12);
-	// AnimatePresence may retain the outgoing library while its exit completes.
-	expect(document.querySelectorAll("h2")).toHaveLength(1);
-	expect(document.body.textContent).toContain("Next photo");
-	await click('[aria-label="Back to Wallpaper"]');
-	expect(
-		document.querySelector('[data-wallpaper-tile="solid"]'),
-	).not.toBeNull();
-	expect(document.getElementById("settings-panel-title")?.textContent).toBe(
-		"Wallpaper",
-	);
-	expect(useSetupStore.getState().settings.background.pexelsQuery).toBe(
-		"Spider-Man Japan",
-	);
-	expect(useSetupStore.getState().settings.background.pexelsFrequency).toBe(
-		"daylight",
-	);
-});
-
-test("browsing Pexels themes does not activate or replace the current wallpaper", async () => {
-	useSetupStore
-		.getState()
-		.updateBackground({ type: "wallpaper", wallpaperId: "tokyo-skyline" });
-	await mountPane(true);
-	await click('[data-wallpaper-tile="pexels"] button');
-	expect(useSetupStore.getState().settings.background.type).toBe("wallpaper");
-	expect(useSetupStore.getState().settings.background.wallpaperId).toBe(
-		"tokyo-skyline",
-	);
-	expect(
-		document.querySelectorAll('[data-pexels-theme][aria-pressed="true"]'),
-	).toHaveLength(0);
-	await click('[aria-label="Back to Wallpaper"]');
-	expect(
-		document
-			.querySelector('[data-wallpaper-tile="tokyo-skyline"] button')
-			?.getAttribute("aria-pressed"),
-	).toBe("true");
-});
-
-test("Pexels content uses the shared settings header without a duplicate title or back button", async () => {
-	const mount = document.getElementById("app");
-	if (!mount) throw new Error("test mount missing");
-	root = createRoot(mount);
-	await act(async () => {
-		root?.render(<PexelsDetailView />);
-	});
-	expect(document.querySelectorAll("h2")).toHaveLength(0);
-	expect(document.querySelector('[aria-label="Back to Wallpaper"]')).toBeNull();
-});

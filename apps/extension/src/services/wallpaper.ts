@@ -20,7 +20,10 @@ import {
 	WALLPAPER_LOCK_NAME,
 	WALLPAPER_STATE_KEY,
 } from "../lib/wallpaper-coordination";
-import { PEXELS_RANDOM_QUERY, PEXELS_THEMES } from "../lib/wallpaper-themes";
+import {
+	PEXELS_CURATED_QUERIES,
+	PEXELS_RANDOM_QUERY,
+} from "../lib/wallpaper-random";
 import { useSetupStore } from "../stores/setup-store";
 import type { BackgroundSettings, WallpaperFrequency } from "../types";
 
@@ -32,6 +35,23 @@ export function getCurrentPeriod(): DaylightPeriod {
 		: h >= 12 && h < 18
 			? "afternoon"
 			: "night";
+}
+
+/**
+ * Light qualifier appended to each curated query when the frequency follows
+ * daylight, so the pool matches the time of day. Chosen against Pexels'
+ * strongest photography vocabulary; every qualified query stays well under
+ * the 80-character proxy limit.
+ */
+const DAYLIGHT_QUALIFIERS: Record<DaylightPeriod, string> = {
+	morning: "morning light",
+	afternoon: "golden hour",
+	night: "night",
+};
+
+/** Daylight frequencies fetch the curated pool qualified by period. */
+export function daylightQuery(query: string, period: DaylightPeriod): string {
+	return `${query} ${DAYLIGHT_QUALIFIERS[period]}`;
 }
 export function shouldFetch(
 	frequency: WallpaperFrequency,
@@ -61,6 +81,8 @@ interface Queue {
 	photos: PexelsPhoto[];
 	fetchedAt: number;
 	page: number;
+	/** Daylight period the pool was fetched for; null when unqualified. */
+	period: DaylightPeriod | null;
 	noResults?: boolean;
 }
 interface Selection {
@@ -113,6 +135,12 @@ function normalizeEngine(value: unknown): EngineState {
 							.filter(isPexelsPhoto)
 							.slice(0, q.query === PEXELS_RANDOM_QUERY ? 480 : 80),
 						page: Math.max(1, Math.min(5, q.page || 1)),
+						period:
+							q.period === "morning" ||
+							q.period === "afternoon" ||
+							q.period === "night"
+								? q.period
+								: null,
 					}))
 			: [],
 		recent: Array.isArray(raw.recent)
@@ -175,8 +203,14 @@ function matching(bg: BackgroundSettings, query: string): boolean {
 	const selectedQuery = normalizePexelsQuery(bg.pexelsQuery);
 	return (
 		selectedQuery === query ||
-		(selectedQuery === PEXELS_RANDOM_QUERY &&
-			PEXELS_THEMES.some((theme) => theme.query === query))
+		(selectedQuery === PEXELS_RANDOM_QUERY && isCuratedQuery(query))
+	);
+}
+
+/** A curated query, optionally carrying its daylight qualifier. */
+function isCuratedQuery(query: string): boolean {
+	return PEXELS_CURATED_QUERIES.some(
+		(curated) => query === curated || query.startsWith(`${curated} `),
 	);
 }
 async function applySelection(selection: Selection): Promise<void> {
@@ -265,6 +299,7 @@ async function fetchSingleQueue(
 	page: number,
 	state: EngineState,
 	signal: AbortSignal,
+	period: DaylightPeriod | null = null,
 ): Promise<Queue | null> {
 	if (!pexelsProxyUrl())
 		throw new Error(
@@ -320,10 +355,11 @@ async function fetchSingleQueue(
 				photos: [],
 				fetchedAt: Date.now(),
 				page,
+				period,
 				noResults: true,
 			};
 		}
-		return { query, photos, fetchedAt: Date.now(), page };
+		return { query, photos, fetchedAt: Date.now(), page, period };
 	} catch (error) {
 		// A failed request briefly suppresses only its query, never all themes.
 		const background = useSetupStore.getState().settings.background;
@@ -348,13 +384,20 @@ async function fetchQueue(
 	page: number,
 	state: EngineState,
 	signal: AbortSignal,
+	period: DaylightPeriod | null = null,
 ): Promise<Queue | null> {
 	if (query !== PEXELS_RANDOM_QUERY)
-		return fetchSingleQueue(query, page, state, signal);
+		return fetchSingleQueue(query, page, state, signal, period);
 
+	// Daylight frequencies qualify every curated query with the current
+	// period's light; other frequencies draw from the plain pool.
+	const poolQueries =
+		period === null
+			? PEXELS_CURATED_QUERIES
+			: PEXELS_CURATED_QUERIES.map((curated) => daylightQuery(curated, period));
 	const categoryQueues = await Promise.all(
-		PEXELS_THEMES.map((theme) =>
-			fetchSingleQueue(theme.query, page, state, signal),
+		poolQueries.map((poolQuery) =>
+			fetchSingleQueue(poolQuery, page, state, signal, period),
 		),
 	);
 	const uniquePhotos = Array.from(
@@ -378,6 +421,7 @@ async function fetchQueue(
 		photos: uniquePhotos,
 		fetchedAt: Date.now(),
 		page,
+		period,
 		noResults: uniquePhotos.length === 0,
 	};
 }
@@ -490,10 +534,22 @@ export async function refreshWallpaper(force = false): Promise<void> {
 					const preparedBytes = prepared
 						? await idbGet(STORE_BG, prepared.imageId)
 						: null;
+					// Daylight frequencies fetch the pool qualified by period; a queue
+					// from another period (or an unqualified legacy queue) is stale for
+					// them, so the light follows the clock without extra refetches
+					// inside one period.
+					const daylightPeriod =
+						bg.pexelsFrequency === "daylight" ? getCurrentPeriod() : null;
 					let queue =
 						state.queues.find((q) => q.query === query) ??
 						(preparedBytes
-							? { query, photos: [], fetchedAt: Date.now(), page: 1 }
+							? {
+									query,
+									photos: [],
+									fetchedAt: Date.now(),
+									page: 1,
+									period: null,
+								}
 							: undefined);
 					if (
 						!preparedBytes &&
@@ -520,6 +576,7 @@ export async function refreshWallpaper(force = false): Promise<void> {
 						!preparedBytes &&
 						(!queue ||
 							Date.now() - queue.fetchedAt > 86_400_000 ||
+							(daylightPeriod !== null && queue.period !== daylightPeriod) ||
 							!queue.photos.length)
 					) {
 						try {
@@ -530,6 +587,7 @@ export async function refreshWallpaper(force = false): Promise<void> {
 									: ((queue?.page ?? 0) % 5) + 1,
 								state,
 								controller.signal,
+								daylightPeriod,
 							);
 							if (!isCurrent()) return;
 							if (fresh) {

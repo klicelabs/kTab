@@ -1,5 +1,5 @@
 import type { IconName } from "@ktab/ui/icons/icon";
-import type { SettingsCategoryPaneId } from "./settings-types";
+import type { SettingsPaneId } from "./settings-types";
 
 interface SettingsCategoryChrome {
 	icon: IconName;
@@ -12,7 +12,7 @@ interface SettingsCategoryChrome {
  * `SETTINGS_PANE_LABELS`, so the nav and the panel title cannot drift.
  */
 export const SETTINGS_CATEGORY_CHROME: Record<
-	SettingsCategoryPaneId,
+	SettingsPaneId,
 	SettingsCategoryChrome
 > = {
 	general: { icon: "settings", tile: "bg-neutral-500" },

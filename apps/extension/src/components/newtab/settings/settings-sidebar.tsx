@@ -23,7 +23,6 @@ import { AdvancedPane } from "./panes/advanced-pane";
 import { AppearancePane } from "./panes/appearance-pane";
 import { BookmarksPane } from "./panes/bookmarks-pane";
 import { GeneralPane } from "./panes/general-pane";
-import { PexelsDetailView } from "./panes/pexels-controls";
 import { SearchPane } from "./panes/search-pane";
 import { WallpaperPane } from "./panes/wallpaper-pane";
 import { WidgetsPane } from "./panes/widgets-pane";
@@ -648,13 +647,8 @@ export function SettingsSidebar({
 														onOpenWallpaper={() => navigateTo("wallpaper")}
 													/>
 												)}
-												{activePane === "wallpaper" && (
-													<WallpaperPane
-														onOpenPexels={() => navigateTo("pexels")}
-													/>
-												)}
+												{activePane === "wallpaper" && <WallpaperPane />}
 												{activePane === "widgets" && <WidgetsPane />}
-												{activePane === "pexels" && <PexelsDetailView />}
 												{activePane === "search" && <SearchPane />}
 												{activePane === "bookmarks" && (
 													<BookmarksPane initialAction={initialAction} />

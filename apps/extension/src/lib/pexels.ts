@@ -1,4 +1,5 @@
-export const PEXELS_DEFAULT_QUERY = "cinematic nature landscape 4k";
+/** Empty or missing queries fall back to the Random pool. */
+export const PEXELS_DEFAULT_QUERY = "random";
 export const PEXELS_MAX_QUERY_LENGTH = 80;
 // Production still points at the Worker deployed under its original name; the
 // local config in apps/pexels-worker is already `ktab-pexels`, so this URL only

@@ -3,20 +3,15 @@ export type SettingsPaneId =
 	| "appearance"
 	| "wallpaper"
 	| "widgets"
-	| "pexels"
 	| "search"
 	| "bookmarks"
 	| "advanced";
-
-/** Panes that own a permanent category in the Settings sidebar. */
-export type SettingsCategoryPaneId = Exclude<SettingsPaneId, "pexels">;
 
 export const SETTINGS_PANE_LABELS: Record<SettingsPaneId, string> = {
 	general: "General",
 	appearance: "Appearance",
 	wallpaper: "Wallpaper",
 	widgets: "Widgets",
-	pexels: "Pexels",
 	search: "Search",
 	bookmarks: "Bookmarks",
 	advanced: "Advanced",
@@ -24,12 +19,12 @@ export const SETTINGS_PANE_LABELS: Record<SettingsPaneId, string> = {
 
 /**
  * The sidebar is one list split into quiet groups by spacing, mirroring the
- * macOS System Settings sidebar. `pexels` is a detail page reached from
- * Wallpaper, so it never gets its own category.
+ * macOS System Settings sidebar. Every pane owns a permanent category; the
+ * Random photo controls live inside the Wallpaper pane.
  */
 export interface SettingsPaneGroup {
 	id: "home" | "content" | "system";
-	panes: readonly SettingsCategoryPaneId[];
+	panes: readonly SettingsPaneId[];
 }
 
 export const SETTINGS_PANE_GROUPS: readonly SettingsPaneGroup[] = [
@@ -38,7 +33,7 @@ export const SETTINGS_PANE_GROUPS: readonly SettingsPaneGroup[] = [
 	{ id: "system", panes: ["advanced"] },
 ];
 
-export const SETTINGS_DEFAULT_PANE: SettingsCategoryPaneId = "general";
+export const SETTINGS_DEFAULT_PANE: SettingsPaneId = "general";
 
 /**
  * One settings history for the whole panel. The split Back/Forward pill and

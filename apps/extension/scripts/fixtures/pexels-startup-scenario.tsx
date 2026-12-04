@@ -21,8 +21,8 @@ mock.module("../../src/services/wallpaper", () => ({
 const { BackgroundLayer } = await import(
 	"../../src/components/newtab/background-layer"
 );
-const { PexelsDetailView } = await import(
-	"../../src/components/newtab/settings/panes/pexels-controls"
+const { RandomControls } = await import(
+	"../../src/components/newtab/settings/panes/random-controls"
 );
 const { AppearanceProvider } = await import(
 	"../../src/components/newtab/appearance-provider"
@@ -57,7 +57,7 @@ Object.assign(globalThis, {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 useSetupStore.getState().updateBackground({
 	type: "pexels",
-	pexelsQuery: "beach ocean landscape",
+	pexelsQuery: "coastline",
 	pexelsImageId: "old",
 	pexelsFrequency: "per-tab",
 });
@@ -129,21 +129,23 @@ assert.ok(
 	creditClass().includes("face-"),
 	"Flat uses the shared opaque surface",
 );
-await act(async () => root.render(<PexelsDetailView />));
+await act(async () => root.render(<RandomControls />));
 assert.ok(!document.body.textContent?.includes("Framing"));
 assert.ok(!document.body.textContent?.includes("Dim wallpaper"));
 assert.ok(!document.body.textContent?.includes("Photos from Pexels"));
 const before = refreshes;
 await act(async () => {
-	const form = document.querySelector("form");
-	assert.ok(form);
-	form.dispatchEvent(
-		new window.Event("submit", { bubbles: true, cancelable: true }),
+	const next = [
+		...document.querySelectorAll("button"),
+	].find((button) => button.textContent?.includes("Next photo"));
+	assert.ok(next, "Next photo action missing");
+	next.dispatchEvent(
+		new window.Event("click", { bubbles: true, cancelable: true }),
 	);
 });
 assert.equal(
 	refreshes,
 	before + 1,
-	"submitting the same query retries instead of silently doing nothing",
+	"requesting the next photo retries instead of silently doing nothing",
 );
 await act(async () => root.unmount());

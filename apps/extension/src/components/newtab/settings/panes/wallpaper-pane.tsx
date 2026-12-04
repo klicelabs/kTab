@@ -25,7 +25,7 @@ import {
 } from "../../../../lib/constants";
 import { flushPersist } from "../../../../lib/storage";
 import { cn } from "../../../../lib/utils";
-import { PEXELS_LIBRARY_PREVIEW } from "../../../../lib/wallpaper-themes";
+import { PEXELS_LIBRARY_PREVIEW } from "../../../../lib/wallpaper-random";
 import { useImageStore } from "../../../../stores/image-store";
 import { useSetupStore } from "../../../../stores/setup-store";
 import type { CustomWallpaper, Settings } from "../../../../types";
@@ -38,6 +38,7 @@ import {
 	SETTINGS_PAGE,
 	SETTINGS_RADIUS,
 } from "../shared/settings-tokens";
+import { RandomControls } from "./random-controls";
 
 type WallpaperLibraryItem =
 	| { kind: "wallpaper"; id: string; label: string; thumb: string }
@@ -426,12 +427,12 @@ function WallpaperTile({
 	);
 }
 
-function PexelsSourceTile({
+function RandomSourceTile({
 	selected,
-	onOpen,
+	onActivate,
 }: {
 	selected: boolean;
-	onOpen: () => void;
+	onActivate: () => void;
 }): ReactNode {
 	const [failed, setFailed] = useState(false);
 	return (
@@ -440,14 +441,14 @@ function PexelsSourceTile({
 				WALLPAPER_TILE,
 				selected ? TILE_SELECTED : "hover:brightness-105",
 			)}
-			data-wallpaper-tile="pexels"
+			data-wallpaper-tile="random"
 		>
 			<button
 				type="button"
-				onClick={onOpen}
-				aria-label={
-					selected ? "Pexels photography (active)" : "Choose Pexels photography"
-				}
+				onClick={() => {
+					if (!selected) onActivate();
+				}}
+				aria-label={selected ? "Random photos (active)" : "Use Random photos"}
 				aria-pressed={selected}
 				className={cn(
 					"absolute inset-0 flex flex-col justify-end text-left focus-visible:outline-none",
@@ -474,7 +475,7 @@ function PexelsSourceTile({
 			<div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
 			<span className="pointer-events-none relative z-10 flex items-center gap-1.5 truncate px-2.5 pb-2 font-medium text-[11px] text-white/95 drop-shadow-xs">
 				<Icon name="camera" size={11} aria-hidden="true" />
-				Pexels
+				Random
 			</span>
 			{selected ? (
 				<span className="pointer-events-none absolute top-2 right-2 z-10 flex size-5 items-center justify-center rounded-full bg-[var(--ktab-accent)] text-[var(--ktab-accent-foreground)] shadow-sm">
@@ -485,7 +486,7 @@ function PexelsSourceTile({
 	);
 }
 
-export function WallpaperPane({ onOpenPexels }: { onOpenPexels: () => void }) {
+export function WallpaperPane(): ReactNode {
 	const { resolvedDark } = useAppearance();
 	const bg = useSetupStore((state) => state.settings.background);
 	const updateBackground = useSetupStore((state) => state.updateBackground);
@@ -765,10 +766,24 @@ export function WallpaperPane({ onOpenPexels }: { onOpenPexels: () => void }) {
 		bg.type === "image" &&
 		bg.imageId === customWallpaper.id;
 	const customTileHasPencil = customWallpaper !== null && !pending;
-	const pexelsSelected = bg.type === "pexels";
+	const randomSelected = bg.type === "pexels";
+
+	/** Activating Random switches the source; the background layer picks the
+	 * photo up from the change (its fetch key covers query and frequency). */
+	function handleActivateRandom() {
+		if (pending) clearPending();
+		updateBackground({
+			type: "pexels",
+			wallpaperId: null,
+			gradientId: null,
+			imageId: null,
+		} as Partial<Settings["background"]>);
+	}
 
 	return (
 		<div className={SETTINGS_PAGE} data-settings-wallpaper-page="true">
+			{randomSelected ? <RandomControls /> : null}
+
 			<SettingsGroup title="Wallpaper library">
 				<SectionCard>
 					<div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] gap-2.5">
@@ -930,7 +945,10 @@ export function WallpaperPane({ onOpenPexels }: { onOpenPexels: () => void }) {
 							) : null}
 						</div>
 
-						<PexelsSourceTile selected={pexelsSelected} onOpen={onOpenPexels} />
+						<RandomSourceTile
+							selected={randomSelected}
+							onActivate={handleActivateRandom}
+						/>
 
 						{libraryItems.map((item) => (
 							<WallpaperTile

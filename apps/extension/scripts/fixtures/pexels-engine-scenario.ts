@@ -2,6 +2,7 @@ import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { DEFAULT_BACKGROUND } from "../../src/lib/constants";
+import { PEXELS_CURATED_QUERIES } from "../../src/lib/wallpaper-random";
 import type { BackgroundSettings } from "../../src/types";
 
 process.env.VITE_PEXELS_PROXY_URL = "https://proxy.example/api/pexels";
@@ -13,6 +14,7 @@ const settings: { background: BackgroundSettings } = {
 	background: {
 		...DEFAULT_BACKGROUND,
 		type: "pexels" as const,
+		pexelsQuery: "japan",
 		pexelsFrequency: "per-tab" as "per-tab" | "hourly",
 	},
 };
@@ -132,6 +134,8 @@ const photo = (id: number) => ({
 });
 let requests = 0;
 let downloads = 0;
+/** Every query string sent to the proxy, in order. */
+const apiQueries: string[] = [];
 let failImage = false;
 let failProxy = false;
 const quotaQueries = new Set(["quota"]);
@@ -139,6 +143,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 	if (String(input).includes("proxy.example")) {
 		requests++;
 		const { query } = JSON.parse(String(init?.body));
+		apiQueries.push(query);
 		if (failProxy) throw new TypeError("proxy connection failed");
 		if (query === "transport") throw new TypeError("network offline");
 		if (query === "empty") return Response.json({ photos: [] });
@@ -395,3 +400,56 @@ assert.equal(
 	}),
 	false,
 );
+
+// ── Random pool: only curated 8k queries, qualified by daylight period ──
+const realGetHours = Date.prototype.getHours;
+let hourOfDay = 7;
+Date.prototype.getHours = function getFixtureHours() {
+	return hourOfDay;
+};
+const restoreHours = () => {
+	Date.prototype.getHours = realGetHours;
+};
+
+settings.background.pexelsQuery = "random";
+secondTab.settings.background.pexelsQuery = "random";
+settings.background.pexelsFrequency = "daily";
+secondTab.settings.background.pexelsFrequency = "daily";
+const beforeRandom = requests;
+await engine.refreshWallpaper(true);
+const randomQueries = apiQueries.slice(beforeRandom);
+assert.equal(randomQueries.length, PEXELS_CURATED_QUERIES.length);
+for (const curated of PEXELS_CURATED_QUERIES)
+	assert.ok(randomQueries.includes(curated), `missing curated query: ${curated}`);
+
+// Daylight qualifies each curated query with the current period's light.
+settings.background.pexelsFrequency = "daylight";
+secondTab.settings.background.pexelsFrequency = "daylight";
+const beforeDaylight = requests;
+await engine.refreshWallpaper(true);
+const daylightQueries = apiQueries.slice(beforeDaylight);
+assert.equal(daylightQueries.length, PEXELS_CURATED_QUERIES.length);
+for (const curated of PEXELS_CURATED_QUERIES)
+	assert.ok(
+		daylightQueries.includes(`${curated} morning light`),
+		`missing morning query: ${curated}`,
+	);
+
+// Inside one period the cached pool is reused — no extra API calls per open.
+await engine.refreshWallpaper(true);
+assert.equal(requests, beforeDaylight + PEXELS_CURATED_QUERIES.length);
+
+// A period change refetches the pool with the new light qualifier only once.
+hourOfDay = 22;
+await engine.refreshWallpaper();
+const nightQueries = apiQueries.slice(
+	beforeDaylight + PEXELS_CURATED_QUERIES.length,
+);
+assert.equal(nightQueries.length, PEXELS_CURATED_QUERIES.length);
+for (const curated of PEXELS_CURATED_QUERIES)
+	assert.ok(
+		nightQueries.includes(`${curated} night`),
+		`missing night query: ${curated}`,
+	);
+assert.equal(requests, beforeDaylight + PEXELS_CURATED_QUERIES.length * 2);
+restoreHours();

@@ -1,7 +1,6 @@
 import {
 	SETTINGS_PANE_GROUPS,
 	SETTINGS_PANE_LABELS,
-	type SettingsCategoryPaneId,
 	type SettingsPaneGroup,
 	type SettingsPaneId,
 } from "./settings-types";
@@ -156,8 +155,13 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
 	},
 	{
 		pane: "wallpaper",
-		label: "Pexels",
-		keywords: "photos stock online themes",
+		label: "Random",
+		keywords: "photos online photography stock",
+	},
+	{
+		pane: "wallpaper",
+		label: "Change photo",
+		keywords: "frequency refresh every new tab hourly daily daylight",
 	},
 	{
 		pane: "wallpaper",
@@ -168,23 +172,6 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
 		pane: "wallpaper",
 		label: "Solid colour",
 		keywords: "color background picker",
-	},
-
-	// Pexels detail
-	{
-		pane: "pexels",
-		label: "Search Pexels photos",
-		keywords: "query theme photo",
-	},
-	{
-		pane: "pexels",
-		label: "Themes",
-		keywords: "nature city space ocean photo",
-	},
-	{
-		pane: "pexels",
-		label: "Change photo",
-		keywords: "frequency refresh every new tab hourly daily daylight",
 	},
 
 	// Search
@@ -320,7 +307,7 @@ export function filterSettingsPaneGroups(
 		.map((group) => ({
 			...group,
 			panes: group.panes.filter(
-				(pane: SettingsCategoryPaneId) =>
+				(pane: SettingsPaneId) =>
 					hitPanes.has(pane) || matches(SETTINGS_PANE_LABELS[pane], tokens),
 			),
 		}))

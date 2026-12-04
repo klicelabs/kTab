@@ -3,11 +3,11 @@ import { DEFAULT_SETUP } from "../src/lib/constants";
 import { mergeConcurrentSetup } from "../src/lib/merge-external-setup";
 import { normalizeState } from "../src/lib/storage";
 
-test("legacy default query migrates to Nature without changing the selected background source", () => {
+test("legacy default query migrates to Random without changing the selected background source", () => {
 	const setup = structuredClone(DEFAULT_SETUP);
 	setup.settings.background.pexelsQuery = "curated wallpaper";
 	const bg = normalizeState(setup).settings.background;
-	expect(bg.pexelsQuery).toBe("cinematic nature landscape 4k");
+	expect(bg.pexelsQuery).toBe("random");
 	expect(bg.type).toBe(setup.settings.background.type);
 	expect(bg.wallpaperId).toBe(setup.settings.background.wallpaperId);
 	expect(bg.pexelsPosition).toBe("center");

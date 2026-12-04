@@ -38,6 +38,7 @@ import { buildItemOrder, repairItemOrder } from "./item-order";
 import { PEXELS_MAX_QUERY_LENGTH } from "./pexels";
 import { writeSetupSnapshot } from "./setup-snapshot";
 import { isAbsoluteHttpUrl } from "./url";
+import { PEXELS_RANDOM_QUERY } from "./wallpaper-random";
 import { writeWallpaperSnapshot } from "./wallpaper-snapshot";
 import { normalizeWidgetOrder } from "./widget-order";
 
@@ -617,6 +618,23 @@ export async function cleanupLegacyCustomWallpaperImages(
 	);
 }
 
+/**
+ * Theme queries retired with the Random consolidation: the theme grid no
+ * longer exists, so any stored value from that era rejoining the curated
+ * Random pool is the only way it keeps resolving.
+ */
+const LEGACY_THEME_QUERIES = new Set([
+	"curated wallpaper",
+	"cinematic nature landscape 4k",
+	"mountain landscape cinematic 4k",
+	"beach ocean landscape 4k",
+	"planet earth from space 4k",
+	"cinematic city 4k",
+	"cinematic city skyline architecture 4k",
+	"minimalist landscape 4k",
+	"minimalist landscape clean composition 4k",
+]);
+
 function normalizeBackground(
 	rawValue: unknown,
 	defaults: BackgroundSettings,
@@ -651,12 +669,9 @@ function normalizeBackground(
 			: null);
 	const savedPexelsQuery =
 		typeof raw.pexelsQuery === "string" ? raw.pexelsQuery : "";
-	const migratedPexelsQuery =
-		savedPexelsQuery === "cinematic city skyline architecture 4k"
-			? "cinematic city 4k"
-			: savedPexelsQuery === "minimalist landscape clean composition 4k"
-				? "minimalist landscape 4k"
-				: savedPexelsQuery;
+	const migratedPexelsQuery = LEGACY_THEME_QUERIES.has(savedPexelsQuery.trim())
+		? PEXELS_RANDOM_QUERY
+		: savedPexelsQuery;
 	const normalizedWallpaperId =
 		rawType === "wallpaper" &&
 		effectiveType === "wallpaper" &&
@@ -702,7 +717,7 @@ function normalizeBackground(
 		brightness: finiteOrDefault(raw.brightness, defaults.brightness, 40, 140),
 		opacity: finiteOrDefault(raw.opacity, defaults.opacity, 20, 100),
 		pexelsQuery:
-			migratedPexelsQuery.trim() && migratedPexelsQuery !== "curated wallpaper"
+			migratedPexelsQuery.trim()
 				? migratedPexelsQuery.slice(0, PEXELS_MAX_QUERY_LENGTH)
 				: defaults.pexelsQuery,
 		pexelsFrequency: frequency,
