@@ -1,0 +1,73 @@
+import type { TargetBrowser, UserManifest } from "wxt";
+
+/**
+ * WXT emits entrypoints/newtab/index.html as newtab.html and writes
+ * chrome_url_overrides.newtab from it. Firefox needs the same page declared as
+ * the homepage override to offer kTab under Settings → Home → "New windows":
+ *
+ * - chrome_url_overrides.newtab only feeds Firefox's "New tabs" dropdown.
+ * - chrome_settings_overrides.homepage feeds its "New windows" dropdown and is
+ *   applied automatically on install, so the most recently installed
+ *   homepage-overriding extension wins.
+ *
+ * Chromium builds get neither key: MV3 dropped homepage overrides there, new
+ * windows already open the overridden new tab page, and the key would add an
+ * install prompt.
+ */
+const FIREFOX_HOMEPAGE = "newtab.html";
+
+/** Builds the manifest for the browser passed to WXT (`-b` / `--browser`). */
+export function createManifest({
+	browser,
+}: {
+	browser: TargetBrowser;
+}): UserManifest {
+	const manifest: UserManifest = {
+		name: "kTab",
+		// Firefox MV3 requires an explicit extension ID.
+		browser_specific_settings: {
+			gecko: {
+				id: "{a1e9c3d2-5b74-4f08-9d26-3c8f70b41e55}",
+				data_collection_permissions: { required: ["none"] },
+			},
+		},
+		version: "1.3.5",
+		default_locale: "en",
+		description: "A minimal, high-performance new tab extension & speed dial.",
+		permissions: [
+			"storage",
+			"activeTab",
+			"tabs",
+			"scripting",
+			"contextMenus",
+			"bookmarks",
+			// Auto-capturing thumbnails for saved-but-thumbless bookmarks needs
+			// to know when a relevant site finishes loading. The
+			// webNavigation.onCompleted url filter wakes the worker for exactly
+			// the http(s) top-frame loads that can match a card.
+			"webNavigation",
+		],
+		// Install-time host permissions for the pages the dashboard reads
+		// (webNavigation events, tab URLs). Capturing requires the literal
+		// "<all_urls>" pattern (see src/lib/thumbnail-permission.ts), which is
+		// declared optional and granted once through the Settings pane's
+		// "Allow access" consent flow — keeping the install warning narrow.
+		host_permissions: ["http://*/*", "https://*/*"],
+		optional_host_permissions: ["<all_urls>"],
+		commands: {
+			"add-current-page": {
+				// Ctrl+Shift+D is Chrome's native "Bookmark all tabs" — it used
+				// to fire both actions. Alt+Shift+D is unclaimed in Chromium
+				// and Firefox defaults.
+				suggested_key: { default: "Alt+Shift+D", mac: "Command+Shift+D" },
+				description: "Save current page to kTab",
+			},
+		},
+	};
+
+	if (browser === "firefox") {
+		manifest.chrome_settings_overrides = { homepage: FIREFOX_HOMEPAGE };
+	}
+
+	return manifest;
+}
