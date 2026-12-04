@@ -20,13 +20,12 @@ import { useAppearance } from "./appearance-provider";
 
 interface PageContextMenuProps {
 	children: ReactNode;
-	onOpenBackgroundSettings: () => void;
 	onOpenShortcutSettings: () => void;
 	onAddQuickLink: () => void;
 	onAddFolder?: () => void;
 	onSelectAll?: () => void;
 	onOpenHistory?: () => void;
-	onOpenGeneralSettings?: () => void;
+	onOpenGeneralSettings: () => void;
 	onEnterRestMode?: () => void;
 	/** Library-wide thumbless count; the entry hides when 0. */
 	missingPreviewCount?: number;
@@ -36,7 +35,6 @@ interface PageContextMenuProps {
 
 export function PageContextMenu({
 	children,
-	onOpenBackgroundSettings,
 	onAddQuickLink,
 	onAddFolder,
 	onSelectAll,
@@ -167,14 +165,7 @@ export function PageContextMenu({
 
 				<ContextMenuItem
 					className={itemClassName}
-					onSelect={onOpenBackgroundSettings}
-				>
-					<Icon name="settings" size={14} />
-					Edit background
-				</ContextMenuItem>
-				<ContextMenuItem
-					className={itemClassName}
-					onSelect={onOpenGeneralSettings ?? onOpenBackgroundSettings}
+					onSelect={onOpenGeneralSettings}
 				>
 					<Icon name="settings" size={14} />
 					Settings

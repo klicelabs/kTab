@@ -1193,7 +1193,6 @@ export default function App() {
 	return (
 		<AppearanceProvider>
 			<PageContextMenu
-				onOpenBackgroundSettings={() => handleOpenSettings("appearance")}
 				onOpenShortcutSettings={() => handleOpenSettings("bookmarks")}
 				onAddQuickLink={() =>
 					handleOpenSettings("bookmarks", { type: "add-link" })
