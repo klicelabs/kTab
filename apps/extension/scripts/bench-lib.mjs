@@ -74,7 +74,6 @@ export function buildSeed({ cardsPerFolder = 12, folders = 3 } = {}) {
 					color: "#7c9cc4",
 					gradientId: null,
 					imageId: null,
-					wallpaperId: null,
 					customWallpaper: null,
 					blur: 0,
 					brightness: 100,

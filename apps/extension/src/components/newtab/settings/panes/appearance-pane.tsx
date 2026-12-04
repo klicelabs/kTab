@@ -4,7 +4,6 @@ import { ACCENT_OPTIONS } from "../../../../lib/accent";
 import {
 	cleanSurfaceCss,
 	GRADIENTS,
-	WALLPAPERS,
 } from "../../../../lib/constants";
 import { clampGlassIntensity } from "@ktab/ui/product/glass";
 import { cn } from "../../../../lib/utils";
@@ -107,10 +106,6 @@ function CurrentWallpaperPreview({
 		};
 	}, [activeImageId, getBackgroundImage]);
 
-	const wallpaper =
-		background.type === "wallpaper"
-			? WALLPAPERS.find((item) => item.id === background.wallpaperId)
-			: undefined;
 	const gradient =
 		background.type === "gradient"
 			? GRADIENTS.find((item) => item.id === background.gradientId)
@@ -120,15 +115,6 @@ function CurrentWallpaperPreview({
 		return (
 			<img
 				src={imageUrl}
-				alt=""
-				className={cn("size-full object-cover", className)}
-			/>
-		);
-	}
-	if (wallpaper) {
-		return (
-			<img
-				src={wallpaper.thumb}
 				alt=""
 				className={cn("size-full object-cover", className)}
 			/>
@@ -166,10 +152,7 @@ function getCurrentWallpaperLabel(background: Settings["background"]): string {
 			: "Uploaded wallpaper";
 	}
 	if (background.type === "pexels") return "Dynamic photography";
-	return (
-		WALLPAPERS.find((item) => item.id === background.wallpaperId)?.label ??
-		"Wallpaper"
-	);
+	return "Wallpaper";
 }
 
 export function AppearancePane({ onOpenWallpaper }: AppearancePaneProps) {

@@ -1,5 +1,6 @@
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
+import { PEXELS_CURATED_QUERIES } from "../../src/lib/wallpaper-random";
 
 process.env.VITE_PEXELS_PROXY_URL = "https://proxy.example/api/pexels";
 const images = new Map<string, string>([["uploaded-photo", "private image"]]);
@@ -204,8 +205,26 @@ assert.equal(
 	0,
 	"reset removes all image bytes without in-flight resurrection",
 );
-assert.notEqual(useSetupStore.getState().settings.background.type, "pexels");
+// Reset restores the factory default, which is Random photography with no
+// cached photo — the engine state and image bytes stay gone.
+assert.equal(useSetupStore.getState().settings.background.type, "pexels");
+assert.equal(useSetupStore.getState().settings.background.pexelsImageId, null);
+assert.equal(
+	useSetupStore.getState().settings.background.pexelsQuery,
+	"random",
+);
 assert.equal(JSON.stringify(values).includes("private search"), false);
+// The post-reset default source is Random: the refresh starts from a clean
+// engine and requeries the whole curated pool (one call per query), and the
+// private search never reappears.
 await engine.refreshWallpaper();
-assert.equal(apiCalls, 1);
-assert.equal(values["ktab-pexels-v1"], undefined);
+assert.equal(apiCalls, 1 + PEXELS_CURATED_QUERIES.length);
+const engineAfter = JSON.parse(
+	JSON.stringify(values["ktab-pexels-v1"]),
+) as { current: { query: string } | null };
+assert.equal(engineAfter.current?.query, "random");
+assert.equal(
+	JSON.stringify(values).includes("private search"),
+	false,
+	"the private search never returns after reset",
+);

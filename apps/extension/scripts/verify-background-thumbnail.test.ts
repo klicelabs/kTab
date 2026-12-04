@@ -77,7 +77,6 @@ function createSetup(): Setup {
 				color: "#000000",
 				gradientId: null,
 				imageId: null,
-				wallpaperId: null,
 				customWallpaper: null,
 				blur: 0,
 				brightness: 100,

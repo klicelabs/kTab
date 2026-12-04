@@ -1,11 +1,5 @@
 import type { BackgroundSettings, WallpaperFrequency } from "../types";
-import {
-	cleanSurfaceCss,
-	DEFAULT_BACKGROUND,
-	GRADIENTS,
-	WALLPAPERS,
-} from "./constants";
-import { cssUrl } from "./utils";
+import { cleanSurfaceCss, DEFAULT_BACKGROUND, GRADIENTS } from "./constants";
 
 /**
  * Read-fast localStorage mirror of the wallpaper choice.
@@ -28,7 +22,6 @@ export type PexelsPosition = NonNullable<
 >;
 
 export type WallpaperSnapshot =
-	| { type: "bundled"; id: string }
 	| { type: "custom"; id: string }
 	| { type: "solid"; color: string }
 	| { type: "none" }
@@ -88,13 +81,6 @@ export function snapshotFromBackground(bg: unknown): WallpaperSnapshot | null {
 	if (!bg || typeof bg !== "object") return null;
 	const b = bg as Partial<BackgroundSettings>;
 	if (b.type === "none") return { type: "none" };
-	if (
-		b.type === "wallpaper" &&
-		typeof b.wallpaperId === "string" &&
-		WALLPAPERS.some((w) => w.id === b.wallpaperId)
-	) {
-		return { type: "bundled", id: b.wallpaperId };
-	}
 	if (
 		b.type === "gradient" &&
 		typeof b.gradientId === "string" &&
@@ -160,7 +146,7 @@ export function writeWallpaperSnapshot(bg: unknown): void {
 function isSnapshot(value: unknown): value is WallpaperSnapshot {
 	if (!value || typeof value !== "object") return false;
 	const v = value as Record<string, unknown>;
-	if (v.type === "bundled" || v.type === "custom" || v.type === "gradient") {
+	if (v.type === "custom" || v.type === "gradient") {
 		return typeof v.id === "string" && v.id.length > 0;
 	}
 	if (v.type === "solid") {
@@ -207,10 +193,6 @@ export function snapshotToCss(snap: WallpaperSnapshot): string | null {
 	if (snap.type === "gradient") {
 		return GRADIENTS.find((g) => g.id === snap.id)?.css ?? null;
 	}
-	if (snap.type === "bundled") {
-		const w = WALLPAPERS.find((x) => x.id === snap.id);
-		return w ? `${cssUrl(w.src)} center / cover no-repeat` : null;
-	}
 	return null;
 }
 
@@ -227,25 +209,16 @@ export function snapshotToBackgroundPatch(
 			return { type: "none" };
 		case "solid":
 			return { type: "solid", color: snap.color };
-		case "bundled":
-			return {
-				type: "wallpaper",
-				wallpaperId: snap.id,
-				imageId: null,
-				gradientId: null,
-			};
 		case "custom":
 			return {
 				type: "image",
 				imageId: snap.id,
-				wallpaperId: null,
 				gradientId: null,
 			};
 		case "gradient":
 			return {
 				type: "gradient",
 				gradientId: snap.id,
-				wallpaperId: null,
 				imageId: null,
 			};
 		case "pexels":
@@ -256,7 +229,6 @@ export function snapshotToBackgroundPatch(
 				pexelsQuery: snap.query || DEFAULT_BACKGROUND.pexelsQuery,
 				pexelsFrequency: snap.frequency,
 				pexelsLastFetched: snap.lastFetched,
-				wallpaperId: null,
 				imageId: null,
 				gradientId: null,
 			};

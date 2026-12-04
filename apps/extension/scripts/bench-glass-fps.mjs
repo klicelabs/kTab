@@ -75,7 +75,6 @@ function buildFpsSeed() {
 					color: "#7c9cc4",
 					gradientId: null,
 					imageId: null,
-					wallpaperId: null,
 					customWallpaper: null,
 					blur: 0,
 					brightness: 100,

@@ -3,7 +3,6 @@ import {
 	cleanSurfaceCss,
 	DEFAULT_BACKGROUND,
 	GRADIENTS,
-	WALLPAPERS,
 } from "../../lib/constants";
 import { glassForeground } from "@ktab/ui/product/glass";
 import { cn, cssUrl } from "../../lib/utils";
@@ -26,10 +25,6 @@ function getInitialBackgroundCss(dark: boolean): string {
 	try {
 		const bg = useSetupStore.getState().settings.background;
 		if (bg.type === "none") return cleanSurfaceCss(dark);
-		if (bg.type === "wallpaper" && bg.wallpaperId) {
-			const wallpaper = WALLPAPERS.find((w) => w.id === bg.wallpaperId);
-			if (wallpaper) return `${cssUrl(wallpaper.src)} center / cover no-repeat`;
-		}
 		if (bg.type === "gradient" && bg.gradientId) {
 			const g = GRADIENTS.find((x) => x.id === bg.gradientId);
 			if (g) return g.css;
@@ -61,7 +56,6 @@ export function BackgroundLayer({
 	const { isLiquid, resolvedDark } = useAppearance();
 	const type = useSetupStore((s) => s.settings.background.type);
 	const imageId = useSetupStore((s) => s.settings.background.imageId);
-	const wallpaperId = useSetupStore((s) => s.settings.background.wallpaperId);
 	const gradientId = useSetupStore((s) => s.settings.background.gradientId);
 	const color = useSetupStore((s) => s.settings.background.color);
 	const pexelsImageId = useSetupStore(
@@ -145,16 +139,6 @@ export function BackgroundLayer({
 			return null;
 		},
 		[getBackgroundImage],
-	);
-
-	const resolvePackagedWallpaper = useCallback(
-		(wpId: string): string | null => {
-			const wallpaper = WALLPAPERS.find((item) => item.id === wpId);
-			return wallpaper
-				? `${cssUrl(wallpaper.src)} center / cover no-repeat`
-				: null;
-		},
-		[],
 	);
 
 	const applyImage = useCallback(
@@ -252,25 +236,6 @@ export function BackgroundLayer({
 				return;
 			}
 
-			if (type === "wallpaper" && wallpaperId) {
-				lastFetchedKeyRef.current = "";
-				const css = resolvePackagedWallpaper(wallpaperId);
-				// The seeded first render (and the prehydrate shim) already show
-				// this wallpaper: no second decode on every new tab.
-				if (css && currentCssRef.current === css) {
-					setDisplayedPhoto(null);
-					return;
-				}
-				const wallpaper = WALLPAPERS.find((w) => w.id === wallpaperId);
-				if (wallpaper) {
-					if (!(await decodeWallpaper(wallpaper.src))) return;
-				}
-				if (!isCurrent()) return;
-				commitBackground(css || fallback);
-				setDisplayedPhoto(null);
-				return;
-			}
-
 			if (type === "gradient" && gradientId) {
 				lastFetchedKeyRef.current = "";
 				const g = GRADIENTS.find((x) => x.id === gradientId) || GRADIENTS[0];
@@ -308,14 +273,12 @@ export function BackgroundLayer({
 		pexelsQuery,
 		pexelsFrequency,
 		imageId,
-		wallpaperId,
 		gradientId,
 		color,
 		cleanSurface,
 		previewBackgroundImage,
 		applyImage,
 		resolveImage,
-		resolvePackagedWallpaper,
 		resolvePreview,
 	]);
 

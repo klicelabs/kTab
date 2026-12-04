@@ -61,82 +61,6 @@ export const GRADIENTS: GradientDef[] = [
 	},
 ];
 
-export interface WallpaperDef {
-	id: string;
-	label: string;
-	src: string;
-	thumb: string;
-}
-
-export const WALLPAPERS: WallpaperDef[] = [
-	{
-		id: "alpine-lake-sunbeams",
-		label: "Alpine Lake Sunbeams",
-		src: "/wallpapers/alpine-lake-sunbeams.avif",
-		thumb: "/wallpapers/thumbs/alpine-lake-sunbeams.avif",
-	},
-	{
-		id: "matterhorn-at-dusk",
-		label: "Matterhorn at Dusk",
-		src: "/wallpapers/matterhorn-at-dusk.avif",
-		thumb: "/wallpapers/thumbs/matterhorn-at-dusk.avif",
-	},
-	{
-		id: "purple-mountain-summit",
-		label: "Purple Mountain Summit",
-		src: "/wallpapers/purple-mountain-summit.avif",
-		thumb: "/wallpapers/thumbs/purple-mountain-summit.avif",
-	},
-	{
-		id: "tokyo-skyline",
-		label: "Tokyo Skyline",
-		src: "/wallpapers/tokyo-skyline.avif",
-		thumb: "/wallpapers/thumbs/tokyo-skyline.avif",
-	},
-	{
-		id: "blue-moon-mountains",
-		label: "Blue Moon Mountains",
-		src: "/wallpapers/blue-moon-mountains.avif",
-		thumb: "/wallpapers/thumbs/blue-moon-mountains.avif",
-	},
-	{
-		id: "red-sun-water",
-		label: "Red Sun Water",
-		src: "/wallpapers/red-sun-water.avif",
-		thumb: "/wallpapers/thumbs/red-sun-water.avif",
-	},
-	{
-		id: "turquoise-alpine-lake",
-		label: "Turquoise Alpine Lake",
-		src: "/wallpapers/turquoise-alpine-lake.avif",
-		thumb: "/wallpapers/thumbs/turquoise-alpine-lake.avif",
-	},
-	{
-		id: "mountain-lake",
-		label: "Mountain Lake",
-		src: "/wallpapers/mountain-lake.avif",
-		thumb: "/wallpapers/thumbs/mountain-lake.avif",
-	},
-	{
-		id: "starry-night-sky",
-		label: "Starry Night Sky",
-		src: "/wallpapers/starry-night-sky.avif",
-		thumb: "/wallpapers/thumbs/starry-night-sky.avif",
-	},
-	{
-		id: "violet-curves",
-		label: "Violet Curves",
-		src: "/wallpapers/violet-curves.avif",
-		thumb: "/wallpapers/thumbs/violet-curves.avif",
-	},
-	{
-		id: "bonsai-rock-milky-way",
-		label: "Bonsai Rock Milky Way",
-		src: "/wallpapers/bonsai-rock-milky-way.avif",
-		thumb: "/wallpapers/thumbs/bonsai-rock-milky-way.avif",
-	},
-];
-
 /**
  * Grid tile widths per size. Heights are DERIVED from CARD_ASPECT_RATIO —
  * these height values feed only fallbacks/icon layout. Small was bumped so it
@@ -187,11 +111,12 @@ export const DEFAULT_THUMBNAIL_CAPTURE: ThumbnailCaptureSettings = {
 };
 
 export const DEFAULT_BACKGROUND: BackgroundSettings = {
-	type: "wallpaper",
+	// Factory default is Random photography; a fresh install paints the
+	// neutral surface until the first photo resolves, offline included.
+	type: "pexels",
 	color: "#0A0A0C",
 	gradientId: null,
 	imageId: null,
-	wallpaperId: "tokyo-skyline",
 	customWallpaper: null,
 	blur: 0,
 	brightness: 100,

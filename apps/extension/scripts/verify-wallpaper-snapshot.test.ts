@@ -22,36 +22,14 @@ const {
 
 function bg(overrides: Record<string, unknown>) {
 	return {
-		type: "wallpaper",
+		type: "pexels",
 		color: "#0A0A0C",
 		gradientId: null,
 		imageId: null,
-		wallpaperId: "tokyo-skyline",
 		customWallpaper: null,
 		...overrides,
 	};
 }
-
-test("bundled wallpaper round-trips with its discriminator", () => {
-	mem.clear();
-	writeWallpaperSnapshot(
-		bg({ type: "wallpaper", wallpaperId: "bonsai-rock-milky-way" }),
-	);
-	expect(JSON.parse(mem.get(WALLPAPER_SNAPSHOT_KEY) as string)).toEqual({
-		type: "bundled",
-		id: "bonsai-rock-milky-way",
-	});
-	const snap = readWallpaperSnapshot();
-	expect(snap).toEqual({ type: "bundled", id: "bonsai-rock-milky-way" });
-	if (!snap) throw new Error("bundled snapshot missing");
-	expect(snapshotToCss(snap)).toContain("bonsai-rock-milky-way.avif");
-	expect(snapshotToBackgroundPatch(snap)).toEqual({
-		type: "wallpaper",
-		wallpaperId: "bonsai-rock-milky-way",
-		imageId: null,
-		gradientId: null,
-	});
-});
 
 test("solid colour round-trips; non-hex colours never reach the mirror", () => {
 	mem.clear();
@@ -78,7 +56,6 @@ test("custom image maps to the neutral surface, never the default image", () => 
 	expect(snapshotToBackgroundPatch({ type: "custom", id: "bg-123" })).toEqual({
 		type: "image",
 		imageId: "bg-123",
-		wallpaperId: null,
 		gradientId: null,
 	});
 });
@@ -101,7 +78,6 @@ test("gradient mirrors its id and paints without a network request", () => {
 		{
 			type: "gradient",
 			gradientId: "sunset",
-			wallpaperId: null,
 			imageId: null,
 		},
 	);
@@ -141,22 +117,21 @@ test("pexels mirrors its identity and paints neutral, never the default wallpape
 		pexelsQuery: "forest",
 		pexelsFrequency: "hourly",
 		pexelsLastFetched: 1234,
-		wallpaperId: null,
 		imageId: null,
 		gradientId: null,
 	});
 
 	// No photo downloaded yet: still mirrors, so frame 1 is a neutral surface
-	// rather than the bundled default.
+	// rather than an empty background.
 	writeWallpaperSnapshot(bg({ type: "pexels", pexelsImageId: null }));
 	expect(readWallpaperSnapshot()).toMatchObject({ type: "pexels", id: null });
 });
 
 test("unknown ids keep no mirror; malformed mirror reads null", () => {
 	mem.clear();
-	writeWallpaperSnapshot(
-		bg({ type: "wallpaper", wallpaperId: "deleted-pack" }),
-	);
+	// The removed bundled-pack source is unrecognised: no mirror, and a stale
+	// mirror from a previous version reads as null (default first paint).
+	writeWallpaperSnapshot(bg({ type: "wallpaper", wallpaperId: "deleted-pack" }));
 	expect(mem.has(WALLPAPER_SNAPSHOT_KEY)).toBe(false);
 
 	mem.set(WALLPAPER_SNAPSHOT_KEY, "{not json");

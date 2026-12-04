@@ -3,14 +3,38 @@ import { DEFAULT_SETUP } from "../src/lib/constants";
 import { mergeConcurrentSetup } from "../src/lib/merge-external-setup";
 import { normalizeState } from "../src/lib/storage";
 
+test("a clean install opens on Random photography", () => {
+	const bg = normalizeState(null).settings.background;
+	expect(bg.type).toBe("pexels");
+	expect(bg.pexelsQuery).toBe("random");
+	expect(bg.pexelsFrequency).toBe("daily");
+});
+
 test("legacy default query migrates to Random without changing the selected background source", () => {
 	const setup = structuredClone(DEFAULT_SETUP);
 	setup.settings.background.pexelsQuery = "curated wallpaper";
 	const bg = normalizeState(setup).settings.background;
 	expect(bg.pexelsQuery).toBe("random");
 	expect(bg.type).toBe(setup.settings.background.type);
-	expect(bg.wallpaperId).toBe(setup.settings.background.wallpaperId);
 	expect(bg.pexelsPosition).toBe("center");
+});
+
+test("installs on a removed bundled wallpaper rejoin Random with the slot cleared", () => {
+	const setup = structuredClone(DEFAULT_SETUP);
+	Object.assign(setup.settings.background, {
+		type: "wallpaper",
+		wallpaperId: "tokyo-skyline",
+	} as Record<string, unknown>);
+	const bg = normalizeState(setup).settings.background as Record<
+		string,
+		unknown
+	>;
+	expect(bg.type).toBe("pexels");
+	expect(bg.pexelsQuery).toBe("random");
+	// The bundled slot id is cleared from the saved data, never kept dormant.
+	expect("wallpaperId" in bg).toBe(false);
+	// The stored payload keeps daily rotation semantics.
+	expect(bg.pexelsFrequency).toBe("daily");
 });
 
 test("automatic photo refresh preserves another tab's query, frequency and framing edits", () => {

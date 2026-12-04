@@ -24,6 +24,9 @@ class TestImage {
 }
 let root: Root | null = null;
 
+const FIRST_SOURCE = "data:image/jpeg;base64,first-photo";
+const SECOND_SOURCE = "data:image/jpeg;base64,second-photo";
+
 async function mount() {
 	Object.assign(globalThis, {
 		window,
@@ -39,8 +42,8 @@ async function mount() {
 	const target = document.getElementById("wallpaper-test");
 	if (!target) throw new Error("wallpaper test target missing");
 	useSetupStore.getState().updateBackground({
-		type: "wallpaper",
-		wallpaperId: "alpine-lake-sunbeams",
+		type: "image",
+		imageId: "first-photo",
 	});
 	root = createRoot(target);
 	await act(async () => {
@@ -65,35 +68,46 @@ afterEach(async () => {
 });
 
 test("wallpaper changes wait for decode and stale completions cannot replace a newer choice", async () => {
+	useImageStore.setState({
+		getBackgroundImage: async (id: string) =>
+			`data:image/jpeg;base64,${id}`,
+	});
 	await mount();
 	const deferred = Promise.withResolvers<void>();
-	pending.set("/wallpapers/tokyo-skyline.avif", deferred.promise);
+	pending.set(SECOND_SOURCE, deferred.promise);
 	await act(async () => {
-		useSetupStore.getState().updateBackground({ wallpaperId: "tokyo-skyline" });
+		useSetupStore.getState().updateBackground({ imageId: "second-photo" });
 	});
-	expect(background()).toContain("alpine-lake-sunbeams");
+	expect(background()).toContain("base64,first-photo");
 	await act(async () => {
-		useSetupStore.getState().updateBackground({ wallpaperId: "mountain-lake" });
+		useSetupStore.getState().updateBackground({ imageId: "third-photo" });
 	});
-	expect(background()).toContain("/wallpapers/mountain-lake.avif");
+	expect(background()).toContain("base64,third-photo");
 	await act(async () => deferred.resolve());
-	expect(background()).toContain("/wallpapers/mountain-lake.avif");
-	expect(background()).not.toContain("tokyo-skyline");
+	expect(background()).toContain("base64,third-photo");
+	expect(background()).not.toContain("base64,second-photo");
 	expect(document.querySelectorAll(".wallpaper-outgoing")).toHaveLength(1);
 });
 
 test("a broken image keeps the existing background visible", async () => {
+	useImageStore.setState({
+		getBackgroundImage: async (id: string) =>
+			`data:image/jpeg;base64,${id}`,
+	});
 	await mount();
 	const deferred = Promise.withResolvers<void>();
-	pending.set("/wallpapers/tokyo-skyline.avif", deferred.promise);
+	pending.set(SECOND_SOURCE, deferred.promise);
 	await act(async () => {
-		useSetupStore.getState().updateBackground({ wallpaperId: "tokyo-skyline" });
+		useSetupStore.getState().updateBackground({ imageId: "second-photo" });
 	});
 	await act(async () => deferred.reject(new Error("corrupt photo")));
-	expect(background()).toContain("alpine-lake-sunbeams");
+	expect(background()).toContain("base64,first-photo");
 });
 
 test("a custom wallpaper decode failure preserves the visible wallpaper", async () => {
+	useImageStore.setState({
+		getBackgroundImage: async () => FIRST_SOURCE,
+	});
 	await mount();
 	const deferred = Promise.withResolvers<void>();
 	const customSource = "data:image/png;base64,broken-custom-photo";
@@ -104,15 +118,18 @@ test("a custom wallpaper decode failure preserves the visible wallpaper", async 
 			.getState()
 			.updateBackground({ type: "image", imageId: "custom-photo" });
 	});
-	expect(background()).toContain("alpine-lake-sunbeams");
+	expect(background()).toContain("base64,first-photo");
 	await act(async () =>
 		deferred.reject(new Error("custom image failed to decode")),
 	);
-	expect(background()).toContain("alpine-lake-sunbeams");
+	expect(background()).toContain("base64,first-photo");
 	expect(background()).not.toContain("broken-custom-photo");
 });
 
 test("an invalid upload preview preserves the visible wallpaper", async () => {
+	useImageStore.setState({
+		getBackgroundImage: async () => FIRST_SOURCE,
+	});
 	await mount();
 	const deferred = Promise.withResolvers<void>();
 	const previewSource = "data:image/png;base64,broken-upload-preview";
@@ -120,10 +137,10 @@ test("an invalid upload preview preserves the visible wallpaper", async () => {
 	await act(async () => {
 		useImageStore.getState().setBackgroundPreview(previewSource);
 	});
-	expect(background()).toContain("alpine-lake-sunbeams");
+	expect(background()).toContain("base64,first-photo");
 	await act(async () =>
 		deferred.reject(new Error("upload preview failed to decode")),
 	);
-	expect(background()).toContain("alpine-lake-sunbeams");
+	expect(background()).toContain("base64,first-photo");
 	expect(background()).not.toContain("broken-upload-preview");
 });

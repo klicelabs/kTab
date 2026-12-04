@@ -20,7 +20,6 @@ import {
 	MIN_COLUMNS,
 	SEARCH_WIDTH_MAX,
 	SEARCH_WIDTH_MIN,
-	WALLPAPERS,
 	WIDGET_SIZE_MAX,
 	WIDGET_SIZE_MIN,
 } from "./constants";
@@ -86,9 +85,6 @@ function normalizeFolders(rawFolders: unknown[]): Folder[] {
 function normalizeTitleSource(value: unknown): TitleSource | undefined {
 	return value === "saved" || value === "site" ? value : undefined;
 }
-const VALID_WALLPAPER_IDS = new Set(
-	WALLPAPERS.map((wallpaper) => wallpaper.id),
-);
 const VALID_ACCENT_COLORS: readonly AccentColor[] = [
 	"blue",
 	"yellow",
@@ -641,21 +637,22 @@ function normalizeBackground(
 ): BackgroundSettings {
 	const raw = isRecord(rawValue) ? rawValue : {};
 	const rawType = raw.type;
+	// "wallpaper" named the removed bundled pack: those installs rejoin the
+	// Random pool instead of falling back to an empty background.
+	const migratedBundled = rawType === "wallpaper";
 	const type =
 		rawType === "solid" ||
 		rawType === "gradient" ||
 		rawType === "image" ||
 		rawType === "pexels" ||
-		rawType === "wallpaper" ||
 		rawType === "none"
 			? rawType
 			: null;
 	const migratedUnsplash = rawType === "unsplash";
 	const imageId = normalizeId(raw.imageId);
-	const wallpaperId = normalizeId(raw.wallpaperId);
 	const normalizedType =
-		migratedUnsplash || type === null
-			? migratedUnsplash
+		migratedUnsplash || migratedBundled || type === null
+			? migratedUnsplash || migratedBundled
 				? "pexels"
 				: defaults.type
 			: type;
@@ -669,19 +666,10 @@ function normalizeBackground(
 			: null);
 	const savedPexelsQuery =
 		typeof raw.pexelsQuery === "string" ? raw.pexelsQuery : "";
-	const migratedPexelsQuery = LEGACY_THEME_QUERIES.has(savedPexelsQuery.trim())
-		? PEXELS_RANDOM_QUERY
-		: savedPexelsQuery;
-	const normalizedWallpaperId =
-		rawType === "wallpaper" &&
-		effectiveType === "wallpaper" &&
-		!incompleteImage &&
-		wallpaperId &&
-		VALID_WALLPAPER_IDS.has(wallpaperId)
-			? wallpaperId
-			: effectiveType === "wallpaper"
-				? defaults.wallpaperId
-				: null;
+	const migratedPexelsQuery =
+		migratedBundled || LEGACY_THEME_QUERIES.has(savedPexelsQuery.trim())
+			? PEXELS_RANDOM_QUERY
+			: savedPexelsQuery;
 	const frequency = isWallpaperFrequency(raw.pexelsFrequency)
 		? raw.pexelsFrequency
 		: migratedUnsplash
@@ -711,7 +699,6 @@ function normalizeBackground(
 			effectiveType === "image"
 				? (effectiveCustomWallpaper?.id ?? imageId)
 				: null,
-		wallpaperId: normalizedWallpaperId,
 		customWallpaper: effectiveCustomWallpaper,
 		blur: finiteOrDefault(raw.blur, defaults.blur, 0, 20),
 		brightness: finiteOrDefault(raw.brightness, defaults.brightness, 40, 140),

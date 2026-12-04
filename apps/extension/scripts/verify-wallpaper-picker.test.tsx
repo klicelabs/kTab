@@ -150,8 +150,8 @@ test("picking a colour on the solid tile applies it live", async () => {
 			...useSetupStore.getState().settings,
 			background: {
 				...useSetupStore.getState().settings.background,
-				type: "wallpaper",
-				wallpaperId: "tokyo-skyline",
+				type: "gradient",
+				gradientId: "sunset",
 			},
 		},
 	});
@@ -170,7 +170,6 @@ test("picking a colour on the solid tile applies it live", async () => {
 
 	const background = useSetupStore.getState().settings.background;
 	expect(background.type).toBe("solid");
-	expect(background.wallpaperId).toBeNull();
 	expect(background.gradientId).toBeNull();
 	expect(background.imageId).toBeNull();
 });
@@ -233,6 +232,9 @@ test("the Random tile activates Random without leaving the pane", async () => {
 // The Random controls only make sense while Random is the active source:
 // other sources show the library alone, with no frequency or credit rows.
 test("other wallpaper sources never render the Random photo controls", async () => {
+	useSetupStore
+		.getState()
+		.updateBackground({ type: "gradient", gradientId: "sunset" });
 	await mountPane();
 	expect(document.body.textContent).not.toContain("Next photo");
 	expect(document.body.textContent).not.toContain("Change photo");

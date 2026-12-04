@@ -117,7 +117,15 @@ test("the page menu no longer offers Edit background", async () => {
 test("the remaining page menu entries still fire", async () => {
 	await mount();
 	await openMenu();
-	expect(menuLabels()).toEqual(["Add link", "Settings"]);
+	// The factory default source is Random, so its wallpaper entries ship in
+	// the same menu.
+	expect(menuLabels()).toEqual([
+		"Add link",
+		"Settings",
+		"Download wallpaper",
+		"Lock wallpaper",
+		"Next wallpaper",
+	]);
 	const item = Array.from(
 		document.querySelectorAll<HTMLElement>(
 			'[role="menu"] button[data-context-menu-item="true"]',

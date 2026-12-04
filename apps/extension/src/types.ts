@@ -44,11 +44,10 @@ export interface CustomWallpaper {
 }
 
 export interface BackgroundSettings {
-	type: "solid" | "gradient" | "image" | "pexels" | "wallpaper" | "none";
+	type: "solid" | "gradient" | "image" | "pexels" | "none";
 	color: string;
 	gradientId: string | null;
 	imageId: string | null;
-	wallpaperId: string | null;
 	/** The one user-owned wallpaper slot, or null when it is empty. */
 	customWallpaper: CustomWallpaper | null;
 	blur: number;

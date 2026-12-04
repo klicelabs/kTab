@@ -1229,7 +1229,6 @@ export const useSetupStore = create<SetupStore>()(
 							customWallpaper: entry,
 							type: "image",
 							imageId: entry.id,
-							wallpaperId: null,
 							gradientId: null,
 						},
 					};
@@ -1245,10 +1244,11 @@ export const useSetupStore = create<SetupStore>()(
 					const nextBackground = {
 						...background,
 						customWallpaper: null,
+						// Deleting the active custom image falls back to Random, the
+						// shipped default source, never to an empty background.
 						...(isActive
 							? {
-									type: "wallpaper" as const,
-									wallpaperId: "tokyo-skyline",
+									type: "pexels" as const,
 									imageId: null,
 								}
 							: {}),

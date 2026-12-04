@@ -21,7 +21,6 @@ import {
 	cleanSurfaceCss,
 	GRADIENTS,
 	MAX_BACKGROUND_IMAGE_BYTES,
-	WALLPAPERS,
 } from "../../../../lib/constants";
 import { flushPersist } from "../../../../lib/storage";
 import { cn } from "../../../../lib/utils";
@@ -41,7 +40,6 @@ import {
 import { RandomControls } from "./random-controls";
 
 type WallpaperLibraryItem =
-	| { kind: "wallpaper"; id: string; label: string; thumb: string }
 	| { kind: "gradient"; id: string; label: string; css: string }
 	| { kind: "solid"; id: "solid"; label: string; css: string }
 	| { kind: "none"; id: "none"; label: string; css: string };
@@ -249,7 +247,6 @@ function SolidWallpaperTile({
 			setup.updateBackground({
 				type: "solid",
 				color: pending.color,
-				wallpaperId: null,
 				gradientId: null,
 				imageId: null,
 			});
@@ -373,9 +370,7 @@ function WallpaperTile({
 	const tileLabel =
 		item.kind === "gradient"
 			? `Use ${item.label} gradient`
-			: item.kind === "none"
-				? "Use no wallpaper"
-				: `Use ${item.label} wallpaper`;
+			: "Use no wallpaper";
 
 	return (
 		<div
@@ -395,20 +390,11 @@ function WallpaperTile({
 					SETTINGS_FOCUS_RING,
 				)}
 			>
-				{item.kind === "wallpaper" ? (
-					<img
-						src={item.thumb}
-						alt=""
-						className="absolute inset-0 size-full object-cover transition-transform duration-300 motion-safe:group-hover:scale-105"
-						loading="lazy"
-					/>
-				) : (
-					<span
-						aria-hidden="true"
-						className="absolute inset-0 size-full"
-						style={{ background: item.css }}
-					/>
-				)}
+				<span
+					aria-hidden="true"
+					className="absolute inset-0 size-full"
+					style={{ background: item.css }}
+				/>
 			</button>
 
 			{/* Scrim and label sit above whichever control is active, and must
@@ -575,12 +561,6 @@ export function WallpaperPane(): ReactNode {
 				css: cleanSurfaceCss(resolvedDark),
 			},
 			{ kind: "solid", id: "solid", label: "Solid colour", css: bg.color },
-			...WALLPAPERS.map((wallpaper) => ({
-				kind: "wallpaper" as const,
-				id: wallpaper.id,
-				label: wallpaper.label,
-				thumb: wallpaper.thumb,
-			})),
 			...GRADIENTS.map((gradient) => ({
 				kind: "gradient" as const,
 				id: gradient.id,
@@ -592,8 +572,6 @@ export function WallpaperPane(): ReactNode {
 	);
 
 	function isSelected(item: WallpaperLibraryItem) {
-		if (item.kind === "wallpaper")
-			return bg.type === "wallpaper" && bg.wallpaperId === item.id;
 		if (item.kind === "gradient")
 			return bg.type === "gradient" && bg.gradientId === item.id;
 		if (item.kind === "solid") return bg.type === "solid";
@@ -603,24 +581,15 @@ export function WallpaperPane(): ReactNode {
 
 	function handleSelect(item: WallpaperLibraryItem) {
 		if (pending) clearPending();
-		if (item.kind === "wallpaper") {
-			updateBackground({
-				type: "wallpaper",
-				wallpaperId: item.id,
-				gradientId: null,
-				imageId: null,
-			} as Partial<Settings["background"]>);
-		} else if (item.kind === "gradient") {
+		if (item.kind === "gradient") {
 			updateBackground({
 				type: "gradient",
 				gradientId: item.id,
-				wallpaperId: null,
 				imageId: null,
 			} as Partial<Settings["background"]>);
 		} else if (item.kind === "none") {
 			updateBackground({
 				type: "none",
-				wallpaperId: null,
 				gradientId: null,
 				imageId: null,
 			} as Partial<Settings["background"]>);
@@ -635,7 +604,6 @@ export function WallpaperPane(): ReactNode {
 		updateBackground({
 			type: "solid",
 			color,
-			wallpaperId: null,
 			gradientId: null,
 			imageId: null,
 		} as Partial<Settings["background"]>);
@@ -646,7 +614,6 @@ export function WallpaperPane(): ReactNode {
 		updateBackground({
 			type: "image",
 			imageId: customWallpaper.id,
-			wallpaperId: null,
 			gradientId: null,
 		} as Partial<Settings["background"]>);
 	}
@@ -774,7 +741,6 @@ export function WallpaperPane(): ReactNode {
 		if (pending) clearPending();
 		updateBackground({
 			type: "pexels",
-			wallpaperId: null,
 			gradientId: null,
 			imageId: null,
 		} as Partial<Settings["background"]>);
