@@ -101,7 +101,6 @@ export function FolderPreviewCard({
 }: FolderPreviewCardProps) {
 	const { isLiquid, resolvedDark } = useAppearance();
 	const dialLayout = useSetupStore((s) => s.settings.dialLayout);
-	const openInNewTab = useSetupStore((s) => s.settings.openInNewTab);
 	// The opt-in glass pane is shared with the app tiles (Icon mode only).
 	const tileSurface = useSetupStore((s) => s.settings.iconTileSurface);
 
@@ -162,13 +161,16 @@ export function FolderPreviewCard({
 				className="icon-folder-preview-motion-cell"
 				{...(index === 8 && stackDragProps ? stackDragProps : {})}
 			>
-				<a
-					href={card.url}
-					target={openInNewTab ? "_blank" : "_self"}
-					rel={openInNewTab ? "noopener noreferrer" : undefined}
-					aria-label={`Open ${card.url}`}
-					className="icon-folder-preview-link"
-					onClick={(e) => e.stopPropagation()}
+				{/* A mini icon is part of the folder tile, never a shortcut: clicking
+				   it opens the folder like any other point of the tile, while the
+				   drag props keep card-into-folder drops (including the spring-
+				   loaded ninth slot) working. Keyboard stays on the tile button —
+				   preview cells are intentionally not focusable. */}
+				{/* biome-ignore lint/a11y/useKeyWithClickEvents: the tile button owns the keyboard path; cells are not focusable */}
+				{/* biome-ignore lint/a11y/noStaticElementInteractions: pointer-only surface forwarding the tile open/selection click */}
+				<div
+					className="icon-folder-preview-cell"
+					onClick={onClick}
 					{...getPreviewDragProps?.(card.id)}
 					data-preview-insertion={
 						previewInsertion?.targetCardId === card.id
@@ -177,7 +179,7 @@ export function FolderPreviewCard({
 					}
 				>
 					<IconAppTile url={card.url} favicon={card.favicon} mini />
-				</a>
+				</div>
 			</motion.div>
 		);
 	});

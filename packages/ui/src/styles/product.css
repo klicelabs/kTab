@@ -812,12 +812,16 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	min-height: 0;
 }
 
-.icon-folder-preview-motion-cell > .icon-folder-preview-link {
+.icon-folder-preview-motion-cell > .icon-folder-preview-cell {
 	width: 100%;
 	height: 100%;
 }
 
-.icon-folder-preview-link {
+/* Preview cells are drop targets and click pass-through to the folder
+   tile (a mini icon is part of the folder, not a shortcut): the cell
+   re-enables pointer events for DnD but never paints its own hover or
+   focus state — the tile button owns both. */
+.icon-folder-preview-cell {
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -827,27 +831,17 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	border-radius: var(--icon-mini-radius);
 }
 
-/* No zoom on preview links either — brightness is the whole hover. */
-.icon-folder-preview-link:hover .icon-app-tile {
-	filter: brightness(1.08) saturate(1.06);
-}
-
-.icon-folder-preview-link:focus-visible {
-	outline: 2px solid var(--ktab-accent);
-	outline-offset: 2px;
-}
-
 .icon-folder-preview-insert-before,
 .icon-folder-preview-insert-after,
-.icon-folder-preview-link[data-preview-insertion="before"],
-.icon-folder-preview-link[data-preview-insertion="after"] {
+.icon-folder-preview-cell[data-preview-insertion="before"],
+.icon-folder-preview-cell[data-preview-insertion="after"] {
 	position: relative;
 }
 
 .icon-folder-preview-insert-before::before,
 .icon-folder-preview-insert-after::after,
-.icon-folder-preview-link[data-preview-insertion="before"]::before,
-.icon-folder-preview-link[data-preview-insertion="after"]::after {
+.icon-folder-preview-cell[data-preview-insertion="before"]::before,
+.icon-folder-preview-cell[data-preview-insertion="after"]::after {
 	position: absolute;
 	right: -4px;
 	left: -4px;
@@ -864,7 +858,7 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	top: -4px;
 }
 
-.icon-folder-preview-link[data-preview-insertion="before"]::before {
+.icon-folder-preview-cell[data-preview-insertion="before"]::before {
 	top: -4px;
 }
 
@@ -872,7 +866,7 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	bottom: -4px;
 }
 
-.icon-folder-preview-link[data-preview-insertion="after"]::after {
+.icon-folder-preview-cell[data-preview-insertion="after"]::after {
 	bottom: -4px;
 }
 
