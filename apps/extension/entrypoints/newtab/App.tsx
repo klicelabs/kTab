@@ -278,7 +278,7 @@ const HomeSurface = memo(function HomeSurface({
 									{ id: "market", content: <MarketWidget /> },
 									{ id: "github", content: <GitHubWidget /> },
 								]}
-								onOpenSettings={() => onOpenSettings("general")}
+								onOpenSettings={onOpenSettings}
 							/>
 						</DashboardErrorBoundary>
 

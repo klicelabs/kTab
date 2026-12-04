@@ -1,3 +1,4 @@
+import { Button as MotionButton } from "@ktab/ui/components/motion/button/base";
 import {
 	ContextMenu,
 	ContextMenuContent,
@@ -11,6 +12,7 @@ import {
 	ContextMenuTrigger,
 } from "@ktab/ui/components/motion/context-menu";
 import { Icon } from "@ktab/ui/icons/icon";
+import { ktabShape } from "@ktab/ui/lib/shapes";
 import { motion, useReducedMotion } from "motion/react";
 import {
 	type KeyboardEvent,
@@ -20,11 +22,18 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { glassDropdownItem, glassMenu } from "@ktab/ui/product/glass";
+import {
+	glassDropdownItem,
+	glassFocusRing,
+	glassForeground,
+	glassMaterial,
+	glassMenu,
+} from "@ktab/ui/product/glass";
 import { cn } from "../../lib/utils";
 import { requestWidgetAction } from "../../lib/widget-actions";
 import { moveWidget } from "../../lib/widget-order";
 import { useSetupStore } from "../../stores/setup-store";
+import type { SettingsPaneId } from "./settings/settings-types";
 import type {
 	DashboardWidgetId,
 	GitHubHeatmapPalette,
@@ -41,7 +50,8 @@ interface WidgetSectionItem {
 
 interface WidgetSectionProps {
 	items: WidgetSectionItem[];
-	onOpenSettings?: () => void;
+	/** Opens Settings; the optional pane targets the widget CTA's destination. */
+	onOpenSettings?: (pane?: SettingsPaneId) => void;
 }
 
 const WIDGET_LABELS: Record<DashboardWidgetId, string> = {
@@ -137,7 +147,63 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 		setPreviewOrder(order);
 	}, [draggingId, order]);
 
-	if (orderedItems.length === 0) return null;
+	// The shelf becomes an empty state only when every widget is hidden
+	// in the settings — not when the host merely passes no items.
+	const allWidgetsHidden =
+		!weatherSettings.enabled &&
+		!widgetSettings.music.enabled &&
+		!widgetSettings.market.enabled &&
+		!widgetSettings.github.enabled;
+	if (orderedItems.length === 0) {
+		if (!allWidgetsHidden) return null;
+		return (
+			<section
+				aria-label="Widgets"
+				className="speed-dial-widget-section flex justify-center"
+			>
+				<div
+					className={cn(
+						"flex flex-wrap items-center justify-center gap-x-4 gap-y-2 px-5 py-3",
+						ktabShape("section"),
+						glassMaterial(isLiquid, "panel"),
+					)}
+				>
+					<p
+						className={cn(
+							"text-[13px]",
+							isLiquid ? glassForeground("secondary") : "text-muted-foreground",
+						)}
+					>
+						Widgets are hidden
+					</p>
+					<MotionButton
+						type="button"
+						variant="ghost"
+						size="sm"
+						ripple={!isLiquid}
+						onClick={() => onOpenSettings?.("widgets")}
+						className={cn(
+							ktabShape("control"),
+							"h-8 px-3 font-medium text-[12px]",
+							glassFocusRing(isLiquid),
+							isLiquid
+								? cn(
+										"border-0 bg-transparent hover:bg-foreground/[0.10]",
+										glassForeground(),
+									)
+								: cn("border-border/70 bg-background/75 text-flat-ink"),
+						)}
+					>
+						<Icon name="layout" size={14} aria-hidden="true" />
+						Show widgets
+					</MotionButton>
+				</div>
+				<p className="sr-only" aria-live="polite" aria-atomic="true">
+					{announcement}
+				</p>
+			</section>
+		);
+	}
 
 	function saveOrder(nextOrder: DashboardWidgetId[]) {
 		previewOrderRef.current = nextOrder;
@@ -349,6 +415,19 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 		}
 	}
 
+	/** One settings write turns every widget off together. */
+	function hideAllWidgets() {
+		updateSettings({
+			weather: { ...weatherSettings, enabled: false },
+			widgets: {
+				...widgetSettings,
+				music: { ...widgetSettings.music, enabled: false },
+				market: { ...widgetSettings.market, enabled: false },
+				github: { ...widgetSettings.github, enabled: false },
+			},
+		});
+	}
+
 	function hideWidget(id: DashboardWidgetId) {
 		if (id === "weather") {
 			updateSettings({ weather: { ...weatherSettings, enabled: false } });
@@ -518,7 +597,7 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 									</ContextMenuItem>
 									<ContextMenuItem
 										className={menuItemClass}
-										onSelect={onOpenSettings}
+										onSelect={() => onOpenSettings?.("general")}
 									>
 										<Icon name="map-pin" size={14} aria-hidden="true" />
 										Change city
@@ -557,7 +636,7 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 									</ContextMenuItem>
 									<ContextMenuItem
 										className={menuItemClass}
-										onSelect={onOpenSettings}
+										onSelect={() => onOpenSettings?.("general")}
 									>
 										<Icon name="market" size={14} aria-hidden="true" />
 										Manage assets
@@ -620,6 +699,15 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 							>
 								<Icon name="x" size={14} aria-hidden="true" />
 								Hide widget
+							</ContextMenuItem>
+							<ContextMenuSeparator />
+							<ContextMenuItem
+								tone="destructive"
+								className={cn(menuItemClass, "text-destructive")}
+								onSelect={hideAllWidgets}
+							>
+								<Icon name="x" size={14} aria-hidden="true" />
+								Hide all widgets
 							</ContextMenuItem>
 						</ContextMenuContent>
 					</ContextMenu>
