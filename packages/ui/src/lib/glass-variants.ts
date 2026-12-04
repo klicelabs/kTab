@@ -123,12 +123,19 @@ export const liquidTileStyles = [
  * opaque enough that a busy wallpaper only hints through. The 3% intensity
  * span keeps the global slider meaningful without moving any other surface.
  *
- *   Light: 62% → 65% white
- *   Dark:  47% → 50% black
+ *   Light: 72% → 75% white
+ *   Dark:  64% → 67% black
+ *
+ * Density math (wallpaper already dimmed by the Settings backdrop, 0.22
+ * light / 0.42 dark): with a near-white wallpaper behind (L≈0.9), the dark
+ * rail composites to L≈0.17 — white primary text holds ≈4.7:1; with a
+ * near-black wallpaper, ≈18:1. The light rail's dark ink
+ * stays ≥11:1 over both. The previous 62%/47% veils left the dark rail at
+ * ≈3.2:1 over a bright wallpaper — the complaint this density fixes.
  */
 export const liquidSidebarStyles = [
 	"backdrop-blur-[12px] backdrop-saturate-[var(--ktab-glass-saturation-dense)] backdrop-brightness-[var(--ktab-glass-brightness-dense)]",
-	"bg-[color-mix(in_srgb,white_calc(62%+var(--ktab-glass-intensity)*3%),transparent)] dark:bg-[color-mix(in_srgb,black_calc(47%+var(--ktab-glass-intensity)*3%),transparent)]",
+	"bg-[color-mix(in_srgb,white_calc(72%+var(--ktab-glass-intensity)*3%),transparent)] dark:bg-[color-mix(in_srgb,black_calc(64%+var(--ktab-glass-intensity)*3%),transparent)]",
 	LIQUID_GLASS_BASE,
 	LIQUID_GLASS_BEVEL,
 ].join(" ");
