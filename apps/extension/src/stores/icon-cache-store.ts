@@ -113,8 +113,13 @@ const iconCacheAdapter = {
 		if (_writeTimer) clearTimeout(_writeTimer);
 		await new Promise<void>((resolve) => {
 			_writeTimer = setTimeout(() => {
-				_writeTimer = null;
-				const payload = JSON.stringify(value);
+											_writeTimer = null;
+							const payload = JSON.stringify(value);
+							// Mirror on the same tick as the chrome write, so the next new
+							// tab paints these records on its very first render.
+							writeIconCacheSnapshot(
+								(value as StorageValue<IconPersistedState>).state.records,
+							);
 				if (fallbackToLocalStorage()) {
 					try {
 						localStorage.setItem(ICON_CACHE_STORAGE_KEY, payload);
@@ -212,6 +217,49 @@ function isFresh(entry: IconCacheEntry | undefined): boolean {
 	return Date.now() - entry.fetchedAt < ttl;
 }
 
+/**
+ * Read-fast localStorage mirror of the icon records (metadata only).
+ *
+ * Problem: the records arrive from chrome.storage.local asynchronously, so a
+ * new tab first painted the baseline favicon on every tile and only then
+ * swapped to the resolved app icon with the icon-swap cross-fade — the
+ * launcher read as if it were loading again on every open. Seeding the store
+ * at creation makes the first render already carry the resolved record.
+ *
+ * Contract: chrome.storage.local is the source of truth. The mirror is
+ * written on the same tick as the coalesced chrome write and read once at
+ * module evaluation (before createRoot().render()); storage wins as soon as
+ * it resolves. It holds the same ≤600 metadata records — never image bytes.
+ */
+export const ICON_CACHE_SNAPSHOT_KEY = "ktab-icon-cache-snapshot";
+
+/** Skip the mirror write above this payload (shared 5 MiB localStorage). */
+const ICON_CACHE_SNAPSHOT_MAX_CHARS = 512 * 1024;
+
+/** Best-effort write. Never throws — it must not break the real persist write. */
+export function writeIconCacheSnapshot(records: IconRecordMap): void {
+	try {
+		if (typeof localStorage === "undefined") return;
+		const payload = JSON.stringify(pruneRecords(records));
+		if (payload.length > ICON_CACHE_SNAPSHOT_MAX_CHARS) return;
+		localStorage.setItem(ICON_CACHE_SNAPSHOT_KEY, payload);
+	} catch {
+		// Mirror is best-effort only.
+	}
+}
+
+/** Seed: malformed, unknown-shaped and expired records are dropped. */
+export function readIconCacheSnapshot(): IconRecordMap {
+	try {
+		if (typeof localStorage === "undefined") return {};
+		const raw = localStorage.getItem(ICON_CACHE_SNAPSHOT_KEY);
+		if (!raw) return {};
+		return pruneRecords(sanitizeRecords(JSON.parse(raw) as unknown));
+	} catch {
+		return {};
+	}
+}
+
 const iconPersistOptions: PersistOptions<IconCacheState, IconPersistedState> = {
 	name: ICON_CACHE_STORAGE_KEY,
 	storage: {
@@ -246,7 +294,12 @@ const iconPersistOptions: PersistOptions<IconCacheState, IconPersistedState> = {
 export const useIconCacheStore = create<IconCacheState>()(
 	persist(
 		(set) => ({
-			records: {},
+			// polish/newtab-entry: seed creation with the localStorage mirror so
+			// the first render already shows the resolved icons. Creation-time
+			// seeding (not a post-creation set) schedules NO persist write — a
+			// set() before hydration resolves could flush the seeded records
+			// over stored data. Storage still wins once it resolves.
+			records: readIconCacheSnapshot(),
 			model: (domainKey, entry) =>
 				set((state) => {
 					if (!domainKey) return state;
@@ -265,6 +318,15 @@ export const useIconCacheStore = create<IconCacheState>()(
 		}),
 		iconPersistOptions,
 	),
+);
+
+/**
+ * Older installs have no mirror yet, and hydration drops expired records:
+ * refresh the mirror once from the state that actually won, so the next new
+ * tab paints these records on its first render. Best-effort.
+ */
+useIconCacheStore.persist.onFinishHydration((state) =>
+	writeIconCacheSnapshot(state.records),
 );
 
 /* ── resolution scheduler: idle-time, throttled, single-flight per domain ── */

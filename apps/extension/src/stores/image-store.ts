@@ -4,11 +4,16 @@ import {
 	idbDelete,
 	idbGet,
 	idbGetAllKeys,
+	idbPut,
 	STORE_BG,
 	STORE_THUMBS,
 	saveBackground,
 	saveThumbnail,
 } from "../lib/idb";
+import {
+	isOversizedThumbnail,
+	shrinkThumbnail,
+} from "../lib/thumbnail-image";
 
 interface ImageStoreState {
 	/** Temporary, non-persisted wallpaper preview used before upload confirmation. */
@@ -39,6 +44,29 @@ interface ImageStoreState {
 	) => Promise<void>;
 }
 
+/**
+ * One-time repair of a legacy full-viewport thumbnail (see
+ * lib/thumbnail-image.ts): re-encode it at card scale under the SAME key, so
+ * the card keeps its thumbId and later new tabs decode a small image instead
+ * of repeating the capture's megapixels on every open. Best-effort: a failed
+ * repair leaves the stored bytes readable, and the compare-and-set re-read
+ * keeps a concurrent replace (refresh, delete, reset) from being overwritten.
+ */
+async function compactStoredThumbnail(
+	id: string,
+	stored: string,
+): Promise<void> {
+	if (!isOversizedThumbnail(stored)) return;
+	try {
+		const compact = await shrinkThumbnail(stored);
+		if (!compact) return;
+		if ((await idbGet(STORE_THUMBS, id)) !== stored) return;
+		await idbPut(STORE_THUMBS, id, compact);
+	} catch {
+		// Best-effort: the stored thumbnail stays readable either way.
+	}
+}
+
 export const useImageStore = create<ImageStoreState>()((set) => ({
 	previewBackgroundImage: null,
 	previewBackgroundColor: null,
@@ -46,7 +74,14 @@ export const useImageStore = create<ImageStoreState>()((set) => ({
 	clearBackgroundColorPreview: () => set({ previewBackgroundColor: null }),
 	setBackgroundPreview: (dataUrl) => set({ previewBackgroundImage: dataUrl }),
 	clearBackgroundPreview: () => set({ previewBackgroundImage: null }),
-	getThumbnail: async (id: string) => idbGet(STORE_THUMBS, id),
+	getThumbnail: async (id: string) => {
+		const stored = await idbGet(STORE_THUMBS, id);
+		// polish/newtab-entry: a capture saved before the card-scale repair
+		// decoded at full viewport size in every new tab; compact it once, off
+		// the caller's path, while this read still returns the same bytes.
+		if (stored) void compactStoredThumbnail(id, stored);
+		return stored;
+	},
 	saveThumbnail: async (dataUrl: string) => saveThumbnail(dataUrl),
 	deleteThumbnail: async (id: string) => {
 		if (!id) return;

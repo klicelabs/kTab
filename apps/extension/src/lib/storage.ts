@@ -36,6 +36,7 @@ import {
 } from "./idb";
 import { buildItemOrder, repairItemOrder } from "./item-order";
 import { PEXELS_MAX_QUERY_LENGTH } from "./pexels";
+import { writeSetupSnapshot } from "./setup-snapshot";
 import { isAbsoluteHttpUrl } from "./url";
 import { writeWallpaperSnapshot } from "./wallpaper-snapshot";
 import { normalizeWidgetOrder } from "./widget-order";
@@ -851,6 +852,8 @@ interface PendingSetItem {
 	name: string;
 	value: StorageValue<Setup>;
 	generation: number;
+	/** Uncompacted state, used only by the boot mirror. */
+	snapshot: Setup;
 }
 
 interface PendingResolver {
@@ -1035,6 +1038,9 @@ export function flushPersist(): Promise<void> {
 	const resolvers = _pendingResolvers;
 	_pendingResolvers = [];
 	if (!snap) return _inFlightWrite ?? Promise.resolve();
+	// polish/newtab-entry: next boot starts from the last persisted tree, so
+	// cards never pop in over the empty landing after hydration.
+	writeSetupSnapshot(snap.snapshot);
 	const write = _doWrite(snap.name, snap.value, snap.generation);
 	write.then(
 		() => {
@@ -1359,6 +1365,11 @@ export const chromeStorageAdapter: PersistStorage<Setup> = {
 				} catch (error) {
 					reportPersistenceError(error);
 				}
+				// Same contract as the extension branch: the mirrors track the
+				// persisted setup, so a browser without the storage API (dev
+				// preview) still gets a correct first paint on the next open.
+				writeSetupSnapshot(value.state);
+				writeWallpaperSnapshot(value.state.settings.background);
 			}
 			return;
 		}
@@ -1379,7 +1390,12 @@ export const chromeStorageAdapter: PersistStorage<Setup> = {
 			...value,
 			state: hasIndexedDb() ? compactBookmarkTree(value.state) : value.state,
 		};
-		_pendingSetItem = { name, value: compacted, generation };
+		_pendingSetItem = {
+			name,
+			value: compacted,
+			generation,
+			snapshot: value.state,
+		};
 		if (_setItemTimer) clearTimeout(_setItemTimer);
 		const { promise, resolve, reject } = Promise.withResolvers<void>();
 		// Zustand intentionally does not await storage writes. Keep the rejection
@@ -1402,6 +1418,7 @@ export const chromeStorageAdapter: PersistStorage<Setup> = {
 				});
 				return;
 			}
+			writeSetupSnapshot(snap.snapshot);
 			_doWrite(snap.name, snap.value, snap.generation).then(
 				() => {
 					resolvers.forEach(({ resolve }) => {

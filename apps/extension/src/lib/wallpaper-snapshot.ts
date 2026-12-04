@@ -1,5 +1,10 @@
-import type { BackgroundSettings } from "../types";
-import { cleanSurfaceCss, DEFAULT_BACKGROUND, WALLPAPERS } from "./constants";
+import type { BackgroundSettings, WallpaperFrequency } from "../types";
+import {
+	cleanSurfaceCss,
+	DEFAULT_BACKGROUND,
+	GRADIENTS,
+	WALLPAPERS,
+} from "./constants";
 import { cssUrl } from "./utils";
 
 /**
@@ -8,7 +13,8 @@ import { cssUrl } from "./utils";
  * Problem: a new tab paints the default wallpaper, then swaps to the stored
  * one once chrome.storage.local.get resolves and Zustand rehydrates
  * (the commit1→commit2 window). The mirror lets main.tsx paint frame 1
- * with the right wallpaper before React mounts.
+ * with the right wallpaper before React mounts, and seeds the store's
+ * background so React's first render is already correct too.
  *
  * Contract: chrome.storage.local is the source of truth. The mirror is
  * written on the same tick as the coalesced chrome write (_doWrite) and
@@ -17,24 +23,67 @@ import { cssUrl } from "./utils";
  */
 export const WALLPAPER_SNAPSHOT_KEY = "wallpaper-snapshot";
 
+export type PexelsPosition = NonNullable<
+	BackgroundSettings["pexelsPosition"]
+>;
+
 export type WallpaperSnapshot =
 	| { type: "bundled"; id: string }
 	| { type: "custom"; id: string }
 	| { type: "solid"; color: string }
-	| { type: "none" };
+	| { type: "none" }
+	| { type: "gradient"; id: string }
+	| {
+			type: "pexels";
+			id: string | null;
+			position: PexelsPosition;
+			query: string;
+			frequency: WallpaperFrequency;
+			lastFetched: number | null;
+	  };
 
 /** Only strict hex colours may reach a <style> payload (stored data is untrusted). */
 const HEX_COLOR = /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/;
 
+const PEXELS_POSITIONS: readonly PexelsPosition[] = [
+	"center",
+	"top",
+	"bottom",
+	"left",
+	"right",
+];
+
+const WALLPAPER_FREQUENCIES: readonly WallpaperFrequency[] = [
+	"per-tab",
+	"hourly",
+	"daily",
+	"daylight",
+	"locked",
+];
+
+function isPexelsPosition(value: unknown): value is PexelsPosition {
+	return (
+		typeof value === "string" &&
+		(PEXELS_POSITIONS as readonly string[]).includes(value)
+	);
+}
+
+function isWallpaperFrequency(value: unknown): value is WallpaperFrequency {
+	return (
+		typeof value === "string" &&
+		(WALLPAPER_FREQUENCIES as readonly string[]).includes(value)
+	);
+}
+
 /**
- * Neutral first-frame surface while a custom blob loads async from IDB.
- * Deliberately == DEFAULT_BACKGROUND.color: a plain dark surface, never
- * the default wallpaper image. A brief neutral frame is acceptable; a
- * brief wrong-wallpaper frame is the bug.
+ * Neutral first-frame surface while a custom blob or a fresh Pexels photo
+ * loads async. Deliberately == DEFAULT_BACKGROUND.color: a plain dark
+ * surface, never the default wallpaper image. A brief neutral frame is
+ * acceptable; a brief wrong-wallpaper frame is the bug.
  */
 export const WALLPAPER_SNAPSHOT_NEUTRAL: string = DEFAULT_BACKGROUND.color;
 
-/** Derive the mirror value. Returns null when there is nothing worth mirroring. */
+/** Derive the mirror value. Returns null only for an unrecognised source. */
 export function snapshotFromBackground(bg: unknown): WallpaperSnapshot | null {
 	if (!bg || typeof bg !== "object") return null;
 	const b = bg as Partial<BackgroundSettings>;
@@ -45,6 +94,13 @@ export function snapshotFromBackground(bg: unknown): WallpaperSnapshot | null {
 		WALLPAPERS.some((w) => w.id === b.wallpaperId)
 	) {
 		return { type: "bundled", id: b.wallpaperId };
+	}
+	if (
+		b.type === "gradient" &&
+		typeof b.gradientId === "string" &&
+		GRADIENTS.some((g) => g.id === b.gradientId)
+	) {
+		return { type: "gradient", id: b.gradientId };
 	}
 	if (
 		b.type === "solid" &&
@@ -60,7 +116,31 @@ export function snapshotFromBackground(bg: unknown): WallpaperSnapshot | null {
 	) {
 		return { type: "custom", id: b.imageId };
 	}
-	// gradient/pexels keep no mirror (status quo ante).
+	if (b.type === "pexels") {
+		// The photo bytes stay in IndexedDB; the mirror is enough to paint a
+		// neutral frame (never the default wallpaper) and to seed the store so
+		// the cached photo resolves immediately on the next open.
+		return {
+			type: "pexels",
+			id:
+				typeof b.pexelsImageId === "string" && b.pexelsImageId.length > 0
+					? b.pexelsImageId
+					: null,
+			position: isPexelsPosition(b.pexelsPosition)
+				? b.pexelsPosition
+				: "center",
+			query: typeof b.pexelsQuery === "string" ? b.pexelsQuery : "",
+			frequency: isWallpaperFrequency(b.pexelsFrequency)
+				? b.pexelsFrequency
+				: "daily",
+			lastFetched:
+				typeof b.pexelsLastFetched === "number" &&
+				Number.isFinite(b.pexelsLastFetched)
+					? b.pexelsLastFetched
+					: null,
+		};
+	}
+	// Unrecognised source keeps no mirror.
 	return null;
 }
 
@@ -80,13 +160,24 @@ export function writeWallpaperSnapshot(bg: unknown): void {
 function isSnapshot(value: unknown): value is WallpaperSnapshot {
 	if (!value || typeof value !== "object") return false;
 	const v = value as Record<string, unknown>;
-	if (v.type === "bundled" || v.type === "custom") {
+	if (v.type === "bundled" || v.type === "custom" || v.type === "gradient") {
 		return typeof v.id === "string" && v.id.length > 0;
 	}
 	if (v.type === "solid") {
 		return typeof v.color === "string" && HEX_COLOR.test(v.color);
 	}
 	if (v.type === "none") return true;
+	if (v.type === "pexels") {
+		return (
+			(v.id === null || (typeof v.id === "string" && v.id.length > 0)) &&
+			isPexelsPosition(v.position) &&
+			typeof v.query === "string" &&
+			isWallpaperFrequency(v.frequency) &&
+			(v.lastFetched === null ||
+				(typeof v.lastFetched === "number" &&
+					Number.isFinite(v.lastFetched)))
+		);
+	}
 	return false;
 }
 
@@ -104,19 +195,72 @@ export function readWallpaperSnapshot(): WallpaperSnapshot | null {
 }
 
 /**
- * CSS `background` value for frame 1. Custom blobs load async, so frame 1
- * is the neutral surface (never the default image). Unknown bundled id →
- * null (default path).
+ * CSS `background` value for frame 1. Custom blobs and Pexels photos load
+ * async, so frame 1 is the neutral surface (never the default image).
+ * Unknown bundled/gradient id → null (default path).
  */
 export function snapshotToCss(snap: WallpaperSnapshot): string | null {
 	if (snap.type === "none") return cleanSurfaceCss(false);
 	if (snap.type === "solid") return snap.color;
-	if (snap.type === "custom") return WALLPAPER_SNAPSHOT_NEUTRAL;
+	if (snap.type === "custom" || snap.type === "pexels")
+		return WALLPAPER_SNAPSHOT_NEUTRAL;
+	if (snap.type === "gradient") {
+		return GRADIENTS.find((g) => g.id === snap.id)?.css ?? null;
+	}
 	if (snap.type === "bundled") {
 		const w = WALLPAPERS.find((x) => x.id === snap.id);
 		return w ? `${cssUrl(w.src)} center / cover no-repeat` : null;
 	}
 	return null;
+}
+
+/**
+ * Patch that makes the store's very first render use the mirrored source.
+ * Only the identity fields change; blur/brightness/opacity and the rest of
+ * the settings keep their defaults until storage resolves.
+ */
+export function snapshotToBackgroundPatch(
+	snap: WallpaperSnapshot,
+): Partial<BackgroundSettings> {
+	switch (snap.type) {
+		case "none":
+			return { type: "none" };
+		case "solid":
+			return { type: "solid", color: snap.color };
+		case "bundled":
+			return {
+				type: "wallpaper",
+				wallpaperId: snap.id,
+				imageId: null,
+				gradientId: null,
+			};
+		case "custom":
+			return {
+				type: "image",
+				imageId: snap.id,
+				wallpaperId: null,
+				gradientId: null,
+			};
+		case "gradient":
+			return {
+				type: "gradient",
+				gradientId: snap.id,
+				wallpaperId: null,
+				imageId: null,
+			};
+		case "pexels":
+			return {
+				type: "pexels",
+				pexelsImageId: snap.id,
+				pexelsPosition: snap.position,
+				pexelsQuery: snap.query || DEFAULT_BACKGROUND.pexelsQuery,
+				pexelsFrequency: snap.frequency,
+				pexelsLastFetched: snap.lastFetched,
+				wallpaperId: null,
+				imageId: null,
+				gradientId: null,
+			};
+	}
 }
 
 /** Id of the throwaway <style> that carries frame 1 over React's inline default. */
