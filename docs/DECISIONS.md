@@ -32,6 +32,14 @@ Locked context: local-first MV3, no accounts/billing/sync. The Pexels wallpaper 
 **Options:** EN-only / full i18n infra now.
 **Recommendation:** EN-only launch — manifest declares `default_locale: en` but no `_locales/` exists; adding locales is pure cost pre-launch. Revisit with first non-EN user evidence.
 
+### D7 — Ready-made component order: beUI first, shadcn as fallback (decided — recorded on `feat/backlog-quickwins-2`)
+**Status:** decided
+- **Order: beUI → shadcn/ui → Base UI.** When a ready-made component is needed, beUI comes first; shadcn/ui is the fallback for what beUI does not cover (e.g. carousel) and remains the distribution format (CLI + registry). Base UI stays the primitive underneath both.
+- **Consequence:** before adding a component, check the beUI catalogue before pulling the shadcn one — reaching for shadcn by habit duplicates motion and behavior beUI already ships at product level.
+- **No-motion exception:** purely structural components (input, label, separator) can come straight from shadcn/Base UI without passing through beUI.
+- **Everything lands in `@ktab/ui`** adapted to the shared tokens, squircle geometry, named motion values and the cursor rule — never imported raw into `apps/extension`.
+- **One `components.json`.** It lives in `packages/ui` and carries both registries (`@beui` and `@glasscn`); the previous split (`@beui` in packages/ui, `@glasscn` in apps/extension) broke `shadcn add` depending on where it ran.
+
 ### D6 — Icon system verdicts (decided — recorded on `feat/premium-icon-system`)
 **Status:** decided; mechanics in ARCHITECTURE.md "Icon resolution"
 - **The site's own app icon wins.** Order: site app icon (apple-touch / manifest "any") → brand art (SVGL) → site mark → provider → letter. A launcher's job is to look like the home screen, and the home screen uses the site's own app tile; SVGL's vector mark is the fallback for brands that ship no app icon, not the flagship.
