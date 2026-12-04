@@ -204,7 +204,7 @@ export function KtabFolderTile({
 								onDragLeave={dragProps?.onDragLeave}
 								onDrop={dragProps?.onDrop}
 							>
-								<div className="relative min-h-0 flex-1 overflow-hidden p-1.5">
+								<div className="relative min-h-0 flex-1 overflow-hidden">
 									{hasPreviews ? (
 										<div className="grid h-full w-full grid-cols-2 grid-rows-2 gap-1.5">
 											{previews}
@@ -255,7 +255,7 @@ export function KtabFolderTile({
 										)}
 									/>
 									{nameControl ?? (
-										<span className="min-w-0 flex-1 truncate text-left font-medium text-[11px]">
+										<span className="title min-w-0 flex-1 truncate text-left font-medium text-[11px]">
 											{name}
 										</span>
 									)}

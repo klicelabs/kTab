@@ -430,13 +430,15 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	overflow: visible;
 }
 
-.icon-bookmark-layout {
+.icon-bookmark-layout,
+.icon-folder-layout {
 	gap: var(--icon-label-gap);
 	justify-content: flex-start;
 	padding: 6px 2px;
 }
 
-.icon-bookmark-layout:has(.icon-glass-tile) {
+.icon-bookmark-layout:has(.icon-glass-tile),
+.icon-folder-layout:has(.icon-glass-tile) {
 	padding: 0;
 }
 
@@ -715,16 +717,6 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	}
 }
 
-.icon-folder-layout {
-	gap: var(--icon-label-gap);
-	justify-content: flex-start;
-	padding: 4px 0;
-}
-
-.icon-folder-layout:has(.icon-glass-tile) {
-	padding: 0;
-}
-
 /* A closed folder is ONE icon (iOS behaviour): an icon-sized squircle that
    holds a 3×3 grid of mini icons. The tile keeps the app-icon silhouette,
    so the grid rhythm never breaks and nothing looks "inflated".
@@ -737,8 +729,8 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	height: var(--icon-size);
 	--squircle-r: calc(var(--icon-size) * var(--icon-radius-fallback-ratio));
 	border-radius: calc(var(--icon-size) * var(--icon-radius-ratio));
-	--icon-folder-pad: calc(var(--icon-size) * 0.1);
-	--icon-folder-gap: calc(var(--icon-size) * 0.045);
+	--icon-folder-pad: calc(var(--icon-size) * 0.06);
+	--icon-folder-gap: calc(var(--icon-size) * 0.04);
 	--icon-mini-size: calc(
 		(
 			var(--icon-size) -
