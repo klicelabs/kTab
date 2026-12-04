@@ -46,7 +46,7 @@ From the root: `bun run check` (read-only Biome) and `bun run check:write` (appl
 ## UI rules
 
 - Squircle geometry for every rounded surface: use a `KtabShape` role from `packages/ui/src/lib/shapes.ts` or `.ktab-squircle`. They pair `corner-shape: squircle` with the calibrated `--shape-*-fallback` for engines without support for it. Put new radii in the shared `--shape-*` scale instead of ad-hoc `rounded-*` values. True capsules and circles (toolbar pills, `rounded-full`) remain the documented exceptions in `shapes.ts`.
-- In `apps/extension` only, keep the default arrow cursor on every element — buttons, links, tiles, menu rows and text fields included. `tokens.css` enforces it globally; `cursor: pointer` is the one style that must never appear. The landing page and docs do not carry this rule.
+- In `apps/extension` only, keep the default arrow cursor on every element — buttons, links, tiles and menu rows included. The one documented exception is `cursor: text` on editable fields (`input`, `textarea`, `[contenteditable]` and Select/Combobox search inputs), declared once in `packages/ui/src/styles/product.css` next to the global rule. `cursor: pointer` is the one style that must never appear. The landing page and docs do not carry this rule.
 
 ## Workflow
 

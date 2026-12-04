@@ -14,6 +14,17 @@ html.dark body {
 	cursor: default;
 }
 
+/* Documented exception: editable fields keep the text cursor, like any
+   native text field — inputs, textareas, contenteditable areas and the
+   Select/Combobox search fields (all real <input>s here). Buttons, links,
+   tiles and menu rows stay on the arrow. */
+input,
+textarea,
+[contenteditable],
+[contenteditable="true"] {
+	cursor: text;
+}
+
 /* Semantic interaction accent. The provider swaps the selected light/dark
    value at runtime; the legacy alias remains for older semantic surfaces. */
 :root {
