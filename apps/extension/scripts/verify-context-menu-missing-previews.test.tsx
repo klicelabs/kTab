@@ -72,12 +72,12 @@ function seed(dialLayout: "card" | "icon", thumbless: number) {
 		...useSetupStore.getInitialState(),
 		cards,
 		settings: { ...DEFAULT_SETUP.settings, dialLayout },
-	});}
+	});
+}
 
 function Harness() {
 	return (
 		<PageContextMenu
-			onOpenBackgroundSettings={() => undefined}
 			onOpenShortcutSettings={() => undefined}
 			onAddQuickLink={() => undefined}
 			missingPreviewCount={useSetupStore((s) =>
