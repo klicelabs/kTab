@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { parseHTML } from "linkedom";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { EmptyLanding } from "../src/components/newtab/empty-landing";
+import { EmptyFolderCta } from "../src/components/newtab/empty-folder-cta";
 import { WidgetSettings } from "../src/components/newtab/settings/panes/widget-settings";
 import { WeatherToolbarView } from "../src/components/newtab/weather/weather-toolbar";
 import { WeatherWidgetView } from "../src/components/newtab/weather/weather-widget";
@@ -451,18 +451,16 @@ test("market settings use a searchable asset combobox and keep custom tickers", 
 	expect(markup).toContain("OLED");
 });
 
-test("empty folder suggestions use the shared app-icon engine", () => {
+test("an empty folder offers only the add-link CTA", () => {
 	const markup = renderToStaticMarkup(
-		createElement(EmptyLanding, {
-			folderName: "Favorites",
+		createElement(EmptyFolderCta, {
 			onAdd: () => undefined,
 		}),
 	);
 	const { document } = parseHTML(markup);
-	expect(document.querySelectorAll(".icon-app-tile")).toHaveLength(4);
-	expect(markup).toContain("Nothing here yet");
-	expect(markup).toContain("Add a favorite to Favorites, or choose one below.");
-	for (const name of ["Google", "YouTube", "GitHub", "ChatGPT"]) {
-		expect(markup).toContain(`Add ${name} to`);
-	}
+	// No welcome copy, no recommended shortcuts, no keyboard tip: one button.
+	expect(markup).not.toContain("Nothing here yet");
+	expect(document.querySelectorAll(".icon-app-tile")).toHaveLength(0);
+	expect(document.querySelectorAll("button")).toHaveLength(1);
+	expect(markup).toContain("Add a link");
 });

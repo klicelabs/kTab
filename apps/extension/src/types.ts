@@ -297,12 +297,6 @@ export interface Setup {
 	itemOrder?: ItemOrder;
 }
 
-/** A curated site shown in the "Recommended sites" section of the add-favorite dialog. */
-export interface SiteSuggestion {
-	name: string;
-	url: string;
-}
-
 // ── SVGL API ─────────────────────────────────────────────────────────────────
 
 export type SVGLThemeOptions = { dark: string; light: string };

@@ -19,7 +19,7 @@ import {
 	DashboardSectionFallback,
 } from "../../src/components/newtab/dashboard-error-boundary";
 import { DialGrid } from "../../src/components/newtab/dial-grid";
-import { EmptyLanding } from "../../src/components/newtab/empty-landing";
+import { EmptyFolderCta } from "../../src/components/newtab/empty-folder-cta";
 import type { FolderPreviewItem } from "../../src/components/newtab/folders/folder-preview-card";
 import { GoToTopButton } from "../../src/components/newtab/go-to-top";
 import { HistoryDialog } from "../../src/components/newtab/history-dialog";
@@ -315,8 +315,7 @@ const HomeSurface = memo(function HomeSurface({
 									navigation={navigation}
 									emptyState={
 										isEmpty ? (
-											<EmptyLanding
-												folderName={currentFolderName}
+											<EmptyFolderCta
 												onAdd={() =>
 													onOpenSettings("bookmarks", {
 														type: "add-link",
