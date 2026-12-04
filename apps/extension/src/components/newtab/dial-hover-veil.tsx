@@ -15,10 +15,14 @@ interface DialHoverVeilProps {
 /**
  * One shared Home hover frame, the switcher's selection container translated
  * to the grid: it springs between items with SPRING_LAYOUT instead of fading
- * per cell. Rendered as the FIRST CHILD of the .dial-grid itself — being
- * inside the grid is what lets the frame resolve the grid-owned icon vars
+ * per cell. Rendered as the FIRST CHILD of its coordinate container — being
+ * inside it is what lets the frame resolve grid-owned icon vars
  * (--icon-size, --icon-glass-pad) for its squircle radii, and cells paint
  * above it by DOM order while its backdrop samples the wallpaper.
+ *
+ * The Quick Links rail mounts the same frame so its items answer hover
+ * exactly like bookmark cards; outside a .dial-grid every item resolves to
+ * the card treatment (whole item + shared 8px outset).
  */
 export function DialHoverVeil({ resetKey }: DialHoverVeilProps) {
 	const veilRef = useRef<HTMLDivElement>(null);
@@ -86,7 +90,8 @@ export function DialHoverVeil({ resetKey }: DialHoverVeilProps) {
 				hide();
 				return;
 			}
-			if (cell.querySelector("[data-dragging='true']")) {
+			if (cell.querySelector("[data-dragging='true']") ||
+				cell.matches("[data-dragging='true']")) {
 				hide();
 				return;
 			}
@@ -109,7 +114,7 @@ export function DialHoverVeil({ resetKey }: DialHoverVeilProps) {
 		grid.addEventListener("focusin", onFocusIn);
 		grid.addEventListener("focusout", onFocusOut);
 		grid.addEventListener("dragstart", hide);
-		window.addEventListener("scroll", hide, { passive: true });
+		window.addEventListener("scroll", hide, { passive: true, capture: true });
 		window.addEventListener("resize", hide);
 
 		hide();
@@ -120,7 +125,7 @@ export function DialHoverVeil({ resetKey }: DialHoverVeilProps) {
 			grid.removeEventListener("focusin", onFocusIn);
 			grid.removeEventListener("focusout", onFocusOut);
 			grid.removeEventListener("dragstart", hide);
-			window.removeEventListener("scroll", hide);
+			window.removeEventListener("scroll", hide, { capture: true });
 			window.removeEventListener("resize", hide);
 		};
 	}, [resetKey]);

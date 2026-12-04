@@ -8,12 +8,17 @@ import {
 import { Icon } from "@ktab/ui/icons/icon";
 import { useState } from "react";
 import { useQuickLinkReorder } from "../../hooks/use-quick-link-reorder";
-import { glassDropdownItem, glassFocusRing, glassMenu } from "@ktab/ui/product/glass";
+import {
+	glassDropdownItem,
+	glassFocusRing,
+	glassMenu,
+} from "@ktab/ui/product/glass";
 import { faviconUrl } from "../../lib/url";
 import { cn } from "../../lib/utils";
 import { useSetupStore } from "../../stores/setup-store";
 import type { QuickLink } from "../../types";
 import { useAppearance } from "./appearance-provider";
+import { DialHoverVeil } from "./dial-hover-veil";
 import { ICON_MODE_SURFACE_CLASS, IconModeTile } from "./icon-mode-tile";
 import { QuickLinkEditorDialog } from "./quick-link-editor-dialog";
 
@@ -48,85 +53,93 @@ export function QuickLinks() {
 				className="speed-dial-quick-links"
 				data-quick-links="true"
 			>
-				<div className="scrollbar-hidden flex max-w-full gap-2 overflow-x-auto px-1 py-1.5 sm:gap-2.5">
-					{quickLinks.items.map((link) => (
-						<ContextMenu key={link.id}>
-							<ContextMenuTrigger>
-								<a
-									{...reorder.dragProps(link.id)}
-									{...reorder.dropProps(link.id)}
-									data-dragging={
-										reorder.draggingId === link.id ? "true" : undefined
-									}
-									data-quick-link-drop={
-										reorder.dropTarget?.id === link.id
-											? reorder.dropTarget.position
-											: undefined
-									}
-									data-local-context-menu
-									href={link.url}
-									target={openInNewTab ? "_blank" : "_self"}
-									rel={openInNewTab ? "noopener noreferrer" : undefined}
-									aria-label={link.label}
-									title={link.label}
-									data-quick-link-id={link.id}
-									className={cn(
-										"quick-link-icon quick-link-reorder-horizontal",
-										ICON_MODE_SURFACE_CLASS,
-										glassFocusRing(isLiquid),
-									)}
-								>
-									<IconModeTile
-										url={link.url}
-										favicon={faviconUrl(link.url)}
-										label={link.label}
-										showLabel
-									/>
-								</a>
-							</ContextMenuTrigger>
+				<div className="relative">
+					{/* The same shared Home hover frame the bookmark grid uses,
+					    mounted outside the scroll row so its coordinates stay
+					    viewport-true while the rail scrolls. */}
+					<DialHoverVeil resetKey="quick-links" />
+					<div className="scrollbar-hidden flex max-w-full gap-2 overflow-x-auto px-1 py-1.5 sm:gap-2.5">
+						{quickLinks.items.map((link) => (
+							<ContextMenu key={link.id}>
+								<ContextMenuTrigger>
+									<a
+										{...reorder.dragProps(link.id)}
+										{...reorder.dropProps(link.id)}
+										data-dragging={
+											reorder.draggingId === link.id ? "true" : undefined
+										}
+										data-quick-link-drop={
+											reorder.dropTarget?.id === link.id
+												? reorder.dropTarget.position
+												: undefined
+										}
+										data-local-context-menu
+										href={link.url}
+										target={openInNewTab ? "_blank" : "_self"}
+										rel={openInNewTab ? "noopener noreferrer" : undefined}
+										aria-label={link.label}
+										title={link.label}
+										data-quick-link-id={link.id}
+										className={cn(
+											"quick-link-icon dial-cell quick-link-reorder-horizontal",
+											ICON_MODE_SURFACE_CLASS,
+											glassFocusRing(isLiquid),
+										)}
+									>
+										<IconModeTile
+											url={link.url}
+											favicon={faviconUrl(link.url)}
+											label={link.label}
+											showLabel
+										/>
+									</a>
+								</ContextMenuTrigger>
 
-							<ContextMenuContent className={glassMenu(isLiquid, resolvedDark)}>
-								<ContextMenuItem
-									className={glassDropdownItem(isLiquid, resolvedDark, {
-										pillOwned: true,
-									})}
-									onSelect={() => openLink(link)}
+								<ContextMenuContent
+									className={glassMenu(isLiquid, resolvedDark)}
 								>
-									<Icon name="globe" size={14} />
-									Open link
-								</ContextMenuItem>
-								<ContextMenuItem
-									className={glassDropdownItem(isLiquid, resolvedDark, {
-										pillOwned: true,
-									})}
-									onSelect={() => setEditor({ link })}
-								>
-									<Icon name="pencil" size={14} />
-									Edit link
-								</ContextMenuItem>
-								<ContextMenuItem
-									className={glassDropdownItem(isLiquid, resolvedDark, {
-										pillOwned: true,
-									})}
-									onSelect={() => setEditor({ link: null })}
-								>
-									<Icon name="plus" size={14} />
-									Add Quick Link
-								</ContextMenuItem>
-								<ContextMenuSeparator />
-								<ContextMenuItem
-									className={glassDropdownItem(isLiquid, resolvedDark, {
-										pillOwned: true,
-									})}
-									tone="destructive"
-									onSelect={() => removeQuickLink(link.id)}
-								>
-									<Icon name="trash" size={14} />
-									Remove from Quick Links
-								</ContextMenuItem>
-							</ContextMenuContent>
-						</ContextMenu>
-					))}
+									<ContextMenuItem
+										className={glassDropdownItem(isLiquid, resolvedDark, {
+											pillOwned: true,
+										})}
+										onSelect={() => openLink(link)}
+									>
+										<Icon name="globe" size={14} />
+										Open link
+									</ContextMenuItem>
+									<ContextMenuItem
+										className={glassDropdownItem(isLiquid, resolvedDark, {
+											pillOwned: true,
+										})}
+										onSelect={() => setEditor({ link })}
+									>
+										<Icon name="pencil" size={14} />
+										Edit link
+									</ContextMenuItem>
+									<ContextMenuItem
+										className={glassDropdownItem(isLiquid, resolvedDark, {
+											pillOwned: true,
+										})}
+										onSelect={() => setEditor({ link: null })}
+									>
+										<Icon name="plus" size={14} />
+										Add Quick Link
+									</ContextMenuItem>
+									<ContextMenuSeparator />
+									<ContextMenuItem
+										className={glassDropdownItem(isLiquid, resolvedDark, {
+											pillOwned: true,
+										})}
+										tone="destructive"
+										onSelect={() => removeQuickLink(link.id)}
+									>
+										<Icon name="trash" size={14} />
+										Remove from Quick Links
+									</ContextMenuItem>
+								</ContextMenuContent>
+							</ContextMenu>
+						))}
+					</div>
 				</div>
 				<span className="sr-only" aria-live="polite">
 					{reorder.announcement}
