@@ -951,7 +951,7 @@ export function DialGrid({
 
 	return (
 		<section
-			className="dial-grid-wrap mx-auto w-full px-[var(--speed-dial-content-gutter)]"
+			className="dial-grid-wrap mx-auto w-full px-[var(--speed-dial-toolbar-gutter)]"
 			data-layout={dialLayout}
 			data-selection-active={selectedIds.length > 0 ? "true" : undefined}
 			data-drag-active={dnd.drag ? "true" : undefined}
@@ -970,7 +970,9 @@ export function DialGrid({
 				// Both layouts clip identically: transitions slide inside the
 				// stage, while outlines/shadows/feedback live in the safe
 				// padding (12px card, size-specific icon padding) and never touch
-				// the edge.
+				// the edge. The wrap insets by the toolbar gutter, not the
+				// content gutter, so the grid's outer column edge lines up with
+				// the toolbar controls at every viewport width in both layouts.
 				className={
 					dialLayout === "icon"
 						? "dial-grid-stage dial-grid-stage-icon overflow-hidden"
