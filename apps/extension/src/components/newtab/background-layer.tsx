@@ -369,11 +369,26 @@ export function BackgroundLayer({
 						"bottom-3 left-4 z-10 max-w-[calc(100%-2rem)] px-3 py-1.5 text-xs leading-relaxed",
 					)}
 				>
-					<span className={creditTextClassName}>
-						Photo by{" "}
+					<span
+						className={cn(
+							creditTextClassName,
+							"flex min-w-0 items-center gap-1",
+						)}
+					>
+						{/* Pexels attribution keeps both required paths without
+						    nesting links: "Photo by" opens the photo page, the
+						    name opens the photographer's profile. */}
+						<a
+							className={cn(creditLinkClassName, "shrink-0")}
+							href={photoUrl}
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							Photo by
+						</a>
 						{photographerUrl ? (
 							<a
-								className={creditLinkClassName}
+								className={cn(creditLinkClassName, "min-w-0 truncate")}
 								href={photographerUrl}
 								target="_blank"
 								rel="noopener noreferrer"
@@ -381,17 +396,10 @@ export function BackgroundLayer({
 								{displayedPhoto.photographer}
 							</a>
 						) : (
-							displayedPhoto.photographer
+							<span className="min-w-0 truncate">
+								{displayedPhoto.photographer}
+							</span>
 						)}
-						{" on "}
-						<a
-							className={creditLinkClassName}
-							href={photoUrl}
-							target="_blank"
-							rel="noopener noreferrer"
-						>
-							Pexels
-						</a>
 					</span>
 				</GlassSurface>
 			) : null}

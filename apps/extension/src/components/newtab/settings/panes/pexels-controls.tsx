@@ -236,7 +236,9 @@ export function PexelsDetailView(): ReactNode {
 									SETTINGS_FOCUS_RING,
 								)}
 							>
-								{currentPhoto?.photographer ?? "Explore Pexels"}
+								{currentPhoto
+									? `Photo by ${currentPhoto.photographer}`
+									: "Explore Pexels"}
 							</a>
 						</span>
 					}
