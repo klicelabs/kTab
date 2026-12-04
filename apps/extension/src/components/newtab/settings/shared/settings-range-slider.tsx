@@ -1,6 +1,6 @@
 import { RangeSlider } from "@ktab/ui/components/motion/range-slider";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { glassShape } from "../../../../lib/glass";
+import { glassShape } from "@ktab/ui/product/glass";
 import { flushPersist } from "../../../../lib/storage";
 import { cn } from "../../../../lib/utils";
 

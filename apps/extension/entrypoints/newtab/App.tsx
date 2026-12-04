@@ -108,7 +108,7 @@ import {
 import { useSetupStore } from "../../src/stores/setup-store";
 import type { Card, Folder } from "../../src/types";
 
-import "../../src/styles/tokens.css";
+import "@ktab/ui/product.css";
 
 /**
  * Sonner toasts follow the app theme explicitly — `theme="system"` would

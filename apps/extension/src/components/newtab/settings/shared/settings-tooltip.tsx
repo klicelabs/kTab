@@ -1,7 +1,7 @@
 import { Tooltip } from "@ktab/ui/components/motion/tooltip";
 import { Icon } from "@ktab/ui/icons/icon";
 import type { ReactNode } from "react";
-import { glassShape } from "../../../../lib/glass";
+import { glassShape } from "@ktab/ui/product/glass";
 import { cn } from "../../../../lib/utils";
 import { SETTINGS_FOCUS_RING, SETTINGS_TOOLTIP_DELAY } from "./settings-tokens";
 

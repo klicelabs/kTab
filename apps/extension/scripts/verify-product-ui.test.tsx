@@ -1,0 +1,161 @@
+import { expect, test } from "bun:test";
+import { KtabCardTile } from "@ktab/ui/product/card-tile";
+import { KtabFolderTile } from "@ktab/ui/product/folder-tile";
+import { KtabSearchField } from "@ktab/ui/product/search-field";
+import { KtabToolbarPill } from "@ktab/ui/product/toolbar-pill";
+import { parseHTML } from "linkedom";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+const appearance = {
+	isLiquid: true,
+	resolvedDark: false,
+	prefersContrastMore: false,
+	cornerScale: "soft" as const,
+};
+
+function render(node: Parameters<typeof renderToStaticMarkup>[0]) {
+	return parseHTML(renderToStaticMarkup(node)).document;
+}
+
+test("card tile keeps the card silhouette, footer and injected media", () => {
+	const document = render(
+		h(KtabCardTile, {
+			variant: "card",
+			title: "GitHub",
+			url: "https://github.com",
+			theme: "glass",
+			thumb: h("img", { src: "thumb.png", className: "thumb-media" }),
+			thumbBackground: "linear-gradient(#ccc, #eee)",
+		}),
+	);
+	expect(document.querySelectorAll(".dial-card")).toHaveLength(1);
+	expect(document.querySelector(".card-footer .title")?.textContent).toBe(
+		"GitHub",
+	);
+	expect(document.querySelector(".thumb-media")?.getAttribute("src")).toBe(
+		"thumb.png",
+	);
+	expect(document.querySelector(".thumb")?.getAttribute("style")).toContain(
+		"linear-gradient",
+	);
+});
+
+test("icon tile uses the Home-Screen surface class, not the card silhouette", () => {
+	const document = render(
+		h(KtabCardTile, {
+			variant: "icon",
+			title: "GitHub",
+			url: "https://github.com",
+			theme: "flat",
+			iconBody: h("span", { className: "icon-app-tile" }, "GH"),
+		}),
+	);
+	const tile = document.querySelector(".dial-card");
+	expect(tile?.className).toContain("icon-mode-surface");
+	expect(tile?.className).toContain("cursor-default");
+	expect(document.querySelector(".card-footer")).toBeNull();
+});
+
+test("folder tile shows the 2x2 mosaic and item count injected by the host", () => {
+	const document = render(
+		h(KtabFolderTile, {
+			variant: "card",
+			name: "Reading",
+			itemCount: 12,
+			theme: "flat",
+			previews: [
+				h("span", { key: "a", className: "preview" }, "a"),
+				h("span", { key: "b", className: "preview" }, "b"),
+			],
+		}),
+	);
+	expect(document.querySelectorAll(".preview")).toHaveLength(2);
+	expect(document.querySelector(".card-footer span")?.textContent).toContain(
+		"Reading",
+	);
+	expect(
+		document.querySelector(".dial-card span.rounded-full")?.textContent,
+	).toBe("12");
+});
+
+test("icon folder tile caps the mosaic at nine and shows the overflow badge", () => {
+	const document = render(
+		h(KtabFolderTile, {
+			variant: "icon",
+			name: "Reading",
+			itemCount: 12,
+			theme: "glass",
+			iconPreviews: [
+				h("span", { key: "a", className: "icon-folder-preview-link" }),
+			],
+			iconPreviewCount: 12,
+		}),
+	);
+	expect(
+		document.querySelector(".icon-folder-preview")?.getAttribute("data-count"),
+	).toBe("9");
+	expect(
+		document.querySelector(".icon-folder-overflow-badge")?.textContent,
+	).toBe("+3");
+});
+
+test("search field renders the collapsed launcher with its shortcut", () => {
+	const document = render(
+		h(KtabSearchField, {
+			...appearance,
+			mode: "collapsed",
+			placeholder: "Search the web",
+			shortcut: "⌘ K",
+		}),
+	);
+	expect(document.querySelectorAll(".ktab-search-field")).toHaveLength(1);
+	expect(document.querySelector(".ktab-search-launcher kbd")?.textContent).toBe(
+		"⌘ K",
+	);
+	expect(
+		document.querySelector(".ktab-search-launcher")?.textContent,
+	).toContain("Search the web");
+});
+
+test("expanded search field forwards value and combobox semantics", () => {
+	const document = render(
+		h(KtabSearchField, {
+			...appearance,
+			mode: "expanded",
+			value: "hello",
+			placeholder: "Search saved pages or the web",
+			inputProps: { "aria-controls": "ktab-search-results" },
+		}),
+	);
+	expect(document.querySelector(".ktab-search-input-row")).not.toBeNull();
+	const input = document.querySelector("[data-unified-search-input]");
+	expect(input?.getAttribute("value")).toBe("hello");
+	expect(input?.getAttribute("role")).toBe("combobox");
+	expect(input?.getAttribute("aria-controls")).toBe("ktab-search-results");
+});
+
+test("toolbar pill renders tabs, the add control and the overflow ellipsis", () => {
+	const document = render(
+		h(KtabToolbarPill, {
+			...appearance,
+			folders: [
+				{ id: "a", name: "One", active: true },
+				{ id: "b", name: "Two" },
+			],
+			activeId: "a",
+			navigationDirection: "forward",
+			showAddButton: true,
+			onSelectFolder: () => {},
+			overflow: {
+				folders: [{ id: "c", name: "Hidden" }],
+				activeId: "a",
+				onSelectFolder: () => {},
+				onAddFolder: () => "new",
+			},
+		}),
+	);
+	expect(document.querySelectorAll("[data-tab-id]")).toHaveLength(2);
+	expect(document.querySelector('[aria-label="New folder"]')).not.toBeNull();
+	expect(document.querySelector('[aria-label="More folders"]')).not.toBeNull();
+});

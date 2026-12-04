@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { glassShape } from "../../../../lib/glass";
+import { glassShape } from "@ktab/ui/product/glass";
 import { cn } from "../../../../lib/utils";
 import {
 	SETTINGS_CARD,

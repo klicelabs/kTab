@@ -58,7 +58,7 @@ test("Settings animates only its isolated panel, never Home layout or paint", ()
 		"utf8",
 	);
 	const tokens = readFileSync(
-		new URL("../src/styles/tokens.css", import.meta.url),
+		new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
 		"utf8",
 	);
 	const motionWorkspace = readFileSync(

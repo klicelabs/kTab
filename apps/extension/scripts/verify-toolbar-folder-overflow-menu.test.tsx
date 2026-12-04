@@ -9,17 +9,17 @@
 import { afterEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { KtabShape } from "@ktab/ui/lib/shapes";
-import { parseHTML } from "linkedom";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { FolderTabs } from "../src/components/newtab/toolbar/folder-tabs";
 import {
 	glassDropdownItem,
 	glassField,
 	glassMenu,
 	glassMenuInset,
-} from "../src/lib/glass";
-import { toolbarControlClassic } from "../src/lib/toolbar-tokens";
+} from "@ktab/ui/product/glass";
+import { toolbarControlClassic } from "@ktab/ui/product/toolbar-tokens";
+import { parseHTML } from "linkedom";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { FolderTabs } from "../src/components/newtab/toolbar/folder-tabs";
 import type { Folder } from "../src/types";
 
 // ---- Shared surface contract ---------------------------------------------
@@ -30,12 +30,14 @@ const sharedSource = readFileSync(
 	"utf8",
 );
 const tabsSource = readFileSync(new URL("folder-tabs.tsx", toolbar), "utf8");
+// The overflow visual now lives in the shared product layer; the extension
+// container injects the folder context menu through the `wrap` slot.
 const overflowSource = readFileSync(
-	new URL("folder-tabs-overflow.tsx", toolbar),
+	new URL("../../../packages/ui/src/product/toolbar-pill.tsx", import.meta.url),
 	"utf8",
 );
 const tokens = readFileSync(
-	new URL("../src/styles/tokens.css", import.meta.url),
+	new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
 	"utf8",
 );
 // Soft inherits --radius from the shared UI globals; the other two tiers
@@ -87,7 +89,7 @@ test("both toolbar surfaces use the one extracted folder menu", () => {
 	expect(sharedSource.match(/<ContextMenuItem/g)?.length).toBe(7);
 	expect(tabsSource).toContain("FolderContextMenu");
 	expect(tabsSource).not.toContain("ContextMenuContent");
-	expect(overflowSource).toContain("FolderContextMenu");
+	expect(overflowSource).toContain("KtabToolbarOverflow");
 	expect(overflowSource).toContain("ContextMenuTrigger");
 });
 
@@ -232,12 +234,12 @@ test("flat toolbar marks the active tab with a neutral selection wash", () => {
 	expect(toolbarControlClassic(false)).toContain("--flat-wash-hover");
 	expect(toolbarControlClassic(false)).toContain("--flat-wash-press");
 	expect(toolbarControlClassic(false)).not.toContain("flat-sunken-raised");
-	expect(tabsSource).toContain("bg-[var(--flat-wash-press)] shadow-none");
-	expect(tabsSource).not.toContain("bg-[var(--ktab-nav-selection)]");
+	expect(overflowSource).toContain("bg-[var(--flat-wash-press)] shadow-none");
+	expect(overflowSource).not.toContain("bg-[var(--ktab-nav-selection)]");
 	expect(uiGlobals).toContain("--flat-wash-hover:");
 	expect(uiGlobals).toContain("--flat-wash-press:");
 	// The sliding indicator must resolve to the same selection paint.
-	expect(tabsSource).toContain('"bg-[var(--flat-wash-press)] shadow-none"');
+	expect(overflowSource).toContain('"bg-[var(--flat-wash-press)] shadow-none"');
 });
 
 // ---- Rendered behaviour --------------------------------------------------

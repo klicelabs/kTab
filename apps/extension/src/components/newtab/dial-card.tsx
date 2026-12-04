@@ -1,26 +1,17 @@
 import {
-	ContextMenu,
 	ContextMenuContent,
 	ContextMenuItem,
 	ContextMenuSeparator,
-	ContextMenuTrigger,
 } from "@ktab/ui/components/motion/context-menu";
 import { Icon } from "@ktab/ui/icons/icon";
 import { DURATION, EASE } from "@ktab/ui/lib/motion";
-import { ktabShape } from "@ktab/ui/lib/shapes";
+import { KtabCardTile } from "@ktab/ui/product/card-tile";
+import { glassDropdownItem, glassMenu } from "@ktab/ui/product/glass";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useResolvedIcon } from "../../hooks/use-resolved-icon";
-import { CARD_FOOTER_VARIANT, cardFooterMaterial } from "../../lib/card-footer";
 import { renameCardTitle, resolveCardTitle } from "../../lib/card-title";
 import type { GridItemDragProps } from "../../lib/dnd";
-import {
-	glassCardMaterial,
-	glassDropdownItem,
-	glassDropRing,
-	glassFocusRing,
-	glassMenu,
-} from "../../lib/glass";
 import { expandSelectionToCards } from "../../lib/selection-model";
 import { REFRESH_STRINGS } from "../../lib/thumbnail-refresh";
 import {
@@ -43,7 +34,7 @@ import type { Card, Folder } from "../../types";
 import { InlineRenameInput } from "../shared/inline-rename-input";
 import { SvgIcon } from "../shared/svg-icon";
 import { useAppearance } from "./appearance-provider";
-import { ICON_MODE_SURFACE_CLASS, IconModeTile } from "./icon-mode-tile";
+import { IconModeTile } from "./icon-mode-tile";
 import { SelectionCheckbox } from "./selection-checkbox";
 import { ThumbnailFeedback } from "./thumbnail-feedback";
 
@@ -189,343 +180,289 @@ export function DialCard({
 		cancelRename();
 	}
 
-	return (
-		<ContextMenu>
-			<ContextMenuTrigger
-				data-selected={isSelected ? "true" : undefined}
-				data-dragging={dragging ? "true" : undefined}
-				data-card-footer={
-					dialLayout === "card" ? CARD_FOOTER_VARIANT : undefined
+	const footerFavicon =
+		resolvedFavicon.status === "svg" && resolvedFavicon.svgXml ? (
+			<SvgIcon
+				svgXml={resolvedFavicon.svgXml}
+				alt=""
+				className="favicon relative z-10 h-4 w-4 shrink-0"
+			/>
+		) : (
+			<img
+				src={
+					resolvedFavicon.status === "image" && resolvedFavicon.imageSrc
+						? resolvedFavicon.imageSrc
+						: faviconSrc
 				}
-				className={cn(
-					// Hover feedback lives on the cell behind this card (the
-					// switcher-style milk container in tokens.css) — the card
-					// itself never transforms on hover.
-					// `cursor-default` is explicit because the card renders as an
-					// <a href>, which the UA stylesheet would otherwise give a
-					// hand cursor — kTab uses the platform arrow.
-					// The silhouette is the semantic card role (--shape-card), so
-					// bookmark cards, folder cards and the drag image share one
-					// corner scale instead of three literals.
-					"dial-card group relative isolate flex h-full w-full cursor-default select-none flex-col overflow-hidden p-0 transition-[transform,box-shadow,opacity] duration-200 [-webkit-user-drag:element]",
-					dialLayout === "card" && ktabShape("card"),
-					dialLayout === "card" && "active:scale-[0.97]",
-					dialLayout === "icon" && ICON_MODE_SURFACE_CLASS,
-					// Screenshot/gradient content is already the bookmark body surface.
-					// Keep classic elevation, but avoid a second Liquid Glass backdrop
-					// layer behind that visual content. The footer remains materialized
-					// independently below.
-					dialLayout === "card" && !isLiquid && glassCardMaterial(false),
-					glassFocusRing(isLiquid),
-					insertion === "before" &&
-						dialLayout === "card" &&
-						"drop-insert-before",
-					insertion === "after" && dialLayout === "card" && "drop-insert-after",
-					combineActive && dialLayout === "card" && glassDropRing(isLiquid),
-					dragging && "scale-[0.985] opacity-40",
-					className,
+				alt=""
+				draggable={false}
+				className="favicon h-4 w-4 shrink-0 rounded-full"
+				onError={(e) => {
+					(e.target as HTMLImageElement).onerror = null;
+					(e.target as HTMLImageElement).src = faviconUrl(card.url);
+				}}
+			/>
+		);
+
+	const media = (
+		<>
+			{/* Retain an opaque decoded base until the replacement has
+			    faded in; fading both layers exposes the fallback mid-swap. */}
+			{thumbnail?.previous && (
+				<img
+					src={thumbnail.previous.url}
+					alt=""
+					data-thumbnail-previous
+					className="thumb-media absolute inset-0 size-full object-cover object-center"
+					draggable={false}
+				/>
+			)}
+			{/* A local presence boundary isolates replacements from the
+			    grid's initial=false, which otherwise skips their fade. */}
+			<AnimatePresence initial={false}>
+				{thumbnail && (
+					<motion.img
+						key={thumbnail.id}
+						src={thumbnail.url}
+						alt=""
+						className="thumb-media absolute inset-0 size-full object-cover object-center"
+						initial={
+							thumbnail.id === initialThumbId.current && !thumbnail.previous
+								? false
+								: { opacity: 0 }
+						}
+						animate={{ opacity: 1 }}
+						transition={{
+							duration: reduceMotion ? DURATION.instant : DURATION.navigation,
+							ease: EASE.out,
+						}}
+						onAnimationComplete={() => {
+							setThumbnail((current) =>
+								current?.id === thumbnail.id && current.previous
+									? { id: current.id, url: current.url }
+									: current,
+							);
+						}}
+						draggable={false}
+					/>
 				)}
-			>
-				<div>
-					{!editing && onSelect && (
-						<SelectionCheckbox
-							checked={isSelected}
-							label={label}
-							onSelect={onSelect}
+			</AnimatePresence>
+			{!thumbnail && (
+				<>
+					{resolvedFavicon.status === "svg" && resolvedFavicon.svgXml ? (
+						<SvgIcon
+							svgXml={resolvedFavicon.svgXml}
+							alt=""
+							className="favicon relative z-10 size-10 shrink-0"
+						/>
+					) : resolvedFavicon.status === "image" &&
+						resolvedFavicon.imageSrc ? (
+						<img
+							src={resolvedFavicon.imageSrc}
+							alt=""
+							draggable={false}
+							className="favicon size-10 shrink-0 rounded-full object-contain"
+						/>
+					) : resolvedFavicon.status === "letter" ? (
+						<span
+							aria-hidden="true"
+							className="icon-letter-mark favicon relative z-10 flex size-10 shrink-0 items-center justify-center"
+						>
+							{deriveInitialLetter(card.url)}
+						</span>
+					) : (
+						<img
+							src={faviconSrc}
+							alt=""
+							draggable={false}
+							className="favicon size-10 shrink-0 rounded-full object-contain"
+							onError={(e) => {
+								(e.target as HTMLImageElement).onerror = null;
+								(e.target as HTMLImageElement).src = faviconUrl(card.url);
+							}}
 						/>
 					)}
-					<a
-						data-local-context-menu
-						className="flex h-full min-h-0 w-full flex-col focus-visible:outline-none"
-						href={card.url}
-						target={openInNewTab ? "_blank" : "_self"}
-						rel={openInNewTab ? "noopener noreferrer" : undefined}
-						aria-label={isSelected ? `${label}, selected` : label}
-						title={dialLayout === "icon" ? `${label} · ${card.url}` : label}
-						onClick={onClick}
-						onKeyDown={(e) => {
-							// Space toggles selection while selection mode is
-							// active (Enter keeps opening the link natively).
-							if (e.key === " ") {
-								e.preventDefault();
-								useSelectionStore.getState().toggle({
-									id: card.id,
-									kind: "card",
-									sourceId: card.folderId,
-								});
+				</>
+			)}
+		</>
+	);
+
+	return (
+		<KtabCardTile
+			variant={dialLayout === "icon" ? "icon" : "card"}
+			title={label}
+			url={card.url}
+			theme={isLiquid ? "glass" : "flat"}
+			selected={isSelected}
+			dragging={dragging}
+			combineActive={combineActive}
+			insertion={insertion}
+			activeScale={dialLayout === "card"}
+			ariaLabel={isSelected ? `${label}, selected` : label}
+			titleAttr={dialLayout === "icon" ? `${label} · ${card.url}` : label}
+			linkTarget={openInNewTab ? "_blank" : "_self"}
+			linkRel={openInNewTab ? "noopener noreferrer" : undefined}
+			draggable={editing ? false : (dragProps?.draggable ?? true)}
+			dragProps={{
+				onDragStart: editing ? undefined : dragProps?.onDragStart,
+				onDragEnd: dragProps?.onDragEnd,
+				onDragOver: dragProps?.onDragOver,
+				onDragLeave: dragProps?.onDragLeave,
+				onDrop: dragProps?.onDrop,
+			}}
+			onOpen={onClick}
+			onKeyDown={(e) => {
+				// Space toggles selection while selection mode is active
+				// (Enter keeps opening the link natively).
+				if (e.key === " ") {
+					e.preventDefault();
+					useSelectionStore.getState().toggle({
+						id: card.id,
+						kind: "card",
+						sourceId: card.folderId,
+					});
+				}
+			}}
+			thumbBackground={fallbackColor}
+			thumb={media}
+			mediaOverlay={
+				<ThumbnailFeedback
+					active={refreshCapturing}
+					hasPreview={thumbnail !== null || Boolean(card.thumbId)}
+				/>
+			}
+			refreshing={refreshCapturing}
+			decoding={decoding}
+			showFooter={showTitle || editing}
+			favicon={footerFavicon}
+			footer={
+				editing ? (
+					<>
+						{footerFavicon}
+						<InlineRenameInput
+							value={savedTitle}
+							commitOnSame={
+								(card.titleSource ?? defaultTitleSource) !== "saved"
 							}
-						}}
-						draggable={editing ? false : (dragProps?.draggable ?? true)}
-						onDragStart={editing ? undefined : dragProps?.onDragStart}
-						onDragEnd={dragProps?.onDragEnd}
-						onDragOver={dragProps?.onDragOver}
-						onDragLeave={dragProps?.onDragLeave}
-						onDrop={dragProps?.onDrop}
-					>
-						{dialLayout === "icon" ? (
-							<IconModeTile
-								url={card.url}
-								favicon={faviconSrc}
-								label={label}
-								showLabel={iconShowLabel || editing}
-								tileSurface={iconTileSurface}
-								labelContent={
-									editing ? (
-										<InlineRenameInput
-											value={savedTitle}
-											commitOnSame={
-												(card.titleSource ?? defaultTitleSource) !== "saved"
-											}
-											ariaLabel={`Rename ${label}`}
-											onCommit={handleCommitRename}
-											onCancel={cancelRename}
-											className={cn(
-												"icon-label w-full flex-none text-center",
-												iconTileSurface && "icon-label-glass",
-											)}
-										/>
-									) : undefined
+							ariaLabel={`Rename ${label}`}
+							onCommit={handleCommitRename}
+							onCancel={cancelRename}
+						/>
+					</>
+				) : undefined
+			}
+			iconBody={
+				<IconModeTile
+					url={card.url}
+					favicon={faviconSrc}
+					label={label}
+					showLabel={iconShowLabel || editing}
+					tileSurface={iconTileSurface}
+					labelContent={
+						editing ? (
+							<InlineRenameInput
+								value={savedTitle}
+								commitOnSame={
+									(card.titleSource ?? defaultTitleSource) !== "saved"
 								}
-								tileClassName={cn(
-									combineActive && "icon-app-tile-drop-active",
-									dragging && "icon-app-tile-dragging",
-									insertion === "before" && "icon-drop-insert-before",
-									insertion === "after" && "icon-drop-insert-after",
+								ariaLabel={`Rename ${label}`}
+								onCommit={handleCommitRename}
+								onCancel={cancelRename}
+								className={cn(
+									"icon-label w-full flex-none text-center",
+									iconTileSurface && "icon-label-glass",
 								)}
 							/>
-						) : (
-							<>
-								{/* Cover fills the bounded media box without stretching or letterbox
-							    bands. The fallback keeps its gradient behind the site's favicon. */}
-								<div
-									className="thumb squircle relative flex min-h-0 flex-1 items-center justify-center overflow-hidden [--squircle-r:var(--shape-card-fallback,10px)]"
-									data-refreshing={refreshCapturing ? "true" : undefined}
-									aria-busy={refreshCapturing || decoding || undefined}
-									style={{ background: fallbackColor }}
-								>
-									{/* Retain an opaque decoded base until the replacement has
-									    faded in; fading both layers exposes the fallback mid-swap. */}
-									{thumbnail?.previous && (
-										<img
-											src={thumbnail.previous.url}
-											alt=""
-											data-thumbnail-previous
-											className="thumb-media absolute inset-0 size-full object-cover object-center"
-											draggable={false}
-										/>
-									)}
-									{/* A local presence boundary isolates replacements from the
-									    grid's initial=false, which otherwise skips their fade. */}
-									<AnimatePresence initial={false}>
-										{thumbnail && (
-											<motion.img
-												key={thumbnail.id}
-												src={thumbnail.url}
-												alt=""
-												className="thumb-media absolute inset-0 size-full object-cover object-center"
-												initial={
-													thumbnail.id === initialThumbId.current &&
-													!thumbnail.previous
-														? false
-														: { opacity: 0 }
-												}
-												animate={{ opacity: 1 }}
-												transition={{
-													duration: reduceMotion
-														? DURATION.instant
-														: DURATION.navigation,
-													ease: EASE.out,
-												}}
-												onAnimationComplete={() => {
-													setThumbnail((current) =>
-														current?.id === thumbnail.id && current.previous
-															? { id: current.id, url: current.url }
-															: current,
-													);
-												}}
-												draggable={false}
-											/>
-										)}
-									</AnimatePresence>
-									{!thumbnail && (
-										<>
-											{resolvedFavicon.status === "svg" &&
-											resolvedFavicon.svgXml ? (
-												<SvgIcon
-													svgXml={resolvedFavicon.svgXml}
-													alt=""
-													className="favicon relative z-10 size-10 shrink-0"
-												/>
-											) : resolvedFavicon.status === "image" &&
-												resolvedFavicon.imageSrc ? (
-												<img
-													src={resolvedFavicon.imageSrc}
-													alt=""
-													draggable={false}
-													className="favicon size-10 shrink-0 rounded-full object-contain"
-												/>
-											) : resolvedFavicon.status === "letter" ? (
-												<span
-													aria-hidden="true"
-													className="icon-letter-mark favicon relative z-10 flex size-10 shrink-0 items-center justify-center"
-												>
-													{deriveInitialLetter(card.url)}
-												</span>
-											) : (
-												<img
-													src={faviconSrc}
-													alt=""
-													draggable={false}
-													className="favicon size-10 shrink-0 rounded-full object-contain"
-													onError={(e) => {
-														(e.target as HTMLImageElement).onerror = null;
-														(e.target as HTMLImageElement).src = faviconUrl(
-															card.url,
-														);
-													}}
-												/>
-											)}
-										</>
-									)}
-									<ThumbnailFeedback
-										active={refreshCapturing}
-										hasPreview={thumbnail !== null || Boolean(card.thumbId)}
-									/>
-								</div>
-
-								{(showTitle || editing) && (
-									<div
-										className={cn(
-											// Same squircle system as the outer card so the
-											// footer follows the card geometry in every
-											// browser (corner-shape aware or fallback).
-											"card-footer squircle flex shrink-0 items-center justify-start gap-1.5 rounded-b-[var(--shape-card,18px)] px-2.5 text-left [--squircle-r:var(--shape-card-fallback,10px)]",
-											cardFooterMaterial(isLiquid),
-										)}
-										style={
-											CARD_FOOTER_VARIANT === "glass"
-												? { height: "var(--card-footer-h, 30px)" }
-												: undefined
-										}
-									>
-										{resolvedFavicon.status === "svg" &&
-										resolvedFavicon.svgXml ? (
-											<SvgIcon
-												svgXml={resolvedFavicon.svgXml}
-												alt=""
-												className="favicon relative z-10 h-4 w-4 shrink-0"
-											/>
-										) : (
-											<img
-												src={
-													resolvedFavicon.status === "image" &&
-													resolvedFavicon.imageSrc
-														? resolvedFavicon.imageSrc
-														: faviconSrc
-												}
-												alt=""
-												draggable={false}
-												className="favicon h-4 w-4 shrink-0 rounded-full"
-												onError={(e) => {
-													(e.target as HTMLImageElement).onerror = null;
-													(e.target as HTMLImageElement).src = faviconUrl(
-														card.url,
-													);
-												}}
-											/>
-										)}
-										{editing ? (
-											<InlineRenameInput
-												value={savedTitle}
-												commitOnSame={
-													(card.titleSource ?? defaultTitleSource) !== "saved"
-												}
-												ariaLabel={`Rename ${label}`}
-												onCommit={handleCommitRename}
-												onCancel={cancelRename}
-											/>
-										) : (
-											<span className="title truncate font-medium text-[11px]">
-												{label}
-											</span>
-										)}
-									</div>
-								)}
-							</>
-						)}
-					</a>
-				</div>
-			</ContextMenuTrigger>
-
-			<ContextMenuContent className={glassMenu(isLiquid, resolvedDark)}>
-				<ContextMenuItem
-					className={glassDropdownItem(isLiquid, resolvedDark, {
-						pillOwned: true,
-					})}
-					onSelect={handleOpenNewTab}
-				>
-					<Icon name="globe" size={14} />
-					Open in new tab
-				</ContextMenuItem>
-				<ContextMenuItem
-					className={glassDropdownItem(isLiquid, resolvedDark, {
-						pillOwned: true,
-					})}
-					onSelect={() => beginRename({ kind: "card", id: card.id })}
-				>
-					<Icon name="pencil" size={14} />
-					Rename
-				</ContextMenuItem>
-				<ContextMenuItem
-					className={glassDropdownItem(isLiquid, resolvedDark, {
-						pillOwned: true,
-					})}
-					onSelect={() =>
-						useSelectionStore
-							.getState()
-							.toggle({ id: card.id, kind: "card", sourceId: card.folderId })
+						) : undefined
 					}
-				>
-					<Icon name="check-square" size={14} />
-					Select
-				</ContextMenuItem>
-				<ContextMenuItem
-					className={glassDropdownItem(isLiquid, resolvedDark, {
-						pillOwned: true,
-					})}
-					onSelect={() => {
-						const selected = useSelectionStore.getState().selectedIds;
-						openMoveDialog(selected.includes(card.id) ? selected : [card.id]);
-					}}
-				>
-					<Icon name="folder" size={14} />
-					Move to…
-				</ContextMenuItem>
-				{dialLayout === "card" && (
+					tileClassName={cn(
+						combineActive && "icon-app-tile-drop-active",
+						dragging && "icon-app-tile-dragging",
+						insertion === "before" && "icon-drop-insert-before",
+						insertion === "after" && "icon-drop-insert-after",
+					)}
+				/>
+			}
+			selectionControl={
+				!editing && onSelect ? (
+					<SelectionCheckbox
+						checked={isSelected}
+						label={label}
+						onSelect={onSelect}
+					/>
+				) : undefined
+			}
+			menuContent={
+				<ContextMenuContent className={glassMenu(isLiquid, resolvedDark)}>
 					<ContextMenuItem
 						className={glassDropdownItem(isLiquid, resolvedDark, {
 							pillOwned: true,
 						})}
-						onSelect={handleRefreshCard}
+						onSelect={handleOpenNewTab}
 					>
-						<Icon name="refresh" size={14} />
-						{refreshCount > 1
-							? REFRESH_STRINGS.batchAction(refreshCount)
-							: REFRESH_STRINGS.singleItem}
+						<Icon name="globe" size={14} />
+						Open in new tab
 					</ContextMenuItem>
-				)}
-				<ContextMenuSeparator />
-				<ContextMenuItem
-					className={glassDropdownItem(isLiquid, resolvedDark, {
-						pillOwned: true,
-					})}
-					tone="destructive"
-					onSelect={() => onDelete(card.id)}
-				>
-					<Icon name="trash" size={14} />
-					Delete
-				</ContextMenuItem>
-			</ContextMenuContent>
-		</ContextMenu>
+					<ContextMenuItem
+						className={glassDropdownItem(isLiquid, resolvedDark, {
+							pillOwned: true,
+						})}
+						onSelect={() => beginRename({ kind: "card", id: card.id })}
+					>
+						<Icon name="pencil" size={14} />
+						Rename
+					</ContextMenuItem>
+					<ContextMenuItem
+						className={glassDropdownItem(isLiquid, resolvedDark, {
+							pillOwned: true,
+						})}
+						onSelect={() =>
+							useSelectionStore
+								.getState()
+								.toggle({ id: card.id, kind: "card", sourceId: card.folderId })
+						}
+					>
+						<Icon name="check-square" size={14} />
+						Select
+					</ContextMenuItem>
+					<ContextMenuItem
+						className={glassDropdownItem(isLiquid, resolvedDark, {
+							pillOwned: true,
+						})}
+						onSelect={() => {
+							const selected = useSelectionStore.getState().selectedIds;
+							openMoveDialog(selected.includes(card.id) ? selected : [card.id]);
+						}}
+					>
+						<Icon name="folder" size={14} />
+						Move to…
+					</ContextMenuItem>
+					{dialLayout === "card" && (
+						<ContextMenuItem
+							className={glassDropdownItem(isLiquid, resolvedDark, {
+								pillOwned: true,
+							})}
+							onSelect={handleRefreshCard}
+						>
+							<Icon name="refresh" size={14} />
+							{refreshCount > 1
+								? REFRESH_STRINGS.batchAction(refreshCount)
+								: REFRESH_STRINGS.singleItem}
+						</ContextMenuItem>
+					)}
+					<ContextMenuSeparator />
+					<ContextMenuItem
+						className={glassDropdownItem(isLiquid, resolvedDark, {
+							pillOwned: true,
+						})}
+						tone="destructive"
+						onSelect={() => onDelete(card.id)}
+					>
+						<Icon name="trash" size={14} />
+						Delete
+					</ContextMenuItem>
+				</ContextMenuContent>
+			}
+		/>
 	);
 }

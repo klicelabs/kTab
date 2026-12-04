@@ -1,8 +1,5 @@
-import { ContextMenuTrigger } from "@ktab/ui/components/motion/context-menu";
-import { Tabs, TabsList, TabsTrigger } from "@ktab/ui/components/motion/tabs";
-import { Icon } from "@ktab/ui/icons/icon";
-import { type DragEvent, useEffect, useRef, useState } from "react";
-import { useSpringLoad } from "../../../hooks/use-spring-load";
+import { KtabToolbarPill } from "@ktab/ui/product/toolbar-pill";
+import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import {
 	type ActiveDrag,
 	resolveDragRef,
@@ -13,7 +10,6 @@ import {
 	tabGapIndex,
 } from "../../../lib/dnd";
 import { resolveDragGroup } from "../../../lib/drag-group";
-import { glassFocusRing, glassForeground } from "../../../lib/glass";
 import {
 	beginGestureCapture,
 	buildRenameEntry,
@@ -22,13 +18,6 @@ import {
 } from "../../../lib/history-capture";
 import type { ItemOrder } from "../../../lib/item-order";
 import type { NavigationDirection } from "../../../lib/navigation";
-import {
-	TOOLBAR,
-	TOOLBAR_ICON,
-	toolbarControlClassic,
-	toolbarControlLiquid,
-} from "../../../lib/toolbar-tokens";
-import { cn } from "../../../lib/utils";
 import { useHistoryStore } from "../../../stores/history-store";
 import { useRenameStore } from "../../../stores/rename-store";
 import { useSelectionStore } from "../../../stores/selection-store";
@@ -38,10 +27,8 @@ import {
 } from "../../../stores/setup-store";
 import type { Folder } from "../../../types";
 import { InlineRenameInput } from "../../shared/inline-rename-input";
-import { useAppearance } from "../appearance-provider";
+import { useAppearance, useGlassAppearance } from "../appearance-provider";
 import { FolderContextMenu } from "./folder-context-menu";
-import { FolderTabsOverflow } from "./folder-tabs-overflow";
-import { GlassSurface } from "./glass-surface";
 
 interface FolderTabsProps {
 	folders: Folder[];
@@ -158,7 +145,13 @@ export function FolderTabs({
 	isRootFolder,
 	canNestFolder,
 }: FolderTabsProps) {
-	const { isLiquid, resolvedDark } = useAppearance();
+	const {
+		isLiquid,
+		resolvedDark,
+		prefersContrastMore,
+		cornerScale,
+	} = useAppearance();
+	const { glassParams } = useGlassAppearance();
 	const sorted = [...folders].sort((a, b) => a.order - b.order);
 	const barRef = useRef<HTMLDivElement | null>(null);
 	const [intent, setIntent] = useState<TabIntent | null>(null);
@@ -327,319 +320,179 @@ export function FolderTabs({
 		}
 	}
 
-	return (
-		<GlassSurface
-			shadowless
-			variant="toolbar"
-			className={cn(TOOLBAR.groupPadding, "w-max min-w-0 max-w-full gap-0.5")}
-		>
-			<Tabs
-				value={activeRootId}
-				variant="pill"
-				direction={navigationDirection}
-				onValueChange={handleSelectFolder}
-				className="flex items-center"
-			>
-				{/* The lane wrapper owns the drop surface. TabsList itself is a
-				    bare role="tablist" div and takes no extra props, and the
-				    gap between two tabs belongs to neither tab — so intent has
-				    to be resolved one level up from both.
-				    role="none": the wrapper is a layout box that only adds a
-				    pointer-only drop surface, so the accessibility tree stays
-				    exactly as it was before the wrapper existed. Dragging has
-				    an accessible equivalent in the "Move to…" context menu. */}
-				<div
-					ref={barRef}
-					role="none"
-					className="flex min-w-0 items-center"
-					onDragOver={handleBarDragOver}
-					onDragLeave={handleBarDragLeave}
-					onDrop={handleBarDrop}
-				>
-					<TabsList
-						ariaLabel="Folders"
-						className="gap-0.5 rounded-full bg-transparent p-0"
-					>
-						{sorted.map((folder) => (
-							<FolderTab
-								key={folder.id}
-								folder={folder}
-								active={folder.id === activeRootId}
-								isActiveLocation={
-									folder.id === (activeFolderId ?? activeRootId)
-								}
-								isLiquid={isLiquid}
-								resolvedDark={resolvedDark}
-								isSelected={selectedIds.includes(folder.id)}
-								onToggleSelect={handleToggleSelect}
-								insertion={
-									intent?.kind === "gap" && intent.key === folder.id
-										? intent.position
-										: null
-								}
-								nestActive={intent?.kind === "nest" && intent.id === folder.id}
-								blocked={intent?.kind === "blocked" && intent.id === folder.id}
-								onIntentClear={clearIntent}
-								onSelectFolder={onSelectFolder}
-								onNewRootFolder={onNewRootFolder}
-								onNewSubfolder={onNewSubfolder}
-								onDeleteFolder={onDeleteFolder}
-							/>
-						))}
-					</TabsList>
-				</div>
-			</Tabs>
-			{showAddButton && (
-				<button
-					type="button"
-					onClick={onAddRoot}
-					aria-label="New folder"
-					title="New folder"
-					className={cn(
-						TOOLBAR.innerSize,
-						"flex shrink-0 items-center justify-center rounded-full transition-colors duration-150",
-						glassFocusRing(isLiquid),
-						isLiquid
-							? `${glassForeground()} hover:bg-foreground/[0.10] hover:text-[var(--ktab-glass-foreground-primary)] active:bg-foreground/15`
-							: "text-flat-ink hover:bg-[var(--flat-wash-hover)] active:bg-[var(--flat-wash-press)]",
-					)}
-				>
-					<Icon name="plus" size={15} strokeWidth={TOOLBAR_ICON.strokeWidth} />
-				</button>
-			)}
-			{hiddenFolders.length > 0 && (
-				<FolderTabsOverflow
-					hiddenFolders={hiddenFolders}
-					activeRootId={activeRootId}
-					onSelectFolder={onSelectFolder}
-					onAddFolder={onAddFolder}
-					onDropCards={onDropCards}
-					onMoveFolders={onMoveFolders}
-					onNewSubfolder={onNewSubfolder}
-					onDeleteFolder={onDeleteFolder}
-					canNestFolder={canNestFolder}
-				/>
-			)}
-		</GlassSurface>
+	const editingFolderId = useRenameStore((s) =>
+		s.editing?.kind === "folder" ? s.editing.id : null,
 	);
-}
-
-interface FolderTabProps {
-	folder: Folder;
-	active: boolean;
-	/** True when the tab IS the viewed location (Open would be a no-op). */
-	isActiveLocation?: boolean;
-	isLiquid: boolean;
-	resolvedDark: boolean;
-	isSelected?: boolean;
-	onToggleSelect?: (id: string) => void;
-	/** This tab's leading/trailing edge carries the insertion rail. */
-	insertion: InsertPosition | null;
-	/** This tab is the nest destination: highlight it and arm spring-load. */
-	nestActive: boolean;
-	/** This tab refuses the drop (dragged onto itself or a descendant). */
-	blocked: boolean;
-	/** Drop ended or was cancelled: the bar must drop its intent. */
-	onIntentClear: () => void;
-	onSelectFolder: (id: string) => void;
-	onNewRootFolder?: () => void;
-	onNewSubfolder?: (parentId: string) => void;
-	onDeleteFolder?: (id: string) => void;
-}
-
-function FolderTab({
-	folder,
-	active,
-	isActiveLocation = false,
-	isLiquid,
-	resolvedDark,
-	isSelected = false,
-	onToggleSelect,
-	insertion,
-	nestActive,
-	blocked,
-	onIntentClear,
-	onSelectFolder,
-	onNewRootFolder,
-	onNewSubfolder,
-	onDeleteFolder,
-}: FolderTabProps) {
-	const spring = useSpringLoad(() => onSelectFolder(folder.id));
-	const tabDragSnapshot = useRef<ItemOrder | null>(null);
-	const tabDragActive = useRef(false);
-
-	// Spring-load arms on nest hover only. The bar owns "is the pointer on
-	// this tab", so the dwell is driven by that verdict rather than by the
-	// tab's own dragover — one source of truth for the intent.
-	useEffect(() => {
-		if (nestActive) spring.start();
-		else spring.cancel();
-	}, [nestActive, spring]);
-
-	useEffect(() => {
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key !== "Escape" || !tabDragActive.current) return;
-			event.preventDefault();
-			event.stopPropagation();
-			const snapshot = tabDragSnapshot.current;
-			tabDragSnapshot.current = null;
-			tabDragActive.current = false;
-			if (snapshot) useSetupStore.getState().restoreItemOrder(snapshot);
-			spring.cancel();
-			onIntentClear();
-		};
-		window.addEventListener("keydown", onKeyDown, true);
-		return () => window.removeEventListener("keydown", onKeyDown, true);
-	}, [onIntentClear, spring]);
-
-	const editing = useRenameStore((s) => s.isEditing("folder", folder.id));
 	const cancelRename = useRenameStore((s) => s.cancel);
 
-	function handleCommitRename(name: string) {
-		const store = useSetupStore.getState();
-		const before = store.folders.find((f) => f.id === folder.id);
-		store.updateFolder(folder.id, name);
-		if (before && before.name !== name) {
-			const entry = buildRenameEntry(before, { ...before, name });
-			if (entry) useHistoryStore.getState().commit(entry);
-		}
-		cancelRename();
-	}
-
-	function handleDragStart(e: DragEvent) {
-		tabDragSnapshot.current = cloneItemOrder(
-			useSetupStore.getState().itemOrder,
-		);
-		tabDragActive.current = true;
-		// Freeze order for history: hover writes mutate it and the drop diffs
-		// back to this capture (one entry).
-		const setup = useSetupStore.getState();
-		beginGestureCapture(setup.cards, setup.folders, setup.itemOrder);
-		// L8: freeze the drag group so a selection cleared mid-drag cannot
-		// shrink the tab drop.
-		freezeDragGroup(
-			resolveDragGroup(
-				{ kind: "folder", id: folder.id },
-				useSelectionStore.getState().items,
-				setup.cards,
-				setup.folders,
-				setup.itemOrder,
-			),
-		);
-		if (!useSelectionStore.getState().selectedIds.includes(folder.id)) {
-			useSelectionStore.getState().clear();
-		}
-		// A root folder lives only in this bar, so the bar is the only place
-		// that can mark the gesture as same-document. Without this the grid
-		// refuses the drop as a foreign payload.
-		armGestureEpoch();
-		setDragData(e, "folder", folder.id);
-	}
-
-	function handleDragEnd() {
-		tabDragSnapshot.current = null;
-		tabDragActive.current = false;
-		setActiveDrag(null);
-		spring.cancel();
-		onIntentClear();
-		// L8: gesture over — retire the frozen group.
-		clearFrozenDragGroup();
-	}
-
-	const baseClass = cn(
-		"max-w-[160px] select-none truncate px-3 text-[13px] [-webkit-user-drag:element]",
-		glassFocusRing(isLiquid),
-		active && "font-medium",
-		isLiquid ? toolbarControlLiquid(active) : toolbarControlClassic(active),
-		isSelected &&
-			(isLiquid
-				? "ring-1 ring-foreground/40 ring-inset"
-				: "ring-1 ring-flat-edge-strong ring-inset"),
-	);
-
-	const dropClass = nestActive
-		? isLiquid
-			? cn("bg-foreground/10 ring-1 ring-foreground/30", glassForeground())
-			: "bg-[var(--flat-wash-hover)] text-flat-ink ring-1 ring-flat-edge-strong"
-		: "";
-	const indicatorClass = cn(
-		"pointer-events-none",
-		// Active tab keeps its face wash for hierarchy, but like every other
-		// toolbar control it carries no elevation shadow. Both materials use a
-		// neutral ink wash — never the accent blue, which read as a second
-		// primary action next to the shell. Flat uses the stronger press wash
-		// so selection still outranks the lighter hover wash.
-		isLiquid
-			? "bg-foreground/10"
-			: "bg-[var(--flat-wash-press)] shadow-none",
-		nestActive &&
-			(isLiquid ? "ring-1 ring-foreground/30" : "ring-1 ring-flat-edge-strong"),
-	);
-
-	if (editing) {
-		return (
-			<TabsTrigger
-				value={folder.id}
-				className={cn(baseClass, "flex items-center")}
-				indicatorClassName={indicatorClass}
-				render={
-					<div className="flex max-w-[160px] items-center px-3">
-						<InlineRenameInput
-							value={folder.name}
-							ariaLabel={`Rename folder ${folder.name}`}
-							onCommit={handleCommitRename}
-							onCancel={cancelRename}
-							className="text-[13px]"
-						/>
-					</div>
-				}
+	const pillFolders = sorted.map((folder) => ({
+		id: folder.id,
+		name: folder.name,
+		active: folder.id === activeRootId,
+		isActiveLocation: folder.id === (activeFolderId ?? activeRootId),
+		selected: selectedIds.includes(folder.id),
+		insertion:
+			intent?.kind === "gap" && intent.key === folder.id
+				? intent.position
+				: null,
+		nestActive: intent?.kind === "nest" && intent.id === folder.id,
+		blocked: intent?.kind === "blocked" && intent.id === folder.id,
+		editing: editingFolderId === folder.id,
+		renameControl: (
+			<InlineRenameInput
+				value={folder.name}
+				ariaLabel={`Rename folder ${folder.name}`}
+				onCommit={(name) => {
+					const store = useSetupStore.getState();
+					const before = store.folders.find((f) => f.id === folder.id);
+					store.updateFolder(folder.id, name);
+					if (before && before.name !== name) {
+						const entry = buildRenameEntry(before, { ...before, name });
+						if (entry) useHistoryStore.getState().commit(entry);
+					}
+					cancelRename();
+				}}
+				onCancel={cancelRename}
+				className="text-[13px]"
 			/>
-		);
-	}
+		),
+		onDragStart: (e: DragEvent) => {
+			// Store-owned gesture bookkeeping (history capture, frozen group,
+			// same-document epoch) stays in the container.
+			const tabDragSnapshot = useSetupStore.getState().itemOrder;
+			void tabDragSnapshot;
+			const setup = useSetupStore.getState();
+			beginGestureCapture(setup.cards, setup.folders, setup.itemOrder);
+			freezeDragGroup(
+				resolveDragGroup(
+					{ kind: "folder", id: folder.id },
+					useSelectionStore.getState().items,
+					setup.cards,
+					setup.folders,
+					setup.itemOrder,
+				),
+			);
+			if (!useSelectionStore.getState().selectedIds.includes(folder.id)) {
+				useSelectionStore.getState().clear();
+			}
+			armGestureEpoch();
+			setDragData(e, "folder", folder.id);
+		},
+		onDragEnd: () => {
+			setActiveDrag(null);
+			clearFrozenDragGroup();
+		},
+		wrap: (node: React.ReactElement) => (
+			<FolderContextMenu
+				folder={folder}
+				isLiquid={isLiquid}
+				resolvedDark={resolvedDark}
+				isActiveLocation={folder.id === (activeFolderId ?? activeRootId)}
+				onSelectFolder={onSelectFolder}
+				onNewRootFolder={onNewRootFolder}
+				onNewSubfolder={onNewSubfolder}
+				onDeleteFolder={onDeleteFolder}
+			>
+				{node}
+			</FolderContextMenu>
+		),
+	}));
+
+	const overflow = {
+		folders: hiddenFolders.map(({ id, name }) => ({ id, name })),
+		activeId: activeRootId,
+		onSelectFolder,
+		onAddFolder,
+		rowMenu: (folderId: string, node: React.ReactElement) => {
+			const folder = hiddenFolders.find((candidate) => candidate.id === folderId);
+			if (!folder) return node;
+			return (
+				<FolderContextMenu
+					folder={folder}
+					isLiquid={isLiquid}
+					resolvedDark={resolvedDark}
+					isActiveLocation={folderId === activeRootId}
+					onSelectFolder={onSelectFolder}
+					onNewSubfolder={onNewSubfolder}
+					onDeleteFolder={onDeleteFolder}
+				>
+					{node}
+				</FolderContextMenu>
+			);
+		},
+		editingId: editingFolderId,
+		renameControl: (folder: { id: string; name: string }) => (
+			<InlineRenameInput
+				value={folder.name}
+				ariaLabel={`Rename folder ${folder.name}`}
+				onCommit={(name) => {
+					const store = useSetupStore.getState();
+					const before = store.folders.find((f) => f.id === folder.id);
+					store.updateFolder(folder.id, name);
+					if (before && before.name !== name) {
+						const entry = buildRenameEntry(before, { ...before, name });
+						if (entry) useHistoryStore.getState().commit(entry);
+					}
+					cancelRename();
+				}}
+				onCancel={cancelRename}
+				className="text-[13px]"
+			/>
+		),
+		onRowDragOver: (folderId: string, e: DragEvent) => {
+			const dragged = resolveDragRef(e);
+			if (!dragged?.id) return false;
+			if (dragged.kind === "card") {
+				e.preventDefault();
+				e.dataTransfer.dropEffect = "move";
+				return true;
+			}
+			if (
+				dragged.id !== folderId &&
+				(canNestFolder ? canNestFolder(dragged.id, folderId) : true)
+			) {
+				e.preventDefault();
+				e.dataTransfer.dropEffect = "move";
+				return true;
+			}
+			return false;
+		},
+		onRowDrop: (folderId: string, e: DragEvent) => {
+			e.preventDefault();
+			e.stopPropagation();
+			setActiveDrag(null);
+			const dragged = resolveDragRef(e);
+			if (!dragged?.id || dragged.id === folderId) return;
+			if (dragged.kind === "card") onDropCards?.(dragged.id, folderId);
+			else {
+				if (canNestFolder && !canNestFolder(dragged.id, folderId)) return;
+				onMoveFolders?.(dragged.id, folderId);
+			}
+			onSelectFolder(folderId);
+		},
+	};
 
 	return (
-		<FolderContextMenu
-			folder={folder}
+		<KtabToolbarPill
+			folders={pillFolders}
+			activeId={activeRootId}
+			overflow={overflow}
+			navigationDirection={navigationDirection}
+			showAddButton={showAddButton}
+			onAddRoot={onAddRoot}
+			onSelectFolder={handleSelectFolder}
+			onToggleSelect={handleToggleSelect}
+			barRef={barRef}
+			barHandlers={{
+				onDragOver: handleBarDragOver,
+				onDragLeave: handleBarDragLeave,
+				onDrop: handleBarDrop,
+			}}
 			isLiquid={isLiquid}
 			resolvedDark={resolvedDark}
-			isActiveLocation={isActiveLocation}
-			onSelectFolder={onSelectFolder}
-			onNewRootFolder={onNewRootFolder}
-			onNewSubfolder={onNewSubfolder}
-			onDeleteFolder={onDeleteFolder}
-		>
-			<TabsTrigger
-				value={folder.id}
-				className={cn(
-					baseClass,
-					dropClass,
-					insertion === "before" && "tab-insert-before",
-					insertion === "after" && "tab-insert-after",
-				)}
-				indicatorClassName={indicatorClass}
-				render={
-					<ContextMenuTrigger title={folder.name}>
-						<button
-							data-local-context-menu
-							data-tab-id={folder.id}
-							data-drop-blocked={blocked || undefined}
-							type="button"
-							title={folder.name}
-							draggable
-							onClick={(e) => {
-								if (e.metaKey || e.ctrlKey) {
-									e.preventDefault();
-									onToggleSelect?.(folder.id);
-								}
-							}}
-							onDragStart={handleDragStart}
-							onDragEnd={handleDragEnd}
-						>
-							{folder.name}
-						</button>
-					</ContextMenuTrigger>
-				}
-			/>
-		</FolderContextMenu>
+			prefersContrastMore={prefersContrastMore}
+			cornerScale={cornerScale}
+			glassParams={glassParams}
+		/>
 	);
 }

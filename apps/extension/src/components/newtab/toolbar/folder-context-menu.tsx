@@ -6,7 +6,7 @@ import {
 } from "@ktab/ui/components/motion/context-menu";
 import { Icon } from "@ktab/ui/icons/icon";
 import type { ReactElement } from "react";
-import { glassDropdownItem, glassMenu } from "../../../lib/glass";
+import { glassDropdownItem, glassMenu } from "@ktab/ui/product/glass";
 import { useMoveDialogStore } from "../../../stores/move-dialog-store";
 import { useRenameStore } from "../../../stores/rename-store";
 import { useSelectionStore } from "../../../stores/selection-store";

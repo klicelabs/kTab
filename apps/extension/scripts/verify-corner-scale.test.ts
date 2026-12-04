@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { KtabShape } from "@ktab/ui/lib/shapes";
 
 const tokens = readFileSync(
-	new URL("../src/styles/tokens.css", import.meta.url),
+	new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
 	"utf8",
 );
 

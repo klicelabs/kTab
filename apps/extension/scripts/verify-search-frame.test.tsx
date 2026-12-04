@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { SettingsMotionFrame } from "../src/components/newtab/settings/settings-motion-workspace";
 
 const tokens = readFileSync(
-	new URL("../src/styles/tokens.css", import.meta.url),
+	new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
 	"utf8",
 );
 const unifiedSearch = readFileSync(
@@ -65,9 +65,9 @@ test("one wrapper blurs every inner layer while the portaled Search stays sharp"
 	// The recession animates a full-viewport filter, so its radius stays under
 	// 20px (one re-convolution of the page per frame) and its clock matches the
 	// panel's 160ms instead of outliving it.
-	expect(Number(tokens.match(/--search-frame-blur:\s*(\d+)px/)?.[1])).toBeLessThan(
-		20,
-	);
+	expect(
+		Number(tokens.match(/--search-frame-blur:\s*(\d+)px/)?.[1]),
+	).toBeLessThan(20);
 	expect(tokens).toContain("--search-frame-duration: 160ms");
 	// The layer is promoted before the animation starts, not mid-flight — so
 	// the hint lives on the base rule, not on the receding state.
@@ -126,8 +126,11 @@ test("BorderBeam wraps the expanded search field through the package API", () =>
 		expect(unifiedSearch).toContain(prop);
 	}
 	// The beam must enclose the field surface itself, not the whole overlay.
+	// KtabSearchField owns the surface; the host injects it back through the
+	// `fieldWrapper` slot (same DOM nesting as before).
+	expect(unifiedSearch).toContain("fieldWrapper={(node) => (");
 	expect(unifiedSearch).toMatch(
-		/<BorderBeam[\s\S]*?<GlassSurface[\s\S]*?className="ktab-search-field"[\s\S]*?<\/BorderBeam>/,
+		/<BorderBeam[\s\S]*?\{node\}[\s\S]*?<\/BorderBeam>/,
 	);
 	// The package clips with a circular `inset(… round R)`; the field is a
 	// squircle. The instance hands the clip to the wrapper (same radius,

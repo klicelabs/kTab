@@ -5,7 +5,7 @@ import {
 	type GlassIntensityParams,
 	glassCssVariables,
 	glassIntensityParams,
-} from "../../lib/glass";
+} from "@ktab/ui/product/glass";
 import { useSetupStore } from "../../stores/setup-store";
 import type {
 	AccentColor,

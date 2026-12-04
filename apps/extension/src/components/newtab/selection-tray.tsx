@@ -21,7 +21,7 @@ import {
 	glassMaterial,
 	glassMenu,
 	glassShape,
-} from "../../lib/glass";
+} from "@ktab/ui/product/glass";
 import {
 	beginGestureCapture,
 	buildHistoryEntry,

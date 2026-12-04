@@ -9,7 +9,18 @@
 		"./components/*": "./src/components/*.tsx",
 		"./hooks/*": "./src/hooks/*.ts",
 		"./postcss.config": "./postcss.config.mjs",
-		"./icons/*": "./src/icons/*.tsx"
+		"./icons/*": "./src/icons/*.tsx",
+		"./product": "./src/product/index.ts",
+		"./product/glass": "./src/product/glass.ts",
+		"./product/card-footer": "./src/product/card-footer.ts",
+		"./product/toolbar-tokens": "./src/product/toolbar-tokens.ts",
+		"./product/glass-surface": "./src/product/glass-surface.tsx",
+		"./product/toolbar-icon-button": "./src/product/toolbar-icon-button.tsx",
+		"./product/card-tile": "./src/product/card-tile.tsx",
+		"./product/folder-tile": "./src/product/folder-tile.tsx",
+		"./product/search-field": "./src/product/search-field.tsx",
+		"./product/toolbar-pill": "./src/product/toolbar-pill.tsx",
+		"./product.css": "./src/styles/product.css"
 	},
 	"scripts": {
 		"check-types": "tsc --noEmit"

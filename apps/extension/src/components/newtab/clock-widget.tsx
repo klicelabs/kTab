@@ -1,5 +1,5 @@
 import { useClock } from "../../hooks/use-clock";
-import { HERO_TEXT_SHADOW, wallpaperText } from "../../lib/glass";
+import { HERO_TEXT_SHADOW, wallpaperText } from "@ktab/ui/product/glass";
 import { cn } from "../../lib/utils";
 import { useSetupStore } from "../../stores/setup-store";
 

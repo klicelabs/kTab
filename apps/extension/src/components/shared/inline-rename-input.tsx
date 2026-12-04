@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { glassShape } from "../../lib/glass";
+import { glassShape } from "@ktab/ui/product/glass";
 import { cn } from "../../lib/utils";
 
 interface InlineRenameInputProps {

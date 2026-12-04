@@ -4,7 +4,7 @@ import { DURATION, EASE } from "@ktab/ui/lib/motion";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect } from "react";
 import { toast } from "sonner";
-import { glassForeground, glassMaterial, glassShape } from "../../lib/glass";
+import { glassForeground, glassMaterial, glassShape } from "@ktab/ui/product/glass";
 import {
 	REFRESH_STRINGS,
 	type RefreshProgressEvent,
