@@ -7,8 +7,8 @@
 
 import { expect, test } from "bun:test";
 import { DEFAULT_SETUP } from "../src/lib/constants";
-import { normalizeState } from "../src/lib/storage";
 import { fitRowLeftOffset } from "../src/lib/grid-fit";
+import { normalizeState } from "../src/lib/storage";
 
 const CELL = 160;
 const GAP = 22;
