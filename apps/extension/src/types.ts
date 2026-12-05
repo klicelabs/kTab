@@ -241,6 +241,8 @@ export interface CachedWeather {
 export interface Settings {
 	tileSize: "small" | "medium" | "large";
 	maxColumns: number;
+	/** Fit mode: tiles fill the grid's full width; the first row stays centered. */
+	gridFit: boolean;
 	showTitle: boolean;
 	/**
 	 * @deprecated The hover delete button was removed; deletion lives in the

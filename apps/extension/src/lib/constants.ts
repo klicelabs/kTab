@@ -221,6 +221,7 @@ export const DEFAULT_QUICK_LINKS: readonly QuickLink[] = [
 export const DEFAULT_SETTINGS: Settings = {
 	tileSize: "medium",
 	maxColumns: 7,
+	gridFit: false,
 	showTitle: true,
 	showDeleteButton: true,
 	openInNewTab: false,

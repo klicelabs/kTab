@@ -50,6 +50,7 @@ const CARD_SHAPES: readonly {
 export function GeneralPane() {
 	const tileSize = useSetupStore((s) => s.settings.tileSize);
 	const maxColumns = useSetupStore((s) => s.settings.maxColumns);
+	const gridFit = useSetupStore((s) => s.settings.gridFit);
 	const dialLayout = useSetupStore((s) => s.settings.dialLayout);
 	const cardAspect = useSetupStore((s) => s.settings.cardAspect);
 	const iconShowLabel = useSetupStore((s) => s.settings.iconShowLabel);
@@ -160,15 +161,31 @@ export function GeneralPane() {
 						className="m-0 border-0 p-0"
 						aria-label="Bookmark grid density"
 					>
-						<SelectRow
-							label="Columns"
+						<SettingRow
+							label="Fit content"
 							icon="columns"
-							value={String(maxColumns)}
-							options={COLUMN_OPTIONS}
-							onChange={(v) =>
-								updateSettings({ maxColumns: Number.parseInt(v, 10) })
-							}
-						/>
+							tooltip="Tiles fill the grid's full width; the first row stays centered and the rest align left."
+						>
+							<Switch
+								className={SETTINGS_SWITCH}
+								aria-label="Fit content"
+								checked={gridFit}
+								onCheckedChange={(checked: boolean) =>
+									updateSettings({ gridFit: checked })
+								}
+							/>
+						</SettingRow>
+						{gridFit ? null : (
+							<SelectRow
+								label="Columns"
+								icon="columns"
+								value={String(maxColumns)}
+								options={COLUMN_OPTIONS}
+								onChange={(v) =>
+									updateSettings({ maxColumns: Number.parseInt(v, 10) })
+								}
+							/>
+						)}
 					</fieldset>
 
 					<fieldset

@@ -46,6 +46,7 @@ import { cn } from "../../lib/utils";
 import { useHistoryStore } from "../../stores/history-store";
 import { useSelectionStore } from "../../stores/selection-store";
 import { computeGridMaxWidth, useSetupStore } from "../../stores/setup-store";
+import { fitRowLeftOffset } from "../../lib/grid-fit";
 import type { Card, Folder } from "../../types";
 import { DialCard } from "./dial-card";
 import { DialHoverVeil } from "./dial-hover-veil";
@@ -179,11 +180,16 @@ export function DialGrid({
 }: DialGridProps) {
 	const tileSize = useSetupStore((s) => s.settings.tileSize);
 	const maxColumns = useSetupStore((s) => s.settings.maxColumns);
+	const gridFit = useSetupStore((s) => s.settings.gridFit);
 	const dialLayout = useSetupStore((s) => s.settings.dialLayout);
 	const cardAspect = useSetupStore((s) => s.settings.cardAspect);
 	const iconGrid = iconGridConfig(tileSize);
-	const gridMaxWidth =
-		dialLayout === "icon"
+	// Fit mode releases the column cap: the stage spans the full content
+	// width (the toolbar's own box) and every column that fits is used.
+	const columnCap = gridFit ? Number.POSITIVE_INFINITY : maxColumns;
+	const gridMaxWidth = gridFit
+		? Number.POSITIVE_INFINITY
+		: dialLayout === "icon"
 			? computeIconGridMaxWidth(tileSize, maxColumns)
 			: computeGridMaxWidth(tileSize, maxColumns);
 	const reduceMotion = useReducedMotion() ?? false;
@@ -266,7 +272,7 @@ export function DialGrid({
 				initialCellWidth,
 				initialColumnGap,
 				initialRowGap,
-				maxColumns,
+				columnCap,
 				initialSafePadding,
 			),
 		[
@@ -314,7 +320,7 @@ export function DialGrid({
 			const columns = Math.max(
 				1,
 				Math.min(
-					maxColumns,
+					columnCap,
 					Math.floor((rect.width + columnGap) / (tileWidth + columnGap)),
 				),
 			);
@@ -360,7 +366,7 @@ export function DialGrid({
 		iconGrid.cellWidth,
 		iconGrid.columnGap,
 		iconGrid.rowGap,
-		maxColumns,
+		columnCap,
 		tileSize,
 	]);
 
@@ -849,7 +855,9 @@ export function DialGrid({
 		items: orderedItems,
 	});
 	const virtualized =
-		orderedRefs.length >= VIRTUALIZE_AFTER &&
+		// Fit mode always uses the absolute cell layout: its first-row-centering
+		// math is per-cell, and CSS grid tracks cannot align rows differently.
+		(gridFit || orderedRefs.length >= VIRTUALIZE_AFTER) &&
 		(dialLayout === "card" || iconGrid.folderSpan === 1) &&
 		!dnd.drag &&
 		!marquee.marqueeActive;
@@ -906,11 +914,21 @@ export function DialGrid({
 			(gridMetrics.columns - 1) * gridMetrics.columnGap;
 		const column = index % gridMetrics.columns;
 		const row = Math.floor(index / gridMetrics.columns);
+		const rowLeft = gridFit
+			? fitRowLeftOffset(
+					gridMetrics.width,
+					virtualCellWidth,
+					gridMetrics.columnGap,
+					Math.min(
+						gridMetrics.columns,
+						orderedRefs.length - row * gridMetrics.columns,
+					),
+					row,
+				)
+			: Math.max(0, (gridMetrics.width - trackWidth) / 2);
 		return {
 			position: "absolute",
-			left:
-				Math.max(0, (gridMetrics.width - trackWidth) / 2) +
-				column * (virtualCellWidth + gridMetrics.columnGap),
+			left: rowLeft + column * (virtualCellWidth + gridMetrics.columnGap),
 			top: row * virtualRowSize,
 			width: virtualCellWidth,
 			height: virtualCellHeight,
@@ -999,7 +1017,9 @@ export function DialGrid({
 				// full-bleed wrap stays the interaction surface in both
 				// layouts while content alignment never moves.
 				style={{
-					maxWidth: gridMaxWidth,
+					// Fit mode releases the cap: the stage grows to the wrap's full
+					// content box — the same lane the toolbar controls span.
+					maxWidth: gridFit ? undefined : gridMaxWidth,
 					marginInline: "auto",
 					...(dialLayout === "icon"
 						? {

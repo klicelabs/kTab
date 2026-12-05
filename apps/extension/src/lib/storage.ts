@@ -321,6 +321,7 @@ function normalizeSettings(
 			MIN_COLUMNS,
 			MAX_COLUMNS,
 		),
+		gridFit: normalizeBoolean(raw.gridFit, defaults.gridFit),
 		showTitle: normalizeBoolean(raw.showTitle, defaults.showTitle),
 		showDeleteButton: normalizeBoolean(
 			raw.showDeleteButton,
