@@ -2,14 +2,13 @@ import { expect, test } from "bun:test";
 import { DEFAULT_SETUP } from "../src/lib/constants";
 import { normalizeState } from "../src/lib/storage";
 
-test("normalizes independent widget scales and search width at hydration", () => {
+test("normalizes independent widget scales at hydration", () => {
 	const state = structuredClone(DEFAULT_SETUP);
 	state.settings.clock.enabled = false;
 	state.settings.clock.dateEnabled = true;
 	state.settings.clock.size = -20;
 	state.settings.clock.dateSize = Number.POSITIVE_INFINITY;
 	state.settings.greeting.size = 999;
-	state.settings.search.width = 1200;
 
 	const normalized = normalizeState(state);
 
@@ -18,7 +17,6 @@ test("normalizes independent widget scales and search width at hydration", () =>
 	expect(normalized.settings.clock.size).toBe(60);
 	expect(normalized.settings.clock.dateSize).toBe(100);
 	expect(normalized.settings.greeting.size).toBe(200);
-	expect(normalized.settings.search.width).toBe(800);
 });
 
 test("keeps the date enabled when hydrating a legacy clock payload", () => {

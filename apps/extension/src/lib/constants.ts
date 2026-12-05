@@ -102,8 +102,6 @@ export const MAX_COLUMNS = 10;
 export const WIDGET_SIZE_MIN = 60;
 export const WIDGET_SIZE_MAX = 200;
 export const SEARCH_WIDTH_MIN = 420;
-export const SEARCH_WIDTH_MAX = 800;
-export const DEFAULT_SEARCH_WIDTH = 672;
 
 export const DEFAULT_THUMBNAIL_CAPTURE: ThumbnailCaptureSettings = {
 	enabled: true,
@@ -206,7 +204,6 @@ export const DEFAULT_SEARCH: SearchSettings = {
 	engine: "google",
 	placeholder: "",
 	iconMode: "engine",
-	width: DEFAULT_SEARCH_WIDTH,
 };
 
 /** Common destinations shown to first-time users above their bookmark grid. */

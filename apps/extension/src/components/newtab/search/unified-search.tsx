@@ -19,7 +19,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useSvgIcon } from "../../../hooks/use-svg-icon";
-import { SEARCH_ENGINES } from "../../../lib/constants";
+import { SEARCH_ENGINES, SEARCH_WIDTH_MIN } from "../../../lib/constants";
 import { getBreadcrumb } from "../../../lib/folder-tree";
 import { glassForeground } from "@ktab/ui/product/glass";
 import { createSearchIndex } from "../../../lib/search-index";
@@ -306,7 +306,7 @@ export const UnifiedSearch = forwardRef<
 
 	useSearchPosition(
 		present,
-		search.width,
+		SEARCH_WIDTH_MIN,
 		anchorRef,
 		overlayRef,
 		search.enabled,
@@ -322,10 +322,16 @@ export const UnifiedSearch = forwardRef<
 					: null;
 		cancelFocusReturn();
 		show();
-		inputRef.current?.focus({ preventScroll: true });
+		window.requestAnimationFrame(() => {
+			inputRef.current?.focus({ preventScroll: true });
+		});
 	}, [open, available, show, cancelFocusReturn]);
 	useLayoutEffect(() => {
-		if (open) inputRef.current?.focus({ preventScroll: true });
+		if (!open) return;
+		const frame = window.requestAnimationFrame(() => {
+			inputRef.current?.focus({ preventScroll: true });
+		});
+		return () => window.cancelAnimationFrame(frame);
 	}, [open]);
 
 	const close = useCallback(
@@ -632,7 +638,7 @@ export const UnifiedSearch = forwardRef<
 			className="ktab-search-anchor"
 			style={
 				{
-					"--speed-dial-search-width": `${search.width}px`,
+					"--speed-dial-search-width": `${SEARCH_WIDTH_MIN}px`,
 					width: "min(var(--speed-dial-search-width), 100%)",
 				} as CSSProperties
 			}

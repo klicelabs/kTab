@@ -18,8 +18,6 @@ import {
 	DEFAULT_SETUP,
 	MAX_COLUMNS,
 	MIN_COLUMNS,
-	SEARCH_WIDTH_MAX,
-	SEARCH_WIDTH_MIN,
 	WIDGET_SIZE_MAX,
 	WIDGET_SIZE_MIN,
 } from "./constants";
@@ -410,12 +408,6 @@ function normalizeSettings(
 				search.iconMode === "search" || search.iconMode === "engine"
 					? search.iconMode
 					: DEFAULT_SEARCH.iconMode,
-			width: normalizeBoundedNumber(
-				search.width,
-				DEFAULT_SEARCH.width,
-				SEARCH_WIDTH_MIN,
-				SEARCH_WIDTH_MAX,
-			),
 		},
 		quickLinks: {
 			enabled: normalizeBoolean(

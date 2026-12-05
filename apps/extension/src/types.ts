@@ -103,8 +103,6 @@ export interface SearchSettings {
 	placeholder: string;
 	/** Leading glyph: the engine's own logo, or a classic magnifying glass. */
 	iconMode: "engine" | "search";
-	/** Preferred search surface width in CSS pixels. */
-	width: number;
 }
 
 /** Top-level look: rich CSS glass material vs flat surfaces. */

@@ -14,6 +14,7 @@ import {
 	canRestoreSearchFocus,
 	searchPresence,
 } from "../src/components/newtab/search/use-search-presence";
+import { SEARCH_WIDTH_MIN } from "../src/lib/constants";
 import { ToolbarActions } from "../src/components/newtab/toolbar/toolbar-actions";
 import { createSearchIndex } from "../src/lib/search-index";
 import type { Card, Folder } from "../src/types";
@@ -241,18 +242,29 @@ test("direct destinations accept web addresses and never turn unsafe schemes int
 
 const position = (top: number, width = 1280, height = 800) =>
 	searchPlacement({
-		anchor: { left: (width - 560) / 2, top, width: 560 },
+		anchor: { left: (width - 420) / 2, top, width: SEARCH_WIDTH_MIN },
 		frame: { left: 0, top: 0, width },
 		viewport: { left: 0, top: 0, width, height },
-		preferredWidth: 560,
+		preferredWidth: SEARCH_WIDTH_MIN,
 	});
 
 test("offscreen search opens below the toolbar and docks back to its original visible anchor", () => {
-	const floating = position(-400);
+	const floating = searchPlacement({
+		anchor: { left: 380, top: -400, width: SEARCH_WIDTH_MIN },
+		frame: { left: 0, top: 0, width: 1280 },
+		viewport: { left: 0, top: 0, width: 1280, height: 800 },
+		preferredWidth: SEARCH_WIDTH_MIN,
+	});
 	expect(floating.floating).toBe(true);
 	expect(floating.top).toBe(68);
-	expect(position(230).top).toBe(230);
-	expect(position(230).floating).toBe(false);
+	const docked = searchPlacement({
+		anchor: { left: 430, top: 230, width: SEARCH_WIDTH_MIN },
+		frame: { left: 0, top: 0, width: 1280 },
+		viewport: { left: 0, top: 0, width: 1280, height: 800 },
+		preferredWidth: SEARCH_WIDTH_MIN,
+	});
+	expect(docked.top).toBe(230);
+	expect(docked.floating).toBe(false);
 });
 
 test("search fits a narrow window and a shortened visual viewport without horizontal overflow", () => {
@@ -262,8 +274,26 @@ test("search fits a narrow window and a shortened visual viewport without horizo
 	expect(narrow.top + 66 + narrow.resultsHeight).toBeLessThanOrEqual(420);
 });
 
+test("search stays 420px on desktop and fits narrow viewports", () => {
+	expect(position(120).width).toBe(420);
+
+	const narrow = searchPlacement({
+		anchor: { left: 24, top: 100, width: 300 },
+		frame: { left: 0, top: 0, width: 360 },
+		viewport: { left: 0, top: 0, width: 360, height: 420 },
+		preferredWidth: SEARCH_WIDTH_MIN,
+	});
+	expect(narrow.width).toBe(336);
+	expect(narrow.left).toBe(12);
+});
+
 test("an anchor near the bottom moves upward to reserve real result rows", () => {
-	const short = position(300, 800, 400);
+	const short = searchPlacement({
+		anchor: { left: 190, top: 300, width: SEARCH_WIDTH_MIN },
+		frame: { left: 0, top: 0, width: 800 },
+		viewport: { left: 0, top: 0, width: 800, height: 400 },
+		preferredWidth: SEARCH_WIDTH_MIN,
+	});
 	expect(short.floating).toBe(true);
 	expect(short.top).toBeLessThanOrEqual(80);
 	expect(short.resultsHeight).toBeGreaterThanOrEqual(240);
