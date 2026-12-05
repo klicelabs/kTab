@@ -1,4 +1,3 @@
-import { Button as MotionButton } from "@ktab/ui/components/motion/button/base";
 import {
 	ContextMenu,
 	ContextMenuContent,
@@ -11,6 +10,12 @@ import {
 	ContextMenuSubTrigger,
 	ContextMenuTrigger,
 } from "@ktab/ui/components/motion/context-menu";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@ktab/ui/components/dropdown-menu";
 import { Icon } from "@ktab/ui/icons/icon";
 import { ktabShape } from "@ktab/ui/lib/shapes";
 import { motion, useReducedMotion } from "motion/react";
@@ -24,14 +29,13 @@ import {
 } from "react";
 import {
 	glassDropdownItem,
-	glassFocusRing,
 	glassForeground,
-	glassMaterial,
 	glassMenu,
 } from "@ktab/ui/product/glass";
 import { cn } from "../../lib/utils";
 import { requestWidgetAction } from "../../lib/widget-actions";
 import { moveWidget } from "../../lib/widget-order";
+import { disableAllWidgets } from "../../lib/widget-settings";
 import { useSetupStore } from "../../stores/setup-store";
 import type { SettingsPaneId } from "./settings/settings-types";
 import type {
@@ -147,63 +151,8 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 		setPreviewOrder(order);
 	}, [draggingId, order]);
 
-	// The shelf becomes an empty state only when every widget is hidden
-	// in the settings — not when the host merely passes no items.
-	const allWidgetsHidden =
-		!weatherSettings.enabled &&
-		!widgetSettings.music.enabled &&
-		!widgetSettings.market.enabled &&
-		!widgetSettings.github.enabled;
-	if (orderedItems.length === 0) {
-		if (!allWidgetsHidden) return null;
-		return (
-			<section
-				aria-label="Widgets"
-				className="speed-dial-widget-section flex justify-center"
-			>
-				<div
-					className={cn(
-						"flex flex-wrap items-center justify-center gap-x-4 gap-y-2 px-5 py-3",
-						ktabShape("section"),
-						glassMaterial(isLiquid, "panel"),
-					)}
-				>
-					<p
-						className={cn(
-							"text-[13px]",
-							isLiquid ? glassForeground("secondary") : "text-muted-foreground",
-						)}
-					>
-						Widgets are hidden
-					</p>
-					<MotionButton
-						type="button"
-						variant="ghost"
-						size="sm"
-						ripple={!isLiquid}
-						onClick={() => onOpenSettings?.("widgets")}
-						className={cn(
-							ktabShape("control"),
-							"h-8 px-3 font-medium text-[12px]",
-							glassFocusRing(isLiquid),
-							isLiquid
-								? cn(
-										"border-0 bg-transparent hover:bg-foreground/[0.10]",
-										glassForeground(),
-									)
-								: cn("border-border/70 bg-background/75 text-flat-ink"),
-						)}
-					>
-						<Icon name="layout" size={14} aria-hidden="true" />
-						Show widgets
-					</MotionButton>
-				</div>
-				<p className="sr-only" aria-live="polite" aria-atomic="true">
-					{announcement}
-				</p>
-			</section>
-		);
-	}
+	// Hidden widgets simply leave the screen; an empty shelf renders nothing.
+	if (orderedItems.length === 0) return null;
 
 	function saveOrder(nextOrder: DashboardWidgetId[]) {
 		previewOrderRef.current = nextOrder;
@@ -415,17 +364,9 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 		}
 	}
 
-	/** One settings write turns every widget off together. */
+	/** One settings write turns every widget off together, from the shelf menu. */
 	function hideAllWidgets() {
-		updateSettings({
-			weather: { ...weatherSettings, enabled: false },
-			widgets: {
-				...widgetSettings,
-				music: { ...widgetSettings.music, enabled: false },
-				market: { ...widgetSettings.market, enabled: false },
-				github: { ...widgetSettings.github, enabled: false },
-			},
-		});
+		updateSettings(disableAllWidgets({ weather: weatherSettings, widgets: widgetSettings }));
 	}
 
 	function hideWidget(id: DashboardWidgetId) {
@@ -475,8 +416,52 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 	return (
 		<section
 			aria-label="Widgets"
-			className="speed-dial-widget-section flex flex-wrap items-center justify-center gap-3.5"
+			className="speed-dial-widget-section relative flex flex-wrap items-center justify-center gap-3.5"
 		>
+			<DropdownMenu>
+				<DropdownMenuTrigger
+					render={
+						<button
+							type="button"
+							aria-label="Widget options"
+							title="Widget options"
+							className={cn(
+								"speed-dial-widget-options absolute top-0 right-[var(--speed-dial-content-gutter)] z-10 flex size-8 items-center justify-center text-[15px] outline-none transition-colors duration-150 ease-out hover:bg-foreground/[0.08] focus-visible:bg-foreground/[0.08] focus-visible:ring-2 focus-visible:ring-[var(--ktab-accent)] motion-reduce:transition-none",
+								isLiquid ? glassForeground("muted") : "text-muted-foreground",
+							)}
+						>
+							<Icon name="ellipsis" size={16} aria-hidden="true" />
+						</button>
+					}
+				/>
+				<DropdownMenuContent
+					align="end"
+					aria-label="Widget options"
+					className={cn(glassMenu(isLiquid, resolvedDark), "squircle")}
+				>
+					<DropdownMenuItem
+						className={cn(
+							"gap-2.5",
+							glassDropdownItem(isLiquid, resolvedDark, { pillOwned: true }),
+						)}
+						onClick={() => onOpenSettings?.("widgets")}
+					>
+						<Icon name="layout" size={14} aria-hidden="true" />
+						Widget settings
+					</DropdownMenuItem>
+					<DropdownMenuItem
+						variant="destructive"
+						className={cn(
+							"gap-2.5 text-destructive",
+							glassDropdownItem(isLiquid, resolvedDark, { pillOwned: true }),
+						)}
+						onClick={hideAllWidgets}
+					>
+						<Icon name="x" size={14} aria-hidden="true" />
+						Hide all widgets
+					</DropdownMenuItem>
+				</DropdownMenuContent>
+			</DropdownMenu>
 			{orderedItems.map((item) => {
 				const appearance = currentAppearance(item.id);
 				const size = currentSize(item.id);
@@ -699,15 +684,6 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 							>
 								<Icon name="x" size={14} aria-hidden="true" />
 								Hide widget
-							</ContextMenuItem>
-							<ContextMenuSeparator />
-							<ContextMenuItem
-								tone="destructive"
-								className={cn(menuItemClass, "text-destructive")}
-								onSelect={hideAllWidgets}
-							>
-								<Icon name="x" size={14} aria-hidden="true" />
-								Hide all widgets
 							</ContextMenuItem>
 						</ContextMenuContent>
 					</ContextMenu>

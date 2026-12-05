@@ -1,8 +1,8 @@
 /**
- * Widget context menu: "Hide all widgets" turns every widget off in one
- * settings write, the hidden shelf shows an intentional empty state whose
- * CTA opens Settings on the Widgets pane, and the individual "Hide widget"
- * entry keeps working.
+ * Widgets: hiding. The shelf's ⋯ menu is the only "Hide all widgets" entry
+ * (one settings write via `disableAllWidgets`), per-widget context menus offer
+ * only their own "Hide widget", and a shelf with every widget hidden renders
+ * nothing at all — no empty state.
  * Run: cd apps/extension && bun test --isolate scripts/
  */
 
@@ -11,6 +11,7 @@ import { parseHTML } from "linkedom";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { DEFAULT_SETUP } from "../src/lib/constants";
+import { disableAllWidgets } from "../src/lib/widget-settings";
 import { useSetupStore } from "../src/stores/setup-store";
 
 const { window } = parseHTML(
@@ -47,17 +48,6 @@ const { WidgetSection } = await import(
 );
 
 let root: Root | null = null;
-const settingsCalls: unknown[] = [];
-
-function allWidgetsEnabled() {
-	const settings = useSetupStore.getState().settings;
-	return (
-		settings.weather.enabled &&
-		settings.widgets.music.enabled &&
-		settings.widgets.market.enabled &&
-		settings.widgets.github.enabled
-	);
-}
 
 function enableAllWidgets() {
 	const settings = useSetupStore.getState().settings;
@@ -73,27 +63,28 @@ function enableAllWidgets() {
 	});
 }
 
-async function mount(onOpenSettings?: (pane?: string) => void) {
+function disableEveryWidget() {
+	const settings = useSetupStore.getState().settings;
+	useSetupStore
+		.getState()
+		.updateSettings(disableAllWidgets(settings));
+}
+
+async function mount() {
 	enableAllWidgets();
-	settingsCalls.length = 0;
 	const mountPoint = document.getElementById("root");
 	if (!mountPoint) throw new Error("test mount missing");
 	root = createRoot(mountPoint);
 	await act(async () => {
 		root?.render(
-			createElement(
-				"div",
-				{},
-				createElement(WidgetSection, {
-					items: (["weather", "music", "market", "github"] as const).map(
-						(id) => ({
-							id,
-							content: createElement("div", { "data-widget": id }, id),
-						}),
-					),
-					onOpenSettings,
-				}),
-			),
+			createElement(WidgetSection, {
+				items: (["weather", "music", "market", "github"] as const).map(
+					(id) => ({
+						id,
+						content: createElement("div", { "data-widget": id }, id),
+					}),
+				),
+			}),
 		);
 	});
 }
@@ -129,71 +120,58 @@ function menuItems(): HTMLElement[] {
 	);
 }
 
-function itemByLabel(label: string): HTMLElement {
-	const item = menuItems().find(
-		(button) => (button.textContent ?? "").trim() === label,
-	);
-	if (!item) throw new Error(`menu item ${label} missing`);
-	return item;
-}
+test("disableAllWidgets turns every widget off in one patch", () => {
+	const settings = useSetupStore.getState().settings;
+	const patch = disableAllWidgets(settings);
+	expect(patch.weather?.enabled).toBe(false);
+	expect(patch.widgets?.music.enabled).toBe(false);
+	expect(patch.widgets?.market.enabled).toBe(false);
+	expect(patch.widgets?.github.enabled).toBe(false);
+	// The patch only touches visibility — appearance, size and order survive.
+	expect(patch.widgets?.music.size).toBe(settings.widgets.music.size);
+	expect(patch.widgets?.order).toBe(settings.widgets.order);
+});
 
-test("every widget menu offers Hide all widgets with a destructive tone", async () => {
+test("widget context menus no longer offer Hide all widgets", async () => {
 	for (const slotId of ["weather", "music", "market", "github"]) {
 		await mount();
 		await openMenuOn(slotId);
-		const item = itemByLabel("Hide all widgets");
-		expect(item.className).toContain("text-destructive");
+		const labels = menuItems().map(
+			(button) => (button.textContent ?? "").trim(),
+		);
+		expect(labels).not.toContain("Hide all widgets");
 		act(() => root?.unmount());
 		root = null;
 		document.body.innerHTML = "<div id='root'></div>";
 	}
 });
 
-test("Hide all widgets disables the four widgets in one settings write", async () => {
+test("Hide widget keeps turning off only that widget", async () => {
 	await mount();
 	await openMenuOn("weather");
-	expect(allWidgetsEnabled()).toBe(true);
-	await act(async () => {
-		dispatch(itemByLabel("Hide all widgets"), "click");
-		await tick();
-	});
-	const settings = useSetupStore.getState().settings;
-	expect(settings.weather.enabled).toBe(false);
-	expect(settings.widgets.music.enabled).toBe(false);
-	expect(settings.widgets.market.enabled).toBe(false);
-	expect(settings.widgets.github.enabled).toBe(false);
-});
-
-test("the hidden shelf renders an empty state whose CTA opens the Widgets pane", async () => {
-	const calls: Array<string | undefined> = [];
-	await mount((pane) => calls.push(pane));
-	await openMenuOn("market");
-	await act(async () => {
-		dispatch(itemByLabel("Hide all widgets"), "click");
-		await tick();
-	});
-	expect((document.body.textContent ?? "")).toContain("Widgets are hidden");
-	const cta = Array.from(document.querySelectorAll("button")).find(
-		(button) => (button.textContent ?? "").trim() === "Show widgets",
+	const item = menuItems().find(
+		(button) => (button.textContent ?? "").trim() === "Hide widget",
 	);
-	if (!cta) throw new Error("Show widgets CTA missing");
+	if (!item) throw new Error("Hide widget menu item missing");
 	await act(async () => {
-		dispatch(cta, "click");
-		await tick();
-	});
-	expect(calls).toEqual(["widgets"]);
-});
-
-test("a partially hidden shelf keeps rendering widgets, no empty state", async () => {
-	await mount();
-	await openMenuOn("weather");
-	await act(async () => {
-		dispatch(itemByLabel("Hide widget"), "click");
+		dispatch(item, "click");
 		await tick();
 	});
 	const settings = useSetupStore.getState().settings;
 	expect(settings.weather.enabled).toBe(false);
 	expect(settings.widgets.music.enabled).toBe(true);
 	expect(document.querySelector("[data-widget-slot-id='music']")).not.toBeNull();
+});
+
+test("a shelf with every widget hidden renders nothing at all", async () => {
+	await mount();
+	await act(async () => {
+		disableEveryWidget();
+		await tick();
+	});
 	expect((document.body.textContent ?? "")).not.toContain("Widgets are hidden");
+	expect(document.querySelector("[data-widget-slot-id]")).toBeNull();
+	expect(
+		document.querySelector(".speed-dial-widget-options"),
+	).toBeNull();
 });

@@ -42,17 +42,20 @@ test("widget shelf follows the saved order and wraps enabled items", () => {
 	const section = document.querySelector('[aria-label="Widgets"]');
 	expect(section).not.toBeNull();
 	expect(section?.classList.contains("speed-dial-widget-section")).toBe(true);
+	// First-run defaults: the compact weather + music pair render; market and
+	// GitHub stay opt-in.
 	expect(section?.querySelectorAll(".speed-dial-widget-slot")).toHaveLength(2);
 	expect(section?.querySelector('[data-widget="music"]')?.textContent).toBe(
 		"Music",
 	);
-	expect(section?.querySelector('[data-widget="weather"]')).toBeNull();
+	expect(section?.querySelector('[data-widget="weather"]')).not.toBeNull();
+	expect(section?.querySelector('[data-widget="market"]')).toBeNull();
 	expect(section?.querySelector('[data-widget="github"]')).toBeNull();
 	expect(
 		Array.from(section?.querySelectorAll("[data-widget-slot-id]") ?? []).map(
 			(slot) => slot.getAttribute("data-widget-slot-id"),
 		),
-	).toEqual(["music", "market"]);
+	).toEqual(["weather", "music"]);
 	expect(
 		section?.querySelector('[data-widget-slot-id="music"]'),
 	).not.toBeNull();
@@ -60,7 +63,8 @@ test("widget shelf follows the saved order and wraps enabled items", () => {
 		section?.querySelector('[aria-label^="Move Music widget"]'),
 	).not.toBeNull();
 	expect(section?.querySelector('[aria-label^="Reorder Music"]')).toBeNull();
-	expect(section?.querySelectorAll('[aria-haspopup="menu"]')).toHaveLength(2);
+	// Two widget context-menu triggers plus the shelf's ⋯ options button.
+	expect(section?.querySelectorAll('[aria-haspopup="menu"]')).toHaveLength(3);
 	expect(
 		section
 			?.querySelector('[data-widget-slot-id="music"]')
