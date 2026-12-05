@@ -745,6 +745,23 @@ export function DialGrid({
 				itemOrder,
 			],
 		),
+		// A foreign item dropped on an item EDGE lands exactly at the previewed
+		// position. A foreign folder (e.g. a navbar top-folder dragged onto the
+		// grid) nests into the folder being viewed — the same semantics as a
+		// background drop, refused for self/descendant targets. A foreign card
+		// reparents to the viewed folder at the previewed edge.
+		onForeignEdgeDrop: useCallback(
+			(dragged: ItemRef, target: ItemRef, position: "before" | "after") => {
+				if (dragged.kind === "folder") {
+					if (!canNestFolder(dragged.id, folderId)) return;
+					onMoveItems([], [dragged.id], folderId);
+					return;
+				}
+				if (target.kind !== "card") return;
+				onInsertCardsAt(folderId, [dragged.id], target.id, position);
+			},
+			[canNestFolder, folderId, onMoveItems, onInsertCardsAt],
+		),
 		// Edge-reorder settlement: folder/background drops already committed
 		// (and consumed the capture) above. Whatever capture remains here is
 		// a same-container reorder — or a no-op drop, which diffs to nothing.

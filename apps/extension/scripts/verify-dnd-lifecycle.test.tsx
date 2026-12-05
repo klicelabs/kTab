@@ -73,6 +73,14 @@ interface HarnessProps {
 	onNavigate: (id: string) => void;
 	onBackgroundDrop: (dragged: ItemRef) => void;
 	onItemDragStart?: (ref: ItemRef) => ItemRef | undefined;
+	onForeignEdgeDrop?: (
+		dragged: ItemRef,
+		target: ItemRef,
+		position: "before" | "after",
+	) => void;
+	isInContainer?: (ref: ItemRef) => boolean;
+	/** The ref the source element drags; tests inject foreign kinds. */
+	sourceRef?: ItemRef;
 }
 
 function Harness({
@@ -80,6 +88,9 @@ function Harness({
 	onNavigate,
 	onBackgroundDrop,
 	onItemDragStart,
+	onForeignEdgeDrop,
+	isInContainer,
+	sourceRef,
 }: HarnessProps) {
 	const spring = useSpringLoad(() => undefined);
 	const firstSpring = useRef(spring);
@@ -92,9 +103,10 @@ function Harness({
 		onDropOnFolder: () => undefined,
 		onBackgroundDrop,
 		onItemDragStart,
+		onForeignEdgeDrop,
 		onOpenFolder: onNavigate,
 		canNest: () => true,
-		isInContainer: () => true,
+		isInContainer: isInContainer ?? (() => true),
 	});
 
 	// This mirrors DialGrid's container-swap lifecycle. The regression is
@@ -111,7 +123,13 @@ function Harness({
 		>
 			<div
 				data-testid="source"
-				{...dnd.getItemDragProps({ kind: "card", id: "card-1" })}
+				{...dnd.getItemDragProps(
+					sourceRef ?? { kind: "card", id: "card-1" },
+				)}
+			/>
+			<div
+				data-testid="target"
+				{...dnd.getItemDragProps({ kind: "card", id: "card-2" })}
 			/>
 		</section>
 	);
@@ -124,6 +142,63 @@ afterEach(() => {
 	root = null;
 	clearActiveDrag();
 	document.body.innerHTML = '<div id="app"></div>';
+});
+
+test("a foreign folder dropped on a card edge lands at the previewed edge", async () => {
+	const edges: Array<{
+		dragged: ItemRef;
+		target: ItemRef;
+		position: "before" | "after";
+	}> = [];
+	const mount = document.getElementById("app");
+	if (!mount) throw new Error("test mount missing");
+	root = createRoot(mount);
+	await act(async () => {
+		root?.render(
+			<Harness
+				folderId="viewed-folder"
+				onNavigate={() => undefined}
+				onBackgroundDrop={() => undefined}
+				onForeignEdgeDrop={(dragged, target, position) =>
+					edges.push({ dragged, target, position })
+				}
+				// A navbar top-folder is never a member of the viewed grid.
+				isInContainer={(ref) => ref.kind === "card"}
+				// onItemDragStart keeps the grabbed ref: a plain top-folder drag.
+				onItemDragStart={(ref) => ref}
+				sourceRef={{ kind: "folder", id: "top-folder" }}
+			/>,
+		);
+	});
+	const source = document.querySelector('[data-testid="source"]');
+	const target = document.querySelector('[data-testid="target"]');
+	if (!source || !target) throw new Error("test nodes missing");
+	const transfer = new TestDataTransfer();
+	await act(async () => dispatchDnd(source, "dragstart", transfer));
+	// Stub the tile geometry so the pointer lands in the "after" bottom strip
+	// (and the tile is not "wide", which would force X-dominant zones).
+	Object.defineProperty(target, "getBoundingClientRect", {
+		configurable: true,
+		value: () => ({
+			left: 0,
+			top: 0,
+			right: 160,
+			bottom: 120,
+			width: 160,
+			height: 120,
+			x: 0,
+			y: 0,
+			toJSON: () => ({}),
+		}),
+	});
+	await act(async () => dispatchDnd(target, "drop", transfer, 80, 115));
+	expect(edges).toEqual([
+		{
+			dragged: { kind: "folder", id: "top-folder" },
+			target: { kind: "card", id: "card-2" },
+			position: "after",
+		},
+	]);
 });
 
 test("dragging an inherited child carries its atomic selected folder", async () => {
