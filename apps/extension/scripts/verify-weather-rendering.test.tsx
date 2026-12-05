@@ -92,8 +92,9 @@ test("renders weather artwork at stable dimensions without exposing decorative a
 	expect(markup).toContain('height="56"');
 });
 
-test("defaults weather to the expanded card mode", () => {
-	expect(DEFAULT_SETUP.settings.weather.display).toBe("expanded");
+test("defaults weather to the compact first-run card", () => {
+	expect(DEFAULT_SETUP.settings.weather.display).toBe("compact");
+	expect(DEFAULT_SETUP.settings.weather.enabled).toBe(true);
 });
 
 test("renders a loading card with the fallback city when no location is saved", () => {

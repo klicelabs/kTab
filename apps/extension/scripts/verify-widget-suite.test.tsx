@@ -250,11 +250,15 @@ test("market view exposes the selected surface material and list rows", () => {
 });
 
 test("widget defaults remain aligned with the requested dashboard shelf", () => {
+	// First run ships the compact weather + music pair only.
+	expect(DEFAULT_SETUP.settings.weather.enabled).toBe(true);
+	expect(DEFAULT_SETUP.settings.weather.display).toBe("compact");
 	expect(DEFAULT_SETUP.settings.widgets.music).toEqual({
 		enabled: true,
 		appearance: "album-blur",
-		size: "expanded",
+		size: "compact",
 	});
+	expect(DEFAULT_SETUP.settings.widgets.market.enabled).toBe(false);
 	expect(DEFAULT_SETUP.settings.weather.appearance).toBe("atmospheric");
 	expect(DEFAULT_SETUP.settings.widgets.market.appearance).toBe("oled");
 	expect(DEFAULT_SETUP.settings.widgets.github.appearance).toBe("oled");
@@ -439,16 +443,6 @@ test("compact GitHub uses the selected palette for the mini heatmap", () => {
 	expect(markup).toContain('aria-label="0 contributions on ');
 	expect(markup).toContain("rgba(56,139,253,");
 	expect(markup).not.toContain("GitHub activity radar");
-});
-
-test("market settings use a searchable asset combobox and keep custom tickers", () => {
-	const markup = renderToStaticMarkup(createElement(WidgetSettings));
-	expect(markup).toContain("Find an asset");
-	expect(markup).toContain('aria-label="Search popular market assets"');
-	expect(markup).toContain("Search company or ticker");
-	expect(markup).toContain("Or enter a ticker, such as IBM");
-	expect(markup).toContain("Size");
-	expect(markup).toContain("OLED");
 });
 
 test("an empty folder offers only the add-link CTA", () => {

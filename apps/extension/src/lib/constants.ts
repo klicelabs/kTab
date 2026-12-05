@@ -240,17 +240,19 @@ export const DEFAULT_SETTINGS: Settings = {
 	greeting: { ...DEFAULT_GREETING },
 	search: { ...DEFAULT_SEARCH },
 	weather: {
-		enabled: false,
-		display: "expanded",
+		// Fresh installs ship the compact weather + music pair only; market and
+		// GitHub stay opt-in.
+		enabled: true,
+		display: "compact",
 		appearance: "atmospheric",
 		...FALLBACK_WEATHER_LOCATION,
 		dynamicAtmosphere: false,
 	},
 	widgets: {
 		order: ["weather", "music", "market", "github"],
-		music: { enabled: true, appearance: "album-blur", size: "expanded" },
+		music: { enabled: true, appearance: "album-blur", size: "compact" },
 		market: {
-			enabled: true,
+			enabled: false,
 			appearance: "oled",
 			size: "expanded",
 			tickers: ["^BVSP", "DIS", "AAPL"],

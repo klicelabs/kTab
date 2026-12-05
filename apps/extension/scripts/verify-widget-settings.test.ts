@@ -93,11 +93,11 @@ test("migrates the legacy icon glass flag to the icon surface setting", () => {
 	expect(normalizeState(legacy).settings.iconTileSurface).toBe(false);
 });
 
-test("weather is off by default and rejects invalid saved locations", () => {
+test("weather ships on in compact and rejects invalid saved locations", () => {
 	const defaults = normalizeState(null);
 	expect(defaults.settings.weather).toMatchObject({
-		enabled: false,
-		display: "expanded",
+		enabled: true,
+		display: "compact",
 		appearance: "atmospheric",
 		place: "São Paulo, Brazil",
 		latitude: -23.5505,
@@ -172,7 +172,7 @@ test("migrates legacy weather cards and normalizes each widget appearance locall
 	expect(normalized.settings.weather.display).toBe("expanded");
 	expect(normalized.settings.widgets).toEqual({
 		order: ["weather", "music", "market", "github"],
-		music: { enabled: true, appearance: "glass", size: "expanded" },
+		music: { enabled: true, appearance: "glass", size: "compact" },
 		market: {
 			enabled: true,
 			appearance: "oled",
