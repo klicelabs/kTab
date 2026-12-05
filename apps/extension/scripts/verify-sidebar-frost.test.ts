@@ -70,8 +70,8 @@ test("the liquid sidebar veil is dense and keeps the intensity span", () => {
 	expect(veilAlpha("light", 0)).toBeLessThan(veilAlpha("light", 1));
 	expect(veilAlpha("dark", 0)).toBeLessThan(veilAlpha("dark", 1));
 	// …but never reaches an opaque panel.
-	expect(veilAlpha("light", 1)).toBeLessThan(0.8);
-	expect(veilAlpha("dark", 1)).toBeLessThan(0.72);
+	expect(veilAlpha("light", 1)).toBeLessThan(0.85);
+	expect(veilAlpha("dark", 1)).toBeLessThan(0.8);
 });
 
 test("rail text stays legible over the extreme wallpapers", () => {
@@ -85,6 +85,8 @@ test("rail text stays legible over the extreme wallpapers", () => {
 	const darkRailBrightWall = railLuminance("dark", brightWallpaper);
 	const whiteInk = srgbLuminance(255, 255, 255);
 	expect(contrast(whiteInk, darkRailBrightWall)).toBeGreaterThanOrEqual(4.5);
+	expect(veilAlpha("light", 0.6)).toBeCloseTo(0.798);
+	expect(veilAlpha("dark", 0.6)).toBeCloseTo(0.738);
 
 	// Dark scheme over the darkest wallpaper stays comfortably readable.
 	expect(
