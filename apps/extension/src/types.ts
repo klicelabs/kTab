@@ -196,8 +196,13 @@ export interface GitHubWidgetSettings {
 	token: string;
 }
 
+export type WidgetPlacement = "shelf" | "clock";
+/** Where each dashboard widget lives; missing entries mean the shelf. */
+export type WidgetPlacementMap = Record<DashboardWidgetId, WidgetPlacement>;
+
 export interface WidgetsSettings {
 	order: DashboardWidgetId[];
+	placement: WidgetPlacementMap;
 	music: MusicWidgetSettings;
 	market: MarketWidgetSettings;
 	github: GitHubWidgetSettings;

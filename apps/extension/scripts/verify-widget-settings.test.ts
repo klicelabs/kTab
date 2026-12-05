@@ -172,6 +172,12 @@ test("migrates legacy weather cards and normalizes each widget appearance locall
 	expect(normalized.settings.weather.display).toBe("expanded");
 	expect(normalized.settings.widgets).toEqual({
 		order: ["weather", "music", "market", "github"],
+		placement: {
+			weather: "shelf",
+			music: "shelf",
+			market: "shelf",
+			github: "shelf",
+		},
 		music: { enabled: true, appearance: "glass", size: "compact" },
 		market: {
 			enabled: true,

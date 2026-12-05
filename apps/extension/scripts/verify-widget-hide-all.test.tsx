@@ -78,6 +78,7 @@ async function mount() {
 	await act(async () => {
 		root?.render(
 			createElement(WidgetSection, {
+				placement: "shelf",
 				items: (["weather", "music", "market", "github"] as const).map(
 					(id) => ({
 						id,

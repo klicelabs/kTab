@@ -257,6 +257,7 @@ function normalizeSettings(
 	const music = isRecord(widgets.music) ? widgets.music : {};
 	const market = isRecord(widgets.market) ? widgets.market : {};
 	const github = isRecord(widgets.github) ? widgets.github : {};
+	const rawPlacement = isRecord(widgets.placement) ? widgets.placement : {};
 	const normalizeWidgetAppearance = (
 		value: unknown,
 		fallback: "glass" | "flat" | "oled",
@@ -451,6 +452,13 @@ function normalizeSettings(
 		},
 		widgets: {
 			order: normalizeWidgetOrder(widgets.order, defaults.widgets.order),
+			placement: {
+				weather:
+					rawPlacement.weather === "clock" ? "clock" : "shelf",
+				music: rawPlacement.music === "clock" ? "clock" : "shelf",
+				market: rawPlacement.market === "clock" ? "clock" : "shelf",
+				github: rawPlacement.github === "clock" ? "clock" : "shelf",
+			},
 			music: {
 				enabled: normalizeBoolean(
 					music.enabled,

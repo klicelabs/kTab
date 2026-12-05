@@ -251,6 +251,14 @@ export const DEFAULT_SETTINGS: Settings = {
 	},
 	widgets: {
 		order: ["weather", "music", "market", "github"],
+		// Widgets start on the shelf below Quick Links; the clock row is a
+		// drag-away target.
+		placement: {
+			weather: "shelf",
+			music: "shelf",
+			market: "shelf",
+			github: "shelf",
+		},
 		music: { enabled: true, appearance: "album-blur", size: "compact" },
 		market: {
 			enabled: false,

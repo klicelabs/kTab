@@ -36,6 +36,7 @@ import { cn } from "../../lib/utils";
 import { requestWidgetAction } from "../../lib/widget-actions";
 import { moveWidget } from "../../lib/widget-order";
 import { disableAllWidgets } from "../../lib/widget-settings";
+import { useWidgetDragStore } from "../../stores/widget-drag-store";
 import { useSetupStore } from "../../stores/setup-store";
 import type { SettingsPaneId } from "./settings/settings-types";
 import type {
@@ -43,6 +44,7 @@ import type {
 	GitHubHeatmapPalette,
 	MusicAppearance,
 	WidgetAppearance,
+	WidgetPlacement,
 	WidgetSizePreference,
 } from "../../types";
 import { useAppearance } from "./appearance-provider";
@@ -54,6 +56,10 @@ interface WidgetSectionItem {
 
 interface WidgetSectionProps {
 	items: WidgetSectionItem[];
+	/** Which zone this instance renders: the clock row or the lower shelf. */
+	placement: WidgetPlacement;
+	/** Moves a widget between the clock row and the shelf. */
+	onPlacementChange?: (id: DashboardWidgetId, placement: WidgetPlacement) => void;
 	/** Opens Settings; the optional pane targets the widget CTA's destination. */
 	onOpenSettings?: (pane?: SettingsPaneId) => void;
 }
@@ -108,13 +114,24 @@ interface WidgetPointerDrag {
 	originX: number;
 	originY: number;
 	started: boolean;
+	/** The slot being dragged; its inner layer follows the pointer. */
+	element: HTMLElement;
+	/** Placement of the slot under the pointer, when it is not this section's. */
+	targetPlacement: WidgetPlacement | null;
 }
 
 /** A responsive widget shelf with whole-surface drag and saved keyboard order. */
-export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
+export function WidgetSection({
+	items,
+	placement,
+	onPlacementChange,
+	onOpenSettings,
+}: WidgetSectionProps) {
 	const widgetSettings = useSetupStore((state) => state.settings.widgets);
 	const weatherSettings = useSetupStore((state) => state.settings.weather);
 	const updateSettings = useSetupStore((state) => state.updateSettings);
+	const dragActive = useWidgetDragStore((state) => state.active);
+	const setDragActive = useWidgetDragStore((state) => state.setActive);
 	const { isLiquid, resolvedDark } = useAppearance();
 	const reducedMotion = useReducedMotion() ?? false;
 	const order = widgetSettings.order;
@@ -131,6 +148,8 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 		glassDropdownItem(isLiquid, resolvedDark, { pillOwned: true }),
 	);
 
+	const placementOf = (id: DashboardWidgetId): WidgetPlacement =>
+		widgetSettings.placement[id] ?? "shelf";
 	const weatherVisible =
 		weatherSettings.enabled &&
 		(weatherSettings.display === "compact" ||
@@ -143,7 +162,10 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 	const visibleIds = new Set(visibleItems.map((item) => item.id));
 	const orderedItems = previewOrder
 		.map((id) => visibleItems.find((item) => item.id === id))
-		.filter((item): item is WidgetSectionItem => item !== undefined);
+		.filter(
+			(item): item is WidgetSectionItem =>
+				item !== undefined && placementOf(item.id) === placement,
+		);
 
 	useEffect(() => {
 		if (draggingId !== null) return;
@@ -151,8 +173,30 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 		setPreviewOrder(order);
 	}, [draggingId, order]);
 
-	// Hidden widgets simply leave the screen; an empty shelf renders nothing.
-	if (orderedItems.length === 0) return null;
+	// Hidden widgets simply leave the screen. While a drag is live, an empty
+	// zone keeps one drop strip so widgets can always move between the clock
+	// row and the shelf.
+	if (orderedItems.length === 0) {
+		if (!dragActive) return null;
+		return (
+			<section
+				aria-label="Widgets"
+				className="speed-dial-widget-section"
+				data-widget-placement={placement}
+			>
+				<div
+					className="speed-dial-widget-drop-strip"
+					data-widget-clock-drop="true"
+				>
+					<p>
+						{placement === "clock"
+							? "Drop a widget beside the clock"
+							: "Drop a widget on the shelf"}
+					</p>
+				</div>
+			</section>
+		);
+	}
 
 	function saveOrder(nextOrder: DashboardWidgetId[]) {
 		previewOrderRef.current = nextOrder;
@@ -164,7 +208,6 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 		id: DashboardWidgetId,
 		event: PointerEvent<HTMLDivElement>,
 	) {
-		if (visibleItems.length < 2) return;
 		if (event.button !== 0 || !event.isPrimary) return;
 		const target = event.target;
 		if (target instanceof Element && target.closest(INTERACTIVE_SELECTOR)) {
@@ -176,6 +219,8 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 			originX: event.clientX,
 			originY: event.clientY,
 			started: false,
+			element: event.currentTarget,
+			targetPlacement: null,
 		};
 		try {
 			event.currentTarget.setPointerCapture(event.pointerId);
@@ -185,14 +230,31 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 	}
 
 	function updateDropPosition(event: PointerEvent<HTMLDivElement>) {
+		const drag = pointerDragRef.current;
+		if (!drag) return false;
 		const hitTarget = document.elementFromPoint?.(event.clientX, event.clientY);
-		if (!(hitTarget instanceof Element)) return false;
+		if (!(hitTarget instanceof Element)) {
+			drag.targetPlacement = null;
+			setDropTargetId(null);
+			return false;
+		}
+		// The empty clock-row strip accepts a placement change with no reorder.
+		const dropStrip = hitTarget.closest<HTMLElement>("[data-widget-clock-drop]");
+		if (dropStrip) {
+			drag.targetPlacement =
+				dropStrip.closest<HTMLElement>("[data-widget-placement]")?.dataset
+					.widgetPlacement === "clock"
+					? "clock"
+					: "shelf";
+			setDropTargetId(null);
+			return drag.targetPlacement !== placement;
+		}
+		drag.targetPlacement = null;
 		const targetSlot = hitTarget.closest<HTMLElement>(WIDGET_SLOT_SELECTOR);
 		const targetId = targetSlot?.dataset.widgetSlotId as
 			| DashboardWidgetId
 			| undefined;
-		const drag = pointerDragRef.current;
-		if (!targetSlot || !targetId || !visibleIds.has(targetId) || !drag) {
+		if (!targetSlot || !targetId || targetId === drag.id) {
 			setDropTargetId(null);
 			return false;
 		}
@@ -205,6 +267,11 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 		const next = moveWidget(previewOrderRef.current, drag.id, targetId, after);
 		previewOrderRef.current = next;
 		setDropTargetId(targetId);
+		// A slot in the other zone moves the widget between placements; the
+		// drop applies the reorder above together with the placement change.
+		drag.targetPlacement =
+			(targetSlot.closest<HTMLElement>("[data-widget-placement]")?.dataset
+				.widgetPlacement as WidgetPlacement | undefined) ?? placement;
 		return true;
 	}
 
@@ -226,6 +293,20 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 		updateDropPosition(event);
 	}
 
+	function settleDragLayer(drag: WidgetPointerDrag) {
+		const layer = drag.element.querySelector<HTMLElement>(
+			"[data-widget-drag-layer]",
+		);
+		if (!layer) return;
+		layer.style.transition = `transform 200ms cubic-bezier(${WIDGET_EASE.join(
+			", ",
+		)})`;
+		layer.style.transform = "";
+		window.setTimeout(() => {
+			layer.style.transition = "";
+		}, 220);
+	}
+
 	function finishPointerDrag(event: PointerEvent<HTMLDivElement>) {
 		const drag = pointerDragRef.current;
 		if (!drag || drag.pointerId !== event.pointerId) return;
@@ -233,13 +314,24 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 			const overWidget = updateDropPosition(event);
 			if (overWidget) {
 				saveOrder(previewOrderRef.current);
-				setAnnouncement(
-					`${WIDGET_LABELS[drag.id]} moved to position ${
-						previewOrderRef.current
-							.filter((id) => visibleIds.has(id))
-							.indexOf(drag.id) + 1
-					} of ${visibleItems.length}.`,
-				);
+				if (drag.targetPlacement && drag.targetPlacement !== placement) {
+					onPlacementChange?.(drag.id, drag.targetPlacement);
+					setAnnouncement(
+						`${WIDGET_LABELS[drag.id]} moved ${
+							drag.targetPlacement === "clock"
+								? "beside the clock"
+								: "to the widget shelf"
+							}.`,
+					);
+				} else {
+					setAnnouncement(
+						`${WIDGET_LABELS[drag.id]} moved to position ${
+							previewOrderRef.current
+								.filter((id) => visibleIds.has(id))
+								.indexOf(drag.id) + 1
+						} of ${visibleItems.length}.`,
+					);
+				}
 			} else {
 				previewOrderRef.current = order;
 				setPreviewOrder(order);
@@ -248,14 +340,17 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 			previewOrderRef.current = order;
 			setPreviewOrder(order);
 		}
+		settleDragLayer(drag);
 		pointerDragRef.current = null;
 		setDraggingId(null);
 		setDropTargetId(null);
+		setDragActive(false);
 	}
 
 	function cancelPointerDrag(event: PointerEvent<HTMLDivElement>) {
 		const drag = pointerDragRef.current;
 		if (!drag || drag.pointerId !== event.pointerId) return;
+		if (drag.started) settleDragLayer(drag);
 		pointerDragRef.current = null;
 		previewOrderRef.current = order;
 		setPreviewOrder(order);
@@ -483,7 +578,9 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 								}}
 								className={cn(
 									"speed-dial-widget-slot group/widget relative max-w-full touch-pan-y outline-none transition-[opacity,scale] duration-150 ease-out focus-visible:rounded-[var(--shape-section,22px)] focus-visible:ring-2 focus-visible:ring-[var(--ktab-accent)] focus-visible:ring-offset-2 motion-reduce:transition-none",
-									draggingId === item.id && "scale-[0.985] opacity-50",
+									// The lifted widget rides the drag layer at full strength;
+									// only the vacated slot dims.
+									draggingId === item.id && "opacity-80",
 									dropTargetId === item.id &&
 										"[&_[data-widget]]:ring-2 [&_[data-widget]]:ring-[var(--ktab-accent)]/70",
 								)}
@@ -499,7 +596,14 @@ export function WidgetSection({ items, onOpenSettings }: WidgetSectionProps) {
 								onPointerCancel={cancelPointerDrag}
 								onLostPointerCapture={cancelPointerDrag}
 							>
-								{item.content}
+								{/* The drag layer is a plain div so the pointer-follow transform
+								   never fights the slot's motion layout animation. */}
+								<div
+									className="speed-dial-widget-drag-layer"
+									data-widget-drag-layer="true"
+								>
+									{item.content}
+								</div>
 							</motion.div>
 						</ContextMenuTrigger>
 						<ContextMenuContent

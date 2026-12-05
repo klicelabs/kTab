@@ -9,6 +9,7 @@ test("widget shelf follows the saved order and wraps enabled items", () => {
 	const { document } = parseHTML(
 		renderToStaticMarkup(
 			createElement(WidgetSection, {
+				placement: "shelf",
 				items: [
 					{
 						id: "weather",
@@ -79,7 +80,7 @@ test("widget shelf follows the saved order and wraps enabled items", () => {
 
 test("widget shelf is absent until it has visible content", () => {
 	const { document } = parseHTML(
-		renderToStaticMarkup(createElement(WidgetSection, { items: [] })),
+		renderToStaticMarkup(createElement(WidgetSection, { placement: "shelf", items: [] })),
 	);
 
 	expect(document.querySelector('[aria-label="Widgets"]')).toBeNull();

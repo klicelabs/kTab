@@ -85,6 +85,7 @@ test("widget cards reorder with pointer drag while inner buttons stay clickable"
 					"div",
 					{},
 					createElement(WidgetSection, {
+						placement: "shelf",
 						items: [
 							{
 								id: "music",

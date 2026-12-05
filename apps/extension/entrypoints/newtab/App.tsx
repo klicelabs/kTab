@@ -106,7 +106,12 @@ import {
 	useSettingsMotionStore,
 } from "../../src/stores/settings-motion-store";
 import { useSetupStore } from "../../src/stores/setup-store";
-import type { Card, Folder } from "../../src/types";
+import type {
+	Card,
+	DashboardWidgetId,
+	Folder,
+	WidgetPlacement,
+} from "../../src/types";
 
 import "@ktab/ui/product.css";
 
@@ -232,6 +237,28 @@ const HomeSurface = memo(function HomeSurface({
 	onSelectAll,
 	onHistoryOpenChange,
 }: HomeSurfaceProps) {
+	/** Dragging a widget into (or out of) the clock row writes its placement. */
+	const handleWidgetPlacementChange = useCallback(
+		(id: DashboardWidgetId, target: WidgetPlacement) => {
+			const widgets = useSetupStore.getState().settings.widgets;
+			useSetupStore.getState().updateSettings({
+				widgets: {
+					...widgets,
+					placement: { ...widgets.placement, [id]: target },
+				},
+			});
+		},
+		[],
+	);
+	// One element list feeds both widget zones; the placement filter decides
+	// which instance actually mounts each widget.
+	const widgetSectionItems = [
+		{ id: "weather" as const, content: <WeatherWidget /> },
+		{ id: "music" as const, content: <MusicWidget /> },
+		{ id: "market" as const, content: <MarketWidget /> },
+		{ id: "github" as const, content: <GitHubWidget /> },
+	];
+
 	return (
 		<>
 			{restMode && <RestMode onExit={onExitRestMode} />}
@@ -248,6 +275,28 @@ const HomeSurface = memo(function HomeSurface({
 							<div className="ktab-ambient-hero" data-ambient-hero="true">
 								<ClockWidget />
 							</div>
+							<DashboardErrorBoundary
+								fallback={(retry) => (
+									<section
+										aria-label="Widgets"
+										className="speed-dial-widget-section"
+									>
+										<DashboardSectionFallback
+											label="Widgets"
+											retry={retry}
+											className="h-[172px] w-[356px] max-w-full"
+										/>
+									</section>
+								)}
+							>
+								{/* Widgets dragged beside the clock live in the hero row. */}
+								<WidgetSection
+									placement="clock"
+									items={widgetSectionItems}
+									onPlacementChange={handleWidgetPlacementChange}
+									onOpenSettings={onOpenSettings}
+								/>
+							</DashboardErrorBoundary>
 							<div ref={searchAnchorRef} className="speed-dial-search-anchor">
 								<UnifiedSearch
 									ref={unifiedSearchRef}
@@ -272,12 +321,9 @@ const HomeSurface = memo(function HomeSurface({
 							)}
 						>
 							<WidgetSection
-								items={[
-									{ id: "weather", content: <WeatherWidget /> },
-									{ id: "music", content: <MusicWidget /> },
-									{ id: "market", content: <MarketWidget /> },
-									{ id: "github", content: <GitHubWidget /> },
-								]}
+								placement="shelf"
+								items={widgetSectionItems}
+								onPlacementChange={handleWidgetPlacementChange}
 								onOpenSettings={onOpenSettings}
 							/>
 						</DashboardErrorBoundary>

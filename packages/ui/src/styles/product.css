@@ -2357,6 +2357,34 @@ html[data-search-receding] .ktab-search-recede-veil {
 	max-width: 100%;
 }
 
+/* The drag layer is a plain wrapper so the pointer-follow transform never
+   fights the slot's motion layout animation. While lifted it carries the
+   elevation; the transform itself is written directly by the drag handler. */
+.speed-dial-widget-drag-layer {
+	min-width: 0;
+}
+.speed-dial-widget-slot[data-widget-dragging="true"] .speed-dial-widget-drag-layer {
+	filter: drop-shadow(0 18px 32px rgb(0 0 0 / 0.35));
+}
+
+/* The clock-row drop strip appears only while a widget drag is live: it
+   gives the hero row a target even when no widget lives there yet. */
+.speed-dial-widget-drop-strip {
+	display: flex;
+	width: 100%;
+	min-height: 44px;
+	align-items: center;
+	justify-content: center;
+	border: 1.5px dashed color-mix(in srgb, currentColor 30%, transparent);
+	padding: 8px 16px;
+	border-radius: var(--shape-section, 22px);
+	corner-shape: squircle;
+}
+.speed-dial-widget-drop-strip p {
+	font-size: 12px;
+	opacity: 0.65;
+}
+
 /* Widget cards share one measured row height. Width is the only layout
    choice: one tile (172px) or the twice-wide player / GitHub card (356px). */
 .dashboard-widget-card {
