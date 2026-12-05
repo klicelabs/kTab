@@ -52,27 +52,31 @@ test("Search keeps the page geometry: no inset, no frame radius change", () => {
 	);
 });
 
-test("one wrapper blurs every inner layer while the portaled Search stays sharp", () => {
-	const wrapper = block(
-		"html[data-search-receding] .ktab-search-frame-content {",
+test("the recession is an opacity veil over a constant backdrop blur", () => {
+	const veil = block(".ktab-search-recede-veil {");
+	// The veil carries ONE constant backdrop-filter; only its opacity animates.
+	// An animated `filter: blur()` on the frame re-convolved a full-viewport
+	// layer every frame and hitched the search opening.
+	expect(veil).toMatch(
+		/backdrop-filter: blur\(var\(--search-frame-blur\)\)\s*brightness\(var\(--search-frame-brightness\)\)/,
 	);
-	// A real filter on the shared wrapper reaches wallpaper, toolbar, clock,
-	// widgets and grid — a backdrop-filter veil missed nested layers.
-	// Formatting may wrap this declaration; assert the recipe, not the layout.
-	expect(wrapper).toMatch(
-		/filter: blur\(var\(--search-frame-blur\)\)\s*brightness\(var\(--search-frame-brightness\)\)/,
+	expect(veil).toContain("pointer-events: none");
+	expect(veil).toMatch(
+		/transition: opacity var\(--search-frame-duration\)/,
 	);
-	// The recession animates a full-viewport filter, so its radius stays under
-	// 20px (one re-convolution of the page per frame) and its clock matches the
-	// panel's 160ms instead of outliving it.
+	// The cached blur renders once, so the radius stays under 20px and the
+	// clock matches the panel's 160ms instead of outliving it.
 	expect(
 		Number(tokens.match(/--search-frame-blur:\s*(\d+)px/)?.[1]),
 	).toBeLessThan(20);
 	expect(tokens).toContain("--search-frame-duration: 160ms");
-	// The layer is promoted before the animation starts, not mid-flight — so
-	// the hint lives on the base rule, not on the receding state.
+	// The frame below carries no animated filter of its own anymore.
 	const baseWrapper = block(".ktab-search-frame-content {");
-	expect(baseWrapper).toContain("will-change: filter");
+	expect(baseWrapper).not.toContain("filter");
+	expect(baseWrapper).not.toContain("will-change");
+	expect(tokens).not.toContain(
+		"html[data-search-receding] .ktab-search-frame-content",
+	);
 	expect(tokens).toContain("--search-frame-brightness: 0.92");
 	expect(tokens).toContain("--search-frame-brightness: 0.88");
 	expect(tokens).not.toContain("html::after");
@@ -108,6 +112,10 @@ test("the frame wrapper owns the wallpaper and every child layer", () => {
 	);
 	expect(wrapper?.querySelector("#bg-layer")).not.toBeNull();
 	expect(wrapper?.querySelector("#probe")).not.toBeNull();
+	// The veil sits beside the frame content, covering it without touching it.
+	expect(
+		wrapper?.parentElement?.querySelector(".ktab-search-recede-veil"),
+	).not.toBeNull();
 });
 
 test("BorderBeam wraps the expanded search field through the package API", () => {
@@ -117,8 +125,8 @@ test("BorderBeam wraps the expanded search field through the package API", () =>
 	for (const prop of [
 		'size="md"',
 		'colorVariant="colorful"',
-		"strength={1}",
-		"brightness={1.6}",
+		"strength={resolvedDark ? 1 : 1.25}",
+		"brightness={resolvedDark ? 1.6 : 1.75}",
 		'theme={resolvedDark ? "dark" : "light"}',
 		"active={beamActive}",
 		'className="ktab-search-beam"',
@@ -132,10 +140,15 @@ test("BorderBeam wraps the expanded search field through the package API", () =>
 	expect(unifiedSearch).toMatch(
 		/<BorderBeam[\s\S]*?\{node\}[\s\S]*?<\/BorderBeam>/,
 	);
-	// The package clips with a circular `inset(… round R)`; the field is a
-	// squircle. The instance hands the clip to the wrapper (same radius,
-	// corner-shape squircle) and drops the package's circular clip-path.
-	expect(unifiedSearch).toContain("clip-path: none; corner-shape: squircle;");
+	// The package clips with a circular `inset(… round R)` and paints its ring
+	// layers with their own circular radius; the field is a squircle. The
+	// instance hands the clip to the wrapper (same radius, corner-shape
+	// squircle), drops the package's circular clip-path, and makes the ring
+	// layers inherit the wrapper's geometry so the inner ring never reads as a
+	// second, fully rounded input.
+	expect(unifiedSearch).toContain(
+		"clip-path: none; corner-shape: squircle; border-radius: inherit;",
+	);
 	expect(tokens).toMatch(
 		/\.ktab-search-beam \{\s*width: 100%;\s*overflow: hidden;\s*corner-shape: squircle;/,
 	);

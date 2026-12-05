@@ -53,6 +53,10 @@ export function SettingsMotionFrame({
 				<WeatherAtmosphereOverlay />
 				{children}
 			</div>
+			{/* Recession veil: a constant backdrop-blur whose opacity fades, so the
+			   per-frame work is a composite of one cached texture instead of a
+			   full-viewport blur re-convolution every frame. */}
+			<div className="ktab-search-recede-veil" aria-hidden="true" />
 		</div>
 	);
 }
