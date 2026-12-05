@@ -4,7 +4,7 @@ import { SharedLayoutBg } from "@ktab/ui/components/motion/shared-layout-bg";
 import { Icon } from "@ktab/ui/icons/icon";
 import { ktabShape } from "@ktab/ui/lib/shapes";
 import { BorderBeam } from "border-beam";
-import { useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import {
 	type CSSProperties,
 	forwardRef,
@@ -823,6 +823,27 @@ export const UnifiedSearch = forwardRef<
 								</BorderBeam>
 							)}
 						/>
+						{/* beUI morphing-search: the panel grows out of the field's edge
+							on a spring with a little give, and folds back faster than it
+							grew. The overlay stays mounted through the closing phase, so the
+							spring runs the exit in place instead of unmounting mid-flight. */}
+						<motion.div
+							className="ktab-search-results-reveal"
+							initial={false}
+							animate={open ? "open" : "closed"}
+							variants={{
+								open: { opacity: 1, y: 0, scaleY: 1 },
+								closed: { opacity: 0, y: -10, scaleY: 0.94 },
+							}}
+							transition={
+								reduceMotion
+									? { duration: 0 }
+									: open
+										? { type: "spring", stiffness: 380, damping: 28, mass: 0.8 }
+										: { type: "spring", stiffness: 520, damping: 40, mass: 0.6 }
+								}
+							style={{ transformOrigin: "top center" }}
+						>
 						<GlassSurface
 							variant="search"
 							shape="searchResults"
@@ -967,6 +988,7 @@ export const UnifiedSearch = forwardRef<
 								</button>
 							</div>
 						</GlassSurface>
+						</motion.div>
 					</search>,
 					document.body,
 				)}

@@ -2103,30 +2103,13 @@ html[data-search-receding] .ktab-search-recede-veil {
 	flex-direction: column;
 	align-items: stretch;
 	overflow: hidden;
-	opacity: 1;
-	transform: translate3d(0, 0, 0);
-	transform-origin: top center;
-	transition:
-		opacity var(--search-motion-duration) var(--ease-out),
-		transform var(--search-motion-duration) var(--ease-out);
-	/* The field leads, the list follows: a 30ms stagger is enough to read as
-	   one surface unfolding instead of two elements appearing at once. */
-	transition-delay: 30ms;
 }
-@starting-style {
-	.ktab-search-results-panel {
-		opacity: 0;
-		transform: translate3d(0, -10px, 0);
-	}
-}
+/* The panel's reveal is a motion spring (see the reveal wrapper in
+   UnifiedSearch): opacity + transform only, with a little overshoot. The
+   old CSS ease could not spring, so it read as a plain fade; motion owns
+   the whole reveal now, so no CSS transition may fight it here. */
 .ktab-search-overlay[data-search-state="closing"] {
 	pointer-events: none;
-}
-.ktab-search-overlay[data-search-state="closing"] .ktab-search-results-panel {
-	opacity: 0;
-	transform: translate3d(0, -10px, 0);
-	/* Exit is immediate: no stagger when the user is already leaving. */
-	transition-delay: 0ms;
 }
 .ktab-search-overlay[data-search-floating="true"] .ktab-search-field {
 	transition: opacity var(--search-motion-duration) var(--ease-out);
@@ -2136,12 +2119,10 @@ html[data-search-receding] .ktab-search-recede-veil {
 	opacity: 0;
 }
 @media (prefers-reduced-motion: reduce) {
-	.ktab-search-results-panel,
 	.ktab-search-input-row,
 	.ktab-search-overlay[data-search-floating="true"] .ktab-search-field {
 		transition: none;
 	}
-	.ktab-search-results-panel,
 	.ktab-search-input-row {
 		transform: none;
 	}

@@ -160,16 +160,28 @@ test("BorderBeam wraps the expanded search field through the package API", () =>
 	expect(unifiedSearch).toContain("useReducedMotion");
 });
 
-test("the results panel unfolds without scaling text", () => {
-	// The panel used to scale(0.985) while fading. A scale on a text panel
-	// distorts the type; a short lift + fade keeps the morph clean.
-	const panel = block(".ktab-search-results-panel {");
-	expect(panel).toContain("transform: translate3d(0, 0, 0)");
-	expect(panel).not.toContain("scale(");
-	expect(tokens).toMatch(
-		/@starting-style \{\s*\.ktab-search-results-panel \{\s*opacity: 0;\s*transform: translate3d\(0, -10px, 0\);/s,
+test("the results panel unfolds on the beUI morphing spring", () => {
+	// The reveal moved from a CSS ease to a motion spring (beUI morphing
+	// search): the panel grows out of the field's edge with a little give and
+	// folds back faster than it grew. Opacity + transform only.
+	expect(unifiedSearch).toContain("ktab-search-results-reveal");
+	expect(unifiedSearch).toContain(
+		'{ type: "spring", stiffness: 380, damping: 28, mass: 0.8 }',
 	);
-	// The field content crossfades in place; the surface never scales.
+	expect(unifiedSearch).toContain(
+		'{ type: "spring", stiffness: 520, damping: 40, mass: 0.6 }',
+	);
+	expect(unifiedSearch).toContain('transformOrigin: "top center"');
+	// The spring scales the whole panel slightly while it grows; the CSS
+	// surface itself must never scale or transition on its own.
+	const panel = block(".ktab-search-results-panel {");
+	expect(panel).not.toContain("scale(");
+	expect(panel).not.toContain("transition");
+	expect(tokens).not.toContain("@starting-style {\n\t.ktab-search-results-panel");
+	expect(tokens).not.toContain(
+		'[data-search-state="closing"] .ktab-search-results-panel',
+	);
+	// The field content still crossfades in place; the surface never scales.
 	expect(tokens).toMatch(
 		/@starting-style \{\s*\.ktab-search-input-row \{\s*opacity: 0;\s*transform: translate3d\(0, 3px, 0\);/s,
 	);
