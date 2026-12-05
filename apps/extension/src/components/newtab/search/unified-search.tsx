@@ -422,13 +422,18 @@ export const UnifiedSearch = forwardRef<
 		if (!open || !available) return;
 		let cancelled = false;
 		// Reuse the icon catalogue's cache. No query is sent to this service.
-		void fetchAllSvgs()
-			.then((sites) => {
-				if (!cancelled && Array.isArray(sites)) setCatalogue(sites);
-			})
-			.catch(() => {});
+		// The fetch waits for the morph to land: a response landing mid-animation
+		// used to steal frames from the opening transition.
+		const timer = window.setTimeout(() => {
+			void fetchAllSvgs()
+				.then((sites) => {
+					if (!cancelled && Array.isArray(sites)) setCatalogue(sites);
+				})
+				.catch(() => {});
+		}, SEARCH_TRANSITION_MS);
 		return () => {
 			cancelled = true;
+			window.clearTimeout(timer);
 		};
 	}, [open, available]);
 	useEffect(() => {
@@ -798,17 +803,21 @@ export const UnifiedSearch = forwardRef<
 									size="md"
 									colorVariant="colorful"
 									theme={resolvedDark ? "dark" : "light"}
-									strength={1}
-									brightness={1.6}
+									strength={resolvedDark ? 1 : 1.25}
+									brightness={resolvedDark ? 1.6 : 1.75}
 									glowSize={1.1}
 									duration={6}
 									active={beamActive}
 									className="ktab-search-beam"
 									// The package clips its layers with `inset(… round R)`,
-									// which is always a circular corner. kTab's field is a
+									// which is always a circular corner, and paints the ring
+									// layers with their own circular radius. kTab's field is a
 									// squircle, so hand the clip to the wrapper (same radius,
-									// same corner-shape) and let its overflow do the cut.
-									css={`[data-beam="{id}"]::after, [data-beam="{id}"]::before, [data-beam="{id}"] [data-beam-bloom] { clip-path: none; corner-shape: squircle; }`}
+									// same corner-shape), let its overflow do the cut, and make
+									// the ring layers inherit the wrapper's geometry — otherwise
+									// the inner bloom ring reads as a second, fully rounded
+									// input inside the field.
+									css={`[data-beam="{id}"]::after, [data-beam="{id}"]::before, [data-beam="{id}"] [data-beam-bloom] { clip-path: none; corner-shape: squircle; border-radius: inherit; }`}
 								>
 									{node}
 								</BorderBeam>

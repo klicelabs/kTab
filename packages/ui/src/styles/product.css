@@ -1894,16 +1894,30 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	min-width: 0;
 	min-height: 0;
 	flex-direction: column;
-	/* The recession is a full-viewport filter. Promote the layer while Home
-	   is still sharp so the first animated frame never pays for a mid-flight
-	   layer promotion; the content underneath is static during the morph, so
-	   the compositor can keep reusing its texture. */
-	will-change: filter;
-	transition: filter var(--search-frame-duration) var(--ease-spring);
 }
-html[data-search-receding] .ktab-search-frame-content {
-	filter: blur(var(--search-frame-blur))
+/* The recession is a veil, not an animated filter. The frame below stays
+   untouched; this overlay carries one constant backdrop-blur whose OPACITY
+   animates — composite-only. An animated `filter: blur()` on the frame
+   re-convolved a full-viewport layer every frame and hitched the search
+   opening; the cached blur texture removes that entire per-frame cost. */
+.ktab-search-recede-veil {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	opacity: 0;
+	backdrop-filter: blur(var(--search-frame-blur))
 		brightness(var(--search-frame-brightness));
+	-webkit-backdrop-filter: blur(var(--search-frame-blur))
+		brightness(var(--search-frame-brightness));
+	transition: opacity var(--search-frame-duration) var(--ease-spring);
+}
+html[data-search-receding] .ktab-search-recede-veil {
+	opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+	.ktab-search-recede-veil {
+		transition: none;
+	}
 }
 
 /* The main Search reserves a stable slot in the hero. Its expanded surface is
@@ -1941,6 +1955,9 @@ html[data-search-receding] .ktab-search-frame-content {
    only the list settles in. Exit retains content and can reverse in place. */
 .ktab-search-anchor {
 	height: 56px;
+	/* The whole launcher slot reads as a text field: the text cursor shows
+	   before the click, not only once the real input mounts. */
+	cursor: text;
 }
 .ktab-search-overlay {
 	position: fixed;
