@@ -137,6 +137,7 @@ let downloads = 0;
 /** Every query string sent to the proxy, in order. */
 const apiQueries: string[] = [];
 let failImage = false;
+let invalidImageResponse = false;
 let failProxy = false;
 const quotaQueries = new Set(["quota"]);
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -169,6 +170,11 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 	}
 	downloads++;
 	if (failImage) throw new TypeError("image connection failed");
+	if (invalidImageResponse)
+		return new Response("upstream failure", {
+			status: 200,
+			headers: { "Content-Type": "text/plain" },
+		});
 	return new Response(new Blob(["photo"], { type: "image/jpeg" }), {
 		headers: { "Content-Type": "image/jpeg" },
 	});
@@ -325,15 +331,38 @@ assert.equal(
 assert.equal(firstTab.settings.background.pexelsImageId, firstPrior);
 assert.equal(secondTab.settings.background.pexelsImageId, secondPrior);
 failImage = false;
+invalidImageResponse = true;
+const beforeInvalidImageDownloads = downloads;
+const stableWallpaperId = firstTab.settings.background.pexelsImageId;
+firstTab.settings.background.pexelsQuery = "invalid image type";
+// Move away from the image-failure query cooldown so this call reaches the
+// mocked HTTP 200 text/plain response instead of short-circuiting early.
+clearBackoff();
+await engine.refreshWallpaper(true);
+assert.equal(downloads, beforeInvalidImageDownloads + 1);
+assert.equal(
+	firstTab.settings.background.pexelsImageId,
+	stableWallpaperId,
+	"non-image upstream responses never replace the current wallpaper",
+);
+assert.equal(
+	(firstModule.useWallpaperStatus.getState().message ?? "").includes(
+		"couldn't be downloaded",
+	),
+	true,
+	"non-image responses surface an actionable download error",
+);
+invalidImageResponse = false;
 secondTab.settings.background.pexelsQuery = "cinematic nature landscape";
 const beforeOtherThemeDownloads = downloads;
+const beforeOtherThemeRequests = requests;
 await second.refreshWallpaper(true);
 assert.equal(
 	downloads,
 	beforeOtherThemeDownloads + 1,
 	"another cached theme can rotate during a query-scoped image cooldown",
 );
-assert.equal(requests, beforeFailureRequests + 1);
+assert.equal(requests, beforeOtherThemeRequests);
 // Preparing a photo never changes the displayed selection or spends another API call.
 firstTab.settings.background.pexelsQuery = "cinematic nature landscape";
 firstTab.settings.background.pexelsFrequency = "per-tab";
