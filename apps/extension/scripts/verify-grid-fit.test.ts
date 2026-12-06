@@ -6,7 +6,7 @@
  */
 
 import { expect, test } from "bun:test";
-import { DEFAULT_SETUP } from "../src/lib/constants";
+import { CARD_ASPECT_RATIO, DEFAULT_SETUP } from "../src/lib/constants";
 import {
 	fitExpandedColumnGap,
 	fitRowLeftOffset,
@@ -72,4 +72,16 @@ test("gridFit ships off and survives a normalization round-trip", () => {
 	const corrupt = structuredClone(DEFAULT_SETUP);
 	(corrupt.settings as unknown as Record<string, unknown>).gridFit = "yes";
 	expect(normalizeState(corrupt).settings.gridFit).toBe(false);
+});
+
+test("card shapes keep one silhouette: square is exactly 1:1", () => {
+	// Height is always width * ratio (CSS path and the virtualized fit path),
+	// so the ratio map is the whole contract: square must be exactly 1 —
+	// any drift turns a square card into a near-square one.
+	expect(CARD_ASPECT_RATIO.square).toBe(1);
+	expect(CARD_ASPECT_RATIO.horizontal).toBeLessThan(1);
+	expect(CARD_ASPECT_RATIO.vertical).toBeGreaterThan(1);
+	for (const size of [132, 160, 196]) {
+		expect(size * CARD_ASPECT_RATIO.square).toBe(size);
+	}
 });
