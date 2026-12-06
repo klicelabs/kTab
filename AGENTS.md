@@ -29,6 +29,31 @@ A short reply that changes nothing is a correct reply.
 - `packages/ui/` — shared primitives, theme tokens and corner geometry; `packages/db/` — empty Drizzle scaffold; `packages/env/` and `packages/config/` — shared config.
 - `apps/web/` — Next.js landing page. `apps/fumadocs/` — docs site. `docs/` — PRODUCT.md, ARCHITECTURE.md, DECISIONS.md and `perf/` only.
 
+## Code graph
+
+`graphify-out/` holds a knowledge graph of this repo: nodes are files and symbols,
+edges are calls and imports, communities are subsystems. `graphify-out/graph.html`
+is the browsable map and `graphify-out/GRAPH_REPORT.md` the audit report. Both are
+generated, gitignored and never committed.
+
+Nothing rebuilds it on its own. A stale graph is worse than none: it answers
+confidently about code that has moved, so an agent that trusts it without checking
+the date wastes the very read it was trying to save.
+
+Rebuild when a task changes product structure — files added, moved or deleted, or
+exports and call paths rewired. Documentation-only work needs no rebuild, and a
+rebuild after every commit is waste.
+
+```bash
+graphify update .    # AST only, no LLM and no API key; ~1 min for this repo
+graphify query "where does the newtab mount the grid"
+graphify path "captureThumbnail" "persist"
+graphify explain "fitCellWidth"
+```
+
+Use it to find the files worth reading, then read them. The graph is a map, not a
+source: never quote it as evidence about behaviour.
+
 ## Commands
 
 Run from `apps/extension/`:
