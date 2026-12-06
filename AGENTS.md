@@ -68,6 +68,41 @@ From the root: `bun run check` (read-only Biome) and `bun run check:write` (appl
 - **`main` is protected on GitHub:** require a pull request and a passing `extension-checks` check before merging. Direct pushes to `main` are a defect, not a shortcut.
 - **Hotfixes start from `main`,** never from an older branch, and get their own tag.
 
+### Task loop (copy-paste)
+
+```bash
+# 1. começar — sempre de main atualizada
+git switch main && git pull --ff-only
+git switch -c fix/short-english-name
+
+# 2. trabalhar; antes de cada commit
+cd apps/extension && bun run compile && bun test --isolate scripts/ && bun run build
+
+# 3. enviar — o PR é a única entrada na main
+git push -u origin HEAD
+gh pr create --fill --base main     # --fill copia a mensagem do commit
+gh pr checks --watch                # espera o extension-checks ficar verde
+gh pr merge --squash --delete-branch
+
+# 4. voltar ao começo
+git switch main && git pull --ff-only
+```
+
+O loop tem três invariantes: **um PR = uma tarefa = um squash commit em `main`**;
+o título em Conventional Commits, porque é ele que vira a mensagem do commit;
+e `main` vermelha tem prioridade sobre qualquer tarefa nova.
+
+Se quiser encurtar, dois aliases (colar uma vez por máquina — ficam no
+`~/.gitconfig`, fora do repo):
+
+```bash
+git config --global alias.nb '!f() { git switch main && git pull --ff-only && git switch -c "$1"; }; f'
+git config --global alias.ship '!git push -u origin HEAD && gh pr create --fill --base main && gh pr checks --watch'
+```
+
+O merge fica **fora** do alias de propósito: é o momento de aprovação. Automatizar
+o merge é como voltar a empurrar tudo direto na `main`.
+
 ## Release
 
 Routine tasks update Chrome builds only. Keep the current version; create no ZIP, tag, version bump or store submission until João explicitly authorizes a release. Firefox builds are requested when needed for cross-browser validation or release.
