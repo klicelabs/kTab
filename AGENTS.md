@@ -71,37 +71,37 @@ From the root: `bun run check` (read-only Biome) and `bun run check:write` (appl
 ### Task loop (copy-paste)
 
 ```bash
-# 1. começar — sempre de main atualizada
+# 1. start — always from an up-to-date main
 git switch main && git pull --ff-only
 git switch -c fix/short-english-name
 
-# 2. trabalhar; antes de cada commit
+# 2. work; before every commit
 cd apps/extension && bun run compile && bun test --isolate scripts/ && bun run build
 
-# 3. enviar — o PR é a única entrada na main
+# 3. ship — the pull request is the only way into main
 git push -u origin HEAD
-gh pr create --fill --base main     # --fill copia a mensagem do commit
-gh pr checks --watch                # espera o extension-checks ficar verde
+gh pr create --fill --base main     # --fill copies the commit message
+gh pr checks --watch                # wait for extension-checks to go green
 gh pr merge --squash --delete-branch
 
-# 4. voltar ao começo
+# 4. back to the start
 git switch main && git pull --ff-only
 ```
 
-O loop tem três invariantes: **um PR = uma tarefa = um squash commit em `main`**;
-o título em Conventional Commits, porque é ele que vira a mensagem do commit;
-e `main` vermelha tem prioridade sobre qualquer tarefa nova.
+The loop has three invariants: **one PR = one task = one squash commit on `main`**;
+the title in Conventional Commits, because that is what becomes the commit message;
+and a red `main` outranks any new task.
 
-Se quiser encurtar, dois aliases (colar uma vez por máquina — ficam no
-`~/.gitconfig`, fora do repo):
+Two aliases shorten it (paste once per machine — they live in `~/.gitconfig`,
+outside the repository):
 
 ```bash
 git config --global alias.nb '!f() { git switch main && git pull --ff-only && git switch -c "$1"; }; f'
 git config --global alias.ship '!git push -u origin HEAD && gh pr create --fill --base main && gh pr checks --watch'
 ```
 
-O merge fica **fora** do alias de propósito: é o momento de aprovação. Automatizar
-o merge é como voltar a empurrar tudo direto na `main`.
+The merge stays **out** of the alias on purpose: that is the approval moment.
+Automating the merge is how pushing straight to `main` comes back.
 
 ## Release
 
