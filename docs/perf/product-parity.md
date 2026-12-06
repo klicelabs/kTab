@@ -1,29 +1,29 @@
-# Product parity — componentes visuais compartilhados
+# Product parity — shared visual components
 
-Prova de que a extração para `@ktab/ui/src/product/` não alterou a newtab real.
+Proof that extracting components into `@ktab/ui/src/product/` did not change the
+real newtab.
 
-- Antes: `dev` @ `49c3331` (worktree limpo, sem alterações), build `chrome-mv3`, Playwright/Chromium real.
-- Depois: `refactor/ui-product-parity` com os quatro componentes compartilhados, mesmo build e mesmos seeds.
-- 12 variantes (3 tiers de canto × light/dark × card/icon) × 2 viewports (1440×900, 390×844) × 3 estados (base, hover, foco).
-- 432 leituras de estilo/composição (9 propriedades + caixa de cada superfície): **0 diferenças**.
-- 324 recortes de pixel das superfícies: **0 diferenças**.
+- Before: `dev` @ `49c3331` (clean worktree, no changes), `chrome-mv3` build, real Playwright/Chromium.
+- After: `refactor/ui-product-parity` with the four shared components, same build and same seeds.
+- 12 variants (3 corner tiers × light/dark × card/icon) × 2 viewports (1440×900, 390×844) × 3 states (base, hover, focus).
+- 432 style/composition readings (9 properties + the box of every surface): **0 differences**.
+- 324 pixel crops of the surfaces: **0 differences**.
 
-## Como a comparação é feita
+## How the comparison works
 
-`scripts/capture-product-parity.mjs` mede os estilos computados e a caixa de cada
-superfície, e salva um screenshot da viewport. `scripts/compare-product-parity.mjs`
-compara as medidas e faz o diff de pixel recortando apenas a caixa de cada
-superfície — o relógio e os widgets ao vivo (mercado, player) nunca entram na
-conta.
+`scripts/capture-product-parity.mjs` measures the computed styles and the box of
+every surface, and saves a viewport screenshot. `scripts/compare-product-parity.mjs`
+compares the measurements and runs the pixel diff cropped to each surface's box —
+the clock and the live widgets (market, player) never enter the count.
 
-A área de mídia do card (`.thumb`) e o tile de quick link (`.dial-card`) ficam
-fora do diff de pixel: o favicon resolve de forma assíncrona, e duas capturas do
-*mesmo* build já diferem ali (letra de fallback vs globo genérico). A geometria e
-todos os estilos computados deles continuam medidos e comparados.
+The card's media area (`.thumb`) and the quick-link tile (`.dial-card`) stay out
+of the pixel diff: the favicon resolves asynchronously, and two captures of the
+*same* build already differ there (fallback letter vs generic globe). Their
+geometry and every computed style are still measured and compared.
 
-## Tabela de medidas (desktop, estado base)
+## Measurements table (desktop, base state)
 
-| Variante | Superfície | border-radius | corner-shape | padding | height | background | backdrop-filter |
+| Variant | Surface | border-radius | corner-shape | padding | height | background | backdrop-filter |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | card-light-discreet | cardTile | 0px | superellipse(2) | 0px | 78px | rgba(0, 0, 0, 0) | none |
 | card-light-discreet | cardFooter | 0px 0px 10px 10px | superellipse(2) | 0px 10px 7px | 30px | rgba(0, 0, 0, 0) | none |
@@ -49,12 +49,13 @@ todos os estilos computados deles continuam medidos e comparados.
 | icon-dark-rounded | toolbarPill | 9999px | superellipse(1) | 0px 12px | 28px | oklab(0.961145 0.00004372 0.0000192523 / 0.1) | none |
 | icon-dark-rounded | toolbarShell | 9999px | superellipse(1) | 3px | 36px | oklab(0 0 0 / 0.06) | url("#liquid-glass-_r_2_") blur(3.6px) saturate(1.208) brightness(0.868) |
 
-## Comparativo lado a lado
+## Side-by-side comparison
 
-Cada par de imagens usa o mesmo seed, viewport e estado. Arquivos em
-`apps/extension/scripts/results/parity-before/` e `parity-after/` (gerados, não commitados).
+Every pair of images uses the same seed, viewport and state. Files live in
+`apps/extension/scripts/results/parity-before/` and `parity-after/` (generated,
+never committed).
 
-| Variante | Antes | Depois |
+| Variant | Before | After |
 | --- | --- | --- |
 | card-light-discreet / desktop | `parity-before/card-light-discreet-desktop.png` | `parity-after/card-light-discreet-desktop.png` |
 | card-light-discreet / mobile | `parity-before/card-light-discreet-mobile.png` | `parity-after/card-light-discreet-mobile.png` |
@@ -67,13 +68,13 @@ Cada par de imagens usa o mesmo seed, viewport e estado. Arquivos em
 | icon-dark-rounded / desktop | `parity-before/icon-dark-rounded-desktop.png` | `parity-after/icon-dark-rounded-desktop.png` |
 | icon-dark-rounded / mobile | `parity-before/icon-dark-rounded-mobile.png` | `parity-after/icon-dark-rounded-mobile.png` |
 
-## Reprodução
+## Reproducing it
 
 ```sh
 cd apps/extension
-node scripts/capture-product-parity.mjs before   # na branch baseline
-node scripts/capture-product-parity.mjs after    # após a extração
-node scripts/compare-product-parity.mjs          # 0 diffs = paridade
+node scripts/capture-product-parity.mjs before   # on the baseline branch
+node scripts/capture-product-parity.mjs after    # after the extraction
+node scripts/compare-product-parity.mjs          # 0 diffs = parity
 ```
 
-Diagnóstico apenas: não faz parte de `bun test --isolate scripts/`.
+Diagnostic only: it is not part of `bun test --isolate scripts/`.
