@@ -20,9 +20,7 @@ holds it:
 - **Never twice for the same fact.** If a value, path or flag was already read in
   this session, it is still that value until something says otherwise.
 
-Cost is the reason, not politeness: an unrequested survey burns the user's
-allowance and adds noise to every answer. A short reply that changes nothing is a
-correct reply.
+A short reply that changes nothing is a correct reply.
 
 ## Setup and map
 
