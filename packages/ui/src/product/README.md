@@ -1,8 +1,8 @@
-# Product UI — componentes visuais compartilhados
+# Product UI — shared visual components
 
-Camada **sem estado de produto** dos quatro componentes que a newtab e a landing
-devem mostrar exatamente iguais. Todos os dados vêm por props: nada aqui lê
-Zustand, `chrome.*`, IndexedDB ou `window.open` por conta própria.
+The **product-state-free** layer of the four components the newtab and the
+landing page must render identically. Every piece of data arrives through props:
+nothing here reads Zustand, `chrome.*`, IndexedDB or `window.open` on its own.
 
 ```
 packages/ui/src/product/
@@ -10,29 +10,29 @@ packages/ui/src/product/
 ├── folder-tile.tsx        KtabFolderTile
 ├── search-field.tsx       KtabSearchField
 ├── toolbar-pill.tsx       KtabToolbarPill (+ KtabToolbarOverflow)
-├── glass-surface.tsx      KtabGlassSurface (material comum)
+├── glass-surface.tsx      KtabGlassSurface (shared material)
 ├── toolbar-icon-button.tsx
-├── glass.ts               tokens de glass/footer/material
-├── toolbar-tokens.ts      alturas, raios e glyphs da toolbar
-├── card-footer.ts         variante do footer
+├── glass.ts               glass/footer/material tokens
+├── toolbar-tokens.ts      toolbar heights, radii and glyphs
+├── card-footer.ts         footer variant
 └── visible-backdrops.ts
 ```
 
-## Como usar na landing
+## Using it on the landing page
 
 ```tsx
-// 1) Uma vez, no CSS global da landing:
+// 1) Once, in the landing page's global CSS:
 @import "@ktab/ui/globals.css";
-@import "@ktab/ui/product.css";       // a MESMA folha da extensão
+@import "@ktab/ui/product.css";       // the SAME sheet the extension uses
 
-// 2) Componentes
+// 2) Components
 import { KtabCardTile } from "@ktab/ui/product/card-tile";
 import { KtabSearchField } from "@ktab/ui/product/search-field";
 import { KtabGlassSurface } from "@ktab/ui/product/glass-surface";
 ```
 
-A landing fornece apenas a **aparência** (tema e intensidade do glass) e os
-**dados já resolvidos**. Exemplo:
+The landing page supplies only the **appearance** (theme and glass intensity) and
+**already resolved data**. Example:
 
 ```tsx
 const appearance = {
@@ -56,75 +56,76 @@ const appearance = {
   {...appearance}
   mode="collapsed"               // "collapsed" | "expanded"
   placeholder="Search saved pages or the web"
-  shortcut="⌘ K"
   icon={<Icon name="search" size={20} />}
   value={query}
   onChange={setQuery}
 />
 ```
 
-Use `theme="glass" | "flat"` nos tiles; nos componentes que materializam
-superfícies (`KtabSearchField`, `KtabToolbarPill`, `KtabGlassSurface`) espalhe o
-objeto `appearance`. As duranções/easings vêm de
-`@ktab/ui/lib/motion` e `@ktab/ui/lib/ease`; raios vêm de `ktabShape()` — nunca
-use `rounded-*` avulso. O cursor padrão é papel da folha de produto (`* { cursor: default }`).
+Use `theme="glass" | "flat"` on the tiles; on the components that materialise a
+surface (`KtabSearchField`, `KtabToolbarPill`, `KtabGlassSurface`) spread the
+`appearance` object. Durations and easings come from `@ktab/ui/lib/motion` and
+`@ktab/ui/lib/ease`; radii come from `ktabShape()` — never use a bare
+`rounded-*`. The default cursor is the product sheet's job
+(`* { cursor: default }`).
 
 ## API
 
 ### `KtabCardTile`
 
-| Prop | Tipo | O que faz |
+| Prop | Type | What it does |
 | --- | --- | --- |
-| `variant` | `"icon" \| "card"` | Escolhe o tile Home-Screen ou o card com thumb + footer. |
-| `title`, `url` | `string` | Texto e destino do `<a>`. |
-| `favicon` | `ReactNode` | Ícone **já resolvido** (16px no footer). O componente não busca favicon. |
-| `thumb` | `ReactNode` | Mídia **já resolvida** (screenshot/gradiente). |
-| `thumbBackground` | `string` | Cor de fundo da caixa de mídia. |
-| `footer` / `showFooter` | `ReactNode` / `boolean` | Conteúdo do footer; omitido em icon mode. |
-| `footerVariant` | `"fade" \| "glass"` | Default `CARD_FOOTER_VARIANT`. |
-| `theme` | `"glass" \| "flat"` | Material do card. |
-| `shapeRole` | `KtabShapeName` | Default `card` (squircle). |
-| `selected`, `dragging`, `combineActive`, `insertion` | boolean/string | Estados visuais e trilhas de drop. |
-| `iconBody` | `ReactNode` | Conteúdo do tile no icon mode. |
-| `selectionControl`, `mediaOverlay`, `menuContent` | `ReactNode` | Slots do host (checkbox, feedback, menu de contexto). |
-| `linkTarget`, `linkRel`, `ariaLabel`, `titleAttr` | string | Semântica do link. |
-| `onOpen`, `onKeyDown`, `dragProps` | callbacks | Comportamento injetado. |
+| `variant` | `"icon" \| "card"` | Picks the Home-Screen tile or the card with thumb + footer. |
+| `title`, `url` | `string` | Text and target of the `<a>`. |
+| `favicon` | `ReactNode` | **Already resolved** icon (16px in the footer). The component never fetches a favicon. |
+| `thumb` | `ReactNode` | **Already resolved** media (screenshot/gradient). |
+| `thumbBackground` | `string` | Background colour of the media box. |
+| `footer` / `showFooter` | `ReactNode` / `boolean` | Footer content; omitted in icon mode. |
+| `footerVariant` | `"fade" \| "glass"` | Defaults to `CARD_FOOTER_VARIANT`. |
+| `theme` | `"glass" \| "flat"` | Card material. |
+| `shapeRole` | `KtabShapeName` | Defaults to `card` (squircle). |
+| `selected`, `dragging`, `combineActive`, `insertion` | boolean/string | Visual states and drop tracks. |
+| `iconBody` | `ReactNode` | Tile content in icon mode. |
+| `selectionControl`, `mediaOverlay`, `menuContent` | `ReactNode` | Host slots (checkbox, feedback, context menu). |
+| `linkTarget`, `linkRel`, `ariaLabel`, `titleAttr` | string | Link semantics. |
+| `onOpen`, `onKeyDown`, `dragProps` | callbacks | Injected behaviour. |
 
 ### `KtabFolderTile`
 
-`variant`, `name`, `itemCount`, `previews` (2×2 em card mode), `iconPreviews` +
-`iconPreviewCount` (mosaico/icon mode), `theme`, `selected`, `dropActive`,
+`variant`, `name`, `itemCount`, `previews` (2×2 in card mode), `iconPreviews` +
+`iconPreviewCount` (mosaic/icon mode), `theme`, `selected`, `dropActive`,
 `refuseGroup`, `editing`, `showOpenAction`, `insertion`, `tileSurface`,
 `selectionControl`, `nameControl`, `openControl`, `iconWrapper`, `menuContent`.
 
 ### `KtabSearchField`
 
 `mode` (`collapsed`/`expanded`), `value`, `onChange`, `placeholder`, `icon`,
-`shortcut`, `expanded` (aria), `badge`, `dismiss` (limpar/fechar),
-`send` (ação primária, o avião de papel), `hidden`,
-`fieldWrapper` (para o `BorderBeam`), `launcherRef`, `inputRef`, `inputProps`
-(aria-*) e o objeto de aparência. O campo é só a casca visual: ícones do motor,
-resultados, scopes e navegação ficam no host.
+`expanded` (aria), `badge`, `dismiss` (clear/close), `send` (primary action, the
+paper plane), `hidden`, `fieldWrapper` (for the `BorderBeam`), `launcherRef`,
+`inputRef`, `inputProps` (aria-*) and the appearance object. The field is only the
+visual shell: engine icons, results, scopes and navigation belong to the host.
 
 ### `KtabToolbarPill`
 
-`folders` (cada item com `id`, `name`, `active`, `selected`, `insertion`,
-`nestActive`, `blocked`, `editing`, `renameControl`, `wrap`, handlers de drag),
-`activeId`, `overflow` (ver abaixo), `navigationDirection`
-(`"forward" | "back"`), `showAddButton`, `onAddRoot`, `onSelectFolder`,
-`onToggleSelect`, `barRef`, `barHandlers` e aparência.
+`folders` (each item with `id`, `name`, `active`, `selected`, `insertion`,
+`nestActive`, `blocked`, `editing`, `renameControl`, `wrap`, drag handlers),
+`activeId`, `overflow` (below), `navigationDirection` (`"forward" | "back"`),
+`showAddButton`, `onAddRoot`, `onSelectFolder`, `onToggleSelect`, `barRef`,
+`barHandlers` and appearance.
 
-`overflow` contém `folders` ocultas, `activeId`, `onSelectFolder`, `onAddFolder`,
-`onRowDragOver`, `onRowDrop`, `editingId`, `renameControl`. O dropdown "⋯"
-mantém a mesma altura/raio dos outros controles e o campo de criação no lugar.
+`overflow` carries the hidden `folders`, `activeId`, `onSelectFolder`,
+`onAddFolder`, `onRowDragOver`, `onRowDrop`, `editingId` and `renameControl`. The
+"⋯" dropdown keeps the same height and radius as the other controls, and the
+create field stays in place.
 
-## Regra de ouro
+## Golden rule
 
-A extensão continua sendo a dona da **lógica** (stores, DnD, menus, resolução de
-ícones). A landing reutiliza a **geometria**: se um valor de padding/altura
-mudar, muda aqui e muda nos dois lugares. Não crie um "equivalente" na landing.
+The extension keeps owning the **logic** (stores, DnD, menus, icon resolution).
+The landing page reuses the **geometry**: if a padding or height value changes, it
+changes here and therefore in both places. Never create a "matching" copy on the
+landing page.
 
-A prova de paridade está em `docs/perf/product-parity.md`: 12 variantes
-(3 tiers de canto × light/dark × card/icon), 2 viewports e 3 estados, com
-zero diferença mediana em border-radius, corner-shape, background,
-backdrop-filter, padding, gap e altura.
+The parity proof lives in `docs/perf/product-parity.md`: 12 variants (3 corner
+tiers × light/dark × card/icon), 2 viewports and 3 states, with zero median
+difference in border-radius, corner-shape, background, backdrop-filter, padding,
+gap and height.
