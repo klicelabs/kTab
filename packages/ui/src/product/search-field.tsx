@@ -78,23 +78,29 @@ export function KtabSearchField({
 			{...appearance}
 		>
 			{mode === "collapsed" ? (
-				<button
-					ref={launcherRef}
-					type="button"
-					onClick={onLauncherClick}
-					aria-label="Search saved pages or the web"
-					aria-haspopup="listbox"
-					aria-expanded={expanded}
-					className={cn(
-						"ktab-search-launcher",
-						appearance.isLiquid ? glassForeground() : "text-foreground",
-					)}
-				>
-					{icon}
-					<span className="min-w-0 flex-1 truncate text-left opacity-65">
-						{placeholder}
-					</span>
-				</button>
+				// The resting bar keeps the whole row: the hit area is its own button
+				// (never a button inside a button) so the trailing send action can sit
+				// beside it and be reachable from the compact state too.
+				<div className="ktab-search-launcher">
+					<button
+						ref={launcherRef}
+						type="button"
+						onClick={onLauncherClick}
+						aria-label="Search saved pages or the web"
+						aria-haspopup="listbox"
+						aria-expanded={expanded}
+						className={cn(
+							"ktab-search-launcher-hit",
+							appearance.isLiquid ? glassForeground() : "text-foreground",
+						)}
+					>
+						{icon}
+						<span className="min-w-0 flex-1 truncate text-left opacity-65">
+							{placeholder}
+						</span>
+					</button>
+					{send}
+				</div>
 			) : (
 				<form className="ktab-search-input-row" onSubmit={onSubmit}>
 					{icon}

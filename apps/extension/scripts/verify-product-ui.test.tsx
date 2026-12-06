@@ -122,6 +122,26 @@ test("search field renders the collapsed launcher with no keycap hint", () => {
 	).toContain("Search the web");
 });
 
+test("the compact bar carries the send action beside its hit area", () => {
+	const document = render(
+		h(KtabSearchField, {
+			...appearance,
+			mode: "collapsed",
+			placeholder: "Search the web",
+			send: h("button", { type: "button", className: "ktab-search-send" }),
+		}),
+	);
+	// The resting bar ships the same action as the expanded row, and it must sit
+	// BESIDE the launcher's hit area — a button inside a button is invalid and
+	// would swallow the pointer.
+	const send = document.querySelector(".ktab-search-field .ktab-search-send");
+	expect(send).not.toBeNull();
+	expect(send?.closest("button.ktab-search-launcher-hit")).toBeNull();
+	const hit = document.querySelector("button.ktab-search-launcher-hit");
+	expect(hit?.getAttribute("aria-haspopup")).toBe("listbox");
+	expect(hit?.textContent).toContain("Search the web");
+});
+
 test("expanded search field forwards value and combobox semantics", () => {
 	const document = render(
 		h(KtabSearchField, {

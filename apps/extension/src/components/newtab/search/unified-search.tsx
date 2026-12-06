@@ -709,6 +709,19 @@ export const UnifiedSearch = forwardRef<
 				expanded={open}
 				launcherRef={launcherRef}
 				onLauncherClick={openSearch}
+				// The resting bar shows the same send action the expanded row does.
+				// With no query there is nothing to submit yet, so it opens the field —
+				// one glyph, one promise: this bar sends you somewhere.
+				send={
+					<button
+						type="button"
+						className="ktab-search-send"
+						aria-label="Open search"
+						onClick={openSearch}
+					>
+						<Icon name="send" size={15} aria-hidden="true" />
+					</button>
+				}
 			/>
 			{present &&
 				createPortal(
