@@ -6,6 +6,7 @@
  */
 
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import {
 	CARD_ASPECT_RATIO,
 	CARD_WIDTH_FACTOR,
@@ -17,6 +18,11 @@ import {
 	fitStretchedCellWidth,
 } from "../src/lib/grid-fit";
 import { normalizeState } from "../src/lib/storage";
+
+const dialGridSource = readFileSync(
+	new URL("../src/components/newtab/dial-grid.tsx", import.meta.url),
+	"utf8",
+);
 
 const CELL = 160;
 const GAP = 22;
@@ -101,4 +107,24 @@ test("landscape sits wider and a touch shorter than square", () => {
 		expect(heightAt(size)).toBeLessThan(size);
 		expect(heightAt(size)).toBeGreaterThan(size * 0.75);
 	}
+});
+
+test("icon fit rows end exactly on the stage edge", () => {
+	// The hug narrows the cell to the visible tile and the spare width moves into
+	// the gutters, so the row must still tile the stage exactly: last icon flush
+	// with the right edge, first icon flush with the left, like cards.
+	const width = 1216;
+	const naturalCell = 104;
+	const naturalGap = 28;
+	const tile = 100;
+	const columns = Math.floor((width + naturalGap) / (naturalCell + naturalGap));
+	const gap = fitExpandedColumnGap(width, columns, tile);
+	const rowWidth = columns * tile + (columns - 1) * gap;
+	expect(rowWidth).toBeCloseTo(width, 5);
+	expect(fitRowLeftOffset(width, tile, naturalGap, columns, false)).toBe(0);
+	// The stage's own cell width must follow the hug: the cell's CSS width and
+	// min-width read --icon-cell-w, so leaving it at the natural cell pushes every
+	// icon right of its slot until the row runs past the stage edge.
+	expect(dialGridSource).toContain("gridFit && !fitSingleRow");
+	expect(dialGridSource).toContain('["--icon-cell-w" as string]');
 });
