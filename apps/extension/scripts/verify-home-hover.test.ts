@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { parseHTML } from "linkedom";
 import {
 	HOME_HOVER_OUTSET,
+	QUICK_LINK_HOVER_OUTSET,
 	homeHoverBox,
-	homeHoverOutset,
 	resolveHomeHoverTarget,
 } from "../src/lib/home-hover";
 
@@ -85,6 +85,9 @@ test("quick links frame the icon, not the label cell", () => {
 	const target = resolveHomeHoverTarget(cell);
 	expect(target?.kind).toBe("icon");
 	expect(target?.element.classList.contains("icon-app-tile")).toBe(true);
+	// Smaller tile, tighter frame: the grid's 8px outset around a 48px icon
+	// read as a padded box rather than a highlight around the icon.
+	expect(target?.outset).toBe(QUICK_LINK_HOVER_OUTSET);
 });
 
 test("box math is stage-relative and outsets every edge", () => {
@@ -99,13 +102,20 @@ test("box math is stage-relative and outsets every edge", () => {
 });
 
 test("glass panes are framed edge-to-edge, tiles and cards get the outset", () => {
-	expect(homeHoverOutset("pane")).toBe(0);
-	expect(homeHoverOutset("icon")).toBe(HOME_HOVER_OUTSET);
-	expect(homeHoverOutset("card")).toBe(HOME_HOVER_OUTSET);
+	// The target carries its own outset, so a pane (already a finished
+	// surface) needs no frame padding while grid tiles keep the switcher's.
+	const { cell: paneCell } = stageWithCell(
+		'<div class="icon-glass-tile"><div class="icon-app-tile"></div></div>',
+	);
+	expect(resolveHomeHoverTarget(paneCell)?.outset).toBe(0);
+	const { cell: tileCell } = stageWithCell('<div class="icon-app-tile"></div>');
+	expect(resolveHomeHoverTarget(tileCell)?.outset).toBe(HOME_HOVER_OUTSET);
+	const { cell: cardCell } = stageWithCell('<div class="dial-card"></div>', "card");
+	expect(resolveHomeHoverTarget(cardCell)?.outset).toBe(HOME_HOVER_OUTSET);
 	const paneBox = homeHoverBox(
 		rect(100, 100, 100, 122),
 		rect(0, 0, 800, 600),
-		homeHoverOutset("pane"),
+		0,
 	);
 	expect(paneBox).toEqual({ x: 100, y: 100, width: 100, height: 122 });
 });

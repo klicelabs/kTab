@@ -1,11 +1,7 @@
 import { SPRING_LAYOUT } from "@ktab/ui/lib/ease";
 import { animate } from "motion";
 import { useEffect, useRef } from "react";
-import {
-	homeHoverBox,
-	homeHoverOutset,
-	resolveHomeHoverTarget,
-} from "../../lib/home-hover";
+import { homeHoverBox, resolveHomeHoverTarget } from "../../lib/home-hover";
 
 interface DialHoverVeilProps {
 	/** Page key (folder id): a container swap hides the frame. */
@@ -58,7 +54,7 @@ export function DialHoverVeil({ resetKey }: DialHoverVeilProps) {
 			const box = homeHoverBox(
 				target.element.getBoundingClientRect(),
 				grid.getBoundingClientRect(),
-				homeHoverOutset(target.kind),
+				target.outset,
 			);
 			veil.dataset.veil = target.kind;
 			veil.style.width = `${box.width}px`;

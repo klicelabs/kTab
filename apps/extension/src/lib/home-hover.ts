@@ -4,6 +4,8 @@ export type HomeHoverTargetKind = "card" | "pane" | "icon";
 export interface HomeHoverTarget {
 	element: Element;
 	kind: HomeHoverTargetKind;
+	/** How far the frame sits outside `element`, in px. */
+	outset: number;
 }
 
 export interface HomeHoverBox {
@@ -15,6 +17,12 @@ export interface HomeHoverBox {
 
 /** Frame outset around the target, matching the switcher's frame padding. */
 export const HOME_HOVER_OUTSET = 8;
+/**
+ * The Quick Links rail draws 48px tiles where the grid draws 76px ones. The
+ * same 8px frame around a smaller tile reads as a padded box instead of a
+ * highlight around the icon, so the rail keeps a tighter one.
+ */
+export const QUICK_LINK_HOVER_OUTSET = 4;
 
 const TILE_SELECTOR = ".icon-app-tile, .icon-folder-tile";
 
@@ -32,14 +40,20 @@ const TILE_SELECTOR = ".icon-app-tile, .icon-folder-tile";
  * lives outside the bookmark grid.
  */
 export function resolveHomeHoverTarget(cell: Element): HomeHoverTarget | null {
+	const onRail = cell.closest("[data-quick-links]") !== null;
 	const iconLayout =
-		cell.closest("[data-quick-links]") !== null ||
-		cell.closest(".dial-grid")?.getAttribute("data-layout") === "icon";
-	if (!iconLayout) return { element: cell, kind: "card" };
+		onRail || cell.closest(".dial-grid")?.getAttribute("data-layout") === "icon";
+	if (!iconLayout)
+		return { element: cell, kind: "card", outset: HOME_HOVER_OUTSET };
 	const pane = cell.querySelector(".icon-glass-tile");
-	if (pane) return { element: pane, kind: "pane" };
+	if (pane) return { element: pane, kind: "pane", outset: 0 };
 	const tile = cell.querySelector(TILE_SELECTOR);
-	return tile ? { element: tile, kind: "icon" } : null;
+	if (!tile) return null;
+	return {
+		element: tile,
+		kind: "icon",
+		outset: onRail ? QUICK_LINK_HOVER_OUTSET : HOME_HOVER_OUTSET,
+	};
 }
 
 /** Stage-relative box for a measured target, expanded by the frame outset. */
@@ -54,13 +68,4 @@ export function homeHoverBox(
 		width: target.width + outset * 2,
 		height: target.height + outset * 2,
 	};
-}
-
-/**
- * Frame outset per target kind. Glass panes already ARE a finished surface
- * (icon + label behind one material), so the frame hugs them exactly — an
- * outset would read as the hover floating past the pane.
- */
-export function homeHoverOutset(kind: HomeHoverTargetKind): number {
-	return kind === "pane" ? 0 : HOME_HOVER_OUTSET;
 }

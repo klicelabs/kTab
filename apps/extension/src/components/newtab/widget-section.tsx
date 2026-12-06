@@ -523,9 +523,14 @@ export function WidgetSection({
 							className={cn(
 								// The shelf hugs its widgets, so `right-gutter` puts this control on
 								// the last widget's own top-right corner instead of stranded at the
-								// viewport edge. Round, like every other icon control.
-								"speed-dial-widget-options absolute top-0 right-[var(--speed-dial-content-gutter)] z-10 flex size-8 items-center justify-center rounded-full text-[15px] outline-none transition-colors duration-150 ease-out hover:bg-foreground/[0.08] focus-visible:bg-foreground/[0.08] focus-visible:ring-2 focus-visible:ring-[var(--ktab-accent)] motion-reduce:transition-none",
-								isLiquid ? glassForeground("muted") : "text-muted-foreground",
+								// viewport edge. It now sits ON widget content (album art, a chart),
+								// so it needs a resting chip to stay findable — a bare muted glyph
+								// disappeared into the artwork. Round, like every other icon
+								// control, and above the cards.
+								"speed-dial-widget-options absolute top-1 right-[calc(var(--speed-dial-content-gutter)+4px)] z-20 flex size-8 items-center justify-center rounded-full text-[15px] outline-none backdrop-blur-sm transition-colors duration-150 ease-out focus-visible:ring-2 focus-visible:ring-[var(--ktab-accent)] motion-reduce:transition-none",
+								isLiquid
+									? cn("bg-black/35 hover:bg-black/50", glassForeground())
+									: "bg-foreground/[0.08] text-muted-foreground hover:bg-foreground/[0.16]",
 							)}
 						>
 							<Icon name="ellipsis" size={16} aria-hidden="true" />

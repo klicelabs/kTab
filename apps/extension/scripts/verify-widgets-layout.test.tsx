@@ -93,10 +93,13 @@ test("the shelf hugs its widgets and the options button rides the last one", () 
 		new URL("../src/components/newtab/widget-section.tsx", import.meta.url),
 		"utf8",
 	);
-	expect(source).toContain("speed-dial-widget-options absolute top-0");
-	expect(source).toContain("right-[var(--speed-dial-content-gutter)]");
-	// Round hover, like every other icon control.
+	expect(source).toContain("speed-dial-widget-options absolute top-1");
+	expect(source).toContain("right-[calc(var(--speed-dial-content-gutter)+4px)]");
+	// Round hover, like every other icon control, plus a resting chip: the
+	// control sits on widget artwork, where a bare glyph vanished.
 	expect(source).toMatch(/speed-dial-widget-options[^"]*rounded-full/);
+	expect(source).toContain("bg-black/35 hover:bg-black/50");
+	expect(source).toContain('"bg-foreground/[0.08]');
 });
 
 test("widget shelf is absent until it has visible content", () => {
