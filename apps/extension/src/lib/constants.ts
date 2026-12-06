@@ -85,9 +85,21 @@ export const TILE_SIZE_DIMENSIONS: Record<
  * the grid size is toggled.
  */
 export const CARD_ASPECT_RATIO: Record<string, number> = {
-	horizontal: 0.82,
+	horizontal: 0.72,
 	square: 1,
 	vertical: 1.12,
+};
+
+/**
+ * Landscape pays for its wider look in WIDTH, not height: the cell widens by
+ * this factor so the card's height stays the one users already know
+ * (176 × 1.14 × 0.72 ≈ 144 — the pre-0.72 landscape height, now clearly
+ * landscape instead of square-ish).
+ */
+export const CARD_WIDTH_FACTOR: Record<string, number> = {
+	horizontal: 1.14,
+	square: 1,
+	vertical: 1,
 };
 
 /** Uniform footer height (favicon + site name + breathing room). */

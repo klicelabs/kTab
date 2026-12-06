@@ -15,6 +15,7 @@ import { useGridDnd } from "../../hooks/use-grid-dnd";
 import { useMarqueeSelection } from "../../hooks/use-marquee-selection";
 import {
 	CARD_ASPECT_RATIO,
+	CARD_WIDTH_FACTOR,
 	GRID_GAP_PX,
 	TILE_SIZE_DIMENSIONS,
 } from "../../lib/constants";
@@ -73,6 +74,9 @@ interface CardGridMetrics {
 	rowGap: number;
 	columns: number;
 	scrollMargin: number;
+	/** Visible icon tile width (glass pane or flat square) — narrower than
+	 * the cell by launcher design; fit-mode edges hug this, not the cell. */
+	iconTileWidth: number;
 }
 
 function initialGridMetrics(
@@ -104,6 +108,7 @@ function initialGridMetrics(
 		rowGap,
 		columns,
 		scrollMargin: 0,
+		iconTileWidth: cellWidth,
 	};
 }
 
@@ -191,11 +196,16 @@ export function DialGrid({
 	// Fit mode releases the column cap: the stage spans the full content
 	// width (the toolbar's own box) and every column that fits is used.
 	const columnCap = gridFit ? Number.POSITIVE_INFINITY : maxColumns;
+	// Landscape pays for its wider look in width (see CARD_WIDTH_FACTOR): the
+	// cell — and therefore every column count, stretch and track — follows the
+	// widened tile, while the height formula keeps the familiar card height.
+	const cardWidthFactor =
+		dialLayout === "card" ? (CARD_WIDTH_FACTOR[cardAspect] ?? 1) : 1;
 	const gridMaxWidth = gridFit
 		? Number.POSITIVE_INFINITY
 		: dialLayout === "icon"
 			? computeIconGridMaxWidth(tileSize, maxColumns)
-			: computeGridMaxWidth(tileSize, maxColumns);
+			: computeGridMaxWidth(tileSize, maxColumns) * cardWidthFactor;
 	const reduceMotion = useReducedMotion() ?? false;
 	const motionContext: PageMotionContext = { ...navigation, reduceMotion };
 
@@ -251,9 +261,9 @@ export function DialGrid({
 	const cardHeightRatio =
 		CARD_ASPECT_RATIO[cardAspect] ?? CARD_ASPECT_RATIO.vertical;
 	const initialCellWidth =
-		dialLayout === "icon"
+		(dialLayout === "icon"
 			? iconGrid.cellWidth
-			: (TILE_SIZE_DIMENSIONS[tileSize]?.width ?? 160);
+			: (TILE_SIZE_DIMENSIONS[tileSize]?.width ?? 160)) * cardWidthFactor;
 	const initialColumnGap =
 		dialLayout === "icon"
 			? iconGrid.columnGap
@@ -265,10 +275,6 @@ export function DialGrid({
 	const initialRowGap =
 		dialLayout === "icon" ? iconGrid.rowGap : initialColumnGap;
 	const initialSafePadding = dialLayout === "icon" ? iconGrid.safePadding : 12;
-	const cellAspectStyle =
-		dialLayout === "card"
-			? { ["--card-height-ratio" as string]: String(cardHeightRatio) }
-			: {};
 	const fallbackMetrics = useMemo(
 		() =>
 			initialGridMetrics(
@@ -293,6 +299,24 @@ export function DialGrid({
 	);
 	const gridRef = useRef<HTMLDivElement>(null);
 	const [gridMetrics, setGridMetrics] = useState(fallbackMetrics);
+	const cellAspectStyle =
+		dialLayout === "card"
+			? {
+					["--card-height-ratio" as string]: String(cardHeightRatio),
+					// The CSS-path cell reads the tile width from --tile-w
+					// (stylesheet breakpoints); landscape overrides it with the
+					// widened cell so tracks, cells and heights all agree. The
+					// fallback keeps square/portrait on the stylesheet value.
+					...(cardAspect === "horizontal"
+						? {
+								["--card-cell-w" as string]: `${
+									gridMetrics.tileWidth
+								}px`,
+							}
+						: {}),
+				}
+				: {};
+
 	const [focusedRow, setFocusedRow] = useState<number | null>(null);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: folderId swaps the keyed grid DOM node; remeasure the new node after navigation.
@@ -307,9 +331,9 @@ export function DialGrid({
 			const tileWidth =
 				dialLayout === "icon"
 					? iconGrid.cellWidth
-					: Number.parseFloat(styles.getPropertyValue("--tile-w")) ||
-						TILE_SIZE_DIMENSIONS[tileSize]?.width ||
-						160;
+					: (Number.parseFloat(styles.getPropertyValue("--tile-w")) ||
+							TILE_SIZE_DIMENSIONS[tileSize]?.width ||
+							160) * cardWidthFactor;
 			const responsiveGap =
 				dialLayout === "icon"
 					? iconGrid.columnGap
@@ -333,12 +357,25 @@ export function DialGrid({
 			);
 			const scrollElement = grid.closest<HTMLElement>(
 				"[data-speed-dial-scroll]",
-			);
+				);
 			const scrollMargin = scrollElement
 				? rect.top -
 					scrollElement.getBoundingClientRect().top +
 					scrollElement.scrollTop
 				: rect.top + window.scrollY;
+			// Fit mode hugs the VISIBLE icon tile: the cell is wider than the
+			// tile by design (launcher breathing room), so the fit edges must
+			// follow the tile, not the cell, or the row starts one inset away
+			// from the toolbar line. Glass panes and flat icon squares differ,
+			// so the rendered tile is measured, not derived.
+			const iconTile =
+				dialLayout === "icon"
+					? (grid.querySelector<HTMLElement>(".icon-glass-tile") ??
+						grid.querySelector<HTMLElement>(
+							'.icon-app-tile:not([data-mini="true"])',
+						)
+					)?.getBoundingClientRect().width
+				: undefined;
 			const next: CardGridMetrics = {
 				width: rect.width,
 				tileWidth,
@@ -346,6 +383,12 @@ export function DialGrid({
 				rowGap,
 				columns,
 				scrollMargin: Math.max(0, scrollMargin),
+				iconTileWidth:
+					dialLayout === "icon"
+						? iconTile && iconTile > 0
+							? iconTile
+							: iconGrid.cellWidth
+						: tileWidth,
 			};
 			setGridMetrics((current) =>
 				current.width === next.width &&
@@ -353,7 +396,8 @@ export function DialGrid({
 				current.columnGap === next.columnGap &&
 				current.rowGap === next.rowGap &&
 				current.columns === next.columns &&
-				current.scrollMargin === next.scrollMargin
+				current.scrollMargin === next.scrollMargin &&
+				current.iconTileWidth === next.iconTileWidth
 					? current
 					: next,
 			);
@@ -373,6 +417,7 @@ export function DialGrid({
 		iconGrid.cellWidth,
 		iconGrid.columnGap,
 		iconGrid.rowGap,
+		cardWidthFactor,
 		columnCap,
 		tileSize,
 	]);
@@ -876,20 +921,28 @@ export function DialGrid({
 	// spread the spare width into the column gutters instead.
 	const fitSingleRow = orderedRefs.length <= gridMetrics.columns;
 	const fitCellWidth =
-		gridFit && dialLayout === "card" && !fitSingleRow
-			? fitStretchedCellWidth(
-					gridMetrics.width,
-					gridMetrics.columns,
-					gridMetrics.columnGap,
-				)
+		gridFit && !fitSingleRow
+			? dialLayout === "card"
+				? fitStretchedCellWidth(
+						gridMetrics.width,
+						gridMetrics.columns,
+						gridMetrics.columnGap,
+					)
+				: // Icon hug: the cell narrows to the visible tile so the row's
+					// first and last tile edges land on the toolbar line.
+					gridMetrics.iconTileWidth
 			: gridMetrics.tileWidth;
 	const fitColumnGap =
-		gridFit && dialLayout === "icon" && !fitSingleRow && gridMetrics.columns > 1
-			? fitExpandedColumnGap(
-					gridMetrics.width,
-					gridMetrics.columns,
-					gridMetrics.tileWidth,
-				)
+		gridFit && !fitSingleRow && gridMetrics.columns > 1
+			? dialLayout === "icon"
+				? // The icon never grows, the gutter does: the width the hug freed
+					// up spreads into the column gaps.
+					fitExpandedColumnGap(
+						gridMetrics.width,
+						gridMetrics.columns,
+						fitCellWidth,
+					)
+				: gridMetrics.columnGap
 			: gridMetrics.columnGap;
 	const virtualCellWidth = fitCellWidth;
 	// Height always derives from the ACTIVE cell width — natural or stretched —
@@ -1098,7 +1151,7 @@ export function DialGrid({
 									? undefined
 									: dialLayout === "icon"
 										? "repeat(auto-fill, var(--icon-cell-w, 104px))"
-										: "repeat(auto-fill, var(--tile-w, 148px))",
+										: "repeat(auto-fill, var(--card-cell-w, var(--tile-w, 148px)))",
 							gap:
 								orderedRefs.length === 0 || virtualized
 									? undefined
