@@ -716,6 +716,9 @@ export const UnifiedSearch = forwardRef<
 					<button
 						type="button"
 						className="ktab-search-send"
+						// Nothing typed yet: the bar shows the action but keeps the idle
+						// face, so the accent mark means "there is something to send".
+						data-idle="true"
 						aria-label="Open search"
 						onClick={openSearch}
 					>

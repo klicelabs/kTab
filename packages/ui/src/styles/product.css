@@ -2013,8 +2013,8 @@ html[data-search-receding] .ktab-search-recede-veil {
 .ktab-search-field * {
 	cursor: text;
 }
-.ktab-search-field button,
-.ktab-search-field button * {
+.ktab-search-field button:not(.ktab-search-launcher-hit),
+.ktab-search-field button:not(.ktab-search-launcher-hit) * {
 	cursor: default;
 }
 /* BorderBeam wrapper. The package clips every light layer with a circular
@@ -2159,10 +2159,17 @@ html[data-search-receding] .ktab-search-recede-veil {
 .ktab-search-send:focus-visible {
 	background: rgb(var(--ktab-accent-rgb) / 0.24);
 }
-.ktab-search-send:disabled {
+/* Idle = nothing to send. The accent face is the reward for typing, so the
+   resting bar (and an empty expanded row) keep the muted face instead. */
+.ktab-search-send:disabled,
+.ktab-search-send[data-idle="true"] {
 	color: inherit;
 	background: color-mix(in srgb, currentColor 8%, transparent);
 	opacity: 0.4;
+}
+.ktab-search-send[data-idle="true"]:hover,
+.ktab-search-send[data-idle="true"]:focus-visible {
+	background: color-mix(in srgb, currentColor 14%, transparent);
 }
 .ktab-search-results-panel {
 	display: flex;

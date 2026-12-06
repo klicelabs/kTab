@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { KtabCardTile } from "@ktab/ui/product/card-tile";
 import { KtabFolderTile } from "@ktab/ui/product/folder-tile";
 import { KtabSearchField } from "@ktab/ui/product/search-field";
@@ -6,6 +7,11 @@ import { KtabToolbarPill } from "@ktab/ui/product/toolbar-pill";
 import { parseHTML } from "linkedom";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+
+const tokens = readFileSync(
+	new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
+	"utf8",
+);
 
 const appearance = {
 	isLiquid: true,
@@ -140,6 +146,26 @@ test("the compact bar carries the send action beside its hit area", () => {
 	const hit = document.querySelector("button.ktab-search-launcher-hit");
 	expect(hit?.getAttribute("aria-haspopup")).toBe("listbox");
 	expect(hit?.textContent).toContain("Search the web");
+});
+
+test("the search surface reads as text, but never over its buttons", () => {
+	// The compact bar IS the promise of a text field, so it answers with the text
+	// cursor before the first click — while the actions inside it keep the
+	// product's standing arrow.
+	expect(tokens).toMatch(
+		/\.ktab-search-field,\s*\.ktab-search-field \* \{\s*cursor: text;/s,
+	);
+	expect(tokens).toContain(
+		".ktab-search-field button:not(.ktab-search-launcher-hit),",
+	);
+});
+
+test("the send action only turns accent once there is something to send", () => {
+	// The accent face is the reward for typing. An idle send (nothing typed in
+	// the resting bar, or an empty expanded row) keeps the muted face.
+	expect(tokens).toMatch(
+		/\.ktab-search-send:disabled,\s*\.ktab-search-send\[data-idle="true"\] \{/s,
+	);
 });
 
 test("expanded search field forwards value and combobox semantics", () => {
