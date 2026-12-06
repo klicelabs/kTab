@@ -145,6 +145,10 @@ export const UnifiedSearch = forwardRef<
 	const returnFocusRef = useRef<HTMLElement | null>(null);
 	const restoreFocusRef = useRef(false);
 	const wasPresent = useRef(false);
+	// Width the collapsed launcher painted at, measured on open. The expanded
+	// field grows out of it (beUI morphing search), so the morph starts from the
+	// bar the user actually clicked.
+	const seedWidthRef = useRef(0);
 	const restoreFrameRef = useRef<number | null>(null);
 	const focusVersionRef = useRef(0);
 	const phaseRef = useRef(phase);
@@ -321,6 +325,12 @@ export const UnifiedSearch = forwardRef<
 					? document.activeElement
 					: null;
 		cancelFocusReturn();
+		// Measure while the launcher still paints; the expanded surface starts
+		// from this width instead of snapping to the placement box.
+		seedWidthRef.current =
+			launcherRef.current
+				?.closest<HTMLElement>(".ktab-search-field")
+				?.getBoundingClientRect().width ?? 0;
 		show();
 		window.requestAnimationFrame(() => {
 			inputRef.current?.focus({ preventScroll: true });
@@ -503,6 +513,10 @@ export const UnifiedSearch = forwardRef<
 				break;
 		}
 	};
+	/** One submit path for Enter, the form and the paper-plane button. */
+	const submitActive = () => {
+		if (activeItem) selectItem(activeItem);
+	};
 	const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
 		if (event.nativeEvent.isComposing) return;
 		if (
@@ -551,7 +565,7 @@ export const UnifiedSearch = forwardRef<
 			setActiveId(items[next]?.id ?? null);
 		} else if (event.key === "Enter") {
 			event.preventDefault();
-			if (activeItem) selectItem(activeItem);
+			submitActive();
 		}
 	};
 	useLayoutEffect(() => {
@@ -651,6 +665,7 @@ export const UnifiedSearch = forwardRef<
 			<KtabSearchField
 				{...fieldAppearance}
 				mode="collapsed"
+				className="ktab-search-launcher-field"
 				hidden={present}
 				placeholder={placeholder}
 				icon={icon}
@@ -672,6 +687,11 @@ export const UnifiedSearch = forwardRef<
 						style={
 							{
 								"--search-motion-duration": `${SEARCH_TRANSITION_MS}ms`,
+								// Seed for the entrance only: @starting-style reads it, so the
+								// field and its beam unfold from the launcher's width.
+								"--search-seed-width": seedWidthRef.current
+									? `${Math.round(seedWidthRef.current)}px`
+									: "100%",
 							} as CSSProperties
 						}
 						aria-hidden={!open}
@@ -722,20 +742,14 @@ export const UnifiedSearch = forwardRef<
 									? `ktab-search-option-${activeIndex}`
 									: undefined,
 								"aria-autocomplete": "list",
-								"aria-describedby":
-									[
-										tabTemplate && query.trim()
-											? "ktab-search-template-hint"
-											: null,
-										!items.length ? "ktab-search-empty-help" : null,
-									]
-										.filter(Boolean)
-										.join(" ") || undefined,
+								"aria-describedby": !items.length
+									? "ktab-search-empty-help"
+									: undefined,
 							}}
 							onInputKeyDown={handleKeyDown}
 							onSubmit={(event) => {
 								event.preventDefault();
-								if (activeItem) selectItem(activeItem);
+								submitActive();
 							}}
 							badge={
 								activeTemplate ? (
@@ -761,18 +775,9 @@ export const UnifiedSearch = forwardRef<
 									</button>
 								) : undefined
 							}
-							hint={
-								tabTemplate && query.trim() ? (
-									<span
-										id="ktab-search-template-hint"
-										className="ktab-search-tab-hint"
-										title={`Search ${tabTemplate.label}`}
-									>
-										<kbd>Tab</kbd>
-										<span>{tabTemplate.label}</span>
-									</span>
-								) : undefined
-							}
+							// The trailing edge is one action: clear (or close) plus the
+							// paper-plane send. The keycap phrases that used to sit here
+							// (Tab target, Esc) are gone — the button says what Enter does.
 							dismiss={
 								query ? (
 									<button
@@ -791,12 +796,33 @@ export const UnifiedSearch = forwardRef<
 									<button
 										type="button"
 										aria-label="Close search"
+										aria-keyshortcuts="Escape"
 										className="ktab-search-dismiss"
 										onClick={() => close(true)}
 									>
-										<kbd>Esc</kbd>
+										<Icon name="x" size={16} />
 									</button>
 								)
+							}
+							send={
+								<button
+									type="button"
+									className="ktab-search-send"
+									aria-label={
+										activeTemplate
+											? `Search ${activeTemplate.label}`
+											: "Search"
+									}
+									title={
+										activeTemplate
+											? `Search ${activeTemplate.label}`
+											: "Search"
+									}
+									disabled={!activeItem}
+									onClick={submitActive}
+								>
+									<Icon name="send" size={15} aria-hidden="true" />
+								</button>
 							}
 							fieldWrapper={(node) => (
 								<BorderBeam
@@ -808,7 +834,15 @@ export const UnifiedSearch = forwardRef<
 									glowSize={1.1}
 									duration={6}
 									active={beamActive}
-									className="ktab-search-beam"
+									// The beam wrapper IS the field's contour: it carries the same
+									// corner role as the surface inside, in all three tiers, so its
+									// overflow cut can never disagree with the field (a radius-less
+									// wrapper squared the ring off at the sides and let the round
+									// field cut the beam's ends).
+									className={cn(
+										"ktab-search-beam",
+										ktabShape("searchCollapsed"),
+									)}
 									// The package clips its layers with `inset(… round R)`,
 									// which is always a circular corner, and paints the ring
 									// layers with their own circular radius. kTab's field is a
@@ -877,7 +911,10 @@ export const UnifiedSearch = forwardRef<
 									id="ktab-search-results"
 									role="listbox"
 									aria-label="Search results"
-									inset={8}
+									// The pill bleeds into each row's own 12px padding, never past it:
+									// with the list's lateral step, the highlight keeps a gap from the
+									// panel edge instead of touching it.
+									inset={6}
 									activeKey={activeItem?.id ?? null}
 									pillClassName={cn(
 										ktabShape("control"),
@@ -968,25 +1005,16 @@ export const UnifiedSearch = forwardRef<
 									</div>
 								)}
 							</div>
-							<div className="ktab-search-footer">
-								<span role="status" aria-live="polite">
-									{activeTemplate
-										? `Search ${activeTemplate.label}`
-										: query.trim()
-											? `${items.length} ${items.length === 1 ? "result" : "results"}`
-											: "Find your next destination"}
-								</span>
-								<button
-									type="button"
-									className="ktab-search-go"
-									disabled={!activeItem}
-									onClick={() => {
-										if (activeItem) selectItem(activeItem);
-									}}
-								>
-									{activeTemplate ? "Search" : "Open"} <kbd>↵</kbd>
-								</button>
-							</div>
+							{/* No footer copy: the send button already names the action, and a
+							    visible "Open ↵" was a second, competing submit. The result
+							    count stays for assistive tech as a polite live region. */}
+							<span role="status" aria-live="polite" className="sr-only">
+								{activeTemplate
+									? `Search ${activeTemplate.label}`
+									: query.trim()
+										? `${items.length} ${items.length === 1 ? "result" : "results"}`
+										: ""}
+							</span>
 						</GlassSurface>
 						</motion.div>
 					</search>,

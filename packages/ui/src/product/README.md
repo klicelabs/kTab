@@ -100,7 +100,8 @@ use `rounded-*` avulso. O cursor padrão é papel da folha de produto (`* { curs
 ### `KtabSearchField`
 
 `mode` (`collapsed`/`expanded`), `value`, `onChange`, `placeholder`, `icon`,
-`shortcut`, `expanded` (aria), `badge`, `hint`, `dismiss`, `hidden`,
+`shortcut`, `expanded` (aria), `badge`, `dismiss` (limpar/fechar),
+`send` (ação primária, o avião de papel), `hidden`,
 `fieldWrapper` (para o `BorderBeam`), `launcherRef`, `inputRef`, `inputProps`
 (aria-*) e o objeto de aparência. O campo é só a casca visual: ícones do motor,
 resultados, scopes e navegação ficam no host.

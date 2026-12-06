@@ -58,6 +58,7 @@ import {
 	RefreshCw,
 	Scan,
 	Search,
+	Send,
 	Settings,
 	Shapes,
 	SkipBack,
@@ -89,6 +90,8 @@ import {
 export const iconMap = {
 	plus: Plus,
 	search: Search,
+	// Search's primary action: submit the highlighted result.
+	send: Send,
 	settings: Settings,
 	upload: Upload,
 	x: X,
