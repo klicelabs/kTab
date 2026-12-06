@@ -85,7 +85,7 @@ export const TILE_SIZE_DIMENSIONS: Record<
  * lands a touch shorter than a square card of the same Tile size.
  */
 export const CARD_ASPECT_RATIO: Record<string, number> = {
-	horizontal: 0.75,
+	horizontal: 0.7,
 	square: 1,
 	vertical: 1.25,
 };
