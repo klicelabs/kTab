@@ -5,7 +5,7 @@ import { KtabShape } from "@ktab/ui/lib/shapes";
 const tokens = readFileSync(
 	new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
 	"utf8",
-);
+).replace(/\r\n/g, "\n");
 
 /** One semantic token per shape role (thumbnail reads --shape-thumb). */
 const ROLE_TOKENS = {
@@ -109,7 +109,7 @@ test("subfolder preview tiles consume the thumbnail role", () => {
 			import.meta.url,
 		),
 		"utf8",
-	);
+	).replace(/\r\n/g, "\n");
 	// The 2×2 mini-tile grid (and its empty slots) must follow the corner
 	// scale like every other thumbnail, not pin a 7px literal.
 	expect(source).not.toContain("rounded-[7px]");
@@ -152,7 +152,7 @@ test("Settings owns the panel shape while Home keeps its full-size clip", () => 
 			import.meta.url,
 		),
 		"utf8",
-	);
+	).replace(/\r\n/g, "\n");
 	expect(sidebar).toContain('glassShape("panel")');
 	const frame = tokens.match(/\[data-speed-dial-frame\]\s*\{([^}]+)\}/)?.[1];
 	expect(frame).toContain("border-radius: 0");
