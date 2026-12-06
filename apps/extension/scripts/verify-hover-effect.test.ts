@@ -27,6 +27,8 @@ const generalPane = read(
 );
 const lightTracker = read("../src/lib/hover-light.ts");
 const cardTile = read("../../../packages/ui/src/product/card-tile.tsx");
+const iconAppTile = read("../src/components/newtab/icon-app-tile.tsx");
+const iconModeTile = read("../src/components/newtab/icon-mode-tile.tsx");
 
 test("the six choices ship in the authored order", () => {
 	expect(HOVER_EFFECTS.map((effect) => effect.label)).toEqual([
@@ -120,10 +122,18 @@ test("zoom and light are CSS-owned, gated and cheap", () => {
 		/html\[data-hover-effect="light"\] \[data-hover-light\]:hover,\s*html\[data-hover-effect="zoom-light"\][\s\S]*?box-shadow:\s*0 0 0 1px/s,
 	);
 	// The zoom lifts the CARD, so the cell must stop clipping it — otherwise the
-	// scale is cropped at the cell edge and reads as a thumbnail-only zoom.
+	// scale is cropped at the cell edge and reads as a thumbnail-only zoom. The
+	// selector is layout-scoped on purpose: the containment rules it overrides
+	// (.dial-grid[data-layout="card"] .dial-cell) win a bare `.dial-cell`.
 	expect(tokens).toMatch(
-		/html\[data-hover-effect="zoom"\] \.dial-cell,\s*html\[data-hover-effect="zoom-light"\] \.dial-cell \{\s*content-visibility: visible;\s*overflow: visible;/s,
+		/html\[data-hover-effect="zoom"\] \.dial-grid \.dial-cell,\s*html\[data-hover-effect="zoom-light"\] \.dial-grid \.dial-cell \{\s*content-visibility: visible;\s*overflow: visible;/s,
 	);
+	// Exactly one hover target per tile: a glass pane wraps a flat app square,
+	// and marking both nested a zoom inside another zoom (which clipped the icon).
+	expect(iconAppTile).toContain(
+		'data-hover-light={hoverLight ? "" : undefined}',
+	);
+	expect(iconModeTile).toContain("hoverLight");
 	// Tiles carry the marker the tracker and the CSS key off.
 	expect(cardTile).toContain('data-hover-light=""');
 	// Tracking is delegated from one listener and idles unless the choice asks

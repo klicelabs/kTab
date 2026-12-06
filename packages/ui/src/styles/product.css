@@ -1772,8 +1772,11 @@ html[data-hover-effect="zoom-light"] [data-hover-light]:hover {
    containment from content-visibility plus the stage overflow), so the scale
    was cropped at the cell edge and read as "only the thumbnail grew".
    Choosing zoom turns that containment off for the grid. */
-html[data-hover-effect="zoom"] .dial-cell,
-html[data-hover-effect="zoom-light"] .dial-cell {
+/* Specificity matters here: the layout-scoped containment rules
+   (.dial-grid[data-layout="card"] .dial-cell …) outrank a bare `.dial-cell`,
+   which is why the lifted card stayed cropped. */
+html[data-hover-effect="zoom"] .dial-grid .dial-cell,
+html[data-hover-effect="zoom-light"] .dial-grid .dial-cell {
 	content-visibility: visible;
 	overflow: visible;
 }

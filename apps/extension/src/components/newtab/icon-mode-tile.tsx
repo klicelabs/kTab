@@ -55,7 +55,12 @@ export function IconModeTile({
 				</GlassSurface>
 			) : (
 				<>
-					<IconAppTile url={url} favicon={favicon} className={tileClassName} />
+					<IconAppTile
+						url={url}
+						favicon={favicon}
+						hoverLight
+						className={tileClassName}
+					/>
 					{(showLabel || labelContent) &&
 						(labelContent ?? <span className="icon-label">{label}</span>)}
 				</>

@@ -11,6 +11,12 @@ interface IconAppTileProps {
 	mini?: boolean;
 	showFavicon?: boolean;
 	className?: string;
+	/**
+	 * Marks THIS element as the hover target. Only the outermost tile of a
+	 * stack may carry it: a glass pane wraps a flat app square, and marking
+	 * both nested a zoom inside another zoom, which clipped the icon.
+	 */
+	hoverLight?: boolean;
 }
 
 /**
@@ -38,6 +44,7 @@ export function IconAppTile({
 	mini = false,
 	showFavicon = true,
 	className,
+	hoverLight = false,
 }: IconAppTileProps) {
 	const resolved = useResolvedIcon(url, { explicitFavicon: favicon });
 
@@ -143,7 +150,7 @@ export function IconAppTile({
 	return (
 		<div
 			aria-hidden="true"
-			data-hover-light=""
+			data-hover-light={hoverLight ? "" : undefined}
 			className={cn(
 				"squircle icon-app-tile relative flex shrink-0 items-center justify-center overflow-hidden",
 				mini ? "size-full" : "size-[var(--icon-size)]",
