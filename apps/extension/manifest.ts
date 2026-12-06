@@ -31,7 +31,8 @@ export function createManifest({
 				data_collection_permissions: { required: ["none"] },
 			},
 		},
-		version: "1.3.5",
+		// No `version` here: WXT writes it from package.json, so a release bumps
+		// one number instead of two that can drift.
 		default_locale: "en",
 		description: "A minimal, high-performance new tab extension & speed dial.",
 		permissions: [
