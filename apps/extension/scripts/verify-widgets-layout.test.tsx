@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { parseHTML } from "linkedom";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -76,6 +77,26 @@ test("widget shelf follows the saved order and wraps enabled items", () => {
 			?.querySelector('[data-widget-slot-id="music"]')
 			?.getAttribute("data-local-context-menu"),
 	).toBe("true");
+});
+
+test("the shelf hugs its widgets and the options button rides the last one", () => {
+	const tokens = readFileSync(
+		new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
+		"utf8",
+	);
+	// A full-width shelf stranded the ⋯ control at the viewport edge; hugging
+	// the widgets puts it on the last widget's own corner.
+	expect(tokens).toMatch(
+		/\.speed-dial-widget-section \{[^}]*width: fit-content;/,
+	);
+	const source = readFileSync(
+		new URL("../src/components/newtab/widget-section.tsx", import.meta.url),
+		"utf8",
+	);
+	expect(source).toContain("speed-dial-widget-options absolute top-0");
+	expect(source).toContain("right-[var(--speed-dial-content-gutter)]");
+	// Round hover, like every other icon control.
+	expect(source).toMatch(/speed-dial-widget-options[^"]*rounded-full/);
 });
 
 test("widget shelf is absent until it has visible content", () => {

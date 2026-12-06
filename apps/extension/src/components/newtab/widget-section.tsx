@@ -521,7 +521,10 @@ export function WidgetSection({
 							aria-label="Widget options"
 							title="Widget options"
 							className={cn(
-								"speed-dial-widget-options absolute top-0 right-[var(--speed-dial-content-gutter)] z-10 flex size-8 items-center justify-center text-[15px] outline-none transition-colors duration-150 ease-out hover:bg-foreground/[0.08] focus-visible:bg-foreground/[0.08] focus-visible:ring-2 focus-visible:ring-[var(--ktab-accent)] motion-reduce:transition-none",
+								// The shelf hugs its widgets, so `right-gutter` puts this control on
+								// the last widget's own top-right corner instead of stranded at the
+								// viewport edge. Round, like every other icon control.
+								"speed-dial-widget-options absolute top-0 right-[var(--speed-dial-content-gutter)] z-10 flex size-8 items-center justify-center rounded-full text-[15px] outline-none transition-colors duration-150 ease-out hover:bg-foreground/[0.08] focus-visible:bg-foreground/[0.08] focus-visible:ring-2 focus-visible:ring-[var(--ktab-accent)] motion-reduce:transition-none",
 								isLiquid ? glassForeground("muted") : "text-muted-foreground",
 							)}
 						>

@@ -69,6 +69,24 @@ test("empty icon cells resolve no frame", () => {
 	expect(resolveHomeHoverTarget(cell)).toBeNull();
 });
 
+test("quick links frame the icon, not the label cell", () => {
+	// The rail is an icon row, not a grid cell: without this it resolved as a
+	// card and the hover wash wrapped the label too.
+	const { document } = parseHTML(`
+		<nav data-quick-links="true">
+			<div class="relative">
+				<a class="quick-link-icon dial-cell">
+					<div class="icon-app-tile"></div>
+					<span class="icon-label">Gmail</span>
+				</a>
+			</div>
+		</nav>`);
+	const cell = document.querySelector(".dial-cell") as Element;
+	const target = resolveHomeHoverTarget(cell);
+	expect(target?.kind).toBe("icon");
+	expect(target?.element.classList.contains("icon-app-tile")).toBe(true);
+});
+
 test("box math is stage-relative and outsets every edge", () => {
 	const box = homeHoverBox(rect(120, 84, 160, 190), rect(20, 40, 800, 600));
 	expect(HOME_HOVER_OUTSET).toBe(8);

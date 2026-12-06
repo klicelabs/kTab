@@ -26,10 +26,16 @@ const TILE_SELECTOR = ".icon-app-tile, .icon-folder-tile";
  *         included, so the frame wraps the item as one object.
  *   icon  Icon layout without the pane — the bare tile square; the label
  *         stays outside the glass, like the switcher caption.
+ *
+ * Quick Links is a second icon row: it is a launch rail of icons, never a
+ * card, so it resolves exactly like the flat icon layout even though it
+ * lives outside the bookmark grid.
  */
 export function resolveHomeHoverTarget(cell: Element): HomeHoverTarget | null {
-	const layout = cell.closest(".dial-grid")?.getAttribute("data-layout");
-	if (layout !== "icon") return { element: cell, kind: "card" };
+	const iconLayout =
+		cell.closest("[data-quick-links]") !== null ||
+		cell.closest(".dial-grid")?.getAttribute("data-layout") === "icon";
+	if (!iconLayout) return { element: cell, kind: "card" };
 	const pane = cell.querySelector(".icon-glass-tile");
 	if (pane) return { element: pane, kind: "pane" };
 	const tile = cell.querySelector(TILE_SELECTOR);

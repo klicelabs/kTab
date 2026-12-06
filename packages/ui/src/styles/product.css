@@ -2345,10 +2345,12 @@ html[data-search-receding] .ktab-search-recede-veil {
 }
 
 /* Widgets get their own responsive shelf between Quick Links and the grid.
-   Its width is intentionally independent of the user-selected bookmark grid. */
+   Its width is intentionally independent of the user-selected bookmark grid,
+   and it HUGS the widgets it holds: a full-width shelf left the options
+   control floating at the viewport edge, far from the last widget it acts on. */
 .speed-dial-widget-section {
 	display: flex;
-	width: 100%;
+	width: fit-content;
 	max-width: min(92vw, 1760px);
 	flex-wrap: wrap;
 	align-items: center;
