@@ -1974,15 +1974,41 @@ html[data-search-receding] .ktab-search-recede-veil {
 	height: 56px;
 	overflow: hidden;
 }
+/* At rest the launcher hugs its own content: the placeholder, the engine mark
+   and the shortcut are the whole bar. The anchor keeps its full placement box
+   underneath, so the hero never reflows when the field grows into it. */
+.ktab-search-launcher-field {
+	width: fit-content;
+	max-width: 100%;
+	margin-inline: auto;
+}
 /* BorderBeam wrapper. The package clips every light layer with a circular
-   `inset(… round R)`; kTab's field is a squircle, so the wrapper takes the
-   clip instead (same auto-detected radius, same corner-shape) and the
-   instance removes the package's circular clip-path. The field carries no
-   outer shadow, so clipping the wrapper costs nothing. */
+   `inset(… round R)` and paints its ring layers with the radius it reads from
+   this element's first child; kTab's field is a squircle, so the instance
+   hands the clip to this wrapper and makes the ring inherit its geometry
+   instead. The wrapper therefore HAS to carry the field's own corner role
+   (KtabShape.searchCollapsed, applied beside this class in the host) — with no
+   radius here the cut was a rectangle, which squared the beam off at the sides
+   and let the round field cut it short at the corners. */
 .ktab-search-beam {
 	width: 100%;
 	overflow: hidden;
 	corner-shape: squircle;
+	/* Centred so it grows both ways out of the launcher's width. */
+	margin-inline: auto;
+	/* beUI morphing search: the expanded field unfolds from the collapsed bar
+	   instead of switching boxes. Width is the one property a shape morph
+	   cannot express as a transform — `scaleX` would distort the icon and the
+	   text with it — and the layer is the overlay's own absolute child, so
+	   nothing below it reflows. */
+	transition: width var(--search-motion-duration) var(--ease-out);
+}
+/* The seed width is set by the host from the measured launcher; the fallback
+   keeps a 100% start when the measurement is unavailable. */
+@starting-style {
+	.ktab-search-beam {
+		width: var(--search-seed-width, 100%);
+	}
 }
 /* Search morph. The field keeps its exact box from launcher to input, so the
    surface never scales: only its content crossfades with a 3px lift, and the
@@ -2057,25 +2083,6 @@ html[data-search-receding] .ktab-search-recede-veil {
 	outline: 2px solid var(--ktab-accent);
 	outline-offset: 2px;
 }
-.ktab-search-tab-hint {
-	display: flex;
-	max-width: 32%;
-	min-width: 0;
-	flex: 0 0 auto;
-	align-items: center;
-	gap: 5px;
-	font-size: 11px;
-	white-space: nowrap;
-	opacity: 0.7;
-}
-.ktab-search-tab-hint span {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.ktab-search-tab-hint kbd {
-	opacity: 1;
-}
 .ktab-search-overlay kbd,
 .ktab-search-launcher kbd {
 	font: inherit;
@@ -2094,6 +2101,30 @@ html[data-search-receding] .ktab-search-recede-veil {
 }
 .ktab-search-dismiss:hover {
 	background: color-mix(in srgb, currentColor 9%, transparent);
+}
+/* The field's one primary action: submit what Enter submits. Accent-tinted
+   because it is the only action in the row, circular like every other icon
+   control, and dimmed instead of hidden when there is nothing to send. */
+.ktab-search-send {
+	display: flex;
+	width: 32px;
+	height: 32px;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	border-radius: 50%;
+	color: var(--ktab-accent);
+	background: rgb(var(--ktab-accent-rgb) / 0.14);
+	transition: background-color 150ms var(--ease-out);
+}
+.ktab-search-send:hover:not(:disabled),
+.ktab-search-send:focus-visible {
+	background: rgb(var(--ktab-accent-rgb) / 0.24);
+}
+.ktab-search-send:disabled {
+	color: inherit;
+	background: color-mix(in srgb, currentColor 8%, transparent);
+	opacity: 0.4;
 }
 .ktab-search-results-panel {
 	display: flex;
@@ -2119,6 +2150,7 @@ html[data-search-receding] .ktab-search-recede-veil {
 	opacity: 0;
 }
 @media (prefers-reduced-motion: reduce) {
+	.ktab-search-beam,
 	.ktab-search-input-row,
 	.ktab-search-overlay[data-search-floating="true"] .ktab-search-field {
 		transition: none;
@@ -2152,6 +2184,9 @@ html[data-search-receding] .ktab-search-recede-veil {
 	font-weight: 500;
 	opacity: 1;
 }
+/* The list keeps its lateral step so the shared selection pill never touches
+   the panel edge; the scopes above it and the panel padding stay wider than
+   the highlighted row, which is what makes the row read as inset. */
 .ktab-search-results-list {
 	min-height: 0;
 	overflow: auto;
@@ -2159,7 +2194,7 @@ html[data-search-receding] .ktab-search-recede-veil {
 	/* The first row needs its own breathing room under the scope bar: without
 	   the top step the highlighted tab-to-search row sits flush against the
 	   tabs and reads as part of their container. */
-	padding: 6px 8px 6px;
+	padding: 6px 12px;
 	scrollbar-width: thin;
 	scrollbar-color: color-mix(in srgb, currentColor 20%, transparent) transparent;
 }
@@ -2237,32 +2272,6 @@ html[data-search-receding] .ktab-search-recede-veil {
 .ktab-search-option[aria-selected="true"] .ktab-search-row-action {
 	opacity: 0.6;
 }
-.ktab-search-footer {
-	display: flex;
-	min-height: 35px;
-	flex-shrink: 0;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	padding: 6px 20px 10px;
-	font-size: 10px;
-}
-.ktab-search-footer > span {
-	opacity: 0.6;
-}
-.ktab-search-go {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	padding: 5px 10px;
-	border-radius: var(--shape-pill);
-	background: color-mix(in srgb, currentColor 9%, transparent);
-	font-size: 11px;
-	white-space: nowrap;
-}
-.ktab-search-go:disabled {
-	opacity: 0.35;
-}
 .ktab-search-empty {
 	display: flex;
 	min-height: 170px;
@@ -2295,11 +2304,8 @@ html[data-search-receding] .ktab-search-recede-veil {
 	outline: 2px solid var(--ktab-accent);
 	outline-offset: -2px;
 }
-.ktab-search-overlay:is(
-		[data-search-layout="compact"],
-		[data-search-layout="minimal"]
-	)
-	.ktab-search-footer,
+/* A short window drops the scope bar; the compact tiers keep every row, and
+   the count lives in a visually hidden live region at every size. */
 .ktab-search-overlay[data-search-layout="minimal"] .ktab-search-scopes {
 	display: none;
 }
@@ -2339,10 +2345,12 @@ html[data-search-receding] .ktab-search-recede-veil {
 }
 
 /* Widgets get their own responsive shelf between Quick Links and the grid.
-   Its width is intentionally independent of the user-selected bookmark grid. */
+   Its width is intentionally independent of the user-selected bookmark grid,
+   and it HUGS the widgets it holds: a full-width shelf left the options
+   control floating at the viewport edge, far from the last widget it acts on. */
 .speed-dial-widget-section {
 	display: flex;
-	width: 100%;
+	width: fit-content;
 	max-width: min(92vw, 1760px);
 	flex-wrap: wrap;
 	align-items: center;

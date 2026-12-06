@@ -84,7 +84,7 @@ function veil(): Element | null {
 	return document.querySelector(".dial-hover-veil");
 }
 
-test("hovering a quick link shows the shared hover frame in card treatment", async () => {
+test("hovering a quick link frames the icon, not the label cell", async () => {
 	mount();
 	const frame = veil();
 	expect(frame).not.toBeNull();
@@ -95,7 +95,9 @@ test("hovering a quick link shows the shared hover frame in card treatment", asy
 		await tick();
 	});
 	expect(frame?.classList.contains("on")).toBe(true);
-	expect(frame?.getAttribute("data-veil")).toBe("card");
+	// The rail is an icon row: the wash belongs to the tile square, never to
+	// the cell that also holds the label.
+	expect(frame?.getAttribute("data-veil")).toBe("icon");
 });
 
 test("leaving the rail hides the frame again", async () => {

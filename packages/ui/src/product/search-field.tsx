@@ -23,10 +23,13 @@ export interface KtabSearchFieldProps extends GlassAppearance {
 	expanded?: boolean;
 	/** Template badge shown before the input in expanded mode. */
 	badge?: ReactNode;
-	/** Tab-hint shown after the input. */
-	hint?: ReactNode;
-	/** Clear / Escape control shown at the end of the row. */
+	/** Clear / close control shown at the end of the row. */
 	dismiss?: ReactNode;
+	/**
+	 * Primary action at the trailing edge (the paper-plane send button in the
+	 * extension). The field only places it; the host owns what it submits.
+	 */
+	send?: ReactNode;
 	focused?: boolean;
 	/** The collapsed field is hidden while the expanded portal is present. */
 	hidden?: boolean;
@@ -56,8 +59,8 @@ export function KtabSearchField({
 	shortcut,
 	expanded = false,
 	badge,
-	hint,
 	dismiss,
+	send,
 	focused = false,
 	hidden = false,
 	className,
@@ -116,8 +119,8 @@ export function KtabSearchField({
 						spellCheck={false}
 						data-focused={focused ? "true" : undefined}
 					/>
-					{hint}
 					{dismiss}
+					{send}
 				</form>
 			)}
 		</KtabGlassSurface>

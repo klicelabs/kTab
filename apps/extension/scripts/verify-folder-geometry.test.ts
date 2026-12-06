@@ -88,13 +88,13 @@ test("folder and app labels use the same .icon-label typography", () => {
 	);
 });
 
-test("the folder card mosaic fills the card like a bookmark thumbnail", () => {
-	// Card mode: the bookmark thumb is edge-to-edge under the card squircle;
-	// the folder mosaic must not add its own inset on top.
-	expect(folderTileSource).toContain(
-		'"relative min-h-0 flex-1 overflow-hidden"',
-	);
-	expect(folderTileSource).not.toContain("overflow-hidden p-1.5");
+test("the folder card mosaic is inset from the card silhouette", () => {
+	// Card mode: the mosaic keeps the same 6px rhythm it uses between its own
+	// thumbs, so the four mini tiles read as a set inside the folder instead
+	// of touching the card edge. (A bookmark thumbnail is one edge-to-edge
+	// image; a folder holds four surfaces.)
+	expect(folderTileSource).toContain('"relative min-h-0 flex-1 overflow-hidden p-1.5"');
+	expect(folderTileSource).toContain("grid-cols-2 grid-rows-2 gap-1.5");
 });
 
 test("folder card titles share the bookmark card footer typography", () => {

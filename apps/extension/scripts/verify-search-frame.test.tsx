@@ -129,7 +129,8 @@ test("BorderBeam wraps the expanded search field through the package API", () =>
 		"brightness={resolvedDark ? 1.6 : 1.75}",
 		'theme={resolvedDark ? "dark" : "light"}',
 		"active={beamActive}",
-		'className="ktab-search-beam"',
+		'"ktab-search-beam"',
+		'ktabShape("searchCollapsed")',
 	]) {
 		expect(unifiedSearch).toContain(prop);
 	}
@@ -190,7 +191,74 @@ test("the results panel unfolds on the beUI morphing spring", () => {
 	);
 });
 
-test("the first result row has its own spacing under the scope bar", () => {
+test("the results list keeps its lateral inset from the panel edge", () => {
 	const list = block(".ktab-search-results-list {");
-	expect(list).toMatch(/padding: 6px 8px 6px;/);
+	// Row highlights used to span the panel edge to edge: the shared pill is
+	// wider than its row by the inset, so the list has to be wider than that
+	// inset on both sides.
+	expect(list).toMatch(/padding: 6px 12px;/);
+	const inset = Number(
+		unifiedSearch.match(/inset=\{(\d+)\}/)?.[1] ?? Number.NaN,
+	);
+	expect(inset).toBe(6);
+});
+
+test("the beam wrapper carries the field's own corner role", () => {
+	// The ring layers `border-radius: inherit` from this wrapper. Without a
+	// radius the cut is a rectangle: the beam squared off at the sides and the
+	// round field cut it short at the corners in Soft and Discreet.
+	expect(unifiedSearch).toMatch(
+		/className=\{cn\(\s*"ktab-search-beam",\s*ktabShape\("searchCollapsed"\),\s*\)\}/,
+	);
+	// Line-anchored: the Rounded tier also has a `.ktab-search-beam` rule.
+	const beam = block("\n.ktab-search-beam {");
+	expect(beam).toContain("overflow: hidden");
+	// No radius of its own: it is the shape role in the host that supplies it.
+	expect(beam).not.toContain("border-radius");
+	expect(beam).toContain("margin-inline: auto");
+});
+
+test("the expanded field grows out of the collapsed launcher", () => {
+	// beUI morphing search: the launcher hugs its content and the expanded
+	// field (beam included) unfolds from that measured width.
+	expect(unifiedSearch).toContain('className="ktab-search-launcher-field"');
+	expect(unifiedSearch).toContain("--search-seed-width");
+	expect(unifiedSearch).toContain("seedWidthRef.current =");
+	const collapsed = block(".ktab-search-launcher-field {");
+	expect(collapsed).toContain("width: fit-content");
+	expect(collapsed).toContain("margin-inline: auto");
+	// Line-anchored: the Rounded tier also has a `.ktab-search-beam` rule.
+	const beam = block("\n.ktab-search-beam {");
+	expect(beam).toContain(
+		"transition: width var(--search-motion-duration) var(--ease-out);",
+	);
+	expect(tokens).toMatch(
+		/@starting-style \{\s*\.ktab-search-beam \{\s*width: var\(--search-seed-width, 100%\);/,
+	);
+	// Reduced motion keeps the state change and drops the travel.
+	expect(tokens).toMatch(
+		/@media \(prefers-reduced-motion: reduce\) \{\s*\.ktab-search-beam,/,
+	);
+});
+
+test("the field ends in one send action and no keycap phrases", () => {
+	expect(unifiedSearch).toContain('name="send"');
+	expect(unifiedSearch).toContain('className="ktab-search-send"');
+	expect(unifiedSearch).toContain("send={");
+	// The Tab target phrase and the Esc keycap are gone; the close control is
+	// the same icon button as clear, and the action is the paper plane.
+	expect(unifiedSearch).not.toContain("ktab-search-tab-hint");
+	expect(unifiedSearch).not.toContain("ktab-search-template-hint");
+	expect(unifiedSearch).not.toContain("<kbd>Esc</kbd>");
+	expect(unifiedSearch).not.toContain("Find your next destination");
+	expect(unifiedSearch).not.toContain("ktab-search-go");
+	// The count stays announced even though the footer is gone.
+	expect(unifiedSearch).toContain('role="status" aria-live="polite"');
+	expect(unifiedSearch).toContain("sr-only");
+	expect(tokens).not.toContain(".ktab-search-tab-hint");
+	expect(tokens).not.toContain(".ktab-search-footer");
+	expect(tokens).not.toContain(".ktab-search-go");
+	const send = block(".ktab-search-send {");
+	expect(send).toContain("border-radius: 50%");
+	expect(tokens).toContain(".ktab-search-send:disabled");
 });

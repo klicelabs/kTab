@@ -204,7 +204,10 @@ export function KtabFolderTile({
 								onDragLeave={dragProps?.onDragLeave}
 								onDrop={dragProps?.onDrop}
 							>
-								<div className="relative min-h-0 flex-1 overflow-hidden">
+								{/* Inset the preview grid from the card edge: the same 6px rhythm it
+								    uses between thumbs, so the four mini tiles read as a set inside
+								    the folder instead of touching its silhouette. */}
+								<div className="relative min-h-0 flex-1 overflow-hidden p-1.5">
 									{hasPreviews ? (
 										<div className="grid h-full w-full grid-cols-2 grid-rows-2 gap-1.5">
 											{previews}
