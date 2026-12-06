@@ -4,6 +4,10 @@ import { parseHTML } from "linkedom";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SettingsMotionFrame } from "../src/components/newtab/settings/settings-motion-workspace";
+import {
+	SEARCH_WIDTH_EXPANDED,
+	SEARCH_WIDTH_MIN,
+} from "../src/lib/constants";
 
 const tokens = readFileSync(
 	new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
@@ -147,8 +151,11 @@ test("BorderBeam wraps the expanded search field through the package API", () =>
 	// squircle), drops the package's circular clip-path, and makes the ring
 	// layers inherit the wrapper's geometry so the inner ring never reads as a
 	// second, fully rounded input.
+	// `!important` is load-bearing: the package's own active-state rules
+	// outrank a plain override, and its `inset(0 round R)` corner is circular,
+	// which drew a rounder second outline beside the squircle field.
 	expect(unifiedSearch).toContain(
-		"clip-path: none; corner-shape: squircle; border-radius: inherit;",
+		"clip-path: none !important; border-radius: inherit !important; corner-shape: inherit;",
 	);
 	expect(tokens).toMatch(
 		/\.ktab-search-beam \{\s*width: 100%;\s*overflow: hidden;\s*corner-shape: squircle;/,
@@ -218,15 +225,17 @@ test("the beam wrapper carries the field's own corner role", () => {
 	expect(beam).toContain("margin-inline: auto");
 });
 
-test("the expanded field grows out of the collapsed launcher", () => {
-	// beUI morphing search: the launcher hugs its content and the expanded
-	// field (beam included) unfolds from that measured width.
-	expect(unifiedSearch).toContain('className="ktab-search-launcher-field"');
+test("the expanded field grows out of the resting bar", () => {
+	// beUI morphing search: the field (beam included) unfolds from the bar's
+	// resting width into a wider surface. The resting bar keeps its own 420px
+	// and stays responsive through the anchor's min(width, 100%) clamp.
 	expect(unifiedSearch).toContain("--search-seed-width");
 	expect(unifiedSearch).toContain("seedWidthRef.current =");
-	const collapsed = block(".ktab-search-launcher-field {");
-	expect(collapsed).toContain("width: fit-content");
-	expect(collapsed).toContain("margin-inline: auto");
+	expect(unifiedSearch).toContain("SEARCH_WIDTH_EXPANDED");
+	expect(unifiedSearch).toContain(
+		'"--speed-dial-search-width": `${SEARCH_WIDTH_MIN}px`',
+	);
+	expect(SEARCH_WIDTH_EXPANDED).toBeGreaterThan(SEARCH_WIDTH_MIN);
 	// Line-anchored: the Rounded tier also has a `.ktab-search-beam` rule.
 	const beam = block("\n.ktab-search-beam {");
 	expect(beam).toContain(

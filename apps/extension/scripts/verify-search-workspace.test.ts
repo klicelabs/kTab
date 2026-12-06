@@ -14,7 +14,10 @@ import {
 	canRestoreSearchFocus,
 	searchPresence,
 } from "../src/components/newtab/search/use-search-presence";
-import { SEARCH_WIDTH_MIN } from "../src/lib/constants";
+import {
+	SEARCH_WIDTH_EXPANDED,
+	SEARCH_WIDTH_MIN,
+} from "../src/lib/constants";
 import { ToolbarActions } from "../src/components/newtab/toolbar/toolbar-actions";
 import { createSearchIndex } from "../src/lib/search-index";
 import type { Card, Folder } from "../src/types";
@@ -274,8 +277,17 @@ test("search fits a narrow window and a shortened visual viewport without horizo
 	expect(narrow.top + 66 + narrow.resultsHeight).toBeLessThanOrEqual(420);
 });
 
-test("search stays 420px on desktop and fits narrow viewports", () => {
-	expect(position(120).width).toBe(420);
+test("the open field is 520px on desktop and fits narrow viewports", () => {
+	// The resting bar stays 420 (SEARCH_WIDTH_MIN); the open surface grows into
+	// SEARCH_WIDTH_EXPANDED and is still clamped by the frame on small windows.
+	expect(
+		searchPlacement({
+			anchor: { left: (1280 - SEARCH_WIDTH_MIN) / 2, top: 120, width: SEARCH_WIDTH_MIN },
+			frame: { left: 0, top: 0, width: 1280 },
+			viewport: { left: 0, top: 0, width: 1280, height: 800 },
+			preferredWidth: SEARCH_WIDTH_EXPANDED,
+		}).width,
+	).toBe(SEARCH_WIDTH_EXPANDED);
 
 	const narrow = searchPlacement({
 		anchor: { left: 24, top: 100, width: 300 },

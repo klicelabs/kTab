@@ -101,7 +101,14 @@ export const MAX_COLUMNS = 10;
 /** User-facing scale bounds shared by the widget controls and storage repair. */
 export const WIDGET_SIZE_MIN = 60;
 export const WIDGET_SIZE_MAX = 200;
+/** Resting width of the Home search bar (clamped by the viewport). */
 export const SEARCH_WIDTH_MIN = 420;
+/**
+ * Width the field grows into when it opens (beUI morphing search). Deliberately
+ * wider than the bar it starts from, and still clamped by the frame and the
+ * visual viewport, so narrow windows keep the full available width.
+ */
+export const SEARCH_WIDTH_EXPANDED = 520;
 
 export const DEFAULT_THUMBNAIL_CAPTURE: ThumbnailCaptureSettings = {
 	enabled: true,

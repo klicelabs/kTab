@@ -1974,14 +1974,6 @@ html[data-search-receding] .ktab-search-recede-veil {
 	height: 56px;
 	overflow: hidden;
 }
-/* At rest the launcher hugs its own content: the placeholder, the engine mark
-   and the shortcut are the whole bar. The anchor keeps its full placement box
-   underneath, so the hero never reflows when the field grows into it. */
-.ktab-search-launcher-field {
-	width: fit-content;
-	max-width: 100%;
-	margin-inline: auto;
-}
 /* BorderBeam wrapper. The package clips every light layer with a circular
    `inset(… round R)` and paints its ring layers with the radius it reads from
    this element's first child; kTab's field is a squircle, so the instance
@@ -2003,7 +1995,7 @@ html[data-search-receding] .ktab-search-recede-veil {
 	   nothing below it reflows. */
 	transition: width var(--search-motion-duration) var(--ease-out);
 }
-/* The seed width is set by the host from the measured launcher; the fallback
+/* The seed width is the resting bar, measured by the host on open; the fallback
    keeps a 100% start when the measurement is unavailable. */
 @starting-style {
 	.ktab-search-beam {

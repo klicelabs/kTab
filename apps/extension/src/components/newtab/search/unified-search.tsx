@@ -19,7 +19,11 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useSvgIcon } from "../../../hooks/use-svg-icon";
-import { SEARCH_ENGINES, SEARCH_WIDTH_MIN } from "../../../lib/constants";
+import {
+	SEARCH_ENGINES,
+	SEARCH_WIDTH_EXPANDED,
+	SEARCH_WIDTH_MIN,
+} from "../../../lib/constants";
 import { getBreadcrumb } from "../../../lib/folder-tree";
 import { glassForeground } from "@ktab/ui/product/glass";
 import { createSearchIndex } from "../../../lib/search-index";
@@ -310,7 +314,7 @@ export const UnifiedSearch = forwardRef<
 
 	useSearchPosition(
 		present,
-		SEARCH_WIDTH_MIN,
+		SEARCH_WIDTH_EXPANDED,
 		anchorRef,
 		overlayRef,
 		search.enabled,
@@ -665,7 +669,6 @@ export const UnifiedSearch = forwardRef<
 			<KtabSearchField
 				{...fieldAppearance}
 				mode="collapsed"
-				className="ktab-search-launcher-field"
 				hidden={present}
 				placeholder={placeholder}
 				icon={icon}
@@ -843,15 +846,17 @@ export const UnifiedSearch = forwardRef<
 										"ktab-search-beam",
 										ktabShape("searchCollapsed"),
 									)}
-									// The package clips its layers with `inset(… round R)`,
-									// which is always a circular corner, and paints the ring
-									// layers with their own circular radius. kTab's field is a
-									// squircle, so hand the clip to the wrapper (same radius,
-									// same corner-shape), let its overflow do the cut, and make
-									// the ring layers inherit the wrapper's geometry — otherwise
-									// the inner bloom ring reads as a second, fully rounded
-									// input inside the field.
-									css={`[data-beam="{id}"]::after, [data-beam="{id}"]::before, [data-beam="{id}"] [data-beam-bloom] { clip-path: none; corner-shape: squircle; border-radius: inherit; }`}
+									// The package clips every light layer with
+									// `inset(0 round R)`, whose corner is ALWAYS a circle,
+									// and paints the ring with its own radius. kTab's field
+									// is a squircle (or a capsule in Rounded), so a circular
+									// clip draws a second, rounder outline right beside the
+									// field's edge — the "two inputs" the bar showed in Soft
+									// and Discreet. Its own rules outrank plain overrides, so
+									// the clip goes away with !important, and the layers take
+									// the wrapper's geometry instead: now the ring, the halo
+									// and the bloom all trace the field's contour.
+									css={`[data-beam="{id}"]::after, [data-beam="{id}"]::before, [data-beam="{id}"] [data-beam-bloom] { clip-path: none !important; border-radius: inherit !important; corner-shape: inherit; }`}
 								>
 									{node}
 								</BorderBeam>
