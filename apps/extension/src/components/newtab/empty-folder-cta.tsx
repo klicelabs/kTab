@@ -1,6 +1,7 @@
-import { Button as MotionButton } from "@ktab/ui/components/motion/button/base";
 import { LiquidGlass } from "@ktab/ui/components/liquid-glass";
+import { Button as MotionButton } from "@ktab/ui/components/motion/button/base";
 import { Icon } from "@ktab/ui/icons/icon";
+import { flatSurface } from "@ktab/ui/lib/surface";
 import {
 	glassFocusRing,
 	glassForeground,
@@ -40,7 +41,11 @@ export function EmptyFolderCta({ onAdd }: EmptyFolderCtaProps) {
 							"border-0 bg-transparent hover:bg-foreground/[0.10]",
 							glassForeground(),
 						)
-					: cn("border-border/70 bg-background/75 text-flat-ink"),
+					: // Flat mode has its own material family (see lib/surface): a
+						// translucent bg-background wash with a hand-drawn border read as
+						// glass on the wallpaper. The face + elevation recipe is what every
+						// other flat control in the product uses.
+						cn("text-flat-ink", flatSurface("floating")),
 			)}
 		>
 			<Icon name="plus" size={14} aria-hidden="true" />

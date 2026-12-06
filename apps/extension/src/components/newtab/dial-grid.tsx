@@ -921,6 +921,11 @@ export function DialGrid({
 	// a separate decision and stays behind the threshold in every layout, so a
 	// fit grid aligns per cell without ever dropping a card out of the DOM.
 	const absoluteCells =
+		// An empty page keeps the plain flow layout: the absolute cell path pins an
+		// explicit height from the row count, so with zero items the stage collapsed
+		// to 0 and its empty state (the add-link CTA) was clipped away by the
+		// stage's overflow — present in the DOM, invisible on screen.
+		orderedRefs.length > 0 &&
 		cellLayout.absoluteCells &&
 		(dialLayout === "card" || iconGrid.folderSpan === 1) &&
 		!dnd.drag &&

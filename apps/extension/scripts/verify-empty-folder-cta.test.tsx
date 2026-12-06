@@ -5,6 +5,7 @@
  */
 
 import { afterEach, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { parseHTML } from "linkedom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -70,4 +71,29 @@ test("clicking the empty-folder CTA opens the add-link flow", async () => {
 		await tick();
 	});
 	expect(adds).toBe(1);
+});
+
+const ctaSource = readFileSync(
+	new URL("../src/components/newtab/empty-folder-cta.tsx", import.meta.url),
+	"utf8",
+);
+const dialGridSource = readFileSync(
+	new URL("../src/components/newtab/dial-grid.tsx", import.meta.url),
+	"utf8",
+);
+
+test("an empty page never takes the absolute cell path", () => {
+	// The absolute path pins a height computed from the row count: zero rows used
+	// to collapse the stage to 0 and the stage's overflow clipped the CTA away —
+	// in the DOM, invisible on screen. Empty pages have to stay in plain flow.
+	expect(dialGridSource).toMatch(
+		/absoluteCells =\s*\/\/[\s\S]*?orderedRefs\.length > 0 &&/s,
+	);
+});
+
+test("flat mode dresses the CTA in the flat material, not a glassy wash", () => {
+	// A translucent bg-background fill with a hand-drawn border read as glass on
+	// the wallpaper; flat has its own face + elevation family.
+	expect(ctaSource).toContain('flatSurface("floating")');
+	expect(ctaSource).not.toContain("bg-background/75");
 });
