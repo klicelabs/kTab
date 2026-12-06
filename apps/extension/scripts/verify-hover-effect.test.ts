@@ -109,6 +109,21 @@ test("zoom and light are CSS-owned, gated and cheap", () => {
 	expect(tokens).toMatch(
 		/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?data-hover-effect="zoom"[\s\S]*?transform: none;/s,
 	);
+	// The sheet lights the whole tile: above the thumbnail and the icon, or the
+	// light only ever fell on the sliver of card surface they leave free.
+	expect(tokens).toMatch(
+		/z-index: 3;\s*pointer-events: none;\s*border-radius: inherit;\s*opacity: 0;\s*background: radial-gradient\(/s,
+	);
+	// ... and it spills around the tile: a halo the tile's own overflow cannot
+	// clip (a child layer would be clipped on cards).
+	expect(tokens).toMatch(
+		/html\[data-hover-effect="light"\] \[data-hover-light\]:hover,\s*html\[data-hover-effect="zoom-light"\][\s\S]*?box-shadow:\s*0 0 0 1px/s,
+	);
+	// The zoom lifts the CARD, so the cell must stop clipping it — otherwise the
+	// scale is cropped at the cell edge and reads as a thumbnail-only zoom.
+	expect(tokens).toMatch(
+		/html\[data-hover-effect="zoom"\] \.dial-cell,\s*html\[data-hover-effect="zoom-light"\] \.dial-cell \{\s*content-visibility: visible;\s*overflow: visible;/s,
+	);
 	// Tiles carry the marker the tracker and the CSS key off.
 	expect(cardTile).toContain('data-hover-light=""');
 	// Tracking is delegated from one listener and idles unless the choice asks

@@ -1768,6 +1768,16 @@ html[data-hover-effect="zoom-light"] [data-hover-light]:hover {
 	transition: transform 180ms var(--ease-out);
 }
 
+/* A lifted card paints outside its cell. Cells normally clip (paint
+   containment from content-visibility plus the stage overflow), so the scale
+   was cropped at the cell edge and read as "only the thumbnail grew".
+   Choosing zoom turns that containment off for the grid. */
+html[data-hover-effect="zoom"] .dial-cell,
+html[data-hover-effect="zoom-light"] .dial-cell {
+	content-visibility: visible;
+	overflow: visible;
+}
+
 /* The light rides on a pseudo element so it never touches the tile's own
    background, border or the glass lens underneath. */
 html[data-hover-effect="light"] [data-hover-light]::after,
@@ -1776,17 +1786,38 @@ html[data-hover-effect="selection-light"] [data-hover-light]::after {
 	content: "";
 	position: absolute;
 	inset: 0;
-	z-index: 1;
+	/* Above the thumbnail and the icon: the sheet lights the whole tile, not
+	   just the strip of card surface they leave free. */
+	z-index: 3;
 	pointer-events: none;
 	border-radius: inherit;
 	opacity: 0;
 	background: radial-gradient(
 		9rem circle at var(--hover-light-x, 50%) var(--hover-light-y, 50%),
-		rgb(255 255 255 / 0.34),
-		rgb(255 255 255 / 0.06) 45%,
-		transparent 70%
+		rgb(255 255 255 / 0.42),
+		rgb(255 255 255 / 0.10) 45%,
+		transparent 72%
 	);
 	transition: opacity 160ms var(--ease-out);
+}
+
+/* The light spills around the tile too — a dock-style halo. A box-shadow is
+   painted outside the border box and is never clipped by the tile's own
+   overflow, which a child layer would be on cards. */
+html[data-hover-effect="light"] [data-hover-light]:hover,
+html[data-hover-effect="zoom-light"] [data-hover-light]:hover,
+html[data-hover-effect="selection-light"] [data-hover-light]:hover {
+	box-shadow:
+		0 0 0 1px rgb(255 255 255 / 0.22),
+		0 10px 34px -6px rgb(255 255 255 / 0.34);
+}
+
+html.dark[data-hover-effect="light"] [data-hover-light]:hover,
+html.dark[data-hover-effect="zoom-light"] [data-hover-light]:hover,
+html.dark[data-hover-effect="selection-light"] [data-hover-light]:hover {
+	box-shadow:
+		0 0 0 1px rgb(255 255 255 / 0.16),
+		0 10px 34px -6px rgb(255 255 255 / 0.22);
 }
 
 html.dark[data-hover-effect="light"] [data-hover-light]::after,
@@ -1810,6 +1841,7 @@ html[data-hover-effect="selection-light"] [data-hover-light]:hover::after {
 @media (hover: none) {
 	html[data-hover-effect] [data-hover-light]:hover {
 		transform: none;
+		box-shadow: none;
 	}
 	html[data-hover-effect] [data-hover-light]:hover::after {
 		opacity: 0;
