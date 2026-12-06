@@ -3,7 +3,7 @@
 import { SharedLayoutBg } from "@ktab/ui/components/motion/shared-layout-bg";
 import { Icon } from "@ktab/ui/icons/icon";
 import { EASE_OUT_CSS } from "@ktab/ui/lib/ease";
-import { DURATION, EASE, SPRING } from "@ktab/ui/lib/motion";
+import { DURATION, EASE } from "@ktab/ui/lib/motion";
 import { ktabShape } from "@ktab/ui/lib/shapes";
 import { glassForeground } from "@ktab/ui/product/glass";
 import { KtabSearchField } from "@ktab/ui/product/search-field";
@@ -442,27 +442,32 @@ export const UnifiedSearch = forwardRef<
 			document.removeEventListener("pointerdown", outside);
 		};
 	}, [present, close]);
-	// Exit-side fold only. Opening keeps the panel mask-free so the glass owns its
-	// backdrop from the first frame; closing tucks the sheet into the field and
-	// clears the mask when it lands (see FOLD_REVEALED).
-	useEffect(() => {
+	// The fold, mirrored: the sheet slides out of the field on the way in and
+	// tucks back into it on the way out, one duration and one curve in both
+	// directions so neither side feels quicker than the other. The mask is a
+	// WAAPI clip (see FOLD_REVEALED) that is dropped the moment the panel lands —
+	// opening leaves no clip behind, and closing keeps the tucked one because the
+	// overlay is about to unmount.
+	useLayoutEffect(() => {
 		const node = revealRef.current;
 		if (!node) return;
-		if (open || reduceMotion) {
+		if (reduceMotion) {
 			node.style.clipPath = "";
 			return;
 		}
-		node.style.clipPath = FOLD_REVEALED;
-		const fold = node.animate(
-			[{ clipPath: FOLD_REVEALED }, { clipPath: FOLD_TUCKED }],
-			{ duration: DURATION.control * 1000, easing: EASE_OUT_CSS },
-		);
-		const keepTucked = () => {
-			node.style.clipPath = FOLD_TUCKED;
+		const from = open ? FOLD_TUCKED : FOLD_REVEALED;
+		const to = open ? FOLD_REVEALED : FOLD_TUCKED;
+		node.style.clipPath = from;
+		const fold = node.animate([{ clipPath: from }, { clipPath: to }], {
+			duration: DURATION.control * 1000,
+			easing: EASE_OUT_CSS,
+		});
+		const land = () => {
+			node.style.clipPath = open ? "" : FOLD_TUCKED;
 		};
-		fold.addEventListener("finish", keepTucked);
+		fold.addEventListener("finish", land);
 		return () => {
-			fold.removeEventListener("finish", keepTucked);
+			fold.removeEventListener("finish", land);
 			fold.cancel();
 		};
 	}, [open, reduceMotion]);
@@ -911,11 +916,13 @@ export const UnifiedSearch = forwardRef<
 								closed: { y: -6 },
 							}}
 							transition={
+								// One clock, one curve: an entrance that settles on a spring
+								// reached its shape faster than the exit, which read as "opens
+								// quickly, closes smoothly". Both directions now share the
+								// field's own 160ms ease-out.
 								reduceMotion
 									? { duration: 0 }
-									: open
-										? SPRING.panel
-										: { duration: DURATION.control, ease: EASE.out }
+									: { duration: DURATION.control, ease: EASE.out }
 							}
 							style={{ transformOrigin: "top center" }}
 						>

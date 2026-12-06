@@ -179,7 +179,12 @@ test("the results panel settles on the shared panel spring and folds back on exi
 	// Entrance: the glass settles 6px up on the shared panel spring.
 	expect(unifiedSearch).toContain("open: { y: 0 },");
 	expect(unifiedSearch).toContain("closed: { y: -6 },");
-	expect(unifiedSearch).toContain("? SPRING.panel");
+	// One clock for both directions: the wrapper no longer settles on a spring
+	// while the exit tweens, which is what made opening feel quicker.
+	expect(unifiedSearch).not.toContain("SPRING.panel");
+	expect(unifiedSearch).toContain(
+		"{ duration: DURATION.control, ease: EASE.out }",
+	);
 	// Exit: a WAAPI clip that tucks the sheet into the field bottom-to-top and is
 	// removed when it lands. A RESTING clip-path (or opacity) on this chain is a
 	// backdrop root per filter-effects-2 and would blind the panel's glass blur —
@@ -190,7 +195,13 @@ test("the results panel settles on the shared panel spring and folds back on exi
 	expect(unifiedSearch).toContain(
 		'const FOLD_TUCKED = "inset(-58px -58px 100% -58px round 0px)"',
 	);
-	expect(unifiedSearch).toContain('node.style.clipPath = ""');
+	expect(unifiedSearch).toContain(
+		'node.style.clipPath = open ? "" : FOLD_TUCKED',
+	);
+	// The fold mirrors: same duration and curve in both directions.
+	expect(unifiedSearch).toContain(
+		"const from = open ? FOLD_TUCKED : FOLD_REVEALED;",
+	);
 	const reveal = block(".ktab-search-results-reveal");
 	expect(reveal).not.toContain("opacity");
 	// The CSS surface itself must never scale or transition on its own.
@@ -303,5 +314,6 @@ test("the close finishes before the overlay unmounts", () => {
 test("reduced motion folds instantly instead of animating", () => {
 	expect(presenceSource).toContain("immediate || reduceMotion");
 	// No clip is installed at all when motion is reduced.
-	expect(unifiedSearch).toContain("if (open || reduceMotion) {");
+	expect(unifiedSearch).toContain("if (reduceMotion) {");
+	expect(unifiedSearch).not.toContain("if (open || reduceMotion) {");
 });
