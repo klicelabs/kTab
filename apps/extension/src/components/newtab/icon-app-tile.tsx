@@ -16,7 +16,7 @@ interface IconAppTileProps {
 	 * stack may carry it: a glass pane wraps a flat app square, and marking
 	 * both nested a zoom inside another zoom, which clipped the icon.
 	 */
-	hoverLight?: boolean;
+	hoverTile?: boolean;
 }
 
 /**
@@ -44,7 +44,7 @@ export function IconAppTile({
 	mini = false,
 	showFavicon = true,
 	className,
-	hoverLight = false,
+	hoverTile = false,
 }: IconAppTileProps) {
 	const resolved = useResolvedIcon(url, { explicitFavicon: favicon });
 
@@ -150,7 +150,7 @@ export function IconAppTile({
 	return (
 		<div
 			aria-hidden="true"
-			data-hover-light={hoverLight ? "" : undefined}
+			data-hover-tile={hoverTile ? "" : undefined}
 			className={cn(
 				"squircle icon-app-tile relative flex shrink-0 items-center justify-center overflow-hidden",
 				mini ? "size-full" : "size-[var(--icon-size)]",

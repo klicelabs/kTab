@@ -154,6 +154,7 @@ export function KtabFolderTile({
 	return (
 		<ContextMenu>
 			<ContextMenuTrigger
+				data-hover-tile=""
 				data-selected={selected ? "true" : undefined}
 				data-dragging={dragging ? "true" : undefined}
 				data-card-footer={variant === "card" ? CARD_FOOTER_VARIANT : undefined}

@@ -1,7 +1,7 @@
 /**
- * Hover effect for the Home's tiles: one setting, four combinable parts, and
- * one attribute on <html> that CSS reads. "Selection" is the shared hover
- * frame the product shipped with; the rest are additive.
+ * Hover effect for the Home's tiles: one setting, one attribute on <html>, and
+ * CSS for the look. "Selection" is the shared hover frame the product shipped
+ * with; "zoom" lifts the whole tile.
  * Run: cd apps/extension && bun test --isolate scripts/
  */
 
@@ -25,19 +25,16 @@ const quickLinks = read("../src/components/newtab/quick-links.tsx");
 const generalPane = read(
 	"../src/components/newtab/settings/panes/general-pane.tsx",
 );
-const lightTracker = read("../src/lib/hover-light.ts");
 const cardTile = read("../../../packages/ui/src/product/card-tile.tsx");
+const folderTile = read("../../../packages/ui/src/product/folder-tile.tsx");
 const iconAppTile = read("../src/components/newtab/icon-app-tile.tsx");
 const iconModeTile = read("../src/components/newtab/icon-mode-tile.tsx");
 
-test("the six choices ship in the authored order", () => {
+test("the three choices ship in the authored order", () => {
 	expect(HOVER_EFFECTS.map((effect) => effect.label)).toEqual([
 		"None",
 		"Zoom",
 		"Selection",
-		"Light",
-		"Zoom and light",
-		"Selection and light",
 	]);
 });
 
@@ -46,6 +43,9 @@ test("selection is the default and an unknown value falls back to it", () => {
 	expect(normalizeHoverEffect(undefined)).toBe("selection");
 	expect(normalizeHoverEffect("sparkle")).toBe("selection");
 	expect(normalizeHoverEffect(7)).toBe("selection");
+	// The removed light choices must not resurrect a half effect.
+	expect(normalizeHoverEffect("light")).toBe("selection");
+	expect(normalizeHoverEffect("zoom-light")).toBe("selection");
 	for (const effect of HOVER_EFFECTS) {
 		expect(normalizeHoverEffect(effect.value)).toBe(effect.value);
 	}
@@ -57,35 +57,11 @@ test("selection is the default and an unknown value falls back to it", () => {
 });
 
 test("each choice switches on exactly its parts", () => {
-	expect(hoverEffectParts("none")).toEqual({
-		selection: false,
-		zoom: false,
-		light: false,
-	});
-	expect(hoverEffectParts("zoom")).toEqual({
-		selection: false,
-		zoom: true,
-		light: false,
-	});
+	expect(hoverEffectParts("none")).toEqual({ selection: false, zoom: false });
+	expect(hoverEffectParts("zoom")).toEqual({ selection: false, zoom: true });
 	expect(hoverEffectParts("selection")).toEqual({
 		selection: true,
 		zoom: false,
-		light: false,
-	});
-	expect(hoverEffectParts("light")).toEqual({
-		selection: false,
-		zoom: false,
-		light: true,
-	});
-	expect(hoverEffectParts("zoom-light")).toEqual({
-		selection: false,
-		zoom: true,
-		light: true,
-	});
-	expect(hoverEffectParts("selection-light")).toEqual({
-		selection: true,
-		zoom: false,
-		light: true,
 	});
 });
 
@@ -98,48 +74,46 @@ test("the choice reaches CSS as one attribute and gates the shared frame", () =>
 	expect(generalPane).toContain('label="Hover effect"');
 });
 
-test("zoom and light are CSS-owned, gated and cheap", () => {
-	// Zoom: a transform on the tile, only for the choices that ask for it.
+test("zoom lifts the whole tile and every tile kind answers", () => {
 	expect(tokens).toMatch(
-		/html\[data-hover-effect="zoom"\] \[data-hover-light\]:hover,\s*html\[data-hover-effect="zoom-light"\] \[data-hover-light\]:hover \{\s*transform: scale\(1\.04\);/s,
+		/html\[data-hover-effect="zoom"\] \[data-hover-tile\]:hover \{\s*transform: scale\(1\.04\);/s,
 	);
-	// Light: a pseudo-element radial gradient positioned by the tracker's vars.
-	expect(tokens).toContain("--hover-light-x, 50%");
-	expect(tokens).toContain("--hover-light-y, 50%");
-	// Touch answers no hover; reduced motion keeps the light and drops the lift.
-	expect(tokens).toMatch(/@media \(hover: none\) \{[\s\S]*?transform: none;/s);
+	// Cards, folders (card AND icon variants share the folder shell), icons and
+	// quick links all carry the marker.
+	expect(cardTile).toContain('data-hover-tile=""');
+	expect(folderTile).toContain('data-hover-tile=""');
+	expect(quickLinks).toContain('data-hover-tile=""');
+	expect(iconModeTile).toContain('data-hover-tile=""');
+	// One target per tile: the flat app square only marks itself when it IS the
+	// outer element (flat mode), never inside a glass pane.
+	expect(iconAppTile).toContain('data-hover-tile={hoverTile ? "" : undefined}');
+	expect(iconModeTile).toContain("hoverTile");
+});
+
+test("the lifted tile is not clipped by its cell", () => {
+	// Paint containment on the cell cropped the scale into a thumbnail-only
+	// zoom. The selector is layout-scoped so it outranks the containment rules.
 	expect(tokens).toMatch(
-		/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?data-hover-effect="zoom"[\s\S]*?transform: none;/s,
+		/html\[data-hover-effect="zoom"\] \.dial-grid \.dial-cell,\s*html\[data-hover-effect="zoom"\] \.dial-grid \.dial-icon-folder-cell \{\s*content-visibility: visible;\s*overflow: visible;/s,
 	);
-	// The sheet lights the whole tile: above the thumbnail and the icon, or the
-	// light only ever fell on the sliver of card surface they leave free.
+	// Touch and reduced motion get no lift.
 	expect(tokens).toMatch(
-		/z-index: 3;\s*pointer-events: none;\s*border-radius: inherit;\s*opacity: 0;\s*background: radial-gradient\(/s,
+		/@media \(hover: none\) \{\s*html\[data-hover-effect="zoom"\] \[data-hover-tile\]:hover \{\s*transform: none;/s,
 	);
-	// ... and it spills around the tile: a halo the tile's own overflow cannot
-	// clip (a child layer would be clipped on cards).
 	expect(tokens).toMatch(
-		/html\[data-hover-effect="light"\] \[data-hover-light\]:hover,\s*html\[data-hover-effect="zoom-light"\][\s\S]*?box-shadow:\s*0 0 0 1px/s,
+		/@media \(prefers-reduced-motion: reduce\) \{\s*html\[data-hover-effect="zoom"\] \[data-hover-tile\]:hover \{\s*transform: none;/s,
 	);
-	// The zoom lifts the CARD, so the cell must stop clipping it — otherwise the
-	// scale is cropped at the cell edge and reads as a thumbnail-only zoom. The
-	// selector is layout-scoped on purpose: the containment rules it overrides
-	// (.dial-grid[data-layout="card"] .dial-cell) win a bare `.dial-cell`.
-	expect(tokens).toMatch(
-		/html\[data-hover-effect="zoom"\] \.dial-grid \.dial-cell,\s*html\[data-hover-effect="zoom-light"\] \.dial-grid \.dial-cell \{\s*content-visibility: visible;\s*overflow: visible;/s,
+});
+
+test("the light effect is gone: no tracker, no halo, no sheen", () => {
+	expect(tokens).not.toContain("data-hover-light");
+	expect(tokens).not.toContain("--hover-light-x");
+	expect(tokens).not.toMatch(/data-hover-effect="light"/);
+	for (const source of [cardTile, folderTile, quickLinks, iconModeTile]) {
+		expect(source).not.toContain("data-hover-light");
+	}
+	expect(read("../entrypoints/newtab/App.tsx")).not.toContain(
+		"startHoverLightTracking",
 	);
-	// Exactly one hover target per tile: a glass pane wraps a flat app square,
-	// and marking both nested a zoom inside another zoom (which clipped the icon).
-	expect(iconAppTile).toContain(
-		'data-hover-light={hoverLight ? "" : undefined}',
-	);
-	expect(iconModeTile).toContain("hoverLight");
-	// Tiles carry the marker the tracker and the CSS key off.
-	expect(cardTile).toContain('data-hover-light=""');
-	// Tracking is delegated from one listener and idles unless the choice asks
-	// for the light — a grid of hundreds of tiles must not add listeners.
-	expect(lightTracker).toContain(
-		'window.addEventListener("pointermove", onPointerMove, { passive: true })',
-	);
-	expect(lightTracker).toContain("LIGHT_EFFECTS.includes(effect)");
+	expect(HOVER_EFFECTS.map((effect) => effect.value)).not.toContain("light");
 });

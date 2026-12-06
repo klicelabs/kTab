@@ -44,7 +44,7 @@ export function IconModeTile({
 				<GlassSurface
 					variant="tile"
 					shape="surface"
-					data-hover-light=""
+					data-hover-tile=""
 					className="icon-glass-tile"
 				>
 					<IconAppTile url={url} favicon={favicon} className={tileClassName} />
@@ -58,7 +58,7 @@ export function IconModeTile({
 					<IconAppTile
 						url={url}
 						favicon={favicon}
-						hoverLight
+						hoverTile
 						className={tileClassName}
 					/>
 					{(showLabel || labelContent) &&

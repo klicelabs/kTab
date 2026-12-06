@@ -1,21 +1,16 @@
 /**
- * Hover effect for the Home's tiles — bookmark cards, app icons and Quick
- * Links, which all answer hover the same way.
+ * Hover effect for the Home's tiles — bookmark cards, folders, app icons and
+ * Quick Links, which all answer hover the same way.
  *
- * The choice is one setting with combinable parts rather than a list of
- * bespoke modes: `selection` is the shared Home hover frame (the current
- * behaviour), `zoom` lifts the tile itself, and `light` washes a pointer-
- * following highlight over it. Everything is expressed as one attribute on
- * <html> (`data-hover-effect`), so CSS owns the whole look and a change
- * applies live to every surface at once — no component needs to know.
+ * Two answers, or none:
+ *   - `selection` is the shared Home hover frame (the product default);
+ *   - `zoom` lifts the tile itself, whole: silhouette, shadow and footer.
+ *
+ * The choice is one attribute on <html> (`data-hover-effect`), so CSS owns the
+ * look and a change applies live to every surface at once — no component
+ * needs to know which effects are available.
  */
-export type HoverEffect =
-	| "none"
-	| "zoom"
-	| "selection"
-	| "light"
-	| "zoom-light"
-	| "selection-light";
+export type HoverEffect = "none" | "zoom" | "selection";
 
 export const HOVER_EFFECTS: readonly {
 	value: HoverEffect;
@@ -24,9 +19,6 @@ export const HOVER_EFFECTS: readonly {
 	{ value: "none", label: "None" },
 	{ value: "zoom", label: "Zoom" },
 	{ value: "selection", label: "Selection" },
-	{ value: "light", label: "Light" },
-	{ value: "zoom-light", label: "Zoom and light" },
-	{ value: "selection-light", label: "Selection and light" },
 ];
 
 const HOVER_EFFECT_SET = new Set<string>(HOVER_EFFECTS.map((e) => e.value));
@@ -37,18 +29,13 @@ export function normalizeHoverEffect(value: unknown): HoverEffect {
 		: "selection";
 }
 
-/** What a choice actually switches on. `selection` is the shared hover frame. */
+/** What a choice actually switches on. */
 export function hoverEffectParts(effect: HoverEffect): {
 	selection: boolean;
 	zoom: boolean;
-	light: boolean;
 } {
 	return {
-		selection: effect === "selection" || effect === "selection-light",
-		zoom: effect === "zoom" || effect === "zoom-light",
-		light:
-			effect === "light" ||
-			effect === "zoom-light" ||
-			effect === "selection-light",
+		selection: effect === "selection",
+		zoom: effect === "zoom",
 	};
 }

@@ -80,7 +80,7 @@ export function QuickLinks() {
 												: undefined
 										}
 										data-local-context-menu
-										data-hover-light=""
+										data-hover-tile=""
 										href={link.url}
 										target={openInNewTab ? "_blank" : "_self"}
 										rel={openInNewTab ? "noopener noreferrer" : undefined}

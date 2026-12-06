@@ -121,7 +121,7 @@ export function KtabCardTile({
 	return (
 		<ContextMenu>
 			<ContextMenuTrigger
-				data-hover-light=""
+				data-hover-tile=""
 				data-selected={selected ? "true" : undefined}
 				data-dragging={dragging ? "true" : undefined}
 				data-card-footer={variant === "card" ? CARD_FOOTER_VARIANT : undefined}
