@@ -28,24 +28,24 @@ const toolbar = new URL("../src/components/newtab/toolbar/", import.meta.url);
 const sharedSource = readFileSync(
 	new URL("folder-context-menu.tsx", toolbar),
 	"utf8",
-);
-const tabsSource = readFileSync(new URL("folder-tabs.tsx", toolbar), "utf8");
+).replace(/\r\n/g, "\n");
+const tabsSource = readFileSync(new URL("folder-tabs.tsx", toolbar), "utf8").replace(/\r\n/g, "\n");
 // The overflow visual now lives in the shared product layer; the extension
 // container injects the folder context menu through the `wrap` slot.
 const overflowSource = readFileSync(
 	new URL("../../../packages/ui/src/product/toolbar-pill.tsx", import.meta.url),
 	"utf8",
-);
+).replace(/\r\n/g, "\n");
 const tokens = readFileSync(
 	new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
 	"utf8",
-);
+).replace(/\r\n/g, "\n");
 // Soft inherits --radius from the shared UI globals; the other two tiers
 // remap it in tokens.css. The menu-control role reads that same variable.
 const uiGlobals = readFileSync(
 	new URL("../../../packages/ui/src/styles/globals.css", import.meta.url),
 	"utf8",
-);
+).replace(/\r\n/g, "\n");
 // The real context menu's active pill is painted here, not by a kTab glass
 // helper. Its corner formula must agree with the rows kTab passes in.
 const motionMenuSource = readFileSync(
@@ -54,7 +54,7 @@ const motionMenuSource = readFileSync(
 		import.meta.url,
 	),
 	"utf8",
-);
+).replace(/\r\n/g, "\n");
 
 function tierBlock(name: "discreet" | "rounded"): string {
 	const start = tokens.indexOf(`:root[data-ktab-corner="${name}"]`);

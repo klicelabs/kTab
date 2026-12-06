@@ -56,25 +56,25 @@ test("Settings animates only its isolated panel, never Home layout or paint", ()
 	const app = readFileSync(
 		new URL("../entrypoints/newtab/App.tsx", import.meta.url),
 		"utf8",
-	);
+	).replace(/\r\n/g, "\n");
 	const tokens = readFileSync(
 		new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
 		"utf8",
-	);
+	).replace(/\r\n/g, "\n");
 	const motionWorkspace = readFileSync(
 		new URL(
 			"../src/components/newtab/settings/settings-motion-workspace.tsx",
 			import.meta.url,
 		),
 		"utf8",
-	);
+	).replace(/\r\n/g, "\n");
 	const sidebar = readFileSync(
 		new URL(
 			"../src/components/newtab/settings/settings-sidebar.tsx",
 			import.meta.url,
 		),
 		"utf8",
-	);
+	).replace(/\r\n/g, "\n");
 	expect(motionWorkspace).toContain("isSettingsLayoutOpen(phase)");
 	expect(motionWorkspace).not.toContain("layoutDependency");
 	expect(motionWorkspace).not.toContain("motion.div");
@@ -138,14 +138,14 @@ test("Settings header shares one grid with the content gutter", () => {
 			import.meta.url,
 		),
 		"utf8",
-	);
+	).replace(/\r\n/g, "\n");
 	const settingsTokens = readFileSync(
 		new URL(
 			"../src/components/newtab/settings/shared/settings-tokens.ts",
 			import.meta.url,
 		),
 		"utf8",
-	);
+	).replace(/\r\n/g, "\n");
 
 	expect(settingsTokens).toContain(
 		'export const SETTINGS_HEADER_HEIGHT = "h-12"',

@@ -11,15 +11,15 @@ import { readFileSync } from "node:fs";
 const productCss = readFileSync(
 	new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
 	"utf8",
-);
+).replace(/\r\n/g, "\n");
 const globalsCss = readFileSync(
 	new URL("../../../packages/ui/src/styles/globals.css", import.meta.url),
 	"utf8",
-);
+).replace(/\r\n/g, "\n");
 const glass = readFileSync(
 	new URL("../../../packages/ui/src/product/glass.ts", import.meta.url),
 	"utf8",
-);
+).replace(/\r\n/g, "\n");
 
 function ruleBlock(source: string, selector: string): string {
 	const start = source.indexOf(selector);

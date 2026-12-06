@@ -11,7 +11,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 const tokens = readFileSync(
 	new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
 	"utf8",
-);
+).replace(/\r\n/g, "\n");
 
 const appearance = {
 	isLiquid: true,
