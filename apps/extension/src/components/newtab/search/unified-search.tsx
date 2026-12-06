@@ -862,25 +862,32 @@ export const UnifiedSearch = forwardRef<
 								</BorderBeam>
 							)}
 						/>
-						{/* beUI morphing-search: the panel grows out of the field's edge
-							on a spring with a little give, and folds back faster than it
-							grew. The overlay stays mounted through the closing phase, so the
-							spring runs the exit in place instead of unmounting mid-flight. */}
+						{/* beUI morphing-search: the panel is a sheet sliding out of the
+							field's bottom edge — revealed top-to-bottom on the way in, folded
+							bottom-to-top back into the field on the way out, so both directions
+							read as one object moving instead of a swap. The reveal is a
+							clip-path mask with opacity held at 1: an ancestor under 1 blinds
+							the glass surface's backdrop-filter. The overlay stays mounted
+							through SEARCH_EXIT_MS, so the fold finishes in place instead of
+							being cut off mid-flight. */}
 						<motion.div
 							className="ktab-search-results-reveal"
-							initial={false}
+							initial="closed"
 							animate={open ? "open" : "closed"}
 							variants={{
-								open: { opacity: 1, y: 0, scaleY: 1 },
-								closed: { opacity: 0, y: -10, scaleY: 0.94 },
+								open: { y: 0, clipPath: "inset(0% 0% 0% 0% round 0px)" },
+								closed: {
+									y: -6,
+									clipPath: "inset(0% 0% 100% 0% round 0px)",
+								},
 							}}
 							transition={
 								reduceMotion
 									? { duration: 0 }
 									: open
-										? { type: "spring", stiffness: 380, damping: 28, mass: 0.8 }
-										: { type: "spring", stiffness: 520, damping: 40, mass: 0.6 }
-								}
+										? { type: "spring", stiffness: 420, damping: 32, mass: 0.7 }
+										: { type: "spring", duration: 0.2, bounce: 0 }
+							}
 							style={{ transformOrigin: "top center" }}
 						>
 						<GlassSurface

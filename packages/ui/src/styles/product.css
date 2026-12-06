@@ -2158,12 +2158,19 @@ html[data-search-receding] .ktab-search-recede-veil {
 	align-items: stretch;
 	overflow: hidden;
 }
-/* The panel's reveal is a motion spring (see the reveal wrapper in
-   UnifiedSearch): opacity + transform only, with a little overshoot. The
-   old CSS ease could not spring, so it read as a plain fade; motion owns
-   the whole reveal now, so no CSS transition may fight it here. */
+/* The panel's reveal is a motion mask (see the reveal wrapper in
+   UnifiedSearch): the sheet is uncovered top-to-bottom on the way in and
+   folded bottom-to-top into the field on the way out, with transform and
+   clip-path only. No CSS transition may fight it here. */
 .ktab-search-overlay[data-search-state="closing"] {
 	pointer-events: none;
+}
+/* The other half of the fold: the field shrinks back to the launcher's
+   width on the same clock it grew from (the @starting-style seed above),
+   so the whole search retracts into the bar it came out of instead of
+   vanishing at full width. */
+.ktab-search-overlay[data-search-state="closing"] .ktab-search-beam {
+	width: var(--search-seed-width, 100%);
 }
 .ktab-search-overlay[data-search-floating="true"] .ktab-search-field {
 	transition: opacity var(--search-motion-duration) var(--ease-out);

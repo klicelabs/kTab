@@ -8,6 +8,10 @@ import {
 	SEARCH_WIDTH_EXPANDED,
 	SEARCH_WIDTH_MIN,
 } from "../src/lib/constants";
+import {
+	SEARCH_EXIT_MS,
+	SEARCH_TRANSITION_MS,
+} from "../src/components/newtab/search/use-search-presence";
 
 const tokens = readFileSync(
 	new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
@@ -16,6 +20,13 @@ const tokens = readFileSync(
 const unifiedSearch = readFileSync(
 	new URL(
 		"../src/components/newtab/search/unified-search.tsx",
+		import.meta.url,
+	),
+	"utf8",
+);
+const presenceSource = readFileSync(
+	new URL(
+		"../src/components/newtab/search/use-search-presence.ts",
 		import.meta.url,
 	),
 	"utf8",
@@ -171,17 +182,27 @@ test("BorderBeam wraps the expanded search field through the package API", () =>
 test("the results panel unfolds on the beUI morphing spring", () => {
 	// The reveal moved from a CSS ease to a motion spring (beUI morphing
 	// search): the panel grows out of the field's edge with a little give and
-	// folds back faster than it grew. Opacity + transform only.
+	// folds back faster than it grew.
 	expect(unifiedSearch).toContain("ktab-search-results-reveal");
 	expect(unifiedSearch).toContain(
-		'{ type: "spring", stiffness: 380, damping: 28, mass: 0.8 }',
+		'{ type: "spring", stiffness: 420, damping: 32, mass: 0.7 }',
 	);
 	expect(unifiedSearch).toContain(
-		'{ type: "spring", stiffness: 520, damping: 40, mass: 0.6 }',
+		'{ type: "spring", duration: 0.2, bounce: 0 }',
 	);
 	expect(unifiedSearch).toContain('transformOrigin: "top center"');
-	// The spring scales the whole panel slightly while it grows; the CSS
-	// surface itself must never scale or transition on its own.
+	// The morph is a mask, not a fade: the sheet is uncovered top-to-bottom on
+	// the way in and folded bottom-to-top back into the field on the way out, so
+	// both directions read as one object. Opacity stays 1 — an ancestor under 1
+	// blinds the glass surface's backdrop-filter.
+	expect(unifiedSearch).toContain('initial="closed"');
+	expect(unifiedSearch).toContain('clipPath: "inset(0% 0% 0% 0% round 0px)"');
+	expect(unifiedSearch).toContain(
+		'clipPath: "inset(0% 0% 100% 0% round 0px)"',
+	);
+	const reveal = block(".ktab-search-results-reveal");
+	expect(reveal).not.toContain("opacity");
+	// The CSS surface itself must never scale or transition on its own.
 	const panel = block(".ktab-search-results-panel {");
 	expect(panel).not.toContain("scale(");
 	expect(panel).not.toContain("transition");
@@ -270,4 +291,25 @@ test("the field ends in one send action and no keycap phrases", () => {
 	const send = block(".ktab-search-send {");
 	expect(send).toContain("border-radius: 50%");
 	expect(tokens).toContain(".ktab-search-send:disabled");
+});
+
+test("the close finishes before the overlay unmounts", () => {
+	// The field shrinks back to the launcher width on close: the mirror of its
+	// @starting-style seed, so the whole search retracts into the bar it came
+	// out of instead of vanishing at full width.
+	expect(tokens).toMatch(
+		/\.ktab-search-overlay\[data-search-state="closing"\] \.ktab-search-beam \{\s*width: var\(--search-seed-width, 100%\);/s,
+	);
+	// The panel's exit spring runs ~200ms. The presence timer has to outlast it
+	// or the fold is cut mid-flight, which is what made the collapse read dry.
+	expect(SEARCH_EXIT_MS).toBeGreaterThan(SEARCH_TRANSITION_MS);
+	expect(SEARCH_EXIT_MS).toBeGreaterThanOrEqual(220);
+	expect(presenceSource).toContain("SEARCH_EXIT_MS,");
+});
+
+test("reduced motion folds instantly instead of animating", () => {
+	expect(presenceSource).toContain("immediate || reduceMotion");
+	expect(unifiedSearch).toContain(
+		'clipPath: "inset(0% 0% 100% 0% round 0px)"',
+	);
 });
