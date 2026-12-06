@@ -11,6 +11,7 @@ import {
 	fitExpandedColumnGap,
 	fitRowLeftOffset,
 	fitStretchedCellWidth,
+	gridCellLayout,
 } from "../src/lib/grid-fit";
 import { normalizeState } from "../src/lib/storage";
 
@@ -72,4 +73,30 @@ test("gridFit ships off and survives a normalization round-trip", () => {
 	const corrupt = structuredClone(DEFAULT_SETUP);
 	(corrupt.settings as unknown as Record<string, unknown>).gridFit = "yes";
 	expect(normalizeState(corrupt).settings.gridFit).toBe(false);
+});
+
+test("fit mode positions cells per cell but never windows below 250", () => {
+	const THRESHOLD = 250;
+	// A small fit grid keeps its absolute alignment and stays fully mounted:
+	// this is the combination that used to drop cards (fit implied windowing).
+	expect(gridCellLayout(12, THRESHOLD, true)).toEqual({
+		absoluteCells: true,
+		windowed: false,
+	});
+	expect(gridCellLayout(1, THRESHOLD, true).windowed).toBe(false);
+	// Ordinary mode below the threshold renders plain CSS grid tracks.
+	expect(gridCellLayout(12, THRESHOLD, false)).toEqual({
+		absoluteCells: false,
+		windowed: false,
+	});
+	// The threshold is the only thing that unlocks windowing, in both modes.
+	expect(gridCellLayout(THRESHOLD, THRESHOLD, true)).toEqual({
+		absoluteCells: true,
+		windowed: true,
+	});
+	expect(gridCellLayout(THRESHOLD - 1, THRESHOLD, true).windowed).toBe(false);
+	expect(gridCellLayout(300, THRESHOLD, false)).toEqual({
+		absoluteCells: true,
+		windowed: true,
+	});
 });

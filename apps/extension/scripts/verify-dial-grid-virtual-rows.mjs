@@ -19,6 +19,9 @@ try {
 	const lastId = twoFolders ? `card-${cards * 2}` : `card-${cards}`;
 	const seed = buildSeed({ cardsPerFolder: cards, folders: twoFolders ? 2 : 1 });
 	seed.state.settings.dialLayout = layout;
+	// GRID_FIT=1 exercises the fit layout, whose per-cell alignment used to
+	// force windowing on every folder — the regression this run guards.
+	if (process.env.GRID_FIT === "1") seed.state.settings.gridFit = true;
 	if (process.env.NAVIGATE === "1") {
 		seed.state.folders[0].name = "Design";
 		seed.state.folders.push({
@@ -103,7 +106,16 @@ try {
 		}),
 	);
 	assert.equal(lastCard, 1, "last card must render after scrolling to the bottom");
-	if (virtualized === "true") {
+	if (process.env.GRID_FIT === "1" && cards < 250) {
+		// Fit alignment is per cell, but the floor still applies: a small fit
+		// grid is fully mounted, so every card is in the DOM before scrolling.
+		assert.notEqual(
+			virtualized,
+			"true",
+			"a fit grid under the threshold must not window",
+		);
+		assert.equal(before, cards, "fit grids under the threshold render every card");
+	} else if (virtualized === "true") {
 		assert.ok(after > before, "scrolling must reveal further rows");
 	} else {
 		assert.equal(before, cards, "non-virtualized grids render every card");

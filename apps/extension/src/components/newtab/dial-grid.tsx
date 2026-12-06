@@ -51,6 +51,7 @@ import {
 	fitExpandedColumnGap,
 	fitRowLeftOffset,
 	fitStretchedCellWidth,
+	gridCellLayout,
 } from "../../lib/grid-fit";
 import type { Card, Folder } from "../../types";
 import { DialCard } from "./dial-card";
@@ -906,13 +907,21 @@ export function DialGrid({
 		folderId,
 		items: orderedItems,
 	});
-	const virtualized =
-		// Fit mode always uses the absolute cell layout: its alignment math is
-		// per-cell, and CSS grid tracks cannot align rows differently.
-		(gridFit || orderedRefs.length >= VIRTUALIZE_AFTER) &&
+	const cellLayout = gridCellLayout(
+		orderedRefs.length,
+		VIRTUALIZE_AFTER,
+		gridFit,
+	);
+	// Fit mode always uses the absolute cell layout: its alignment math is
+	// per-cell, and CSS grid tracks cannot align rows differently. Windowing is
+	// a separate decision and stays behind the threshold in every layout, so a
+	// fit grid aligns per cell without ever dropping a card out of the DOM.
+	const absoluteCells =
+		cellLayout.absoluteCells &&
 		(dialLayout === "card" || iconGrid.folderSpan === 1) &&
 		!dnd.drag &&
 		!marquee.marqueeActive;
+	const virtualized = cellLayout.windowed && absoluteCells;
 	// Fit-mode cell geometry: a grid that fits in one row keeps its natural
 	// tile size and centers; the moment a second row exists, every column
 	// fills the stage to its right edge and all rows sit flush left, pinned
@@ -995,7 +1004,7 @@ export function DialGrid({
 		virtualRowCount * virtualRowSize - gridMetrics.rowGap,
 	);
 	const virtualCellStyle = (index: number): CSSProperties | undefined => {
-		if (!virtualized) return undefined;
+		if (!absoluteCells) return undefined;
 		const trackWidth =
 			gridMetrics.columns * virtualCellWidth +
 			(gridMetrics.columns - 1) * gridMetrics.columnGap;
@@ -1141,19 +1150,19 @@ export function DialGrid({
 							display:
 								orderedRefs.length === 0
 									? undefined
-									: virtualized
+									: absoluteCells
 										? "block"
 										: "grid",
-							position: virtualized ? "relative" : undefined,
-							height: virtualized ? virtualGridHeight : undefined,
+							position: absoluteCells ? "relative" : undefined,
+							height: absoluteCells ? virtualGridHeight : undefined,
 							gridTemplateColumns:
-								orderedRefs.length === 0 || virtualized
+								orderedRefs.length === 0 || absoluteCells
 									? undefined
 									: dialLayout === "icon"
 										? "repeat(auto-fill, var(--icon-cell-w, 104px))"
 										: "repeat(auto-fill, var(--card-cell-w, var(--tile-w, 148px)))",
 							gap:
-								orderedRefs.length === 0 || virtualized
+								orderedRefs.length === 0 || absoluteCells
 									? undefined
 									: dialLayout === "icon"
 										? "var(--icon-row-gap) var(--icon-column-gap)"
