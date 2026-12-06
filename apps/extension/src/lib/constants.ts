@@ -244,6 +244,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	tileSize: "medium",
 	maxColumns: 7,
 	gridFit: false,
+	hoverEffect: "selection",
 	showTitle: true,
 	showDeleteButton: true,
 	openInNewTab: false,

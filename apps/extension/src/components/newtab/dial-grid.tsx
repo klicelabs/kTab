@@ -40,6 +40,7 @@ import {
 	freezeDragGroup,
 	takeGestureCapture,
 } from "../../lib/history-capture";
+import { hoverEffectParts } from "../../lib/hover-effect";
 import { computeIconGridMaxWidth, iconGridConfig } from "../../lib/icon-layout";
 import {
 	getOrderedRefs,
@@ -907,6 +908,8 @@ export function DialGrid({
 	// Rubber-band selection owns empty-space presses; item presses stay
 	// with DnD. Results land in the one selection store, so tray,
 	// Select-all and group drag consume them untouched.
+	const hoverEffect = useSetupStore((s) => s.settings.hoverEffect);
+	const hoverParts = hoverEffectParts(hoverEffect);
 	const marquee = useMarqueeSelection({
 		folderId,
 		items: orderedItems,
@@ -1211,7 +1214,9 @@ export function DialGrid({
 						    between them with the switcher motion instead of fading
 						    per cell. First child of the grid so the grid-owned icon
 						    vars resolve for its radii and cells paint above it. */}
-						<DialHoverVeil resetKey={folderId} />
+						{hoverParts.selection ? (
+							<DialHoverVeil resetKey={folderId} />
+						) : null}
 						{virtualized ? (
 							<div
 								aria-hidden="true"

@@ -71,6 +71,7 @@ import {
 	snapshotSetup,
 	takeGestureCapture,
 } from "../../src/lib/history-capture";
+import { startHoverLightTracking } from "../../src/lib/hover-light";
 import {
 	isInteractiveTarget,
 	isScrollGutterPress,
@@ -1136,6 +1137,10 @@ export default function App() {
 			handleOpenSearch,
 		);
 	}, [handleOpenSearch, searchControls.shortcutEnabled]);
+
+	// The hover light's pointer tracking: one delegated listener for the whole
+	// Home, idle unless the current hover effect asks for it.
+	useEffect(() => startHoverLightTracking(), []);
 
 	// Native scrolling owns all hero movement. React only observes the one
 	// discrete boundary that changes the compact Search affordance.

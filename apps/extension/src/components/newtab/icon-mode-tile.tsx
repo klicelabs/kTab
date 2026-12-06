@@ -44,6 +44,7 @@ export function IconModeTile({
 				<GlassSurface
 					variant="tile"
 					shape="surface"
+					data-hover-light=""
 					className="icon-glass-tile"
 				>
 					<IconAppTile url={url} favicon={favicon} className={tileClassName} />
@@ -56,9 +57,7 @@ export function IconModeTile({
 				<>
 					<IconAppTile url={url} favicon={favicon} className={tileClassName} />
 					{(showLabel || labelContent) &&
-						(labelContent ?? (
-							<span className="icon-label">{label}</span>
-						))}
+						(labelContent ?? <span className="icon-label">{label}</span>)}
 				</>
 			)}
 		</div>

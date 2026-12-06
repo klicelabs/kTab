@@ -1750,6 +1750,79 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	background: transparent;
 }
 
+/* =========================================================
+   Hover effect contract (see lib/hover-effect)
+   =========================================================
+   One attribute on <html> answers hover for bookmark cards, app icons and
+   Quick Links together. The parts are independent: `selection` is the shared
+   Home frame (its own component, mounted only when chosen), `zoom` lifts the
+   tile, and `light` washes a pointer-following highlight whose position comes
+   from --hover-light-x/y (written once per frame by lib/hover-light).
+
+   Motion is gated twice: nothing moves without a fine pointer, and reduced
+   motion keeps the light (it explains where the pointer is) while dropping
+   the scale. */
+html[data-hover-effect="zoom"] [data-hover-light]:hover,
+html[data-hover-effect="zoom-light"] [data-hover-light]:hover {
+	transform: scale(1.04);
+	transition: transform 180ms var(--ease-out);
+}
+
+/* The light rides on a pseudo element so it never touches the tile's own
+   background, border or the glass lens underneath. */
+html[data-hover-effect="light"] [data-hover-light]::after,
+html[data-hover-effect="zoom-light"] [data-hover-light]::after,
+html[data-hover-effect="selection-light"] [data-hover-light]::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	pointer-events: none;
+	border-radius: inherit;
+	opacity: 0;
+	background: radial-gradient(
+		9rem circle at var(--hover-light-x, 50%) var(--hover-light-y, 50%),
+		rgb(255 255 255 / 0.34),
+		rgb(255 255 255 / 0.06) 45%,
+		transparent 70%
+	);
+	transition: opacity 160ms var(--ease-out);
+}
+
+html.dark[data-hover-effect="light"] [data-hover-light]::after,
+html.dark[data-hover-effect="zoom-light"] [data-hover-light]::after,
+html.dark[data-hover-effect="selection-light"] [data-hover-light]::after {
+	background: radial-gradient(
+		9rem circle at var(--hover-light-x, 50%) var(--hover-light-y, 50%),
+		rgb(255 255 255 / 0.18),
+		rgb(255 255 255 / 0.04) 45%,
+		transparent 70%
+	);
+}
+
+html[data-hover-effect="light"] [data-hover-light]:hover::after,
+html[data-hover-effect="zoom-light"] [data-hover-light]:hover::after,
+html[data-hover-effect="selection-light"] [data-hover-light]:hover::after {
+	opacity: 1;
+}
+
+/* Touch has no hover to answer: no lift, no light. */
+@media (hover: none) {
+	html[data-hover-effect] [data-hover-light]:hover {
+		transform: none;
+	}
+	html[data-hover-effect] [data-hover-light]:hover::after {
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html[data-hover-effect="zoom"] [data-hover-light]:hover,
+	html[data-hover-effect="zoom-light"] [data-hover-light]:hover {
+		transform: none;
+	}
+}
+
 /* Speed Dial composition primitives. The vertical zones keep one rhythm
    across viewport sizes. */
 .speed-dial-app-toolbar {

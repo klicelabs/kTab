@@ -1,5 +1,6 @@
 import { Switch } from "@ktab/ui/components/switch";
 import type { IconName } from "@ktab/ui/icons/icon";
+import { HOVER_EFFECTS, type HoverEffect } from "../../../../lib/hover-effect";
 import { useSetupStore } from "../../../../stores/setup-store";
 import type { CardAspect, TitleSource } from "../../../../types";
 import { QuickLinksSettings } from "../../quick-links-settings";
@@ -16,6 +17,12 @@ const TILE_SIZE_OPTIONS = [
 	{ value: "medium", label: "Medium" },
 	{ value: "large", label: "Large" },
 ] as const;
+
+/** Hover answers for cards, icons and quick links — one choice for all. */
+const HOVER_EFFECT_OPTIONS = HOVER_EFFECTS.map((effect) => ({
+	value: effect.value,
+	label: effect.label,
+}));
 
 const COLUMN_OPTIONS = [4, 5, 6, 7, 8, 9, 10].map((n) => ({
 	value: String(n),
@@ -51,6 +58,7 @@ export function GeneralPane() {
 	const tileSize = useSetupStore((s) => s.settings.tileSize);
 	const maxColumns = useSetupStore((s) => s.settings.maxColumns);
 	const gridFit = useSetupStore((s) => s.settings.gridFit);
+	const hoverEffect = useSetupStore((s) => s.settings.hoverEffect);
 	const dialLayout = useSetupStore((s) => s.settings.dialLayout);
 	const cardAspect = useSetupStore((s) => s.settings.cardAspect);
 	const iconShowLabel = useSetupStore((s) => s.settings.iconShowLabel);
@@ -186,6 +194,17 @@ export function GeneralPane() {
 								}
 							/>
 						)}
+					</fieldset>
+
+					<fieldset className="m-0 border-0 p-0" aria-label="Tile hover effect">
+						<SelectRow
+							label="Hover effect"
+							icon="sparkles"
+							tooltip="How cards, icons and quick links answer the pointer."
+							value={hoverEffect}
+							options={HOVER_EFFECT_OPTIONS}
+							onChange={(value) => updateSettings({ hoverEffect: value })}
+						/>
 					</fieldset>
 
 					<fieldset

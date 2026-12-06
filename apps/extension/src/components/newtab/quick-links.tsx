@@ -6,13 +6,14 @@ import {
 	ContextMenuTrigger,
 } from "@ktab/ui/components/motion/context-menu";
 import { Icon } from "@ktab/ui/icons/icon";
-import { useState } from "react";
-import { useQuickLinkReorder } from "../../hooks/use-quick-link-reorder";
 import {
 	glassDropdownItem,
 	glassFocusRing,
 	glassMenu,
 } from "@ktab/ui/product/glass";
+import { useState } from "react";
+import { useQuickLinkReorder } from "../../hooks/use-quick-link-reorder";
+import { hoverEffectParts } from "../../lib/hover-effect";
 import { faviconUrl } from "../../lib/url";
 import { cn } from "../../lib/utils";
 import { useSetupStore } from "../../stores/setup-store";
@@ -34,6 +35,9 @@ export function QuickLinks() {
 	const removeQuickLink = useSetupStore((state) => state.removeQuickLink);
 	const addQuickLink = useSetupStore((state) => state.addQuickLink);
 	const [editor, setEditor] = useState<{ link: QuickLink | null } | null>(null);
+	const hoverParts = hoverEffectParts(
+		useSetupStore((s) => s.settings.hoverEffect),
+	);
 	const reorder = useQuickLinkReorder("horizontal");
 
 	if (!quickLinks.enabled) return null;
@@ -57,7 +61,9 @@ export function QuickLinks() {
 					{/* The same shared Home hover frame the bookmark grid uses,
 					    mounted outside the scroll row so its coordinates stay
 					    viewport-true while the rail scrolls. */}
-					<DialHoverVeil resetKey="quick-links" />
+					{hoverParts.selection ? (
+						<DialHoverVeil resetKey="quick-links" />
+					) : null}
 					<div className="scrollbar-hidden flex max-w-full gap-2 overflow-x-auto px-1 py-1.5 sm:gap-2.5">
 						{quickLinks.items.map((link) => (
 							<ContextMenu key={link.id}>
@@ -74,6 +80,7 @@ export function QuickLinks() {
 												: undefined
 										}
 										data-local-context-menu
+										data-hover-light=""
 										href={link.url}
 										target={openInNewTab ? "_blank" : "_self"}
 										rel={openInNewTab ? "noopener noreferrer" : undefined}

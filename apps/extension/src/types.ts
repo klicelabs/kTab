@@ -1,3 +1,4 @@
+import type { HoverEffect } from "./lib/hover-effect";
 import type { ItemOrder } from "./lib/item-order";
 
 export interface Folder {
@@ -248,6 +249,12 @@ export interface Settings {
 	maxColumns: number;
 	/** Fit mode: tiles fill the grid's full width; the first row stays centered. */
 	gridFit: boolean;
+	/**
+	 * How tiles answer hover (cards, icons and Quick Links together). The
+	 * selection frame, a tile zoom and a pointer-following light, in any
+	 * combination — see lib/hover-effect.
+	 */
+	hoverEffect: HoverEffect;
 	showTitle: boolean;
 	/**
 	 * @deprecated The hover delete button was removed; deletion lives in the

@@ -31,6 +31,7 @@ import {
 	putBookmarkTree,
 	STORE_BG,
 } from "./idb";
+import { normalizeHoverEffect } from "./hover-effect";
 import { buildItemOrder, repairItemOrder } from "./item-order";
 import { PEXELS_MAX_QUERY_LENGTH } from "./pexels";
 import { writeSetupSnapshot } from "./setup-snapshot";
@@ -323,6 +324,7 @@ function normalizeSettings(
 			MAX_COLUMNS,
 		),
 		gridFit: normalizeBoolean(raw.gridFit, defaults.gridFit),
+		hoverEffect: normalizeHoverEffect(raw.hoverEffect),
 		showTitle: normalizeBoolean(raw.showTitle, defaults.showTitle),
 		showDeleteButton: normalizeBoolean(
 			raw.showDeleteButton,

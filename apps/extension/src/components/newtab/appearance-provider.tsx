@@ -1,11 +1,11 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { ACCENT_COLORS } from "../../lib/accent";
 import {
 	clampGlassIntensity,
 	type GlassIntensityParams,
 	glassCssVariables,
 	glassIntensityParams,
 } from "@ktab/ui/product/glass";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { ACCENT_COLORS } from "../../lib/accent";
 import { useSetupStore } from "../../stores/setup-store";
 import type {
 	AccentColor,
@@ -65,6 +65,9 @@ export function AppearanceProvider({
 		clampGlassIntensity(s.settings.glassIntensity),
 	);
 	const cornerScale = useSetupStore((s) => s.settings.cornerScale ?? "soft");
+	const hoverEffect = useSetupStore(
+		(s) => s.settings.hoverEffect ?? "selection",
+	);
 
 	const [systemDark, setSystemDark] = useState<boolean>(() => {
 		if (typeof window === "undefined") return true;
@@ -144,6 +147,9 @@ export function AppearanceProvider({
 		// The corner scale drives tokens.css' --shape-* variables, so every
 		// semantic shape role re-renders instantly (live settings preview).
 		root.dataset.ktabCorner = cornerScale;
+		// Hover effect for cards, icons and Quick Links: one attribute, so CSS
+		// owns the look and a change lands on every surface at once.
+		root.dataset.hoverEffect = hoverEffect;
 		// Continuous intensity and optical values keep CSS-driven surfaces and
 		// inline SVG lens nodes on one recipe. This is the only runtime writer
 		// for Glass material variables.
@@ -156,7 +162,14 @@ export function AppearanceProvider({
 		)) {
 			root.style.setProperty(name, value);
 		}
-	}, [glassParams, glassIntensity, material, prefersContrastMore, cornerScale]);
+	}, [
+		glassParams,
+		glassIntensity,
+		hoverEffect,
+		material,
+		prefersContrastMore,
+		cornerScale,
+	]);
 
 	const value = useMemo(
 		() => ({

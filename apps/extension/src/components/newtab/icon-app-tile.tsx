@@ -143,6 +143,7 @@ export function IconAppTile({
 	return (
 		<div
 			aria-hidden="true"
+			data-hover-light=""
 			className={cn(
 				"squircle icon-app-tile relative flex shrink-0 items-center justify-center overflow-hidden",
 				mini ? "size-full" : "size-[var(--icon-size)]",
