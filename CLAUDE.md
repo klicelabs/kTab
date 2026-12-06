@@ -1,31 +1,10 @@
-# Claude Code Rules
+# CLAUDE.md
 
-## Commit Convention
+As instruções deste repositório vivem em um único lugar: **[AGENTS.md](AGENTS.md)**.
 
-Use Conventional Commits in English only.
+Leia o `AGENTS.md` antes de qualquer coisa — stack, comandos, testes, regras de
+qualidade, regras de UI, branches/PR e release estão lá.
 
-Format: `<type>(<scope>): <description>`
-
-### Types
-- `feat` — new feature
-- `fix` — bug fix
-- `ui` — visual/style changes
-- `refactor` — code restructuring
-- `i18n` — localization / language changes
-- `chore` — tooling, deps, config
-- `docs` — documentation only
-
-### Examples
-```
-feat(dialogs): add folder creation inside add-link modal
-ui(settings): reorganize sidebar sections and fix scrollbar
-fix(search): handle empty query edge case
-refactor(dialogs): extract shared folder tree picker
-i18n: replace all PT-BR strings with English
-```
-
-### Rules
-- English only
-- Present tense, imperative mood
-- Concise (< 72 chars preferred)
-- No emojis
+Este arquivo não repete nada de propósito: duas cópias divergem, e a desatualizada
+é justamente a que ganha por acidente. Qualquer regra nova entra no `AGENTS.md`,
+nunca aqui.

@@ -64,6 +64,27 @@ temp
 .mcp.json
 ruvector.db
 
+# Scratch that must never reach the repo root: screenshots, one-off scripts,
+# notes and agent dumps. Project files live in apps/, packages/, docs/ and
+# scripts/ — anything loose at the root is working debris. Keep this list
+# explicit (never `/*.md`): README, AGENTS, CLAUDE and CONTRIBUTING are root .md.
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp
+/*.txt
+/*.py
+/*.json
+!/package*.json
+!/biome.json
+!/tsconfig*.json
+!/turbo.json
+!/vercel.json
+/tmp/
+/temp/
+/graphify-out/
+/nul
+
 # Local extension/agent tooling (build snapshots, browser state, locks)
 .output/
 .output*/
