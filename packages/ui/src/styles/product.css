@@ -2005,6 +2005,18 @@ html[data-search-receding] .ktab-search-recede-veil {
 	height: 56px;
 	overflow: hidden;
 }
+/* The bar is the promise of typing, so it answers with the text cursor before
+   it is an input: the field and everything inside it read as text, while the
+   buttons in the row keep the product's standing arrow (they are real
+   buttons, so the global `*` rule already owns them). */
+.ktab-search-field,
+.ktab-search-field * {
+	cursor: text;
+}
+.ktab-search-field button,
+.ktab-search-field button * {
+	cursor: default;
+}
 /* BorderBeam wrapper. The package clips every light layer with a circular
    `inset(… round R)` and paints its ring layers with the radius it reads from
    this element's first child; kTab's field is a squircle, so the instance

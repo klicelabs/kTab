@@ -73,9 +73,9 @@ test("folder tile shows the 2x2 mosaic and item count injected by the host", () 
 	expect(document.querySelectorAll(".preview")).toHaveLength(2);
 	// The mosaic is inset from the card silhouette by the same 6px rhythm it
 	// uses between thumbs; without it the mini tiles touched the edge.
-	expect(document.querySelector(".preview")?.parentElement?.className).toContain(
-		"p-1.5",
-	);
+	expect(
+		document.querySelector(".preview")?.parentElement?.className,
+	).toContain("p-1.5");
 	expect(document.querySelector(".card-footer span")?.textContent).toContain(
 		"Reading",
 	);
@@ -105,19 +105,18 @@ test("icon folder tile caps the mosaic at nine and shows the overflow badge", ()
 	).toBe("+3");
 });
 
-test("search field renders the collapsed launcher with its shortcut", () => {
+test("search field renders the collapsed launcher with no keycap hint", () => {
 	const document = render(
 		h(KtabSearchField, {
 			...appearance,
 			mode: "collapsed",
 			placeholder: "Search the web",
-			shortcut: "⌘ K",
 		}),
 	);
 	expect(document.querySelectorAll(".ktab-search-field")).toHaveLength(1);
-	expect(document.querySelector(".ktab-search-launcher kbd")?.textContent).toBe(
-		"⌘ K",
-	);
+	// The resting bar IS the button: no ⌘K / Ctrl K hint sits beside the
+	// placeholder (João's call — the bar itself is the affordance).
+	expect(document.querySelector(".ktab-search-launcher kbd")).toBeNull();
 	expect(
 		document.querySelector(".ktab-search-launcher")?.textContent,
 	).toContain("Search the web");

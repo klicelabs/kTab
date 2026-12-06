@@ -3,15 +3,12 @@ import { readFileSync } from "node:fs";
 import { parseHTML } from "linkedom";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SettingsMotionFrame } from "../src/components/newtab/settings/settings-motion-workspace";
-import {
-	SEARCH_WIDTH_EXPANDED,
-	SEARCH_WIDTH_MIN,
-} from "../src/lib/constants";
 import {
 	SEARCH_EXIT_MS,
 	SEARCH_TRANSITION_MS,
 } from "../src/components/newtab/search/use-search-presence";
+import { SettingsMotionFrame } from "../src/components/newtab/settings/settings-motion-workspace";
+import { SEARCH_WIDTH_EXPANDED, SEARCH_WIDTH_MIN } from "../src/lib/constants";
 
 const tokens = readFileSync(
 	new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
@@ -76,9 +73,7 @@ test("the recession is an opacity veil over a constant backdrop blur", () => {
 		/backdrop-filter: blur\(var\(--search-frame-blur\)\)\s*brightness\(var\(--search-frame-brightness\)\)/,
 	);
 	expect(veil).toContain("pointer-events: none");
-	expect(veil).toMatch(
-		/transition: opacity var\(--search-frame-duration\)/,
-	);
+	expect(veil).toMatch(/transition: opacity var\(--search-frame-duration\)/);
 	// The cached blur renders once, so the radius stays under 20px and the
 	// clock matches the panel's 160ms instead of outliving it.
 	expect(
@@ -179,34 +174,32 @@ test("BorderBeam wraps the expanded search field through the package API", () =>
 	expect(unifiedSearch).toContain("useReducedMotion");
 });
 
-test("the results panel unfolds on the beUI morphing spring", () => {
-	// The reveal moved from a CSS ease to a motion spring (beUI morphing
-	// search): the panel grows out of the field's edge with a little give and
-	// folds back faster than it grew.
+test("the results panel settles on the shared panel spring and folds back on exit", () => {
 	expect(unifiedSearch).toContain("ktab-search-results-reveal");
+	// Entrance: the glass settles 6px up on the shared panel spring.
+	expect(unifiedSearch).toContain("open: { y: 0 },");
+	expect(unifiedSearch).toContain("closed: { y: -6 },");
+	expect(unifiedSearch).toContain("? SPRING.panel");
+	// Exit: a WAAPI clip that tucks the sheet into the field bottom-to-top and is
+	// removed when it lands. A RESTING clip-path (or opacity) on this chain is a
+	// backdrop root per filter-effects-2 and would blind the panel's glass blur —
+	// which is exactly what broke when the mask lived in the variants.
 	expect(unifiedSearch).toContain(
-		'{ type: "spring", stiffness: 420, damping: 32, mass: 0.7 }',
+		'const FOLD_REVEALED = "inset(-58px -58px -58px -58px round 0px)"',
 	);
 	expect(unifiedSearch).toContain(
-		'{ type: "spring", duration: 0.2, bounce: 0 }',
+		'const FOLD_TUCKED = "inset(-58px -58px 100% -58px round 0px)"',
 	);
-	expect(unifiedSearch).toContain('transformOrigin: "top center"');
-	// The morph is a mask, not a fade: the sheet is uncovered top-to-bottom on
-	// the way in and folded bottom-to-top back into the field on the way out, so
-	// both directions read as one object. Opacity stays 1 — an ancestor under 1
-	// blinds the glass surface's backdrop-filter.
-	expect(unifiedSearch).toContain('initial="closed"');
-	expect(unifiedSearch).toContain('clipPath: "inset(0% 0% 0% 0% round 0px)"');
-	expect(unifiedSearch).toContain(
-		'clipPath: "inset(0% 0% 100% 0% round 0px)"',
-	);
+	expect(unifiedSearch).toContain('node.style.clipPath = ""');
 	const reveal = block(".ktab-search-results-reveal");
 	expect(reveal).not.toContain("opacity");
 	// The CSS surface itself must never scale or transition on its own.
 	const panel = block(".ktab-search-results-panel {");
 	expect(panel).not.toContain("scale(");
 	expect(panel).not.toContain("transition");
-	expect(tokens).not.toContain("@starting-style {\n\t.ktab-search-results-panel");
+	expect(tokens).not.toContain(
+		"@starting-style {\n\t.ktab-search-results-panel",
+	);
 	expect(tokens).not.toContain(
 		'[data-search-state="closing"] .ktab-search-results-panel',
 	);
@@ -309,7 +302,6 @@ test("the close finishes before the overlay unmounts", () => {
 
 test("reduced motion folds instantly instead of animating", () => {
 	expect(presenceSource).toContain("immediate || reduceMotion");
-	expect(unifiedSearch).toContain(
-		'clipPath: "inset(0% 0% 100% 0% round 0px)"',
-	);
+	// No clip is installed at all when motion is reduced.
+	expect(unifiedSearch).toContain("if (open || reduceMotion) {");
 });

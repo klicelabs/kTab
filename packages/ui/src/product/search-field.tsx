@@ -17,8 +17,6 @@ export interface KtabSearchFieldProps extends GlassAppearance {
 	placeholder: string;
 	/** Rendered glyph (search icon or engine logo). Never fetched here. */
 	icon?: ReactNode;
-	/** Displayed keyboard hint, e.g. "⌘ K" / "Ctrl K". */
-	shortcut?: string;
 	/** Launcher's aria-expanded state. */
 	expanded?: boolean;
 	/** Template badge shown before the input in expanded mode. */
@@ -56,7 +54,6 @@ export function KtabSearchField({
 	onChange,
 	placeholder,
 	icon,
-	shortcut,
 	expanded = false,
 	badge,
 	dismiss,
@@ -97,7 +94,6 @@ export function KtabSearchField({
 					<span className="min-w-0 flex-1 truncate text-left opacity-65">
 						{placeholder}
 					</span>
-					{shortcut && <kbd>{shortcut}</kbd>}
 				</button>
 			) : (
 				<form className="ktab-search-input-row" onSubmit={onSubmit}>
