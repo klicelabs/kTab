@@ -3,11 +3,12 @@ import { readFileSync } from "node:fs";
 import { parseHTML } from "linkedom";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SettingsMotionFrame } from "../src/components/newtab/settings/settings-motion-workspace";
 import {
-	SEARCH_WIDTH_EXPANDED,
-	SEARCH_WIDTH_MIN,
-} from "../src/lib/constants";
+	SEARCH_EXIT_MS,
+	SEARCH_TRANSITION_MS,
+} from "../src/components/newtab/search/use-search-presence";
+import { SettingsMotionFrame } from "../src/components/newtab/settings/settings-motion-workspace";
+import { SEARCH_WIDTH_EXPANDED, SEARCH_WIDTH_MIN } from "../src/lib/constants";
 
 const tokens = readFileSync(
 	new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
@@ -16,6 +17,13 @@ const tokens = readFileSync(
 const unifiedSearch = readFileSync(
 	new URL(
 		"../src/components/newtab/search/unified-search.tsx",
+		import.meta.url,
+	),
+	"utf8",
+);
+const presenceSource = readFileSync(
+	new URL(
+		"../src/components/newtab/search/use-search-presence.ts",
 		import.meta.url,
 	),
 	"utf8",
@@ -65,9 +73,7 @@ test("the recession is an opacity veil over a constant backdrop blur", () => {
 		/backdrop-filter: blur\(var\(--search-frame-blur\)\)\s*brightness\(var\(--search-frame-brightness\)\)/,
 	);
 	expect(veil).toContain("pointer-events: none");
-	expect(veil).toMatch(
-		/transition: opacity var\(--search-frame-duration\)/,
-	);
+	expect(veil).toMatch(/transition: opacity var\(--search-frame-duration\)/);
 	// The cached blur renders once, so the radius stays under 20px and the
 	// clock matches the panel's 160ms instead of outliving it.
 	expect(
@@ -168,24 +174,43 @@ test("BorderBeam wraps the expanded search field through the package API", () =>
 	expect(unifiedSearch).toContain("useReducedMotion");
 });
 
-test("the results panel unfolds on the beUI morphing spring", () => {
-	// The reveal moved from a CSS ease to a motion spring (beUI morphing
-	// search): the panel grows out of the field's edge with a little give and
-	// folds back faster than it grew. Opacity + transform only.
+test("the results panel settles on the shared panel spring and folds back on exit", () => {
 	expect(unifiedSearch).toContain("ktab-search-results-reveal");
+	// Entrance: the glass settles 6px up on the shared panel spring.
+	expect(unifiedSearch).toContain("open: { y: 0 },");
+	expect(unifiedSearch).toContain("closed: { y: -6 },");
+	// One clock for both directions: the wrapper no longer settles on a spring
+	// while the exit tweens, which is what made opening feel quicker.
+	expect(unifiedSearch).not.toContain("SPRING.panel");
 	expect(unifiedSearch).toContain(
-		'{ type: "spring", stiffness: 380, damping: 28, mass: 0.8 }',
+		"{ duration: DURATION.control, ease: EASE.out }",
+	);
+	// Exit: a WAAPI clip that tucks the sheet into the field bottom-to-top and is
+	// removed when it lands. A RESTING clip-path (or opacity) on this chain is a
+	// backdrop root per filter-effects-2 and would blind the panel's glass blur —
+	// which is exactly what broke when the mask lived in the variants.
+	expect(unifiedSearch).toContain(
+		'const FOLD_REVEALED = "inset(-58px -58px -58px -58px round 0px)"',
 	);
 	expect(unifiedSearch).toContain(
-		'{ type: "spring", stiffness: 520, damping: 40, mass: 0.6 }',
+		'const FOLD_TUCKED = "inset(-58px -58px 100% -58px round 0px)"',
 	);
-	expect(unifiedSearch).toContain('transformOrigin: "top center"');
-	// The spring scales the whole panel slightly while it grows; the CSS
-	// surface itself must never scale or transition on its own.
+	expect(unifiedSearch).toContain(
+		'node.style.clipPath = open ? "" : FOLD_TUCKED',
+	);
+	// The fold mirrors: same duration and curve in both directions.
+	expect(unifiedSearch).toContain(
+		"const from = open ? FOLD_TUCKED : FOLD_REVEALED;",
+	);
+	const reveal = block(".ktab-search-results-reveal");
+	expect(reveal).not.toContain("opacity");
+	// The CSS surface itself must never scale or transition on its own.
 	const panel = block(".ktab-search-results-panel {");
 	expect(panel).not.toContain("scale(");
 	expect(panel).not.toContain("transition");
-	expect(tokens).not.toContain("@starting-style {\n\t.ktab-search-results-panel");
+	expect(tokens).not.toContain(
+		"@starting-style {\n\t.ktab-search-results-panel",
+	);
 	expect(tokens).not.toContain(
 		'[data-search-state="closing"] .ktab-search-results-panel',
 	);
@@ -270,4 +295,25 @@ test("the field ends in one send action and no keycap phrases", () => {
 	const send = block(".ktab-search-send {");
 	expect(send).toContain("border-radius: 50%");
 	expect(tokens).toContain(".ktab-search-send:disabled");
+});
+
+test("the close finishes before the overlay unmounts", () => {
+	// The field shrinks back to the launcher width on close: the mirror of its
+	// @starting-style seed, so the whole search retracts into the bar it came
+	// out of instead of vanishing at full width.
+	expect(tokens).toMatch(
+		/\.ktab-search-overlay\[data-search-state="closing"\] \.ktab-search-beam \{\s*width: var\(--search-seed-width, 100%\);/s,
+	);
+	// The panel's exit spring runs ~200ms. The presence timer has to outlast it
+	// or the fold is cut mid-flight, which is what made the collapse read dry.
+	expect(SEARCH_EXIT_MS).toBeGreaterThan(SEARCH_TRANSITION_MS);
+	expect(SEARCH_EXIT_MS).toBeGreaterThanOrEqual(220);
+	expect(presenceSource).toContain("SEARCH_EXIT_MS,");
+});
+
+test("reduced motion folds instantly instead of animating", () => {
+	expect(presenceSource).toContain("immediate || reduceMotion");
+	// No clip is installed at all when motion is reduced.
+	expect(unifiedSearch).toContain("if (reduceMotion) {");
+	expect(unifiedSearch).not.toContain("if (open || reduceMotion) {");
 });

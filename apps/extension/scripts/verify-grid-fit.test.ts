@@ -6,7 +6,12 @@
  */
 
 import { expect, test } from "bun:test";
-import { DEFAULT_SETUP } from "../src/lib/constants";
+import { readFileSync } from "node:fs";
+import {
+	CARD_ASPECT_RATIO,
+	CARD_WIDTH_FACTOR,
+	DEFAULT_SETUP,
+} from "../src/lib/constants";
 import {
 	fitExpandedColumnGap,
 	fitRowLeftOffset,
@@ -14,6 +19,11 @@ import {
 	gridCellLayout,
 } from "../src/lib/grid-fit";
 import { normalizeState } from "../src/lib/storage";
+
+const dialGridSource = readFileSync(
+	new URL("../src/components/newtab/dial-grid.tsx", import.meta.url),
+	"utf8",
+);
 
 const CELL = 160;
 const GAP = 22;
@@ -75,6 +85,7 @@ test("gridFit ships off and survives a normalization round-trip", () => {
 	expect(normalizeState(corrupt).settings.gridFit).toBe(false);
 });
 
+
 test("fit mode positions cells per cell but never windows below 250", () => {
 	const THRESHOLD = 250;
 	// A small fit grid keeps its absolute alignment and stays fully mounted:
@@ -99,4 +110,49 @@ test("fit mode positions cells per cell but never windows below 250", () => {
 		absoluteCells: true,
 		windowed: true,
 	});
+});
+
+test("card shapes keep one silhouette: square is exactly 1:1", () => {
+	// Height is always width * ratio (CSS path and the virtualized fit path),
+	// so the ratio map is the whole contract: square must be exactly 1 —
+	// any drift turns a square card into a near-square one.
+	expect(CARD_ASPECT_RATIO.square).toBe(1);
+	expect(CARD_ASPECT_RATIO.horizontal).toBeLessThan(1);
+	expect(CARD_ASPECT_RATIO.vertical).toBeGreaterThan(1);
+	for (const size of [132, 160, 196]) {
+		expect(size * CARD_ASPECT_RATIO.square).toBe(size);
+	}
+});
+
+test("landscape sits wider and a touch shorter than square", () => {
+	// The width factor is what makes landscape read landscape: a card exactly
+	// as wide as a square one looks small at every Tile size. Its height must
+	// land just UNDER a square's, so the two stay siblings, not two sizes.
+	const heightAt = (size: number) =>
+		size * CARD_WIDTH_FACTOR.horizontal * CARD_ASPECT_RATIO.horizontal;
+	for (const size of [132, 160, 196]) {
+		expect(size * CARD_WIDTH_FACTOR.horizontal).toBeGreaterThan(size);
+		expect(heightAt(size)).toBeLessThan(size);
+		expect(heightAt(size)).toBeGreaterThan(size * 0.75);
+	}
+});
+
+test("icon fit rows end exactly on the stage edge", () => {
+	// The hug narrows the cell to the visible tile and the spare width moves into
+	// the gutters, so the row must still tile the stage exactly: last icon flush
+	// with the right edge, first icon flush with the left, like cards.
+	const width = 1216;
+	const naturalCell = 104;
+	const naturalGap = 28;
+	const tile = 100;
+	const columns = Math.floor((width + naturalGap) / (naturalCell + naturalGap));
+	const gap = fitExpandedColumnGap(width, columns, tile);
+	const rowWidth = columns * tile + (columns - 1) * gap;
+	expect(rowWidth).toBeCloseTo(width, 5);
+	expect(fitRowLeftOffset(width, tile, naturalGap, columns, false)).toBe(0);
+	// The stage's own cell width must follow the hug: the cell's CSS width and
+	// min-width read --icon-cell-w, so leaving it at the natural cell pushes every
+	// icon right of its slot until the row runs past the stage edge.
+	expect(dialGridSource).toContain("gridFit && !fitSingleRow");
+	expect(dialGridSource).toContain('["--icon-cell-w" as string]');
 });

@@ -16,21 +16,43 @@ const productCss = readFileSync(
 	"utf8",
 );
 
-test("the grid wrap insets by the toolbar gutter", () => {
+const backgroundLayer = readFileSync(
+	new URL("../src/components/newtab/background-layer.tsx", import.meta.url),
+	"utf8",
+);
+const navigationToolbar = readFileSync(
+	new URL(
+		"../src/components/newtab/toolbar/navigation-toolbar.tsx",
+		import.meta.url,
+	),
+	"utf8",
+);
+
+test("the whole Home insets by one lateral gutter", () => {
+	// One token, one line: the toolbar controls, the grid wrap and the wallpaper
+	// credit all rest on it, so no surface can drift a pixel off the others.
 	expect(dialGrid).toContain(
-		'dial-grid-wrap mx-auto w-full px-[var(--speed-dial-toolbar-gutter)]',
+		"dial-grid-wrap mx-auto w-full px-[var(--speed-dial-lateral-gutter)]",
 	);
-	// The content gutter belongs to the hero/heading rhythm, not the grid.
-	expect(dialGrid.match(/dial-grid-wrap[^\n]*content-gutter/)).toBeNull();
+	expect(navigationToolbar).toContain("px-[var(--speed-dial-lateral-gutter)]");
+	expect(backgroundLayer).toContain("left-[var(--speed-dial-lateral-gutter)]");
+	// The credit used to sit on a literal `left-4`, which is exactly the 4px the
+	// toolbar line could not explain.
+	expect(backgroundLayer).not.toContain("left-4");
 });
 
-test("both gutters stay declared tokens with responsive grid support", () => {
-	expect(productCss).toMatch(/--speed-dial-toolbar-gutter:\s*20px/);
-	expect(productCss).toMatch(/--speed-dial-content-gutter:\s*24px/);
-	// The toolbar gutter is fixed at every width; no media query may move it,
-	// or the alignment this contract guarantees would break.
-	const queries = productCss.split("@media").slice(1);
-	for (const query of queries) {
+test("one lateral gutter is declared and the old names alias it", () => {
+	expect(productCss).toMatch(/--speed-dial-lateral-gutter:\s*20px/);
+	expect(productCss).toMatch(
+		/--speed-dial-content-gutter:\s*var\(--speed-dial-lateral-gutter\)/,
+	);
+	expect(productCss).toMatch(
+		/--speed-dial-toolbar-gutter:\s*var\(--speed-dial-lateral-gutter\)/,
+	);
+	// Responsive widths move the ONE token; no media query may redeclare the
+	// aliases or the alignment contract breaks at the breakpoints.
+	for (const query of productCss.split("@media").slice(1)) {
 		expect(query).not.toContain("--speed-dial-toolbar-gutter:");
+		expect(query).not.toContain("--speed-dial-content-gutter:");
 	}
 });

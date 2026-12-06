@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { KtabCardTile } from "@ktab/ui/product/card-tile";
 import { KtabFolderTile } from "@ktab/ui/product/folder-tile";
 import { KtabSearchField } from "@ktab/ui/product/search-field";
@@ -6,6 +7,11 @@ import { KtabToolbarPill } from "@ktab/ui/product/toolbar-pill";
 import { parseHTML } from "linkedom";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+
+const tokens = readFileSync(
+	new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
+	"utf8",
+);
 
 const appearance = {
 	isLiquid: true,
@@ -73,9 +79,9 @@ test("folder tile shows the 2x2 mosaic and item count injected by the host", () 
 	expect(document.querySelectorAll(".preview")).toHaveLength(2);
 	// The mosaic is inset from the card silhouette by the same 6px rhythm it
 	// uses between thumbs; without it the mini tiles touched the edge.
-	expect(document.querySelector(".preview")?.parentElement?.className).toContain(
-		"p-1.5",
-	);
+	expect(
+		document.querySelector(".preview")?.parentElement?.className,
+	).toContain("p-1.5");
 	expect(document.querySelector(".card-footer span")?.textContent).toContain(
 		"Reading",
 	);
@@ -105,22 +111,61 @@ test("icon folder tile caps the mosaic at nine and shows the overflow badge", ()
 	).toBe("+3");
 });
 
-test("search field renders the collapsed launcher with its shortcut", () => {
+test("search field renders the collapsed launcher with no keycap hint", () => {
 	const document = render(
 		h(KtabSearchField, {
 			...appearance,
 			mode: "collapsed",
 			placeholder: "Search the web",
-			shortcut: "⌘ K",
 		}),
 	);
 	expect(document.querySelectorAll(".ktab-search-field")).toHaveLength(1);
-	expect(document.querySelector(".ktab-search-launcher kbd")?.textContent).toBe(
-		"⌘ K",
-	);
+	// The resting bar IS the button: no ⌘K / Ctrl K hint sits beside the
+	// placeholder (João's call — the bar itself is the affordance).
+	expect(document.querySelector(".ktab-search-launcher kbd")).toBeNull();
 	expect(
 		document.querySelector(".ktab-search-launcher")?.textContent,
 	).toContain("Search the web");
+});
+
+test("the compact bar carries the send action beside its hit area", () => {
+	const document = render(
+		h(KtabSearchField, {
+			...appearance,
+			mode: "collapsed",
+			placeholder: "Search the web",
+			send: h("button", { type: "button", className: "ktab-search-send" }),
+		}),
+	);
+	// The resting bar ships the same action as the expanded row, and it must sit
+	// BESIDE the launcher's hit area — a button inside a button is invalid and
+	// would swallow the pointer.
+	const send = document.querySelector(".ktab-search-field .ktab-search-send");
+	expect(send).not.toBeNull();
+	expect(send?.closest("button.ktab-search-launcher-hit")).toBeNull();
+	const hit = document.querySelector("button.ktab-search-launcher-hit");
+	expect(hit?.getAttribute("aria-haspopup")).toBe("listbox");
+	expect(hit?.textContent).toContain("Search the web");
+});
+
+test("the search surface reads as text, but never over its buttons", () => {
+	// The compact bar IS the promise of a text field, so it answers with the text
+	// cursor before the first click — while the actions inside it keep the
+	// product's standing arrow.
+	expect(tokens).toMatch(
+		/\.ktab-search-field,\s*\.ktab-search-field \* \{\s*cursor: text;/s,
+	);
+	expect(tokens).toContain(
+		".ktab-search-field button:not(.ktab-search-launcher-hit),",
+	);
+});
+
+test("the send action only turns accent once there is something to send", () => {
+	// The accent face is the reward for typing. An idle send (nothing typed in
+	// the resting bar, or an empty expanded row) keeps the muted face.
+	expect(tokens).toMatch(
+		/\.ktab-search-send:disabled,\s*\.ktab-search-send\[data-idle="true"\] \{/s,
+	);
 });
 
 test("expanded search field forwards value and combobox semantics", () => {

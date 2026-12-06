@@ -2,7 +2,11 @@
 
 import { SharedLayoutBg } from "@ktab/ui/components/motion/shared-layout-bg";
 import { Icon } from "@ktab/ui/icons/icon";
+import { EASE_OUT_CSS } from "@ktab/ui/lib/ease";
+import { DURATION, EASE } from "@ktab/ui/lib/motion";
 import { ktabShape } from "@ktab/ui/lib/shapes";
+import { glassForeground } from "@ktab/ui/product/glass";
+import { KtabSearchField } from "@ktab/ui/product/search-field";
 import { BorderBeam } from "border-beam";
 import { motion, useReducedMotion } from "motion/react";
 import {
@@ -25,11 +29,9 @@ import {
 	SEARCH_WIDTH_MIN,
 } from "../../../lib/constants";
 import { getBreadcrumb } from "../../../lib/folder-tree";
-import { glassForeground } from "@ktab/ui/product/glass";
 import { createSearchIndex } from "../../../lib/search-index";
 import { SEARCH_ENGINE_TO_SVGL } from "../../../lib/svgl-mapping";
 import { faviconUrl } from "../../../lib/url";
-import { KtabSearchField } from "@ktab/ui/product/search-field";
 import { cn } from "../../../lib/utils";
 import { fetchAllSvgs } from "../../../services/svgl";
 import { useSetupStore } from "../../../stores/setup-store";
@@ -65,6 +67,20 @@ import {
 	SEARCH_TRANSITION_MS,
 	useSearchPresence,
 } from "./use-search-presence";
+
+/**
+ * Exit fold geometry. The results sheet tucks back into the field bottom-to-top,
+ * so its last visible sliver is the edge under the input.
+ *
+ * Why the mask only exists while the exit runs: per filter-effects-2 an element
+ * with a `clip-path` other than `none` is a backdrop root, so a mask resting on
+ * this chain blinds the panel's glass blur for as long as it is present. The
+ * fold is therefore a WAAPI clip that is removed the moment the sheet lands —
+ * at rest the panel has no mask at all. The negative insets leave the squircle
+ * corners and the elevation shadow outside the clip while it runs.
+ */
+const FOLD_REVEALED = "inset(-58px -58px -58px -58px round 0px)";
+const FOLD_TUCKED = "inset(-58px -58px 100% -58px round 0px)";
 
 export interface UnifiedSearchHandle {
 	focus: () => void;
@@ -106,12 +122,8 @@ export const UnifiedSearch = forwardRef<
 	UnifiedSearchHandle,
 	UnifiedSearchProps
 >(function UnifiedSearch({ onNavigateFolder }, ref) {
-	const {
-		isLiquid,
-		resolvedDark,
-		prefersContrastMore,
-		cornerScale,
-	} = useAppearance();
+	const { isLiquid, resolvedDark, prefersContrastMore, cornerScale } =
+		useAppearance();
 	const { glassParams } = useGlassAppearance();
 	const fieldAppearance = {
 		isLiquid,
@@ -129,6 +141,7 @@ export const UnifiedSearch = forwardRef<
 	const folders = useSetupStore((s) => s.folders);
 	const [query, setQuery] = useState("");
 	const { phase, open, present, show, hide } = useSearchPresence();
+	const revealRef = useRef<HTMLDivElement | null>(null);
 	const [scope, setScope] = useState<SearchScope>("all");
 	const [activeTemplate, setActiveTemplate] = useState<SearchTemplate | null>(
 		null,
@@ -307,9 +320,6 @@ export const UnifiedSearch = forwardRef<
 		? null
 		: (templateCandidate ??
 			templateForDestination(itemUrl(items[0]) ?? "", query));
-	const isMac =
-		typeof navigator !== "undefined" &&
-		/Mac|iPhone|iPad/.test(navigator.platform);
 	const ink = isLiquid ? glassForeground() : "text-foreground";
 
 	useSearchPosition(
@@ -432,6 +442,35 @@ export const UnifiedSearch = forwardRef<
 			document.removeEventListener("pointerdown", outside);
 		};
 	}, [present, close]);
+	// The fold, mirrored: the sheet slides out of the field on the way in and
+	// tucks back into it on the way out, one duration and one curve in both
+	// directions so neither side feels quicker than the other. The mask is a
+	// WAAPI clip (see FOLD_REVEALED) that is dropped the moment the panel lands —
+	// opening leaves no clip behind, and closing keeps the tucked one because the
+	// overlay is about to unmount.
+	useLayoutEffect(() => {
+		const node = revealRef.current;
+		if (!node) return;
+		if (reduceMotion) {
+			node.style.clipPath = "";
+			return;
+		}
+		const from = open ? FOLD_TUCKED : FOLD_REVEALED;
+		const to = open ? FOLD_REVEALED : FOLD_TUCKED;
+		node.style.clipPath = from;
+		const fold = node.animate([{ clipPath: from }, { clipPath: to }], {
+			duration: DURATION.control * 1000,
+			easing: EASE_OUT_CSS,
+		});
+		const land = () => {
+			node.style.clipPath = open ? "" : FOLD_TUCKED;
+		};
+		fold.addEventListener("finish", land);
+		return () => {
+			fold.removeEventListener("finish", land);
+			fold.cancel();
+		};
+	}, [open, reduceMotion]);
 	useEffect(() => {
 		if (!open || !available) return;
 		let cancelled = false;
@@ -673,11 +712,24 @@ export const UnifiedSearch = forwardRef<
 				placeholder={placeholder}
 				icon={icon}
 				expanded={open}
-				shortcut={
-					search.quickAccessEnabled ? (isMac ? "⌘ K" : "Ctrl K") : undefined
-				}
 				launcherRef={launcherRef}
 				onLauncherClick={openSearch}
+				// The resting bar shows the same send action the expanded row does.
+				// With no query there is nothing to submit yet, so it opens the field —
+				// one glyph, one promise: this bar sends you somewhere.
+				send={
+					<button
+						type="button"
+						className="ktab-search-send"
+						// Nothing typed yet: the bar shows the action but keeps the idle
+						// face, so the accent mark means "there is something to send".
+						data-idle="true"
+						aria-label="Open search"
+						onClick={openSearch}
+					>
+						<Icon name="send" size={15} aria-hidden="true" />
+					</button>
+				}
 			/>
 			{present &&
 				createPortal(
@@ -729,9 +781,7 @@ export const UnifiedSearch = forwardRef<
 								setActiveId(null);
 							}}
 							placeholder={
-								activeTemplate
-									? `Search ${activeTemplate.label}`
-									: placeholder
+								activeTemplate ? `Search ${activeTemplate.label}` : placeholder
 							}
 							icon={icon}
 							inputRef={inputRef}
@@ -778,9 +828,10 @@ export const UnifiedSearch = forwardRef<
 									</button>
 								) : undefined
 							}
-							// The trailing edge is one action: clear (or close) plus the
-							// paper-plane send. The keycap phrases that used to sit here
-							// (Tab target, Esc) are gone — the button says what Enter does.
+							// The trailing edge holds one action: clear, then the paper-plane
+							// send. No close button — Escape, the resting bar behind the
+							// overlay and a pointer press outside all already dismiss the
+							// search, and an X beside an empty field only competed with them.
 							dismiss={
 								query ? (
 									<button
@@ -795,31 +846,17 @@ export const UnifiedSearch = forwardRef<
 									>
 										<Icon name="x" size={16} />
 									</button>
-								) : (
-									<button
-										type="button"
-										aria-label="Close search"
-										aria-keyshortcuts="Escape"
-										className="ktab-search-dismiss"
-										onClick={() => close(true)}
-									>
-										<Icon name="x" size={16} />
-									</button>
-								)
+								) : undefined
 							}
 							send={
 								<button
 									type="button"
 									className="ktab-search-send"
 									aria-label={
-										activeTemplate
-											? `Search ${activeTemplate.label}`
-											: "Search"
+										activeTemplate ? `Search ${activeTemplate.label}` : "Search"
 									}
 									title={
-										activeTemplate
-											? `Search ${activeTemplate.label}`
-											: "Search"
+										activeTemplate ? `Search ${activeTemplate.label}` : "Search"
 									}
 									disabled={!activeItem}
 									onClick={submitActive}
@@ -862,165 +899,174 @@ export const UnifiedSearch = forwardRef<
 								</BorderBeam>
 							)}
 						/>
-						{/* beUI morphing-search: the panel grows out of the field's edge
-							on a spring with a little give, and folds back faster than it
-							grew. The overlay stays mounted through the closing phase, so the
-							spring runs the exit in place instead of unmounting mid-flight. */}
+						{/* beUI morphing-search: the panel is a sheet that tucks back into the
+							field. The entrance is the glass itself settling (a 6px drop on
+							the shared panel spring); the exit adds the fold, which lives in the
+							WAAPI effect above because a resting clip-path would make this
+							wrapper a backdrop root and blind the panel's blur. The overlay
+							stays mounted for SEARCH_EXIT_MS, so the fold finishes in place
+							instead of being cut off mid-flight. */}
 						<motion.div
+							ref={revealRef}
 							className="ktab-search-results-reveal"
-							initial={false}
+							initial="closed"
 							animate={open ? "open" : "closed"}
 							variants={{
-								open: { opacity: 1, y: 0, scaleY: 1 },
-								closed: { opacity: 0, y: -10, scaleY: 0.94 },
+								open: { y: 0 },
+								closed: { y: -6 },
 							}}
 							transition={
+								// One clock, one curve: an entrance that settles on a spring
+								// reached its shape faster than the exit, which read as "opens
+								// quickly, closes smoothly". Both directions now share the
+								// field's own 160ms ease-out.
 								reduceMotion
 									? { duration: 0 }
-									: open
-										? { type: "spring", stiffness: 380, damping: 28, mass: 0.8 }
-										: { type: "spring", stiffness: 520, damping: 40, mass: 0.6 }
-								}
+									: { duration: DURATION.control, ease: EASE.out }
+							}
 							style={{ transformOrigin: "top center" }}
 						>
-						<GlassSurface
-							variant="search"
-							shape="searchResults"
-							className="ktab-search-results-panel"
-						>
-							{!activeTemplate && (
-								<fieldset className="ktab-search-scopes" aria-label="Search in">
-									{SCOPES.map((filter) => (
-										<button
-											type="button"
-											key={filter.id}
-											aria-pressed={scope === filter.id}
-											className={cn("ktab-search-scope", ktabShape("pill"))}
-											onClick={() => {
-												setScope(filter.id);
-												setActiveId(null);
-												inputRef.current?.focus({ preventScroll: true });
-											}}
-										>
-											{filter.label}
-										</button>
-									))}
-								</fieldset>
-							)}
-							<div ref={listRef} className="ktab-search-results-list">
-								{/* One flat listbox: the shared-layout pill IS the selection surface,
+							<GlassSurface
+								variant="search"
+								shape="searchResults"
+								className="ktab-search-results-panel"
+							>
+								{!activeTemplate && (
+									<fieldset
+										className="ktab-search-scopes"
+										aria-label="Search in"
+									>
+										{SCOPES.map((filter) => (
+											<button
+												type="button"
+												key={filter.id}
+												aria-pressed={scope === filter.id}
+												className={cn("ktab-search-scope", ktabShape("pill"))}
+												onClick={() => {
+													setScope(filter.id);
+													setActiveId(null);
+													inputRef.current?.focus({ preventScroll: true });
+												}}
+											>
+												{filter.label}
+											</button>
+										))}
+									</fieldset>
+								)}
+								<div ref={listRef} className="ktab-search-results-list">
+									{/* One flat listbox: the shared-layout pill IS the selection surface,
 								   so rows must be direct children for a single pill to slide between
 								   them — including across what used to be group boundaries. Origin
 								   stays legible through the scope tabs and each row detail line. */}
-								<SharedLayoutBg
-									id="ktab-search-results"
-									role="listbox"
-									aria-label="Search results"
-									// The pill bleeds into each row's own 12px padding, never past it:
-									// with the list's lateral step, the highlight keeps a gap from the
-									// panel edge instead of touching it.
-									inset={6}
-									activeKey={activeItem?.id ?? null}
-									pillClassName={cn(
-										ktabShape("control"),
-										"ktab-search-option-pill",
-									)}
-								>
-									{items.map((item, index) => {
-										const selected = index === activeIndex;
-										const content = describe(item);
-										return (
-											<div key={item.id}>
+									<SharedLayoutBg
+										id="ktab-search-results"
+										role="listbox"
+										aria-label="Search results"
+										// The pill bleeds into each row's own 12px padding, never past it:
+										// with the list's lateral step, the highlight keeps a gap from the
+										// panel edge instead of touching it.
+										inset={6}
+										activeKey={activeItem?.id ?? null}
+										pillClassName={cn(
+											ktabShape("control"),
+											"ktab-search-option-pill",
+										)}
+									>
+										{items.map((item, index) => {
+											const selected = index === activeIndex;
+											const content = describe(item);
+											return (
+												<div key={item.id}>
+													<button
+														type="button"
+														role="option"
+														aria-selected={selected}
+														tabIndex={-1}
+														id={`ktab-search-option-${index}`}
+														data-search-index={index}
+														className={cn(
+															"ktab-search-option",
+															ktabShape("control"),
+														)}
+														onMouseEnter={() => setActiveId(item.id)}
+														onPointerDown={(event) => {
+															if (event.pointerType === "mouse")
+																event.preventDefault();
+														}}
+														onClick={() => selectItem(item)}
+													>
+														<SearchResultIcon
+															url={content.url}
+															favicon={content.favicon}
+															icon={content.icon}
+														/>
+														<span className="ktab-search-result-copy">
+															<span>{content.title}</span>
+															<small>{content.detail}</small>
+														</span>
+														<Icon
+															name={
+																item.type === "folder"
+																	? "chevron-right"
+																	: "external-link"
+															}
+															size={15}
+															aria-hidden="true"
+															className="ktab-search-row-action"
+														/>
+													</button>
+												</div>
+											);
+										})}
+									</SharedLayoutBg>
+									{!items.length && (
+										<div className="ktab-search-empty">
+											<Icon name="search" size={22} aria-hidden="true" />
+											<p role="status">
+												{activeTemplate
+													? `Search on ${activeTemplate.label}`
+													: query.trim()
+														? `No ${scope === "folders" ? "folders" : "saved pages"} found`
+														: scope === "web"
+															? `Search with ${engine.label}`
+															: "Your library starts here"}
+											</p>
+											<span id="ktab-search-empty-help">
+												{activeTemplate
+													? "Type a query and press Enter to search this site."
+													: query.trim()
+														? "Try a shorter name, a website, or search the web."
+														: scope === "web"
+															? "Type a question, a search, or a website address."
+															: "Save a page or add a folder to find it here."}
+											</span>
+											{query.trim() && (
 												<button
 													type="button"
-													role="option"
-													aria-selected={selected}
-													tabIndex={-1}
-													id={`ktab-search-option-${index}`}
-													data-search-index={index}
-													className={cn(
-														"ktab-search-option",
-														ktabShape("control"),
-													)}
-													onMouseEnter={() => setActiveId(item.id)}
-													onPointerDown={(event) => {
-														if (event.pointerType === "mouse")
-															event.preventDefault();
+													onClick={() => {
+														setScope("web");
+														setActiveId(null);
+														inputRef.current?.focus();
 													}}
-													onClick={() => selectItem(item)}
 												>
-													<SearchResultIcon
-														url={content.url}
-														favicon={content.favicon}
-														icon={content.icon}
-													/>
-													<span className="ktab-search-result-copy">
-														<span>{content.title}</span>
-														<small>{content.detail}</small>
-													</span>
-													<Icon
-														name={
-															item.type === "folder"
-																? "chevron-right"
-																: "external-link"
-															}
-														size={15}
-														aria-hidden="true"
-														className="ktab-search-row-action"
-													/>
+													Search the web instead
+													<Icon name="external-link" size={14} />
 												</button>
-											</div>
-										);
-									})}
-								</SharedLayoutBg>
-								{!items.length && (
-									<div className="ktab-search-empty">
-										<Icon name="search" size={22} aria-hidden="true" />
-										<p role="status">
-											{activeTemplate
-												? `Search on ${activeTemplate.label}`
-												: query.trim()
-													? `No ${scope === "folders" ? "folders" : "saved pages"} found`
-													: scope === "web"
-														? `Search with ${engine.label}`
-														: "Your library starts here"}
-										</p>
-										<span id="ktab-search-empty-help">
-											{activeTemplate
-												? "Type a query and press Enter to search this site."
-												: query.trim()
-													? "Try a shorter name, a website, or search the web."
-													: scope === "web"
-														? "Type a question, a search, or a website address."
-														: "Save a page or add a folder to find it here."}
-										</span>
-										{query.trim() && (
-											<button
-												type="button"
-												onClick={() => {
-													setScope("web");
-													setActiveId(null);
-													inputRef.current?.focus();
-												}}
-											>
-												Search the web instead
-												<Icon name="external-link" size={14} />
-											</button>
-										)}
-									</div>
-								)}
-							</div>
-							{/* No footer copy: the send button already names the action, and a
+											)}
+										</div>
+									)}
+								</div>
+								{/* No footer copy: the send button already names the action, and a
 							    visible "Open ↵" was a second, competing submit. The result
 							    count stays for assistive tech as a polite live region. */}
-							<span role="status" aria-live="polite" className="sr-only">
-								{activeTemplate
-									? `Search ${activeTemplate.label}`
-									: query.trim()
-										? `${items.length} ${items.length === 1 ? "result" : "results"}`
-										: ""}
-							</span>
-						</GlassSurface>
+								<span role="status" aria-live="polite" className="sr-only">
+									{activeTemplate
+										? `Search ${activeTemplate.label}`
+										: query.trim()
+											? `${items.length} ${items.length === 1 ? "result" : "results"}`
+											: ""}
+								</span>
+							</GlassSurface>
 						</motion.div>
 					</search>,
 					document.body,

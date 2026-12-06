@@ -4,9 +4,6 @@ import { GlassButtonGroup } from "@ktab/ui/components/glass-button-group";
 import { Icon } from "@ktab/ui/icons/icon";
 import { ktabShape } from "@ktab/ui/lib/shapes";
 import { flatSeparator, flatSurface } from "@ktab/ui/lib/surface";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSpringLoad } from "../../../hooks/use-spring-load";
-import { getActiveDrag } from "../../../lib/dnd";
 import {
 	glassForeground,
 	glassLensVeil,
@@ -14,7 +11,6 @@ import {
 	HERO_TEXT_SHADOW,
 	wallpaperText,
 } from "@ktab/ui/product/glass";
-import type { NavigationDirection } from "../../../lib/navigation";
 import {
 	TOOLBAR,
 	TOOLBAR_HEIGHT,
@@ -22,6 +18,10 @@ import {
 	toolbarIconClass,
 	toolbarIconSize,
 } from "@ktab/ui/product/toolbar-tokens";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSpringLoad } from "../../../hooks/use-spring-load";
+import { getActiveDrag } from "../../../lib/dnd";
+import type { NavigationDirection } from "../../../lib/navigation";
 import { cn } from "../../../lib/utils";
 import type { InsertPosition } from "../../../stores/setup-store";
 import type { Folder } from "../../../types";
@@ -203,7 +203,7 @@ export function NavigationToolbar({
 	return (
 		<nav
 			aria-label="Folder navigation"
-			className="pointer-events-none absolute inset-0 flex items-center px-[var(--speed-dial-toolbar-gutter)]"
+			className="pointer-events-none absolute inset-0 flex items-center px-[var(--speed-dial-lateral-gutter)]"
 			data-speed-dial-navigation="true"
 		>
 			<div className="grid w-full grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)_minmax(5rem,1fr)] items-center">

@@ -282,8 +282,13 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		--card-footer-h: 30px;
 		/* Speed Dial composition rhythm. These tokens keep the ambient hero,
 		   navigation toolbar and grid in one spacing system. */
-		--speed-dial-content-gutter: 24px;
-		--speed-dial-toolbar-gutter: 20px;
+		/* ONE lateral gutter for the whole Home: toolbar controls, grid columns,
+		   clock, quick links, widgets and the wallpaper credit all read this.
+		   The two older names stay as aliases so nothing has to remember which
+		   lane it belongs to — a surface that pads by anything else is a bug. */
+		--speed-dial-lateral-gutter: 20px;
+		--speed-dial-content-gutter: var(--speed-dial-lateral-gutter);
+		--speed-dial-toolbar-gutter: var(--speed-dial-lateral-gutter);
 		--speed-dial-toolbar-compact-gap: 8px;
 		--speed-dial-widget-max-width: 1280px;
 		--speed-dial-widget-gap: 16px;
@@ -1307,27 +1312,21 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	transform: scale(0.97);
 }
 
-/* Card-layout cells (cards + folders + placeholder) derive height from the
-   fixed track width and the DialGrid-provided card height ratio. */
-/* Landscape widens the cell through --card-cell-w (set by DialGrid for the
-   horizontal aspect only), so tracks, cells and heights all follow the same
-   widened tile; square/portrait fall back to the stylesheet --tile-w. */
+/* Card-layout cells (cards + folders + placeholder) derive their width from
+   the Tile size and their height from the DialGrid-provided ratio. Landscape
+   additionally widens through --card-width-factor (a unitless multiplier, so
+   a Tile size change still reflows everything without a re-measure). */
 .dial-grid[data-layout="card"] .dial-cell {
-	width: var(--card-cell-w, var(--tile-w));
-	height: calc(
-		var(--card-cell-w, var(--tile-w)) * var(--card-height-ratio, 1.12)
-	);
-	min-width: var(--card-cell-w, var(--tile-w));
-	min-height: calc(
-		var(--card-cell-w, var(--tile-w)) * var(--card-height-ratio, 1.12)
-	);
+	--card-cell-w: calc(var(--tile-w) * var(--card-width-factor, 1));
+	width: var(--card-cell-w);
+	height: calc(var(--card-cell-w) * var(--card-height-ratio, 1.12));
+	min-width: var(--card-cell-w);
+	min-height: calc(var(--card-cell-w) * var(--card-height-ratio, 1.12));
 	/* P4 (see icon-layout note): skip offscreen layout/paint; intrinsic
    size keeps scrollbar geometry stable before first paint. */
 	content-visibility: auto;
-	contain-intrinsic-size: var(--card-cell-w, var(--tile-w))
-		calc(
-			var(--card-cell-w, var(--tile-w)) * var(--card-height-ratio, 1.12)
-		);
+	contain-intrinsic-size: var(--card-cell-w)
+		calc(var(--card-cell-w) * var(--card-height-ratio, 1.12));
 }
 
 /* ── Home hover: one shared container, switcher glide, zero zoom ───────
@@ -1500,7 +1499,7 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 @media (max-width: 900px) {
 	:root {
 		--grid-gap: 16px;
-		--speed-dial-content-gutter: 20px;
+		--speed-dial-lateral-gutter: 16px;
 		--speed-dial-space-medium: clamp(24px, 3.5vh, 32px);
 		--speed-dial-space-large: clamp(36px, 5vh, 48px);
 		--speed-dial-space-xlarge: clamp(64px, 10vh, 88px);
@@ -1512,7 +1511,7 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		--grid-gap: 12px;
 		--tile-w: 132px;
 		--tile-h: 148px;
-		--speed-dial-content-gutter: 16px;
+		--speed-dial-lateral-gutter: 12px;
 		--speed-dial-space-medium: clamp(20px, 4vh, 28px);
 		--speed-dial-space-large: clamp(30px, 5vh, 40px);
 		--speed-dial-space-xlarge: clamp(52px, 9vh, 72px);
@@ -2011,6 +2010,18 @@ html[data-search-receding] .ktab-search-recede-veil {
 	height: 56px;
 	overflow: hidden;
 }
+/* The bar is the promise of typing, so it answers with the text cursor before
+   it is an input: the field and everything inside it read as text, while the
+   buttons in the row keep the product's standing arrow (they are real
+   buttons, so the global `*` rule already owns them). */
+.ktab-search-field,
+.ktab-search-field * {
+	cursor: text;
+}
+.ktab-search-field button:not(.ktab-search-launcher-hit),
+.ktab-search-field button:not(.ktab-search-launcher-hit) * {
+	cursor: default;
+}
 /* BorderBeam wrapper. The package clips every light layer with a circular
    `inset(… round R)` and paints its ring layers with the radius it reads from
    this element's first child; kTab's field is a squircle, so the instance
@@ -2064,11 +2075,21 @@ html[data-search-receding] .ktab-search-recede-veil {
 	padding-inline: 20px 14px;
 	font-size: 16px;
 }
-.ktab-search-launcher {
+/* The resting bar's hit area. Its own element so the send action can live
+   beside it in the same row: the whole bar is still one button to the pointer
+   and the keyboard, and nothing nests a button inside a button. */
+.ktab-search-launcher-hit {
+	display: flex;
+	height: 100%;
+	min-width: 0;
+	flex: 1;
+	align-items: center;
+	gap: 13px;
 	cursor: text;
 	outline: none;
+	text-align: left;
 }
-.ktab-search-launcher:focus-visible {
+.ktab-search-launcher-hit:focus-visible {
 	box-shadow: inset 0 0 0 2px var(--ktab-accent);
 	border-radius: inherit;
 }
@@ -2112,13 +2133,6 @@ html[data-search-receding] .ktab-search-recede-veil {
 	outline: 2px solid var(--ktab-accent);
 	outline-offset: 2px;
 }
-.ktab-search-overlay kbd,
-.ktab-search-launcher kbd {
-	font: inherit;
-	font-size: 11px;
-	white-space: nowrap;
-	opacity: 0.65;
-}
 .ktab-search-dismiss {
 	display: flex;
 	min-width: 30px;
@@ -2150,10 +2164,17 @@ html[data-search-receding] .ktab-search-recede-veil {
 .ktab-search-send:focus-visible {
 	background: rgb(var(--ktab-accent-rgb) / 0.24);
 }
-.ktab-search-send:disabled {
+/* Idle = nothing to send. The accent face is the reward for typing, so the
+   resting bar (and an empty expanded row) keep the muted face instead. */
+.ktab-search-send:disabled,
+.ktab-search-send[data-idle="true"] {
 	color: inherit;
 	background: color-mix(in srgb, currentColor 8%, transparent);
 	opacity: 0.4;
+}
+.ktab-search-send[data-idle="true"]:hover,
+.ktab-search-send[data-idle="true"]:focus-visible {
+	background: color-mix(in srgb, currentColor 14%, transparent);
 }
 .ktab-search-results-panel {
 	display: flex;
@@ -2164,12 +2185,19 @@ html[data-search-receding] .ktab-search-recede-veil {
 	align-items: stretch;
 	overflow: hidden;
 }
-/* The panel's reveal is a motion spring (see the reveal wrapper in
-   UnifiedSearch): opacity + transform only, with a little overshoot. The
-   old CSS ease could not spring, so it read as a plain fade; motion owns
-   the whole reveal now, so no CSS transition may fight it here. */
+/* The panel's reveal is a motion mask (see the reveal wrapper in
+   UnifiedSearch): the sheet is uncovered top-to-bottom on the way in and
+   folded bottom-to-top into the field on the way out, with transform and
+   clip-path only. No CSS transition may fight it here. */
 .ktab-search-overlay[data-search-state="closing"] {
 	pointer-events: none;
+}
+/* The other half of the fold: the field shrinks back to the launcher's
+   width on the same clock it grew from (the @starting-style seed above),
+   so the whole search retracts into the bar it came out of instead of
+   vanishing at full width. */
+.ktab-search-overlay[data-search-state="closing"] .ktab-search-beam {
+	width: var(--search-seed-width, 100%);
 }
 .ktab-search-overlay[data-search-floating="true"] .ktab-search-field {
 	transition: opacity var(--search-motion-duration) var(--ease-out);
