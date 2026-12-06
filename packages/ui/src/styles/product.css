@@ -282,8 +282,13 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		--card-footer-h: 30px;
 		/* Speed Dial composition rhythm. These tokens keep the ambient hero,
 		   navigation toolbar and grid in one spacing system. */
-		--speed-dial-content-gutter: 24px;
-		--speed-dial-toolbar-gutter: 20px;
+		/* ONE lateral gutter for the whole Home: toolbar controls, grid columns,
+		   clock, quick links, widgets and the wallpaper credit all read this.
+		   The two older names stay as aliases so nothing has to remember which
+		   lane it belongs to — a surface that pads by anything else is a bug. */
+		--speed-dial-lateral-gutter: 20px;
+		--speed-dial-content-gutter: var(--speed-dial-lateral-gutter);
+		--speed-dial-toolbar-gutter: var(--speed-dial-lateral-gutter);
 		--speed-dial-toolbar-compact-gap: 8px;
 		--speed-dial-widget-max-width: 1280px;
 		--speed-dial-widget-gap: 16px;
@@ -1494,7 +1499,7 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 @media (max-width: 900px) {
 	:root {
 		--grid-gap: 16px;
-		--speed-dial-content-gutter: 20px;
+		--speed-dial-lateral-gutter: 16px;
 		--speed-dial-space-medium: clamp(24px, 3.5vh, 32px);
 		--speed-dial-space-large: clamp(36px, 5vh, 48px);
 		--speed-dial-space-xlarge: clamp(64px, 10vh, 88px);
@@ -1506,7 +1511,7 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		--grid-gap: 12px;
 		--tile-w: 132px;
 		--tile-h: 148px;
-		--speed-dial-content-gutter: 16px;
+		--speed-dial-lateral-gutter: 12px;
 		--speed-dial-space-medium: clamp(20px, 4vh, 28px);
 		--speed-dial-space-large: clamp(30px, 5vh, 40px);
 		--speed-dial-space-xlarge: clamp(52px, 9vh, 72px);

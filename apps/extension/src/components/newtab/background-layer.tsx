@@ -1,10 +1,10 @@
+import { glassForeground } from "@ktab/ui/product/glass";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	cleanSurfaceCss,
 	DEFAULT_BACKGROUND,
 	GRADIENTS,
 } from "../../lib/constants";
-import { glassForeground } from "@ktab/ui/product/glass";
 import { cn, cssUrl } from "../../lib/utils";
 import {
 	decodeWallpaper,
@@ -329,7 +329,7 @@ export function BackgroundLayer({
 					aria-label="Photo credits"
 					className={cn(
 						contained ? "absolute" : "fixed",
-						"bottom-3 left-4 z-10 max-w-[calc(100%-2rem)] px-3 py-1.5 text-xs leading-relaxed",
+						"bottom-3 left-[var(--speed-dial-lateral-gutter)] z-10 max-w-[calc(100%-2*var(--speed-dial-lateral-gutter))] px-3 py-1.5 text-xs leading-relaxed",
 					)}
 				>
 					<span

@@ -1067,7 +1067,7 @@ export function DialGrid({
 
 	return (
 		<section
-			className="dial-grid-wrap mx-auto w-full px-[var(--speed-dial-toolbar-gutter)]"
+			className="dial-grid-wrap mx-auto w-full px-[var(--speed-dial-lateral-gutter)]"
 			data-layout={dialLayout}
 			data-selection-active={selectedIds.length > 0 ? "true" : undefined}
 			data-drag-active={dnd.drag ? "true" : undefined}
