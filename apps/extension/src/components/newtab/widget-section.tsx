@@ -543,7 +543,7 @@ export function WidgetSection({
 						<button
 							type="button"
 							className={cn(
-								"w-full gap-2.5 text-left",
+								"flex w-full items-center gap-2.5 text-left",
 								glassDropdownItem(isLiquid, resolvedDark),
 							)}
 							onClick={() => {
@@ -557,7 +557,7 @@ export function WidgetSection({
 						<button
 							type="button"
 							className={cn(
-								"w-full gap-2.5 text-left text-destructive",
+								"flex w-full items-center gap-2.5 text-left text-destructive",
 								glassDropdownItem(isLiquid, resolvedDark),
 							)}
 							onClick={() => {
