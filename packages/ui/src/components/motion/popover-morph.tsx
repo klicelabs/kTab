@@ -207,7 +207,16 @@ function clipHidden(side: Side, align: Align, radius: number) {
 	const left = align === "end" ? "92%" : "0%";
 	return `inset(${top} ${right} ${bottom} ${left} round ${radius}px)`;
 }
-const clipShown = (radius: number) => `inset(0% 0% 0% 0% round ${radius}px)`;
+// At rest the clip must NOT round the corners: a `round` radius on the
+// clip-path is always a circular arc and never honors `corner-shape:
+// squircle`, so a persistent rounded clip kept cutting the panel's squircle
+// corners (and cut past the calibrated fallback radius in engines without
+// corner-shape support) — morph popovers read rounder than every other menu
+// and stopped tracking the Corner-rounding setting. `round 0px` keeps the
+// shape function compatible with the hidden clip so the reveal still
+// interpolates, while the resting geometry belongs to the panel's own
+// border-radius classes.
+const clipShown = () => "inset(0% 0% 0% 0% round 0px)";
 
 // Preserve the original spring character on the wrapper, but tween the complex
 // clip-path so it cannot snap when the spring resolves its final distance.
@@ -274,22 +283,28 @@ export function MorphPopoverContent({
 
 	// Both directions travel between the exact same hidden/show states. Exit
 	// targets "hidden" directly instead of introducing separate choreography.
-	const wrap = reduce
-		? undefined
-		: {
-				hidden: { opacity: 0, scale: 0.96, transition: SPRING_PANEL },
-				show: { opacity: 1, scale: 1, transition: SPRING_PANEL },
-			};
-	const clip = reduce
+	//
+	// Opacity and scale live on the PANEL element itself, never on the fixed
+	// wrapper: an ancestor with opacity < 1 forms a backdrop root, which would
+	// blind the panel's backdrop-filter for the whole spring — the glass only
+	// picked up its blur once SPRING_PANEL finally settled (~1s). An element's
+	// OWN opacity never isolates its own backdrop, so fading the panel keeps
+	// the blur live through the entire morph (same contract as the beui
+	// context menu, which fades its glass element directly).
+	const panel = reduce
 		? undefined
 		: {
 				hidden: {
+					opacity: 0,
+					scale: 0.96,
 					clipPath: clipHidden(side, align, resolvedRadius),
-					transition: MORPH_CLIP_TRANSITION,
+					transition: { ...SPRING_PANEL, clipPath: MORPH_CLIP_TRANSITION },
 				},
 				show: {
-					clipPath: clipShown(resolvedRadius),
-					transition: MORPH_CLIP_TRANSITION,
+					opacity: 1,
+					scale: 1,
+					clipPath: clipShown(),
+					transition: { ...SPRING_PANEL, clipPath: MORPH_CLIP_TRANSITION },
 				},
 			};
 
@@ -301,16 +316,11 @@ export function MorphPopoverContent({
 			{ctx.open ? (
 				<motion.div
 					data-morph-popover-portal=""
-					variants={wrap}
-					initial={reduce ? { opacity: 0 } : "hidden"}
-					animate={reduce ? { opacity: 1 } : "show"}
-					exit={reduce ? { opacity: 0 } : "hidden"}
-					transition={reduce ? { duration: 0.12 } : undefined}
+					initial={false}
 					style={{
 						left,
 						top,
 						visibility: layout ? "visible" : "hidden",
-						transformOrigin: originFor(side, align),
 					}}
 					className="fixed z-[var(--speed-dial-layer-popover,70)]"
 				>
@@ -319,8 +329,25 @@ export function MorphPopoverContent({
 						id={ctx.contentId}
 						role="dialog"
 						aria-labelledby={ctx.triggerId}
-						variants={clip}
-						style={{ borderRadius: resolvedRadius }}
+						variants={panel}
+						initial={reduce ? { opacity: 0 } : "hidden"}
+						animate={reduce ? { opacity: 1 } : "show"}
+						exit={reduce ? { opacity: 0 } : "hidden"}
+						transition={reduce ? { duration: 0.12 } : undefined}
+						// The panel's resting radius belongs to its own shape classes
+						// (glassShape follows the Corner-rounding setting live, squircle
+						// included). An inline radius here would outrank them and freeze
+						// the menu at one roundness. Only an explicitly passed `radius`
+						// prop may inline a value. The morph clip still needs a number,
+						// so it keeps reading the token separately.
+						style={
+							radius !== undefined
+								? {
+										borderRadius: radius,
+										transformOrigin: originFor(side, align),
+									}
+								: { transformOrigin: originFor(side, align) }
+						}
 						className={cn(
 							"overflow-hidden border border-border bg-background",
 							className,

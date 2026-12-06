@@ -65,8 +65,16 @@ test("widget shelf follows the saved order and wraps enabled items", () => {
 		section?.querySelector('[aria-label^="Move Music widget"]'),
 	).not.toBeNull();
 	expect(section?.querySelector('[aria-label^="Reorder Music"]')).toBeNull();
-	// Two widget context-menu triggers plus the shelf's ⋯ options button.
-	expect(section?.querySelectorAll('[aria-haspopup="menu"]')).toHaveLength(3);
+	// Two widget context-menu triggers; the options control is a dialog trigger
+	// that lives inside the last widget's slot.
+	expect(section?.querySelectorAll('[aria-haspopup="menu"]')).toHaveLength(2);
+	const lastSlot = section?.querySelector('[data-widget-slot-id="music"]');
+	expect(lastSlot?.querySelector('button[aria-label="Widget options"]')).not.toBeNull();
+	expect(
+		lastSlot
+			?.querySelector('button[aria-label="Widget options"]')
+			?.getAttribute("aria-haspopup"),
+	).toBe("dialog");
 	expect(
 		section
 			?.querySelector('[data-widget-slot-id="music"]')
@@ -93,13 +101,18 @@ test("the shelf hugs its widgets and the options button rides the last one", () 
 		new URL("../src/components/newtab/widget-section.tsx", import.meta.url),
 		"utf8",
 	);
-	expect(source).toContain("speed-dial-widget-options absolute top-1");
-	expect(source).toContain("right-[calc(var(--speed-dial-content-gutter)+4px)]");
-	// Round hover, like every other icon control, plus a resting chip: the
-	// control sits on widget artwork, where a bare glyph vanished.
+	// The control is anchored inside the last widget's slot and floats fully
+	// above its top-right corner, so it tracks the last widget whatever the
+	// wrapped row widths are.
+	expect(source).toContain("speed-dial-widget-options");
+	expect(source).toContain("-translate-y-[calc(100%+0.5rem)]");
+	// Round hover shape, like every other icon control — but always visible as
+	// a bare glyph: no resting chip behind the dots.
 	expect(source).toMatch(/speed-dial-widget-options[^"]*rounded-full/);
-	expect(source).toContain("bg-black/35 hover:bg-black/50");
-	expect(source).toContain('"bg-foreground/[0.08]');
+	expect(source).not.toContain("bg-black/35");
+	// The menu is the beui morph popover, not the plain Base UI dropdown.
+	expect(source).toContain("MorphPopover");
+	expect(source).not.toContain("DropdownMenu");
 });
 
 test("widget shelf is absent until it has visible content", () => {

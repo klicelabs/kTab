@@ -1597,14 +1597,26 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	background: rgb(0 0 0 / 0.42);
 }
 
-/* The window itself: one constant-size surface that scales and fades from the
-   center. A fixed footprint keeps every pane's measurement stable. */
+/* The window itself: one constant-size surface that scales from the center.
+   A fixed footprint keeps every pane's measurement stable.
+
+   Open enters WITHOUT an opacity fade: while the window's opacity is below 1
+   it forms a backdrop root, which blinds the glass sidebar column's
+   backdrop-filter until the transition lands — the blur only "arrived" after
+   the fade. So opacity flips instantly on open (rise + scale carry the
+   entrance, alongside the dimming backdrop), and the fade-out stays on the
+   close path, where a blinded glass no longer matters. Transitions are read
+   from the DESTINATION state, so the closed rule owns the fade and the open
+   rule snaps opacity/visibility. `visibility` hides the closed window (a
+   plain opacity:0 used to) and is discretely delayed on close so the fade
+   stays visible. */
 [data-settings-sidebar-slot] > [data-slot="sidebar"] {
 	width: min(900px, 100%);
 	height: min(640px, 100%);
 	max-height: 100%;
 	overflow: hidden;
 	opacity: 0;
+	visibility: hidden;
 	transform: translate3d(0, 12px, 0) scale(0.98);
 	transform-origin: 50% 50%;
 	box-shadow:
@@ -1613,12 +1625,18 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		0 2px 8px rgb(0 0 0 / 0.16);
 	transition:
 		opacity var(--workspace-motion-duration) var(--workspace-motion-ease),
+		visibility 0s var(--workspace-motion-duration),
 		transform var(--workspace-motion-duration) var(--workspace-motion-ease);
 }
 [data-settings-sidebar-slot][data-settings-open="true"]
 	> [data-slot="sidebar"] {
 	opacity: 1;
+	visibility: visible;
 	transform: translate3d(0, 0, 0) scale(1);
+	transition:
+		opacity 0s,
+		visibility 0s,
+		transform var(--workspace-motion-duration) var(--workspace-motion-ease);
 }
 
 .dark [data-settings-sidebar-slot] > [data-slot="sidebar"] {
@@ -1629,11 +1647,11 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 }
 
 /* An open before idle preparation mounts the panel cold. Give its first frame
-   the same off-position as the existing open transition. */
+   the same off-position as the existing open transition. Opacity stays out:
+   the open path must never fade the window over its own glass. */
 @starting-style {
 	[data-settings-sidebar-slot][data-settings-open="true"]
 		> [data-slot="sidebar"] {
-		opacity: 0;
 		transform: translate3d(0, 12px, 0) scale(0.98);
 	}
 }

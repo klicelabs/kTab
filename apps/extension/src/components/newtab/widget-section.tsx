@@ -11,13 +11,15 @@ import {
 	ContextMenuTrigger,
 } from "@ktab/ui/components/motion/context-menu";
 import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuTrigger,
-} from "@ktab/ui/components/dropdown-menu";
+	MorphPopover,
+	MorphPopoverContent,
+} from "@ktab/ui/components/motion/popover-morph";
 import { Icon } from "@ktab/ui/icons/icon";
-import { ktabShape } from "@ktab/ui/lib/shapes";
+import {
+	glassDropdownItem,
+	glassMenu,
+	wallpaperText,
+} from "@ktab/ui/product/glass";
 import { motion, useReducedMotion } from "motion/react";
 import {
 	type KeyboardEvent,
@@ -27,18 +29,12 @@ import {
 	useRef,
 	useState,
 } from "react";
-import {
-	glassDropdownItem,
-	glassForeground,
-	glassMenu,
-} from "@ktab/ui/product/glass";
 import { cn } from "../../lib/utils";
 import { requestWidgetAction } from "../../lib/widget-actions";
 import { moveWidget } from "../../lib/widget-order";
 import { disableAllWidgets } from "../../lib/widget-settings";
-import { useWidgetDragStore } from "../../stores/widget-drag-store";
 import { useSetupStore } from "../../stores/setup-store";
-import type { SettingsPaneId } from "./settings/settings-types";
+import { useWidgetDragStore } from "../../stores/widget-drag-store";
 import type {
 	DashboardWidgetId,
 	GitHubHeatmapPalette,
@@ -48,6 +44,7 @@ import type {
 	WidgetSizePreference,
 } from "../../types";
 import { useAppearance } from "./appearance-provider";
+import type { SettingsPaneId } from "./settings/settings-types";
 
 interface WidgetSectionItem {
 	id: DashboardWidgetId;
@@ -142,6 +139,7 @@ export function WidgetSection({
 		null,
 	);
 	const [announcement, setAnnouncement] = useState("");
+	const [manageOpen, setManageOpen] = useState(false);
 	const pointerDragRef = useRef<WidgetPointerDrag | null>(null);
 	const menuItemClass = cn(
 		"gap-2.5",
@@ -508,63 +506,79 @@ export function WidgetSection({
 		}
 	}
 
+	/**
+	 * The zone's options control: a bare ellipsis glyph that floats fully above
+	 * the last widget's top-right corner, outside the card, so it tracks the
+	 * last widget through reorder, wrapping and size changes instead of
+	 * anchoring to the section edge. Always visible as just the glyph; the
+	 * circular chip is the hover/focus shape only (true-circle exception).
+	 * The menu is the beui morph popover — same clip/spring choreography as the
+	 * toolbar overflow menu.
+	 */
+	function renderManageControl() {
+		return (
+			<div className="absolute top-0 right-0 z-20 -translate-y-[calc(100%+0.5rem)]">
+				<MorphPopover open={manageOpen} onOpenChange={setManageOpen}>
+					<button
+						type="button"
+						aria-label="Widget options"
+						title="Widget options"
+						aria-haspopup="dialog"
+						aria-expanded={manageOpen}
+						onClick={() => setManageOpen((open) => !open)}
+						className={cn(
+							"speed-dial-widget-options flex size-8 items-center justify-center rounded-full text-[15px] outline-none transition-colors duration-150 ease-out focus-visible:ring-2 focus-visible:ring-[var(--ktab-accent)] motion-reduce:transition-none",
+							wallpaperText("primary"),
+							"hover:bg-[color-mix(in_srgb,var(--foreground-on-wallpaper)_14%,transparent)]",
+						)}
+					>
+						<Icon name="ellipsis" size={16} aria-hidden="true" />
+					</button>
+					<MorphPopoverContent
+						side="bottom"
+						align="end"
+						sideOffset={8}
+						className={cn(glassMenu(isLiquid, resolvedDark), "squircle")}
+					>
+						<button
+							type="button"
+							className={cn(
+								"flex w-full items-center gap-2.5 text-left",
+								glassDropdownItem(isLiquid, resolvedDark),
+							)}
+							onClick={() => {
+								setManageOpen(false);
+								onOpenSettings?.("widgets");
+							}}
+						>
+							<Icon name="layout" size={14} aria-hidden="true" />
+							Widget settings
+						</button>
+						<button
+							type="button"
+							className={cn(
+								"flex w-full items-center gap-2.5 text-left text-destructive",
+								glassDropdownItem(isLiquid, resolvedDark),
+							)}
+							onClick={() => {
+								setManageOpen(false);
+								hideAllWidgets();
+							}}
+						>
+							<Icon name="x" size={14} aria-hidden="true" />
+							Hide all widgets
+						</button>
+					</MorphPopoverContent>
+				</MorphPopover>
+			</div>
+		);
+	}
+
 	return (
 		<section
 			aria-label="Widgets"
 			className="speed-dial-widget-section relative flex flex-wrap items-center justify-center gap-3.5"
 		>
-			<DropdownMenu>
-				<DropdownMenuTrigger
-					render={
-						<button
-							type="button"
-							aria-label="Widget options"
-							title="Widget options"
-							className={cn(
-								// The shelf hugs its widgets, so `right-gutter` puts this control on
-								// the last widget's own top-right corner instead of stranded at the
-								// viewport edge. It now sits ON widget content (album art, a chart),
-								// so it needs a resting chip to stay findable — a bare muted glyph
-								// disappeared into the artwork. Round, like every other icon
-								// control, and above the cards.
-								"speed-dial-widget-options absolute top-1 right-[calc(var(--speed-dial-content-gutter)+4px)] z-20 flex size-8 items-center justify-center rounded-full text-[15px] outline-none backdrop-blur-sm transition-colors duration-150 ease-out focus-visible:ring-2 focus-visible:ring-[var(--ktab-accent)] motion-reduce:transition-none",
-								isLiquid
-									? cn("bg-black/35 hover:bg-black/50", glassForeground())
-									: "bg-foreground/[0.08] text-muted-foreground hover:bg-foreground/[0.16]",
-							)}
-						>
-							<Icon name="ellipsis" size={16} aria-hidden="true" />
-						</button>
-					}
-				/>
-				<DropdownMenuContent
-					align="end"
-					aria-label="Widget options"
-					className={cn(glassMenu(isLiquid, resolvedDark), "squircle")}
-				>
-					<DropdownMenuItem
-						className={cn(
-							"gap-2.5",
-							glassDropdownItem(isLiquid, resolvedDark, { pillOwned: true }),
-						)}
-						onClick={() => onOpenSettings?.("widgets")}
-					>
-						<Icon name="layout" size={14} aria-hidden="true" />
-						Widget settings
-					</DropdownMenuItem>
-					<DropdownMenuItem
-						variant="destructive"
-						className={cn(
-							"gap-2.5 text-destructive",
-							glassDropdownItem(isLiquid, resolvedDark, { pillOwned: true }),
-						)}
-						onClick={hideAllWidgets}
-					>
-						<Icon name="x" size={14} aria-hidden="true" />
-						Hide all widgets
-					</DropdownMenuItem>
-				</DropdownMenuContent>
-			</DropdownMenu>
 			{orderedItems.map((item) => {
 				const appearance = currentAppearance(item.id);
 				const size = currentSize(item.id);
@@ -612,6 +626,10 @@ export function WidgetSection({
 								>
 									{item.content}
 								</div>
+								{item.id ===
+								orderedItems[orderedItems.length - 1]?.id
+									? renderManageControl()
+								: null}
 							</motion.div>
 						</ContextMenuTrigger>
 						<ContextMenuContent
