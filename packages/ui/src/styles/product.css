@@ -1309,25 +1309,16 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 
 /* Card-layout cells (cards + folders + placeholder) derive height from the
    fixed track width and the DialGrid-provided card height ratio. */
-/* Landscape widens the cell through --card-cell-w (set by DialGrid for the
-   horizontal aspect only), so tracks, cells and heights all follow the same
-   widened tile; square/portrait fall back to the stylesheet --tile-w. */
 .dial-grid[data-layout="card"] .dial-cell {
-	width: var(--card-cell-w, var(--tile-w));
-	height: calc(
-		var(--card-cell-w, var(--tile-w)) * var(--card-height-ratio, 1.12)
-	);
-	min-width: var(--card-cell-w, var(--tile-w));
-	min-height: calc(
-		var(--card-cell-w, var(--tile-w)) * var(--card-height-ratio, 1.12)
-	);
+	width: var(--tile-w);
+	height: calc(var(--tile-w) * var(--card-height-ratio, 1.12));
+	min-width: var(--tile-w);
+	min-height: calc(var(--tile-w) * var(--card-height-ratio, 1.12));
 	/* P4 (see icon-layout note): skip offscreen layout/paint; intrinsic
    size keeps scrollbar geometry stable before first paint. */
 	content-visibility: auto;
-	contain-intrinsic-size: var(--card-cell-w, var(--tile-w))
-		calc(
-			var(--card-cell-w, var(--tile-w)) * var(--card-height-ratio, 1.12)
-		);
+	contain-intrinsic-size: var(--tile-w)
+		calc(var(--tile-w) * var(--card-height-ratio, 1.12));
 }
 
 /* ── Home hover: one shared container, switcher glide, zero zoom ───────

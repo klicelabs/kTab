@@ -79,28 +79,15 @@ export const TILE_SIZE_DIMENSIONS: Record<
  * Card height as a multiple of the tile width, per aspect choice.
  *
  * Vivaldi's Speed Dial cards are TALLER than wide — the thumbnail is
- * landscape and the footer sits beneath it. Portrait needs a clear step away
- * from square (1.12 read as "almost the same card"), so it sits at 1.25; the
- * ratio is applied to the tile WIDTH and is identical across the Small /
- * Medium / Large size variants, so the proportions never change when the grid
- * size is toggled.
+ * landscape and the footer sits beneath it. Only the SHAPE lives here: the
+ * Tile size setting owns the width, so the proportions never change when the
+ * grid size is toggled. Portrait needs a clear step away from square (1.12
+ * read as "almost the same card"), so it sits at 1.25.
  */
 export const CARD_ASPECT_RATIO: Record<string, number> = {
 	horizontal: 0.72,
 	square: 1,
 	vertical: 1.25,
-};
-
-/**
- * Landscape pays for its wider look in WIDTH, not height: the cell widens by
- * this factor so the card's height stays the one users already know
- * (176 × 1.14 × 0.72 ≈ 144 — the pre-0.72 landscape height, now clearly
- * landscape instead of square-ish).
- */
-export const CARD_WIDTH_FACTOR: Record<string, number> = {
-	horizontal: 1.14,
-	square: 1,
-	vertical: 1,
 };
 
 /** Uniform footer height (favicon + site name + breathing room). */
