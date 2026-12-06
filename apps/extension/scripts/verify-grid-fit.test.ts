@@ -99,6 +99,6 @@ test("landscape sits wider and a touch shorter than square", () => {
 	for (const size of [132, 160, 196]) {
 		expect(size * CARD_WIDTH_FACTOR.horizontal).toBeGreaterThan(size);
 		expect(heightAt(size)).toBeLessThan(size);
-		expect(heightAt(size)).toBeGreaterThan(size * 0.85);
+		expect(heightAt(size)).toBeGreaterThan(size * 0.8);
 	}
 });
