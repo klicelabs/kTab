@@ -2,6 +2,28 @@
 
 kTab is a local-only MV3 browser dashboard (newtab replacement), pre-launch for Chrome Web Store and Firefox AMO. `apps/extension` is the product: React 19.2.4, TypeScript 5.9.3, WXT 0.20.27, Zustand 5, Tailwind 4.3.2, Base UI 1.6 and motion 13.2. Bun 1.3.13 drives the workspace through Turborepo 2.10.2; Biome 2.5 is the root linter. Manifests and `wxt.config.ts` are the version source of truth — read them instead of trusting this summary.
 
+## First move
+
+A message that is not a work request — a greeting, a question about the product, an
+opinion, a thank-you — needs **no repository reading**. Answer it from the context
+you already have.
+
+Touch tools only when the answer lives in the repository, and only the part that
+holds it:
+
+- **Before editing** — check `git status`, the current branch and worktrees
+  (Workflow §1). That check belongs to the edit, not to the start of the session.
+- **A question about specific code, config, version or history** — read those
+  files, or that commit. One targeted `grep`/`read` beats exploring the tree.
+- **Never a survey as a warm-up**: no `ls` of the repo, no `git log`/`git status`
+  "to get oriented", no reading of files the task never mentions.
+- **Never twice for the same fact.** If a value, path or flag was already read in
+  this session, it is still that value until something says otherwise.
+
+Cost is the reason, not politeness: an unrequested survey burns the user's
+allowance and adds noise to every answer. A short reply that changes nothing is a
+correct reply.
+
 ## Setup and map
 
 - From the root: `bun install --frozen-lockfile` (Bun version pinned in `package.json`).
