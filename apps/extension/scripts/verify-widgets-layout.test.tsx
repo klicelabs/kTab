@@ -91,7 +91,7 @@ test("the shelf hugs its widgets and the options button rides the last one", () 
 	const tokens = readFileSync(
 		new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
 		"utf8",
-	);
+	).replace(/\r\n/g, "\n");
 	// A full-width shelf stranded the ⋯ control at the viewport edge; hugging
 	// the widgets puts it on the last widget's own corner.
 	expect(tokens).toMatch(
@@ -100,7 +100,7 @@ test("the shelf hugs its widgets and the options button rides the last one", () 
 	const source = readFileSync(
 		new URL("../src/components/newtab/widget-section.tsx", import.meta.url),
 		"utf8",
-	);
+	).replace(/\r\n/g, "\n");
 	// The control is anchored inside the last widget's slot and floats fully
 	// above its top-right corner, so it tracks the last widget whatever the
 	// wrapped row widths are.

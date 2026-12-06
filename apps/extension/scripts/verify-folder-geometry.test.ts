@@ -11,23 +11,23 @@ import { readFileSync } from "node:fs";
 const productCss = readFileSync(
 	new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
 	"utf8",
-);
+).replace(/\r\n/g, "\n");
 const folderTileSource = readFileSync(
 	new URL("../../../packages/ui/src/product/folder-tile.tsx", import.meta.url),
 	"utf8",
-);
+).replace(/\r\n/g, "\n");
 const cardTileSource = readFileSync(
 	new URL("../../../packages/ui/src/product/card-tile.tsx", import.meta.url),
 	"utf8",
-);
+).replace(/\r\n/g, "\n");
 const iconAppTileSource = readFileSync(
 	new URL("../src/components/newtab/icon-app-tile.tsx", import.meta.url),
 	"utf8",
-);
+).replace(/\r\n/g, "\n");
 const iconModeTileSource = readFileSync(
 	new URL("../src/components/newtab/icon-mode-tile.tsx", import.meta.url),
 	"utf8",
-);
+).replace(/\r\n/g, "\n");
 
 function cssBlock(selector: string): string {
 	const start = productCss.indexOf(`${selector} {`);
@@ -58,9 +58,9 @@ test("folder and bookmark icon cells share one outer layout rule", () => {
 	// One merged rule: identical gap and padding, so folder and app labels
 	// sit at exactly the same height in icon mode.
 	expect(productCss).toContain(
-		".icon-bookmark-layout,\r\n.icon-folder-layout {",
+		".icon-bookmark-layout,\n.icon-folder-layout {",
 	);
-	const merged = cssBlock(".icon-bookmark-layout,\r\n.icon-folder-layout");
+	const merged = cssBlock(".icon-bookmark-layout,\n.icon-folder-layout");
 	expect(merged).toContain("padding: 6px 2px;");
 	expect(merged).toContain("gap: var(--icon-label-gap);");
 	// No diverging per-layout padding rule remains: the folder selector opens

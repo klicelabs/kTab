@@ -13,25 +13,25 @@ import { SEARCH_WIDTH_EXPANDED, SEARCH_WIDTH_MIN } from "../src/lib/constants";
 const tokens = readFileSync(
 	new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
 	"utf8",
-);
+).replace(/\r\n/g, "\n");
 const unifiedSearch = readFileSync(
 	new URL(
 		"../src/components/newtab/search/unified-search.tsx",
 		import.meta.url,
 	),
 	"utf8",
-);
+).replace(/\r\n/g, "\n");
 const presenceSource = readFileSync(
 	new URL(
 		"../src/components/newtab/search/use-search-presence.ts",
 		import.meta.url,
 	),
 	"utf8",
-);
+).replace(/\r\n/g, "\n");
 const packageJson = readFileSync(
 	new URL("../package.json", import.meta.url),
 	"utf8",
-);
+).replace(/\r\n/g, "\n");
 
 function block(marker: string): string {
 	const start = tokens.indexOf(marker);
@@ -105,7 +105,7 @@ test("the frame wrapper owns the wallpaper and every child layer", () => {
 			import.meta.url,
 		),
 		"utf8",
-	);
+	).replace(/\r\n/g, "\n");
 	const markup = renderToStaticMarkup(
 		createElement(SettingsMotionFrame, {
 			"data-speed-dial-frame": "true",

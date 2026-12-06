@@ -18,11 +18,11 @@ const { SharedLayoutBg } = await import(
 const productCss = readFileSync(
 	new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
 	"utf8",
-);
+).replace(/\r\n/g, "\n");
 const searchSource = readFileSync(
 	new URL("../src/components/newtab/search/unified-search.tsx", import.meta.url),
 	"utf8",
-);
+).replace(/\r\n/g, "\n");
 
 function render(activeKey: string | null) {
 	return parseHTML(

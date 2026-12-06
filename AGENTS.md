@@ -58,6 +58,16 @@ From the root: `bun run check` (read-only Biome) and `bun run check:write` (appl
 5. Present the branch, commits, behavior change, checks and limitations, then wait for João's explicit approval. Passing checks or an approved plan is not merge approval; material new changes need renewed review.
 6. A task is done when its approved branch is merged into `main`, verified and deleted — or deliberately parked as a tag. Finish that in the same session instead of leaving reviewed work in a branch. Pushes, releases and store submissions follow João's authorization.
 
+## Branching and integration
+
+`main` is the only long-lived branch and is always shippable: it is the commit the store archives come from. There is no `dev` integration branch — a branch every task merges into becomes a dump, and a dump cannot be tagged, reviewed or reverted as one unit.
+
+- **Every task is a PR into `main`.** Branch from a fresh `main`, push, `gh pr create --base main`, wait for the `extension-checks` job (compile, product tests, Chrome build) to pass, then `gh pr merge --squash --delete-branch`. Local `git merge` into `main` is the exception, not the route; use it only when `gh` is unavailable and say so in the report.
+- **Squash, one commit per task.** The PR title follows Conventional Commits and becomes the commit on `main`; the branch carries the work-in-progress history.
+- **Solo PRs are still PRs.** There is no reviewer, but the pull request is what binds a CI run, the written "why", and a revertable unit together. Approval still comes from João before the merge, exactly as above.
+- **`main` is protected on GitHub:** require a pull request and a passing `extension-checks` check before merging. Direct pushes to `main` are a defect, not a shortcut.
+- **Hotfixes start from `main`,** never from an older branch, and get their own tag.
+
 ## Release
 
 Routine tasks update Chrome builds only. Keep the current version; create no ZIP, tag, version bump or store submission until João explicitly authorizes a release. Firefox builds are requested when needed for cross-browser validation or release.
