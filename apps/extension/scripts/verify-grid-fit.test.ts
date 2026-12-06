@@ -6,7 +6,11 @@
  */
 
 import { expect, test } from "bun:test";
-import { CARD_ASPECT_RATIO, DEFAULT_SETUP } from "../src/lib/constants";
+import {
+	CARD_ASPECT_RATIO,
+	CARD_WIDTH_FACTOR,
+	DEFAULT_SETUP,
+} from "../src/lib/constants";
 import {
 	fitExpandedColumnGap,
 	fitRowLeftOffset,
@@ -83,5 +87,18 @@ test("card shapes keep one silhouette: square is exactly 1:1", () => {
 	expect(CARD_ASPECT_RATIO.vertical).toBeGreaterThan(1);
 	for (const size of [132, 160, 196]) {
 		expect(size * CARD_ASPECT_RATIO.square).toBe(size);
+	}
+});
+
+test("landscape sits wider and a touch shorter than square", () => {
+	// The width factor is what makes landscape read landscape: a card exactly
+	// as wide as a square one looks small at every Tile size. Its height must
+	// land just UNDER a square's, so the two stay siblings, not two sizes.
+	const heightAt = (size: number) =>
+		size * CARD_WIDTH_FACTOR.horizontal * CARD_ASPECT_RATIO.horizontal;
+	for (const size of [132, 160, 196]) {
+		expect(size * CARD_WIDTH_FACTOR.horizontal).toBeGreaterThan(size);
+		expect(heightAt(size)).toBeLessThan(size);
+		expect(heightAt(size)).toBeGreaterThan(size * 0.85);
 	}
 });

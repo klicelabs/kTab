@@ -15,6 +15,7 @@ import { useGridDnd } from "../../hooks/use-grid-dnd";
 import { useMarqueeSelection } from "../../hooks/use-marquee-selection";
 import {
 	CARD_ASPECT_RATIO,
+	CARD_WIDTH_FACTOR,
 	GRID_GAP_PX,
 	TILE_SIZE_DIMENSIONS,
 } from "../../lib/constants";
@@ -195,11 +196,16 @@ export function DialGrid({
 	// Fit mode releases the column cap: the stage spans the full content
 	// width (the toolbar's own box) and every column that fits is used.
 	const columnCap = gridFit ? Number.POSITIVE_INFINITY : maxColumns;
+	// Landscape is the one shape wider than its tile: the cell — and therefore
+	// every column count, track and stretch — follows the widened width, while
+	// the height ratio still derives from that same number.
+	const cardWidthFactor =
+		dialLayout === "card" ? (CARD_WIDTH_FACTOR[cardAspect] ?? 1) : 1;
 	const gridMaxWidth = gridFit
 		? Number.POSITIVE_INFINITY
 		: dialLayout === "icon"
 			? computeIconGridMaxWidth(tileSize, maxColumns)
-			: computeGridMaxWidth(tileSize, maxColumns);
+			: computeGridMaxWidth(tileSize, maxColumns) * cardWidthFactor;
 	const reduceMotion = useReducedMotion() ?? false;
 	const motionContext: PageMotionContext = { ...navigation, reduceMotion };
 
@@ -255,9 +261,9 @@ export function DialGrid({
 	const cardHeightRatio =
 		CARD_ASPECT_RATIO[cardAspect] ?? CARD_ASPECT_RATIO.vertical;
 	const initialCellWidth =
-		dialLayout === "icon"
+		(dialLayout === "icon"
 			? iconGrid.cellWidth
-			: (TILE_SIZE_DIMENSIONS[tileSize]?.width ?? 160);
+			: (TILE_SIZE_DIMENSIONS[tileSize]?.width ?? 160)) * cardWidthFactor;
 	const initialColumnGap =
 		dialLayout === "icon"
 			? iconGrid.columnGap
@@ -295,7 +301,13 @@ export function DialGrid({
 	const [gridMetrics, setGridMetrics] = useState(fallbackMetrics);
 	const cellAspectStyle =
 		dialLayout === "card"
-			? { ["--card-height-ratio" as string]: String(cardHeightRatio) }
+			? {
+					["--card-height-ratio" as string]: String(cardHeightRatio),
+					// A unitless multiplier, not a px width: the stylesheet resolves it
+					// against --tile-w, so the cell keeps following the Tile size
+					// setting without waiting for a measurement.
+					["--card-width-factor" as string]: String(cardWidthFactor),
+				}
 			: {};
 
 	const [focusedRow, setFocusedRow] = useState<number | null>(null);
@@ -312,9 +324,9 @@ export function DialGrid({
 			const tileWidth =
 				dialLayout === "icon"
 					? iconGrid.cellWidth
-					: Number.parseFloat(styles.getPropertyValue("--tile-w")) ||
-						TILE_SIZE_DIMENSIONS[tileSize]?.width ||
-						160;
+					: (Number.parseFloat(styles.getPropertyValue("--tile-w")) ||
+							TILE_SIZE_DIMENSIONS[tileSize]?.width ||
+							160) * cardWidthFactor;
 			const responsiveGap =
 				dialLayout === "icon"
 					? iconGrid.columnGap
@@ -398,6 +410,7 @@ export function DialGrid({
 		iconGrid.cellWidth,
 		iconGrid.columnGap,
 		iconGrid.rowGap,
+		cardWidthFactor,
 		columnCap,
 		tileSize,
 	]);
@@ -1131,7 +1144,7 @@ export function DialGrid({
 									? undefined
 									: dialLayout === "icon"
 										? "repeat(auto-fill, var(--icon-cell-w, 104px))"
-										: "repeat(auto-fill, var(--tile-w, 148px))",
+										: "repeat(auto-fill, calc(var(--tile-w, 148px) * var(--card-width-factor, 1)))",
 							gap:
 								orderedRefs.length === 0 || virtualized
 									? undefined
