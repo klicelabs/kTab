@@ -442,28 +442,26 @@ export const UnifiedSearch = forwardRef<
 			document.removeEventListener("pointerdown", outside);
 		};
 	}, [present, close]);
-	// The fold, mirrored: the sheet slides out of the field on the way in and
-	// tucks back into it on the way out, one duration and one curve in both
-	// directions so neither side feels quicker than the other. The mask is a
-	// WAAPI clip (see FOLD_REVEALED) that is dropped the moment the panel lands —
-	// opening leaves no clip behind, and closing keeps the tucked one because the
-	// overlay is about to unmount.
+	// The fold belongs to the EXIT only. A clip-path anywhere in this chain is a
+	// backdrop root (filter-effects-2), and one installed during the entrance
+	// kept the panel's glass from picking up its backdrop until well after the
+	// fold landed — the ~1s "the list has no blur yet" stall. Opening therefore
+	// stays mask-free; closing tucks the sheet into the field, which is the only
+	// moment the blur no longer matters.
 	useLayoutEffect(() => {
 		const node = revealRef.current;
 		if (!node) return;
-		if (reduceMotion) {
+		if (open || reduceMotion) {
 			node.style.clipPath = "";
 			return;
 		}
-		const from = open ? FOLD_TUCKED : FOLD_REVEALED;
-		const to = open ? FOLD_REVEALED : FOLD_TUCKED;
-		node.style.clipPath = from;
-		const fold = node.animate([{ clipPath: from }, { clipPath: to }], {
-			duration: DURATION.control * 1000,
-			easing: EASE_OUT_CSS,
-		});
+		node.style.clipPath = FOLD_REVEALED;
+		const fold = node.animate(
+			[{ clipPath: FOLD_REVEALED }, { clipPath: FOLD_TUCKED }],
+			{ duration: DURATION.control * 1000, easing: EASE_OUT_CSS },
+		);
 		const land = () => {
-			node.style.clipPath = open ? "" : FOLD_TUCKED;
+			node.style.clipPath = FOLD_TUCKED;
 		};
 		fold.addEventListener("finish", land);
 		return () => {
@@ -900,12 +898,12 @@ export const UnifiedSearch = forwardRef<
 							)}
 						/>
 						{/* beUI morphing-search: the panel is a sheet that tucks back into the
-							field. The entrance is the glass itself settling (a 6px drop on
-							the shared panel spring); the exit adds the fold, which lives in the
-							WAAPI effect above because a resting clip-path would make this
-							wrapper a backdrop root and blind the panel's blur. The overlay
-							stays mounted for SEARCH_EXIT_MS, so the fold finishes in place
-							instead of being cut off mid-flight. */}
+							field. The entrance is the glass settling on one shared clock
+							with the exit (160ms ease-out, no mask, so the blur is live
+							from the first frame); the exit adds the fold, which lives in
+							the WAAPI effect above. The overlay stays mounted for
+							SEARCH_EXIT_MS, so the fold finishes in place instead of being
+							cut off mid-flight. */}
 						<motion.div
 							ref={revealRef}
 							className="ktab-search-results-reveal"

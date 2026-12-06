@@ -402,7 +402,16 @@ export function DialGrid({
 		const observer = new ResizeObserver(measure);
 		observer.observe(grid);
 		window.addEventListener("resize", measure);
+		// A display-style or fit toggle re-measures the same element at the same
+		// width, so no resize ever fires and the previous layout's numbers stayed
+		// cached: cards stacked on top of each other, icon cells still on the old
+		// gutter. Re-measure once the new layout has painted, then once more after
+		// the first frame settles.
+		const frame = requestAnimationFrame(measure);
+		const settle = window.setTimeout(measure, 120);
 		return () => {
+			cancelAnimationFrame(frame);
+			window.clearTimeout(settle);
 			observer.disconnect();
 			window.removeEventListener("resize", measure);
 		};
@@ -414,6 +423,7 @@ export function DialGrid({
 		iconGrid.rowGap,
 		cardWidthFactor,
 		columnCap,
+		gridFit,
 		tileSize,
 	]);
 

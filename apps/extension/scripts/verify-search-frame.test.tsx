@@ -195,13 +195,12 @@ test("the results panel settles on the shared panel spring and folds back on exi
 	expect(unifiedSearch).toContain(
 		'const FOLD_TUCKED = "inset(-58px -58px 100% -58px round 0px)"',
 	);
-	expect(unifiedSearch).toContain(
-		'node.style.clipPath = open ? "" : FOLD_TUCKED',
-	);
-	// The fold mirrors: same duration and curve in both directions.
-	expect(unifiedSearch).toContain(
-		"const from = open ? FOLD_TUCKED : FOLD_REVEALED;",
-	);
+	expect(unifiedSearch).toContain("node.style.clipPath = FOLD_TUCKED");
+	// The fold is exit-only ON PURPOSE: a clip installed during the entrance made
+	// the panel a backdrop root for a moment, and its glass only picked the blur
+	// up ~1s later. Opening stays mask-free.
+	expect(unifiedSearch).toContain("if (open || reduceMotion) {");
+	expect(unifiedSearch).not.toContain("const from = open ? FOLD_TUCKED");
 	const reveal = block(".ktab-search-results-reveal");
 	expect(reveal).not.toContain("opacity");
 	// The CSS surface itself must never scale or transition on its own.
@@ -313,7 +312,6 @@ test("the close finishes before the overlay unmounts", () => {
 
 test("reduced motion folds instantly instead of animating", () => {
 	expect(presenceSource).toContain("immediate || reduceMotion");
-	// No clip is installed at all when motion is reduced.
-	expect(unifiedSearch).toContain("if (reduceMotion) {");
-	expect(unifiedSearch).not.toContain("if (open || reduceMotion) {");
+	// No clip is installed at all when motion is reduced, and never on the way in.
+	expect(unifiedSearch).toContain("if (open || reduceMotion) {");
 });
