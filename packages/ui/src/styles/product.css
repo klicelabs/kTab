@@ -402,6 +402,16 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	padding: var(--icon-safe-padding, 24px);
 }
 
+/* Fit mode mirrors the icon safe padding exactly like the card stage: the
+   negative margin extends the stage into the wrap's gutter lanes and the
+   padding gives outlines/shadows room, so the icon grid's outer column edge
+   lands on the toolbar controls' visual edges instead of sitting inset by
+   the whole safe padding. Without this the icon layout alone missed the
+   toolbar alignment line by 28-36px. */
+.dial-grid-stage-icon[data-grid-fit="true"] {
+	margin: calc(var(--icon-safe-padding, 24px) * -1);
+}
+
 .dial-grid[data-layout="icon"] .dial-cell {
 	width: var(--icon-cell-w);
 	height: var(--icon-cell-h);

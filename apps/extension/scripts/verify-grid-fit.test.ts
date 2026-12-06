@@ -7,7 +7,11 @@
 
 import { expect, test } from "bun:test";
 import { DEFAULT_SETUP } from "../src/lib/constants";
-import { fitRowLeftOffset, fitStretchedCellWidth } from "../src/lib/grid-fit";
+import {
+	fitExpandedColumnGap,
+	fitRowLeftOffset,
+	fitStretchedCellWidth,
+} from "../src/lib/grid-fit";
 import { normalizeState } from "../src/lib/storage";
 
 const CELL = 160;
@@ -42,6 +46,21 @@ test("stretched fit columns divide the stage with no remainder", () => {
 	expect(fitStretchedCellWidth(0, 6, GAP)).toBe(0);
 	const cell = fitStretchedCellWidth(1216, 6, GAP);
 	expect(6 * cell + 5 * GAP).toBeCloseTo(1216);
+});
+
+test("expanded icon gutters distribute the spare width, never shrink", () => {
+	// The launcher rule: the icon never grows, the gutter does. 9 columns of
+	// 104px in a 1200px stage spread 264px of slack over 8 gaps.
+	expect(fitExpandedColumnGap(1200, 9, 104)).toBe((1200 - 936) / 8);
+	// The gutter only ever grows: `columns` comes from the natural fit, so
+	// the natural gap always fits and the expanded gap is >= it.
+	const natural = 22;
+	const columns = Math.floor((1216 + natural) / (104 + natural));
+	expect(fitExpandedColumnGap(1216, columns, 104)).toBeGreaterThanOrEqual(
+		natural,
+	);
+	// One column has no gap to expand.
+	expect(fitExpandedColumnGap(1216, 1, 104)).toBe(0);
 });
 
 test("gridFit ships off and survives a normalization round-trip", () => {

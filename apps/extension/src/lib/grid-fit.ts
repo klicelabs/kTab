@@ -42,3 +42,19 @@ export function fitStretchedCellWidth(
 	if (columns <= 1) return Math.max(0, width);
 	return Math.max(0, (width - (columns - 1) * columnGap) / columns);
 }
+
+/**
+ * Expanded fit-mode gutter for the icon layout. The launcher research is
+ * explicit: the icon never grows, the gutter does — so instead of stretching
+ * icon tiles, the spare stage width is distributed into the column gaps and
+ * the row still ends exactly on the stage's right edge. Always ≥ the natural
+ * gap, because `columns` is derived from the natural cell+gap fit.
+ */
+export function fitExpandedColumnGap(
+	width: number,
+	columns: number,
+	cellWidth: number,
+): number {
+	if (columns <= 1) return 0;
+	return Math.max(0, (width - columns * cellWidth) / (columns - 1));
+}
