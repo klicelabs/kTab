@@ -32,6 +32,10 @@ Object.assign(globalThis, {
 	Element: window.Element,
 	Node: window.Node,
 	Event: window.Event,
+	// The options control mounts a beui morph popover: it reads corner tokens
+	// through getComputedStyle (empty values fall back); linkedom lacks it.
+	getComputedStyle: () =>
+		({ getPropertyValue: () => "" }) as CSSStyleDeclaration,
 	ResizeObserver: class {
 		observe() {}
 		disconnect() {}

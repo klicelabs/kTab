@@ -18,6 +18,16 @@ test("widget cards reorder with pointer drag while inner buttons stay clickable"
 		HTMLElement: window.HTMLElement,
 		Node: window.Node,
 		Event: window.Event,
+		// The options control mounts a beui morph popover: it reads corner
+		// tokens through getComputedStyle (empty values fall back) and observes
+		// its trigger with ResizeObserver; linkedom has neither.
+		getComputedStyle: () =>
+			({ getPropertyValue: () => "" }) as CSSStyleDeclaration,
+		ResizeObserver: class {
+			observe() {}
+			unobserve() {}
+			disconnect() {}
+		},
 		requestAnimationFrame: raf,
 		cancelAnimationFrame: (id: number) => clearTimeout(id),
 		IS_REACT_ACT_ENVIRONMENT: true,
