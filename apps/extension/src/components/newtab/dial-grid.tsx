@@ -46,7 +46,7 @@ import { cn } from "../../lib/utils";
 import { useHistoryStore } from "../../stores/history-store";
 import { useSelectionStore } from "../../stores/selection-store";
 import { computeGridMaxWidth, useSetupStore } from "../../stores/setup-store";
-import { fitRowLeftOffset } from "../../lib/grid-fit";
+import { fitRowLeftOffset, fitStretchedCellWidth } from "../../lib/grid-fit";
 import type { Card, Folder } from "../../types";
 import { DialCard } from "./dial-card";
 import { DialHoverVeil } from "./dial-hover-veil";
@@ -855,17 +855,36 @@ export function DialGrid({
 		items: orderedItems,
 	});
 	const virtualized =
-		// Fit mode always uses the absolute cell layout: its first-row-centering
-		// math is per-cell, and CSS grid tracks cannot align rows differently.
+		// Fit mode always uses the absolute cell layout: its alignment math is
+		// per-cell, and CSS grid tracks cannot align rows differently.
 		(gridFit || orderedRefs.length >= VIRTUALIZE_AFTER) &&
 		(dialLayout === "card" || iconGrid.folderSpan === 1) &&
 		!dnd.drag &&
 		!marquee.marqueeActive;
-	const virtualCellWidth = gridMetrics.tileWidth;
+	// Fit-mode cell geometry: a grid that fits in one row keeps its natural
+	// tile size and centers; the moment a second row exists, every column
+	// stretches to divide the stage exactly (no dead lane on the right) and
+	// all rows sit flush left, pinned to the toolbar's visual edges. Icon
+	// tiles stay fixed-size — the launcher silhouette is not stretchy — so
+	// their fit rows keep the natural width and only the alignment changes.
+	const fitSingleRow = orderedRefs.length <= gridMetrics.columns;
+	const fitCellWidth =
+		gridFit && dialLayout === "card" && !fitSingleRow
+			? fitStretchedCellWidth(
+					gridMetrics.width,
+					gridMetrics.columns,
+					gridMetrics.columnGap,
+				)
+			: gridMetrics.tileWidth;
+	const virtualCellWidth = fitCellWidth;
+	// Height always derives from the ACTIVE cell width — natural or stretched —
+	// so the three card shapes (landscape 0.82, square 1, portrait 1.12) keep
+	// one identical silhouette at every viewport: the card tile fills its cell
+	// (h-full w-full) and the media covers it, so the ratio is the whole look.
 	const virtualCellHeight =
 		dialLayout === "icon"
 			? iconGrid.cellHeight
-			: gridMetrics.tileWidth * cardHeightRatio;
+			: fitCellWidth * cardHeightRatio;
 	const virtualRowSize = virtualCellHeight + gridMetrics.rowGap;
 	const virtualRowCount = Math.ceil(orderedRefs.length / gridMetrics.columns);
 	const rangeExtractor = useCallback(
@@ -923,7 +942,7 @@ export function DialGrid({
 						gridMetrics.columns,
 						orderedRefs.length - row * gridMetrics.columns,
 					),
-					row,
+					fitSingleRow,
 				)
 			: Math.max(0, (gridMetrics.width - trackWidth) / 2);
 		return {

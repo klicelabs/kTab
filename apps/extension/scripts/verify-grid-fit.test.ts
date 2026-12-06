@@ -1,36 +1,47 @@
 /**
  * Fit-mode grid: the offset math and the setting's round-trip. Fit releases
- * the column cap, centers the first row whatever it holds, and starts every
- * later row flush left.
+ * the column cap; a grid that fits in one row centers, and the moment a
+ * second row exists every row sits flush left on stretched columns.
  * Run: cd apps/extension && bun test --isolate scripts/
  */
 
 import { expect, test } from "bun:test";
 import { DEFAULT_SETUP } from "../src/lib/constants";
-import { fitRowLeftOffset } from "../src/lib/grid-fit";
+import { fitRowLeftOffset, fitStretchedCellWidth } from "../src/lib/grid-fit";
 import { normalizeState } from "../src/lib/storage";
 
 const CELL = 160;
 const GAP = 22;
 
-test("the first fit row centers whatever it holds", () => {
+test("a fit grid that fits in one row centers whatever it holds", () => {
 	// A single 160px tile in a 1216px stage: 528px of slack, 264 each side.
-	expect(fitRowLeftOffset(1216, CELL, GAP, 1, 0)).toBe(528);
+	expect(fitRowLeftOffset(1216, CELL, GAP, 1, true)).toBe(528);
 	// Two tiles: one gap between them, the pair centered.
-	expect(fitRowLeftOffset(1216, CELL, GAP, 2, 0)).toBe(
+	expect(fitRowLeftOffset(1216, CELL, GAP, 2, true)).toBe(
 		(1216 - (2 * CELL + GAP)) / 2,
 	);
-	// A full row (7 tiles) still centers within the leftover slack.
+	// A full row centers only while it is the whole grid.
 	const full = 7 * CELL + 6 * GAP;
-	expect(fitRowLeftOffset(1300, CELL, GAP, 7, 0)).toBe((1300 - full) / 2);
+	expect(fitRowLeftOffset(1300, CELL, GAP, 7, true)).toBe((1300 - full) / 2);
 	// A row wider than the stage clamps at the left edge.
-	expect(fitRowLeftOffset(1216, CELL, GAP, 7, 0)).toBe(0);
-	expect(fitRowLeftOffset(300, CELL, GAP, 2, 0)).toBe(0);
+	expect(fitRowLeftOffset(1216, CELL, GAP, 7, true)).toBe(0);
+	expect(fitRowLeftOffset(300, CELL, GAP, 2, true)).toBe(0);
 });
 
-test("fit rows after the first start flush at the left edge", () => {
-	expect(fitRowLeftOffset(1216, CELL, GAP, 7, 1)).toBe(0);
-	expect(fitRowLeftOffset(1216, CELL, GAP, 3, 5)).toBe(0);
+test("the moment a second row exists, every fit row starts flush left", () => {
+	// The flag is a grid-level fact: one item left over into a second row
+	// unpins the FIRST row from the center too — no mixed alignment.
+	expect(fitRowLeftOffset(1216, CELL, GAP, 1, false)).toBe(0);
+	expect(fitRowLeftOffset(1216, CELL, GAP, 7, false)).toBe(0);
+});
+
+test("stretched fit columns divide the stage with no remainder", () => {
+	expect(fitStretchedCellWidth(1216, 6, GAP)).toBe((1216 - 5 * GAP) / 6);
+	// A single column takes the whole stage.
+	expect(fitStretchedCellWidth(1216, 1, GAP)).toBe(1216);
+	expect(fitStretchedCellWidth(0, 6, GAP)).toBe(0);
+	const cell = fitStretchedCellWidth(1216, 6, GAP);
+	expect(6 * cell + 5 * GAP).toBeCloseTo(1216);
 });
 
 test("gridFit ships off and survives a normalization round-trip", () => {
