@@ -78,16 +78,17 @@ export const TILE_SIZE_DIMENSIONS: Record<
 /**
  * Card height as a multiple of the tile width, per aspect choice.
  *
- * Vivaldi's Speed Dial cards are slightly TALLER than wide — the thumbnail is
- * landscape and the footer sits beneath it, so the whole card lands just over
- * 1:1. This ratio is applied to the tile WIDTH and is identical across the
- * Small / Medium / Large size variants, so the proportions never change when
- * the grid size is toggled.
+ * Vivaldi's Speed Dial cards are TALLER than wide — the thumbnail is
+ * landscape and the footer sits beneath it. Portrait needs a clear step away
+ * from square (1.12 read as "almost the same card"), so it sits at 1.25; the
+ * ratio is applied to the tile WIDTH and is identical across the Small /
+ * Medium / Large size variants, so the proportions never change when the grid
+ * size is toggled.
  */
 export const CARD_ASPECT_RATIO: Record<string, number> = {
 	horizontal: 0.72,
 	square: 1,
-	vertical: 1.12,
+	vertical: 1.25,
 };
 
 /**
