@@ -71,6 +71,11 @@ test("folder tile shows the 2x2 mosaic and item count injected by the host", () 
 		}),
 	);
 	expect(document.querySelectorAll(".preview")).toHaveLength(2);
+	// The mosaic is inset from the card silhouette by the same 6px rhythm it
+	// uses between thumbs; without it the mini tiles touched the edge.
+	expect(document.querySelector(".preview")?.parentElement?.className).toContain(
+		"p-1.5",
+	);
 	expect(document.querySelector(".card-footer span")?.textContent).toContain(
 		"Reading",
 	);
