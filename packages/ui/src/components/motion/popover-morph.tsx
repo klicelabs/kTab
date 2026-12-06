@@ -207,7 +207,16 @@ function clipHidden(side: Side, align: Align, radius: number) {
 	const left = align === "end" ? "92%" : "0%";
 	return `inset(${top} ${right} ${bottom} ${left} round ${radius}px)`;
 }
-const clipShown = (radius: number) => `inset(0% 0% 0% 0% round ${radius}px)`;
+// At rest the clip must NOT round the corners: a `round` radius on the
+// clip-path is always a circular arc and never honors `corner-shape:
+// squircle`, so a persistent rounded clip kept cutting the panel's squircle
+// corners (and cut past the calibrated fallback radius in engines without
+// corner-shape support) — morph popovers read rounder than every other menu
+// and stopped tracking the Corner-rounding setting. `round 0px` keeps the
+// shape function compatible with the hidden clip so the reveal still
+// interpolates, while the resting geometry belongs to the panel's own
+// border-radius classes.
+const clipShown = () => "inset(0% 0% 0% 0% round 0px)";
 
 // Preserve the original spring character on the wrapper, but tween the complex
 // clip-path so it cannot snap when the spring resolves its final distance.
@@ -294,7 +303,7 @@ export function MorphPopoverContent({
 				show: {
 					opacity: 1,
 					scale: 1,
-					clipPath: clipShown(resolvedRadius),
+					clipPath: clipShown(),
 					transition: { ...SPRING_PANEL, clipPath: MORPH_CLIP_TRANSITION },
 				},
 			};
