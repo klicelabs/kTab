@@ -137,41 +137,6 @@ export function writeTabSwitcherStayOpen(
 	);
 }
 
-/**
- * Where a chosen card lands: the tab it represents ("current", the default —
- * the overlay switches to that tab) or a freshly created background tab
- * ("new"), which keeps the page you are on in place. The ⌘/Ctrl+Enter and the
- * card's own action always open a new tab regardless of this preference.
- */
-export type SwitcherOpenTarget = "current" | "new";
-
-export const TAB_SWITCHER_OPEN_TARGET_KEY = "ktab-tab-switcher-open-target";
-export const DEFAULT_TAB_SWITCHER_OPEN_TARGET: SwitcherOpenTarget = "current";
-
-export function normalizeTabSwitcherOpenTarget(
-	value: unknown,
-): SwitcherOpenTarget {
-	return value === "new" ? "new" : DEFAULT_TAB_SWITCHER_OPEN_TARGET;
-}
-
-export function readTabSwitcherOpenTarget(): Promise<SwitcherOpenTarget> {
-	return readSwitcherChoice(
-		TAB_SWITCHER_OPEN_TARGET_KEY,
-		normalizeTabSwitcherOpenTarget,
-		DEFAULT_TAB_SWITCHER_OPEN_TARGET,
-	);
-}
-
-export function writeTabSwitcherOpenTarget(
-	value: SwitcherOpenTarget,
-): Promise<void> {
-	return writeSwitcherChoice(
-		TAB_SWITCHER_OPEN_TARGET_KEY,
-		value,
-		normalizeTabSwitcherOpenTarget,
-	);
-}
-
 /** Caption text for a switcher card, honoring the configured title source. */
 export function resolveSwitcherTitle(
 	tab: { title: string; url: string },

@@ -874,22 +874,22 @@ export default defineBackground(() => {
 			sendResponse({ ok: true });
 			return false;
 		}
-		if (request?.type === "tab-switcher:open-in-new-tab") {
+		if (request?.type === "tab-switcher:new-tab") {
 			const targetWindowId = request.windowId;
-			const url = typeof request.url === "string" ? request.url : "";
-			// Background tab on purpose: the page the overlay is mounted on keeps
-			// the foreground, so a sticky overlay survives and can open more.
-			if (url && typeof targetWindowId === "number") {
-				void ext.tabs
-					.create({ url, windowId: targetWindowId, active: false })
-					.then(
-						() => sendResponse({ ok: true }),
-						() => sendResponse({ ok: false }),
-					);
-				return true;
-			}
-			sendResponse({ ok: false });
-			return false;
+			// An active tab on the browser's new-tab page: for this build that page
+			// is the dashboard, which is exactly what the card's "+" means.
+			void ext.tabs
+				.create({
+					...(typeof targetWindowId === "number"
+						? { windowId: targetWindowId }
+						: {}),
+					active: true,
+				})
+				.then(
+					() => sendResponse({ ok: true }),
+					() => sendResponse({ ok: false }),
+				);
+			return true;
 		}
 		if (request?.type === "tab-switcher:close") {
 			if (typeof request.tabId !== "number") return false;
