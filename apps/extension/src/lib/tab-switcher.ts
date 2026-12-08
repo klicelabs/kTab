@@ -414,13 +414,15 @@ export function mountTabSwitcher(
 
 	const commit = (index: number) => {
 		const action = planSwitcherCommit(index, payload.tabs.length);
-		cleanup();
+		// Act first, tear down after: a create/activate that runs behind the
+		// overlay's cleanup can lose its message to a dying context.
 		if (action === "create-tab") {
 			onCreateTab(payload.windowId);
-			return;
+		} else {
+			const tab = payload.tabs[index];
+			if (tab) onActivate(tab.id, tab.windowId);
 		}
-		const tab = payload.tabs[index];
-		if (tab) onActivate(tab.id, tab.windowId);
+		cleanup();
 	};
 
 	const closeTab = (index: number) => {
@@ -777,9 +779,26 @@ export function installTabSwitcherHotkey(): () => void {
 		});
 	};
 
-	// The worker creates a tab and lets the browser activate it — the card is
-	// the browser's own "+", not an action on someone else's page.
+	// An extension page (the startpage) owns the tabs API and creates the tab
+	// itself; a content script does not, so it asks the worker. Both paths end in
+	// the same call, and the startpage needs no round-trip to get there.
 	const createTab = (windowId: number) => {
+		const tabsApi = ext.tabs as { create?: unknown } | undefined;
+		if (typeof tabsApi?.create === "function") {
+			try {
+				void Promise.resolve(tabsApi.create({ windowId, active: true })).catch(
+					() => {
+						void ext.runtime.sendMessage({
+							type: "tab-switcher:new-tab",
+							windowId,
+						});
+					},
+				);
+				return;
+			} catch {
+				/* fall through to the worker */
+			}
+		}
 		void ext.runtime.sendMessage({ type: "tab-switcher:new-tab", windowId });
 	};
 
