@@ -80,3 +80,28 @@ export function gridCellLayout(
 	const windowed = itemCount >= threshold;
 	return { absoluteCells: gridFit || windowed, windowed };
 }
+
+/**
+ * How many cells fit in one row of `width`.
+ *
+ * The column count is the one piece of grid math every other piece reads — the
+ * pre-measurement estimate, each ResizeObserver pass and the virtual row
+ * layout — so it lives here once, takes the width it is GIVEN (never the
+ * window's) and clamps to at least one column. A phone-width stage therefore
+ * resolves exactly one comfortable column instead of a sliver per card.
+ */
+export function fitColumnCount(
+	width: number,
+	cellWidth: number,
+	columnGap: number,
+	maxColumns: number,
+): number {
+	if (width <= 0 || cellWidth <= 0) return 1;
+	return Math.max(
+		1,
+		Math.min(
+			maxColumns,
+			Math.floor((width + columnGap) / (cellWidth + columnGap)),
+		),
+	);
+}

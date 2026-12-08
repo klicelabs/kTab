@@ -1,3 +1,4 @@
+import { gridGapOverride } from "@ktab/ui/lib/breakpoints";
 import { REORDER_TWEEN } from "@ktab/ui/lib/ease";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -13,6 +14,7 @@ import {
 import { toast } from "sonner";
 import { useGridDnd } from "../../hooks/use-grid-dnd";
 import { useMarqueeSelection } from "../../hooks/use-marquee-selection";
+import { useMeasuredWidth } from "../../hooks/use-measured-width";
 import {
 	CARD_ASPECT_RATIO,
 	CARD_WIDTH_FACTOR,
@@ -27,6 +29,7 @@ import {
 	splitGroupKinds,
 } from "../../lib/drag-group";
 import {
+	fitColumnCount,
 	fitExpandedColumnGap,
 	fitRowLeftOffset,
 	fitStretchedCellWidth,
@@ -81,7 +84,18 @@ interface CardGridMetrics {
 	iconTileWidth: number;
 }
 
+/**
+ * Pre-measurement metrics for the grid's first commit.
+ *
+ * The width comes from the grid's OWN box, never from `window.innerWidth`: a
+ * narrow window with a wide stage and a wide window with a squeezed stage have
+ * to resolve different column counts, and a gutter guessed from the window is
+ * already baked into the measured width. `null` (the very first commit, before
+ * the layout effect has run) falls back to the capped stage width, which the
+ * measurement corrects before the browser paints.
+ */
 function initialGridMetrics(
+	containerWidth: number | null,
 	gridMaxWidth: number,
 	cellWidth: number,
 	columnGap: number,
@@ -89,20 +103,11 @@ function initialGridMetrics(
 	maxColumns: number,
 	safePadding: number,
 ): CardGridMetrics {
-	const viewportWidth =
-		typeof window === "undefined" ? gridMaxWidth + 96 : window.innerWidth;
-	const gutter = viewportWidth <= 480 ? 16 : viewportWidth <= 900 ? 20 : 24;
 	const width = Math.max(
 		cellWidth,
-		Math.min(gridMaxWidth, viewportWidth - gutter * 2) - safePadding * 2,
+		Math.min(gridMaxWidth, containerWidth ?? gridMaxWidth) - safePadding * 2,
 	);
-	const columns = Math.max(
-		1,
-		Math.min(
-			maxColumns,
-			Math.floor((width + columnGap) / (cellWidth + columnGap)),
-		),
-	);
+	const columns = fitColumnCount(width, cellWidth, columnGap, maxColumns);
 	return {
 		width,
 		tileWidth: cellWidth,
@@ -260,6 +265,11 @@ export function DialGrid({
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [clearSelection]);
 
+	// The grid's own box is the only width that decides its columns: a phone
+	// window with a wide stage and a desktop window with a squeezed stage must
+	// resolve different counts, and the CSS gutter is already baked into the
+	// measured box.
+	const [gridRef, containerWidth] = useMeasuredWidth<HTMLDivElement>(folderId);
 	const cardHeightRatio =
 		CARD_ASPECT_RATIO[cardAspect] ?? CARD_ASPECT_RATIO.vertical;
 	const initialCellWidth =
@@ -269,17 +279,15 @@ export function DialGrid({
 	const initialColumnGap =
 		dialLayout === "icon"
 			? iconGrid.columnGap
-			: typeof window !== "undefined" && window.innerWidth <= 480
-				? 12
-				: typeof window !== "undefined" && window.innerWidth <= 900
-					? 16
-					: GRID_GAP_PX;
+			: (gridGapOverride(containerWidth ?? Number.POSITIVE_INFINITY) ??
+				GRID_GAP_PX);
 	const initialRowGap =
 		dialLayout === "icon" ? iconGrid.rowGap : initialColumnGap;
 	const initialSafePadding = dialLayout === "icon" ? iconGrid.safePadding : 12;
 	const fallbackMetrics = useMemo(
 		() =>
 			initialGridMetrics(
+				containerWidth,
 				gridMaxWidth,
 				initialCellWidth,
 				initialColumnGap,
@@ -290,6 +298,7 @@ export function DialGrid({
 				gridFit ? 0 : initialSafePadding,
 			),
 		[
+			containerWidth,
 			gridFit,
 			gridMaxWidth,
 			initialCellWidth,
@@ -299,7 +308,6 @@ export function DialGrid({
 			maxColumns,
 		],
 	);
-	const gridRef = useRef<HTMLDivElement>(null);
 	const [gridMetrics, setGridMetrics] = useState(fallbackMetrics);
 	const cellAspectStyle =
 		dialLayout === "card"
@@ -343,12 +351,11 @@ export function DialGrid({
 					? Number.parseFloat(styles.rowGap)
 					: Number.NaN) ||
 				(dialLayout === "icon" ? iconGrid.rowGap : responsiveGap);
-			const columns = Math.max(
-				1,
-				Math.min(
-					columnCap,
-					Math.floor((rect.width + columnGap) / (tileWidth + columnGap)),
-				),
+			const columns = fitColumnCount(
+				rect.width,
+				tileWidth,
+				columnGap,
+				columnCap,
 			);
 			const scrollElement = grid.closest<HTMLElement>(
 				"[data-speed-dial-scroll]",
