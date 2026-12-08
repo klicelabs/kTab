@@ -816,6 +816,7 @@ export default defineBackground(() => {
 			tabId?: number;
 			activeTabId?: number;
 			windowId?: number;
+			url?: string;
 		} | null;
 		if (request?.type === "tab-switcher:opened") {
 			if (
@@ -871,6 +872,23 @@ export default defineBackground(() => {
 					.then(() => ext.tabs.update(targetTabId, { active: true }));
 			}
 			sendResponse({ ok: true });
+			return false;
+		}
+		if (request?.type === "tab-switcher:open-in-new-tab") {
+			const targetWindowId = request.windowId;
+			const url = typeof request.url === "string" ? request.url : "";
+			// Background tab on purpose: the page the overlay is mounted on keeps
+			// the foreground, so a sticky overlay survives and can open more.
+			if (url && typeof targetWindowId === "number") {
+				void ext.tabs
+					.create({ url, windowId: targetWindowId, active: false })
+					.then(
+						() => sendResponse({ ok: true }),
+						() => sendResponse({ ok: false }),
+					);
+				return true;
+			}
+			sendResponse({ ok: false });
 			return false;
 		}
 		if (request?.type === "tab-switcher:close") {

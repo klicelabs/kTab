@@ -158,7 +158,8 @@ export function normalizeShortcut(value: unknown): string {
 		: DEFAULT_TAB_SWITCHER_SHORTCUT;
 }
 
-function isMacPlatform(): boolean {
+/** Platform name detection shared by the shortcut label and the overlay. */
+export function isMacPlatform(): boolean {
 	if (typeof navigator === "undefined") return false;
 	const platform = navigator.platform || navigator.userAgent || "";
 	return /Mac|iPhone|iPad|iPod/.test(platform);

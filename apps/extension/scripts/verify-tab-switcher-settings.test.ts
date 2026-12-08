@@ -4,7 +4,11 @@ import {
 	type SwitcherTab,
 } from "../src/lib/tab-switcher";
 import {
+	DEFAULT_TAB_SWITCHER_OPEN_TARGET,
+	DEFAULT_TAB_SWITCHER_STAY_OPEN,
 	normalizeTabSwitcherFirstPress,
+	normalizeTabSwitcherOpenTarget,
+	normalizeTabSwitcherStayOpen,
 	normalizeTabSwitcherTitleSource,
 	resolveSwitcherTitle,
 } from "../src/lib/tab-switcher-settings";
@@ -65,6 +69,22 @@ test("switcher first press normalizes unknown values to stay", () => {
 	expect(normalizeTabSwitcherFirstPress("stay")).toBe("stay");
 	expect(normalizeTabSwitcherFirstPress("bogus")).toBe("stay");
 	expect(normalizeTabSwitcherFirstPress(undefined)).toBe("stay");
+});
+
+test("switcher stay-open defaults to closing on release", () => {
+	expect(DEFAULT_TAB_SWITCHER_STAY_OPEN).toBe("shortcut");
+	expect(normalizeTabSwitcherStayOpen("sticky")).toBe("sticky");
+	expect(normalizeTabSwitcherStayOpen("shortcut")).toBe("shortcut");
+	expect(normalizeTabSwitcherStayOpen("bogus")).toBe("shortcut");
+	expect(normalizeTabSwitcherStayOpen(undefined)).toBe("shortcut");
+});
+
+test("switcher open target defaults to the current tab", () => {
+	expect(DEFAULT_TAB_SWITCHER_OPEN_TARGET).toBe("current");
+	expect(normalizeTabSwitcherOpenTarget("new")).toBe("new");
+	expect(normalizeTabSwitcherOpenTarget("current")).toBe("current");
+	expect(normalizeTabSwitcherOpenTarget("bogus")).toBe("current");
+	expect(normalizeTabSwitcherOpenTarget(undefined)).toBe("current");
 });
 
 test("switcher opening selection follows the first press mode", () => {
