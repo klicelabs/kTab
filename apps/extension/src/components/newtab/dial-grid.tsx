@@ -269,7 +269,7 @@ export function DialGrid({
 	// window with a wide stage and a desktop window with a squeezed stage must
 	// resolve different counts, and the CSS gutter is already baked into the
 	// measured box.
-	const [gridRef, containerWidth] = useMeasuredWidth<HTMLDivElement>(folderId);
+	const [gridRef, containerWidth] = useMeasuredWidth<HTMLDivElement>();
 	const cardHeightRatio =
 		CARD_ASPECT_RATIO[cardAspect] ?? CARD_ASPECT_RATIO.vertical;
 	const initialCellWidth =

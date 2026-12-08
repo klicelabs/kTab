@@ -167,6 +167,55 @@ test("a phone rail mounts the carousel, a wide rail keeps the scroller", async (
 	);
 });
 
+test("enabling quick links on a phone rail still measures the new node", async () => {
+	// The rail is conditionally rendered, so switching Show quick links on
+	// mounts a brand-new element. The measurement has to follow the node, or the
+	// fresh rail keeps the scroller the previous (absent) rail left behind.
+	useSetupStore.setState((state) => ({
+		settings: {
+			...state.settings,
+			quickLinks: { ...state.settings.quickLinks, enabled: false },
+		},
+	}));
+	window.HTMLElement.prototype.getBoundingClientRect = () =>
+		({
+			left: 0,
+			top: 0,
+			right: BREAKPOINTS.compact - 10,
+			bottom: 78,
+			width: BREAKPOINTS.compact - 10,
+			height: 78,
+			x: 0,
+			y: 0,
+			toJSON: () => ({}),
+		}) as DOMRect;
+	const mount = document.getElementById("app");
+	if (!mount) throw new Error("test mount missing");
+	root = createRoot(mount);
+	await act(async () => {
+		root?.render(<QuickLinks />);
+	});
+	expect(document.querySelector("[data-quick-links]")).toBeNull();
+
+	await act(async () => {
+		useSetupStore.setState((state) => ({
+			settings: {
+				...state.settings,
+				quickLinks: {
+					...state.settings.quickLinks,
+					enabled: true,
+					items: LINKS,
+				},
+			},
+		}));
+	});
+	await act(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 40));
+	});
+	expect(document.querySelector("[data-quick-links]")).not.toBeNull();
+	expect(document.querySelector('[data-slot="carousel"]')).not.toBeNull();
+});
+
 test("the compact rail snaps one chip per step and never shows a bar", () => {
 	// Snap alignment comes from embla (align: start, trimSnaps) and the track is
 	// the only scroller, so the document cannot gain a horizontal scrollbar.
