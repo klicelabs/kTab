@@ -48,10 +48,12 @@ export interface SwitcherTab {
 /**
  * Material inputs so the overlay renders the SAME Liquid Glass family as the
  * newtab toolbar. The background reads these from the persisted setup. The
- * overlay always renders the DARK material system in every theme — the light
- * frost read washed-out on wallpapers — while the selection container always
- * wears its milky light variant. `colorScheme` stays part of the payload
- * contract for the day a per-theme switch is wanted again.
+ * overlay floats over arbitrary page luminance, so its band is tint-free blur
+ * in every scheme and legibility is anchored on the cards themselves (light
+ * frost chips with dark ink, mirroring the Light glass foreground ladder)
+ * rather than on a scheme — one fixed ink cannot survive both a white page
+ * and a black page. `colorScheme` stays part of the payload contract for the
+ * day a per-theme switch is wanted again.
  */ export interface SwitcherAppearance {
 	colorScheme: "auto" | "light" | "dark";
 	liquid: boolean;
@@ -222,10 +224,16 @@ const DEFAULT_APPEARANCE: SwitcherAppearance = {
  *
  * The band is a broad, softly masked frost — deliberately softer and blurrier
  * than the in-app surface tiers so the card row sits in a premium haze rather
- * than a panel. Each card keeps a transparent frame around ONLY the thumbnail
- * (title outside, left-aligned); selection is a single toolbar-tier glass
- * container (`.highlight`) that glides between frames like a segmented
- * control, driven by motion's vanilla `animate` with SPRING_LAYOUT.
+ * than a panel. It is macOS vibrancy and nothing else: blur + saturation over
+ * a transparent background, in liquid AND flat mode, so no dark (or light)
+ * rectangle ever paints over the page. Legibility therefore lives on the
+ * cards: thumbnails are self-legible images, the no-preview tile and each
+ * title caption wear a light frost chip with dark ink (the Light glass
+ * foreground ladder), which reads over both white and black pages. Each card
+ * keeps a transparent frame around ONLY the thumbnail (title outside,
+ * left-aligned); selection is a single toolbar-tier glass container
+ * (`.highlight`) that glides between frames like a segmented control, driven
+ * by motion's vanilla `animate` with SPRING_LAYOUT.
  *
  * Every shape is a squircle, calibrated like `KtabShape`: the larger radius
  * renders in engines with `corner-shape`, and the `@supports` fallback swaps
@@ -257,12 +265,13 @@ function buildStyles(appearance: SwitcherAppearance): string {
 	const liquid = appearance.liquid;
 	const t = Math.min(100, Math.max(0, appearance.intensity)) / 100;
 	const bandBlur = 20 + 12 * t;
-	// The band is pure frost: it blurs and enriches what is behind it, but adds
-	// no colour of its own. A dark veil used to ride along with the blur and
-	// read as a black rectangle over the page, so the tint is gone and the
-	// brightness stays neutral.
-	const bandSaturation = 1.08 + 0.22 * t;
-	const bandBrightness = 1;
+	// The band is pure vibrancy: blur + saturation over a transparent
+	// background, with no brightness term and no tint of its own. Saturation
+	// sits well above the in-app tiers because that is the macOS material
+	// cue — the page behind keeps its colours, only softened. Any veil here
+	// (dark or light) read as a rectangle over the page, so there is none,
+	// in liquid mode or in the flat fallback.
+	const bandSaturation = 1.45 + 0.35 * t;
 	const frameBlur = 1.5 + 3.5 * t;
 	// The selection container wears the LIGHT toolbar recipe: the smoked dark
 	// veil read too transparent around a thumbnail, while the milky veil gives
@@ -270,27 +279,38 @@ function buildStyles(appearance: SwitcherAppearance): string {
 	const frameSaturation = 1.01 + 0.08 * t;
 	const frameBrightness = 1.02 + 0.01 * t;
 
-	const ink = "#f4f6fb";
-	const inkMuted = "rgba(226,231,242,0.72)";
-	const hairlineStrong = "rgba(255,255,255,0.20)";
+	// Dark ink on light frost — the Light glass foreground ladder (primary
+	// is opaque black there). It is the only ink that survives a tint-free
+	// band: the chips below push their local luminance up enough that dark
+	// ink holds on white pages AND black pages, where white ink (the old
+	// dark-material palette) vanished on every light page.
+	const ink = "rgba(18,20,26,0.94)";
+	const inkMuted = "rgba(18,20,26,0.62)";
+	const hairlineStrong = "rgba(18,20,26,0.32)";
 	// The highlight wears the toolbar tier's hairline in its light form
 	// (black/10) — part of the milky container material.
 	const highlightHairline = "rgba(0,0,0,0.10)";
 
-	// Blur only, with nothing tinting the page under it: a backdrop-filter paints
-	// regardless of the element's own background, so the band needs no colour to
-	// frost the page. The solid fallback below exists for engines without
-	// backdrop-filter, where an untinted band would render nothing at all.
-	const bandVeil = "transparent";
 	// Bevel belongs to the container's light material.
 	const bevel =
 		"inset 0 1px 0 rgba(0,0,0,0.08), inset 0 -10px 22px -10px rgba(60,90,140,0.08), inset 0.5px 0 0 rgba(0,0,0,0.045), inset -0.5px 0 0 rgba(0,0,0,0.035)";
-	const previewFallback = "linear-gradient(150deg,#333c50,#232a38)";
+	// Legibility chips: a light frost veil at alpha ≥ ~0.54 composites to a
+	// mid-light grey even over a pure black page, so the dark ink above keeps
+	// ≥4.5:1 small-text contrast at both extremes — and stays near-invisible
+	// on light pages, where the ink alone would already read. The veil is on
+	// the caption/fallback tile only, never on the band.
+	const chipBackground = `rgba(255,255,255,${Math.round(54 + t * 6) / 100})`;
+	const tileBackground = `rgba(255,255,255,${Math.round(48 + t * 8) / 100})`;
+	const chipFilter = liquid
+		? "backdrop-filter:blur(14px) saturate(1.5);-webkit-backdrop-filter:blur(14px) saturate(1.5);"
+		: "";
+	const tileFilter = liquid
+		? "backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);"
+		: "";
 
 	const bandFilter = liquid
-		? `backdrop-filter:blur(${bandBlur}px) saturate(${bandSaturation}) brightness(${bandBrightness});-webkit-backdrop-filter:blur(${bandBlur}px) saturate(${bandSaturation}) brightness(${bandBrightness});`
+		? `backdrop-filter:blur(${bandBlur}px) saturate(${bandSaturation});-webkit-backdrop-filter:blur(${bandBlur}px) saturate(${bandSaturation});`
 		: "";
-	const bandBackground = liquid ? bandVeil : "rgba(24,26,32,0.94)";
 	const frameFilter = liquid
 		? `backdrop-filter:blur(${frameBlur}px) saturate(${frameSaturation}) brightness(${frameBrightness});-webkit-backdrop-filter:blur(${frameBlur}px) saturate(${frameSaturation}) brightness(${frameBrightness});`
 		: "";
@@ -299,26 +319,26 @@ function buildStyles(appearance: SwitcherAppearance): string {
 	// the shorter inset keeps the haze from reaching too far above and below.
 	const bandMask = bandFrostMask(26);
 	const bandMaskCompact = bandFrostMask(24);
-	const selectedBackground = liquid
-		? // Milky light toolbar veil — see frameSaturation.
-			`rgba(255,255,255,${(34 + t * 10) / 100})`
-		: "rgba(40,44,54,0.96)";
+	// Milky light toolbar veil in both modes — see frameSaturation. Flat mode
+	// drops only the backdrop blur, never swaps in a dark plate.
+	const selectedBackground = `rgba(255,255,255,${(34 + t * 10) / 100})`;
 
 	return `
-:host{all:initial;color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+:host{all:initial;color-scheme:light dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 *{box-sizing:border-box}
 .ktab-switcher{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:8vh 32px;overflow:hidden}
 .stage{position:relative;display:flex;width:100%;max-width:min(1200px,100%);max-height:100%}
-.band{position:absolute;inset:-440px calc(50% - 50vw);background:${bandBackground};${bandFilter}pointer-events:none;-webkit-mask-image:${bandMask};mask-image:${bandMask}}
-.grid{position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(216px,1fr));align-content:center;gap:16px;width:100%;max-height:min(74vh,760px);overflow-y:auto;overflow-x:hidden;padding:10px 8px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,0.28) transparent}
+.band{position:absolute;inset:-440px calc(50% - 50vw);background:transparent;${bandFilter}pointer-events:none;-webkit-mask-image:${bandMask};mask-image:${bandMask}}
+.grid{position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(216px,1fr));align-content:center;gap:16px;width:100%;max-height:min(74vh,760px);overflow-y:auto;overflow-x:hidden;padding:10px 8px;scrollbar-width:thin;scrollbar-color:rgba(128,128,128,0.5) transparent}
 .grid::-webkit-scrollbar{width:8px}
-.grid::-webkit-scrollbar-thumb{border-radius:99px;background:rgba(255,255,255,0.24)}
-.grid::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,0.4)}
+.grid::-webkit-scrollbar-thumb{border-radius:99px;background:rgba(128,128,128,0.45)}
+.grid::-webkit-scrollbar-thumb:hover{background:rgba(128,128,128,0.7)}
 .card{position:relative;display:flex;flex-direction:column;padding:0;border:0;background:none;color:${ink};text-align:left;animation:ks-card .24s cubic-bezier(.16,1,.3,1) backwards}
 .frame{position:relative;display:block;padding:8px;border:0.5px solid transparent;border-radius:26px;corner-shape:squircle;background:transparent}
-.highlight{position:absolute;left:0;top:0;border:0.5px solid ${highlightHairline};border-radius:26px;corner-shape:squircle;background:${selectedBackground};${frameFilter}box-shadow:${bevel},0 22px 48px -28px rgba(0,0,0,0.6);pointer-events:none;opacity:0;transition:opacity .18s cubic-bezier(.16,1,.3,1)}
+.highlight{position:absolute;left:0;top:0;border:0.5px solid ${highlightHairline};border-radius:26px;corner-shape:squircle;background:${selectedBackground};${frameFilter}box-shadow:${bevel},0 14px 36px -18px rgba(0,0,0,0.28);pointer-events:none;opacity:0;transition:opacity .18s cubic-bezier(.16,1,.3,1)}
 .highlight.on{opacity:1}
-.preview{position:relative;aspect-ratio:16/10;display:grid;place-items:center;overflow:hidden;border-radius:18px;corner-shape:squircle;background:${previewFallback};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)}
+.preview{position:relative;aspect-ratio:16/10;display:grid;place-items:center;overflow:hidden;border-radius:18px;corner-shape:squircle;background:transparent;box-shadow:inset 0 0 0 1px rgba(0,0,0,0.08)}
+.preview.is-fallback{background:${tileBackground};${tileFilter}}
 .preview img{width:100%;height:100%;object-fit:cover}
 .preview .fallback{font-size:30px;font-weight:650;color:${inkMuted}}
 .preview.newtab-card .plus{font-size:34px;font-weight:300;line-height:1;color:${inkMuted}}
@@ -327,14 +347,14 @@ function buildStyles(appearance: SwitcherAppearance): string {
 .close:hover{background:rgba(235,60,60,0.16);color:#ff5f57}
 .close:focus-visible{outline:1px solid ${hairlineStrong};outline-offset:2px}
 .close svg{display:block;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,0.5))}
-.caption{display:flex;align-items:center;gap:6px;min-width:0;padding:5px 8px 0;text-align:left}
+.caption{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;max-width:100%;min-width:0;margin-top:6px;padding:3px 8px;border-radius:9px;corner-shape:squircle;background:${chipBackground};${chipFilter}box-shadow:inset 0 0 0 0.5px rgba(0,0,0,0.07);text-align:left}
 .favicon{width:14px;height:14px;flex:none;object-fit:contain;border-radius:4px;corner-shape:squircle}
 .tabtitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:550;letter-spacing:-.01em;color:${ink};opacity:.9}
 .card[aria-selected=true] .tabtitle{opacity:1}
 .card:focus-visible{outline:none}
-@supports not (corner-shape:squircle){.frame{border-radius:15px}.preview{border-radius:11px}.close{border-radius:8px}.highlight{border-radius:15px}}
+@supports not (corner-shape:squircle){.frame{border-radius:15px}.preview{border-radius:11px}.close{border-radius:8px}.highlight{border-radius:15px}.caption{border-radius:6px}}
 @keyframes ks-card{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
-@media(max-width:${BREAKPOINTS.compact}px){.ktab-switcher{padding:5vh 14px}.band{inset:-240px calc(50% - 50vw);-webkit-mask-image:${bandMaskCompact};mask-image:${bandMaskCompact}}.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.frame{padding:6px;border-radius:21px}.preview{border-radius:15px}.highlight{border-radius:21px}.caption{padding:4px 6px 0}}
+@media(max-width:${BREAKPOINTS.compact}px){.ktab-switcher{padding:5vh 14px}.band{inset:-240px calc(50% - 50vw);-webkit-mask-image:${bandMaskCompact};mask-image:${bandMaskCompact}}.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.frame{padding:6px;border-radius:21px}.preview{border-radius:15px}.highlight{border-radius:21px}.caption{margin-top:4px;padding:2px 7px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 `;
 }
@@ -461,6 +481,7 @@ export function mountTabSwitcher(
 			img.loading = "lazy";
 			preview.append(img);
 		} else {
+			preview.className = "preview is-fallback";
 			const fallback = document.createElement("span");
 			fallback.className = "fallback";
 			fallback.textContent =
@@ -533,7 +554,7 @@ export function mountTabSwitcher(
 	const newTabFrame = document.createElement("div");
 	newTabFrame.className = "frame";
 	const newTabPreview = document.createElement("div");
-	newTabPreview.className = "preview newtab-card";
+	newTabPreview.className = "preview newtab-card is-fallback";
 	const plus = document.createElement("span");
 	plus.className = "plus";
 	plus.textContent = "+";
