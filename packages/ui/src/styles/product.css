@@ -1129,8 +1129,10 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	}
 }
 
-/* Keep operation feedback clear of the selection shelf on compact windows. */
-@media (max-width: 960px) {
+/* Keep operation feedback clear of the selection shelf on compact windows.
+   Sized at the desktop step, not the tablet one: the selection tray keeps its
+   full height from 1024 down, so the toast needs the clearance for all of it. */
+@media (max-width: 1024px) {
 	body:has([data-selection-tray]) .refresh-progress-surface {
 		margin-bottom: 250px;
 	}
@@ -1495,6 +1497,19 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 
 /* =========================================================
    8.3 — Responsividade
+
+   ONE breakpoint scale for the whole product. The numbers below are the TS
+   mirror of packages/ui/src/lib/breakpoints.ts (BREAKPOINTS) — a stylesheet
+   may only reflow at one of these four widths, and
+   apps/extension/scripts/verify-breakpoints.test.ts fails the build if a
+   media query imports a fifth, or if this list and the module drift.
+
+     phone    480px  one comfortable card column, scrollable rails, 44px targets
+     compact  760px  single-column Settings shell, compact toolbar
+     tablet   900px  tighter gutters, fewer columns
+     desktop 1024px  the full desktop chrome
+
+   Widths are inclusive (max-width), exactly like isBelowBreakpoint().
    ========================================================= */
 @media (max-width: 900px) {
 	:root {
@@ -1524,6 +1539,27 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	}
 	.clock-greeting {
 		font-size: 27px;
+	}
+}
+
+/* Coarse pointers get finger targets, not cursor targets. 44px is the smallest
+   comfortable one (Apple HIG, WCAG 2.5.8 AAA); pointer-fine layouts keep their
+   compact dial rhythm, so this is the only block where a control grows with the
+   INPUT DEVICE instead of the width. Brand geometry stays put: the traffic
+   light remains a 12px dot and only its invisible press area grows. */
+@media (hover: none) {
+	[role="menuitem"],
+	[role="option"],
+	[data-settings-mobile-row],
+	[data-settings-mobile-back],
+	[data-settings-search-field],
+	.ktab-search-option,
+	.quick-link-icon,
+	.dial-cell a {
+		min-height: 44px;
+	}
+	[data-settings-close]::after {
+		inset: -16px;
 	}
 }
 
@@ -1693,7 +1729,7 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	}
 }
 
-@media (max-width: 560px) {
+@media (max-width: 480px) {
 	[data-settings-sidebar-slot] {
 		padding: 8px;
 	}
@@ -1930,7 +1966,10 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	color: var(--liquid-glass-toolbar-foreground-disabled);
 }
 
-@media (max-width: 640px) {
+/* Compact toolbar tier (see packages/ui/src/lib/breakpoints.ts): the lanes
+   hug their clusters instead of reserving 5rem each, so the frame padding
+   follows and gives the folder lane its space back. */
+@media (max-width: 760px) {
 	[data-speed-dial-navigation] {
 		padding-inline: 8px;
 	}
@@ -2447,8 +2486,10 @@ html[data-search-receding] .ktab-search-recede-veil {
    control floating at the viewport edge, far from the last widget it acts on. */
 .speed-dial-widget-section {
 	display: flex;
+	/* The shelf measures itself against its own box, not the window: 92vw left
+	   a horizontal scrollbar's worth of overflow on a phone. */
 	width: fit-content;
-	max-width: min(92vw, 1760px);
+	max-width: 100%;
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: center;
