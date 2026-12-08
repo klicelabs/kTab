@@ -98,10 +98,9 @@ From the root: `bun run check` (read-only Biome) and `bun run check:write` (appl
 
 1. Inspect `git status`, the current branch and worktrees before editing. Stage explicit paths; preserve unrelated work and other threads' files.
 2. Isolate each task in a short-lived branch from approved `main`: `feat/`, `fix/`, `chore/`, `docs/`, `perf/`, `polish/` or `refactor/` plus a short English name. Branch from another task's head only for a declared dependency, and merge in dependency order. Use a worktree only for genuinely concurrent work; prefer the native worktree tool, verify the directory is ignored, and clean it up in the same task. `probe/` and `perf/probe-*` are temporary and never merge.
-3. Keep at most two task branches open: one being worked on and one awaiting João's review. Before starting a third, finish, merge or park one. Parked work goes to an `archive/` or `checkpoint/` tag and its branch is deleted — the tag is the memory, the branch list stays readable.
-4. Commit in focused Conventional Commits in English (`feat|fix|ui|refactor|i18n|chore|docs|perf(<scope>): <description>`, present tense, under 72 chars, no emojis). Run the checks in Testing before each commit.
-5. Present the branch, commits, behavior change, checks and limitations, then wait for João's explicit approval. Passing checks or an approved plan is not merge approval; material new changes need renewed review.
-6. A task is done when its approved branch is merged into `main`, verified and deleted — or deliberately parked as a tag. Finish that in the same session instead of leaving reviewed work in a branch. Pushes, releases and store submissions follow João's authorization.
+3. Commit in focused Conventional Commits in English (`feat|fix|ui|refactor|i18n|chore|docs|perf(<scope>): <description>`, present tense, under 72 chars, no emojis). Run the checks in Testing before each commit.
+4. Present the branch, commits, behavior change, checks and limitations, then wait for João's explicit approval. Passing checks or an approved plan is not merge approval; material new changes need renewed review.
+5. A task is done when its approved branch is merged into `main`, verified and deleted — or deliberately parked as a tag. Finish that in the same session instead of leaving reviewed work in a branch. Pushes, releases and store submissions follow João's authorization.
 
 ## Branching and integration
 
