@@ -4,15 +4,25 @@ import type { AccentColor } from "../types";
 import { ext } from "./extension-api";
 import {
 	DEFAULT_TAB_SWITCHER_FIRST_PRESS,
+	DEFAULT_TAB_SWITCHER_OPEN_TARGET,
+	DEFAULT_TAB_SWITCHER_STAY_OPEN,
 	DEFAULT_TAB_SWITCHER_TITLE_SOURCE,
 	normalizeTabSwitcherFirstPress,
+	normalizeTabSwitcherOpenTarget,
+	normalizeTabSwitcherStayOpen,
 	normalizeTabSwitcherTitleSource,
 	readTabSwitcherFirstPress,
+	readTabSwitcherOpenTarget,
+	readTabSwitcherStayOpen,
 	readTabSwitcherTitleSource,
 	resolveSwitcherTitle,
 	type SwitcherFirstPress,
+	type SwitcherOpenTarget,
+	type SwitcherStayOpen,
 	type SwitcherTitleSource,
 	TAB_SWITCHER_FIRST_PRESS_KEY,
+	TAB_SWITCHER_OPEN_TARGET_KEY,
+	TAB_SWITCHER_STAY_OPEN_KEY,
 	TAB_SWITCHER_TITLE_SOURCE_KEY,
 } from "./tab-switcher-settings";
 import {
@@ -20,6 +30,7 @@ import {
 	DEFAULT_TAB_SWITCHER_SHORTCUT,
 	formatShortcut,
 	isComboModifierRelease,
+	isMacPlatform,
 	MODIFIER_EVENT_KEYS,
 	matchShortcut,
 	normalizeShortcut,
@@ -64,12 +75,59 @@ export interface SwitcherPayload {
 	titleSource?: SwitcherTitleSource;
 	/** First-press behavior, injected by the client like `shortcut`. */
 	firstPress?: SwitcherFirstPress;
+	/** Whether choosing a card ends the overlay, injected by the client. */
+	stayOpen?: SwitcherStayOpen;
+	/** Where a chosen card lands, injected by the client. */
+	openTarget?: SwitcherOpenTarget;
 }
 
 export interface TabSwitcherSession {
 	windowId: number;
 	activeTabId: number;
 	excludeClientTabId?: boolean;
+}
+
+/** What a chosen card does: switch to its tab, or open it in a new one. */
+export type SwitcherCommitAction = "activate" | "open-in-new-tab";
+
+export interface SwitcherCommitPlan {
+	action: SwitcherCommitAction;
+	/** Whether the commit also tears the overlay down. */
+	closeOverlay: boolean;
+}
+
+/**
+ * Releasing a combo modifier commits the highlighted card — the Alt+Tab
+ * gesture — unless the stay-open preference makes the overlay sticky, where
+ * only an explicit Enter/click/shortcut commit acts.
+ */
+export function switcherCommitsOnRelease(stayOpen: SwitcherStayOpen): boolean {
+	return stayOpen !== "sticky";
+}
+
+/**
+ * Resolve a chosen card into an action and a dismissal.
+ *
+ * Activating another tab always ends the overlay: the requesting tab becomes
+ * hidden, so keeping the overlay would only show a stale copy of the list.
+ * Opening in a new tab keeps this page in place, so it ends the overlay in the
+ * default "shortcut" mode and leaves it open in "sticky" mode — the whole
+ * point of the pair, since that is what lets you open several tabs in a row.
+ * An explicit new-tab pick (⌘/Ctrl+Enter or the card's action) wins over the
+ * preference.
+ */
+export function planSwitcherCommit(
+	target: SwitcherOpenTarget,
+	stayOpen: SwitcherStayOpen,
+	explicitNewTab = false,
+): SwitcherCommitPlan {
+	if (explicitNewTab || target === "new") {
+		return {
+			action: "open-in-new-tab",
+			closeOverlay: stayOpen !== "sticky",
+		};
+	}
+	return { action: "activate", closeOverlay: true };
 }
 
 export const TAB_PREVIEW_MAX_ENTRIES = 16;
@@ -284,18 +342,21 @@ function buildStyles(appearance: SwitcherAppearance): string {
 .preview{position:relative;aspect-ratio:16/10;display:grid;place-items:center;overflow:hidden;border-radius:18px;corner-shape:squircle;background:${previewFallback};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)}
 .preview img{width:100%;height:100%;object-fit:cover}
 .preview .fallback{font-size:30px;font-weight:650;color:${inkMuted}}
-.close{position:absolute;top:6px;right:6px;display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:11px;corner-shape:squircle;background:transparent;color:rgba(255,255,255,0.88);opacity:0;transition:opacity .15s ease,background-color .15s ease,color .15s ease}
-.card:hover .close,.close:focus-visible{opacity:1}
+.close,.newtab{position:absolute;top:6px;display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:11px;corner-shape:squircle;background:transparent;color:rgba(255,255,255,0.88);opacity:0;transition:opacity .15s ease,background-color .15s ease,color .15s ease}
+.close{right:6px}
+.newtab{left:6px}
+.card:hover .close,.close:focus-visible,.card:hover .newtab,.newtab:focus-visible{opacity:1}
 .close:hover{background:rgba(235,60,60,0.16);color:#ff5f57}
-.close:focus-visible{outline:1px solid ${hairlineStrong};outline-offset:2px}
-.close svg{display:block;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,0.5))}
+.close:focus-visible,.newtab:focus-visible{outline:1px solid ${hairlineStrong};outline-offset:2px}
+.newtab:hover{background:rgba(255,255,255,0.18);color:#fff}
+.close svg,.newtab svg{display:block;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,0.5))}
 .caption{display:flex;align-items:center;gap:6px;min-width:0;padding:5px 8px 0;text-align:left}
 .favicon{width:14px;height:14px;flex:none;object-fit:contain;border-radius:4px;corner-shape:squircle}
 .tabtitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:550;letter-spacing:-.01em;color:${ink};opacity:.9}
 .card[aria-selected=true] .tabtitle{opacity:1}
 .empty{padding:40px 28px;text-align:center;font-size:13px;color:${inkMuted}}
 .card:focus-visible{outline:none}
-@supports not (corner-shape:squircle){.frame{border-radius:15px}.preview{border-radius:11px}.close{border-radius:8px}.highlight{border-radius:15px}}
+@supports not (corner-shape:squircle){.frame{border-radius:15px}.preview{border-radius:11px}.close,.newtab{border-radius:8px}.highlight{border-radius:15px}}
 @keyframes ks-card{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:640px){.ktab-switcher{padding:5vh 14px}.band{inset:-150px calc(50% - 50vw);-webkit-mask-image:${bandMaskCompact};mask-image:${bandMaskCompact}}.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.frame{padding:6px;border-radius:21px}.preview{border-radius:15px}.highlight{border-radius:21px}.caption{padding:4px 6px 0}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
@@ -316,8 +377,14 @@ function buildStyles(appearance: SwitcherAppearance): string {
  *     modifier commits the highlighted card — the `activateOnMount` flag
  *     covers a fast tap whose modifiers went up before the payload arrived;
  *   • arrows / Tab move, Enter switches, Esc / outside-click dismiss without
- *     switching;
- *   • each card carries a close control in its top-right corner.
+ *     switching; ⌘/Ctrl+Enter opens the card in a new background tab;
+ *   • each card carries a close control in its top-right corner and an
+ *     open-in-new-tab control in its top-left one.
+ *
+ * Two preferences shape the commit (see `planSwitcherCommit`): `openTarget`
+ * decides whether a picked card is switched to or opened in a new tab, and
+ * `stayOpen` decides whether the overlay survives the pick — in "sticky" mode
+ * it stays mounted so several tabs can be opened in a row.
  *
  * The overlay also closes itself the moment its tab is hidden or the window
  * loses focus, so switching page can never leave a stale overlay behind.
@@ -328,10 +395,20 @@ export function mountTabSwitcher(
 	onDismiss: () => void = () => {},
 	onClose: (tabId: number, windowId: number) => void = () => {},
 	activateOnMount = false,
+	onOpenInNewTab: (
+		tabId: number,
+		windowId: number,
+		url: string,
+	) => void = () => {},
 ): () => void {
 	document.getElementById("ktab-tab-switcher")?.remove();
 	const appearance = payload.appearance ?? DEFAULT_APPEARANCE;
 	const titleSource = payload.titleSource ?? DEFAULT_TAB_SWITCHER_TITLE_SOURCE;
+	const stayOpen = payload.stayOpen ?? DEFAULT_TAB_SWITCHER_STAY_OPEN;
+	const openTarget = payload.openTarget ?? DEFAULT_TAB_SWITCHER_OPEN_TARGET;
+	const newTabHint = isMacPlatform()
+		? "Open in new tab (⌘↩)"
+		: "Open in new tab (Ctrl+Enter)";
 	const combo: ShortcutCombo =
 		parseShortcut(payload.shortcut ?? DEFAULT_TAB_SWITCHER_SHORTCUT) ??
 		(parseShortcut(DEFAULT_TAB_SWITCHER_SHORTCUT) as ShortcutCombo);
@@ -371,11 +448,16 @@ export function mountTabSwitcher(
 	const cards: HTMLDivElement[] = [];
 	let cleanup = () => {};
 
-	const activate = (index: number) => {
+	const commit = (index: number, explicitNewTab = false) => {
 		const tab = payload.tabs[index];
 		if (!tab) return;
-		cleanup();
-		onActivate(tab.id, tab.windowId);
+		const plan = planSwitcherCommit(openTarget, stayOpen, explicitNewTab);
+		if (plan.closeOverlay) cleanup();
+		if (plan.action === "open-in-new-tab") {
+			onOpenInNewTab(tab.id, tab.windowId, tab.url);
+		} else {
+			onActivate(tab.id, tab.windowId);
+		}
 	};
 
 	const closeTab = (index: number) => {
@@ -439,6 +521,41 @@ export function mountTabSwitcher(
 			closeTab(payload.tabs.indexOf(tab));
 		});
 		preview.append(close);
+
+		// Secondary action: create a tab with this page's URL and leave the
+		// overlay up (sticky) or take it down (modal) per planSwitcherCommit.
+		const newTab = document.createElement("button");
+		newTab.type = "button";
+		newTab.className = "newtab";
+		newTab.setAttribute("aria-label", "Open in new tab");
+		newTab.title = newTabHint;
+		const newTabSvg = document.createElementNS(
+			"http://www.w3.org/2000/svg",
+			"svg",
+		);
+		newTabSvg.setAttribute("viewBox", "0 0 12 12");
+		newTabSvg.setAttribute("width", "12");
+		newTabSvg.setAttribute("height", "12");
+		newTabSvg.setAttribute("fill", "none");
+		newTabSvg.setAttribute("stroke", "currentColor");
+		newTabSvg.setAttribute("stroke-width", "1.6");
+		newTabSvg.setAttribute("stroke-linecap", "round");
+		newTabSvg.setAttribute("stroke-linejoin", "round");
+		for (const d of ["M7 2.5h2.5V5", "M9.5 2.5 5.5 6.5", "M9 7.5v2h-7v-7h2"]) {
+			const segment = document.createElementNS(
+				"http://www.w3.org/2000/svg",
+				"path",
+			);
+			segment.setAttribute("d", d);
+			newTabSvg.append(segment);
+		}
+		newTab.append(newTabSvg);
+		newTab.addEventListener("click", (event) => {
+			event.stopPropagation();
+			const live = payload.tabs.indexOf(tab);
+			if (live !== -1) commit(live, true);
+		});
+		preview.append(newTab);
 		frame.append(preview);
 
 		const caption = document.createElement("div");
@@ -460,7 +577,7 @@ export function mountTabSwitcher(
 		card.addEventListener("click", (event) => {
 			event.stopPropagation();
 			const live = payload.tabs.indexOf(tab);
-			if (live !== -1) activate(live);
+			if (live !== -1) commit(live);
 		});
 		card.addEventListener("mousemove", () => {
 			const live = payload.tabs.indexOf(tab);
@@ -556,16 +673,19 @@ export function mountTabSwitcher(
 				if (cards.length) {
 					event.preventDefault();
 					event.stopPropagation();
-					activate(selected);
+					// ⌘/Ctrl+Enter is the keyboard twin of the card's own action.
+					commit(selected, event.metaKey || event.ctrlKey);
 				}
 				break;
 		}
 	};
 
 	// Releasing a combo modifier commits the highlighted card, the way Alt+Tab
-	// switches the moment Alt goes up.
+	// switches the moment Alt goes up — unless the stay-open preference is
+	// sticky, where the release only leaves the overlay in place.
 	const keyup = (event: KeyboardEvent) => {
-		if (isComboModifierRelease(event.key, combo)) activate(selected);
+		if (!switcherCommitsOnRelease(stayOpen)) return;
+		if (isComboModifierRelease(event.key, combo)) commit(selected);
 	};
 
 	const onScrimClick = (event: MouseEvent) => {
@@ -599,7 +719,7 @@ export function mountTabSwitcher(
 	scrim.addEventListener("click", onScrimClick);
 	cards[selected]?.focus({ preventScroll: true });
 	moveHighlight(false);
-	if (activateOnMount && cards.length) activate(selected);
+	if (activateOnMount && cards.length) commit(selected);
 	return cleanup;
 }
 
@@ -629,6 +749,8 @@ export function installTabSwitcherHotkey(): () => void {
 
 	let titleSource: SwitcherTitleSource = DEFAULT_TAB_SWITCHER_TITLE_SOURCE;
 	let firstPress: SwitcherFirstPress = DEFAULT_TAB_SWITCHER_FIRST_PRESS;
+	let stayOpen: SwitcherStayOpen = DEFAULT_TAB_SWITCHER_STAY_OPEN;
+	let openTarget: SwitcherOpenTarget = DEFAULT_TAB_SWITCHER_OPEN_TARGET;
 
 	void readTabSwitcherShortcut().then((value) => {
 		combo = parseShortcut(value) ?? combo;
@@ -638,6 +760,12 @@ export function installTabSwitcherHotkey(): () => void {
 	});
 	void readTabSwitcherFirstPress().then((value) => {
 		firstPress = value;
+	});
+	void readTabSwitcherStayOpen().then((value) => {
+		stayOpen = value;
+	});
+	void readTabSwitcherOpenTarget().then((value) => {
+		openTarget = value;
 	});
 
 	const onChanged = (
@@ -659,6 +787,16 @@ export function installTabSwitcherHotkey(): () => void {
 		if (TAB_SWITCHER_FIRST_PRESS_KEY in changes) {
 			firstPress = normalizeTabSwitcherFirstPress(
 				changes[TAB_SWITCHER_FIRST_PRESS_KEY].newValue,
+			);
+		}
+		if (TAB_SWITCHER_STAY_OPEN_KEY in changes) {
+			stayOpen = normalizeTabSwitcherStayOpen(
+				changes[TAB_SWITCHER_STAY_OPEN_KEY].newValue,
+			);
+		}
+		if (TAB_SWITCHER_OPEN_TARGET_KEY in changes) {
+			openTarget = normalizeTabSwitcherOpenTarget(
+				changes[TAB_SWITCHER_OPEN_TARGET_KEY].newValue,
 			);
 		}
 	};
@@ -687,10 +825,24 @@ export function installTabSwitcherHotkey(): () => void {
 		});
 	};
 
+	// The worker creates the tab without activating it, so the page the overlay
+	// is mounted on stays in front — that is what lets a sticky overlay open
+	// several tabs in a row.
+	const openInNewTab = (tabId: number, windowId: number, url: string) => {
+		void ext.runtime.sendMessage({
+			type: "tab-switcher:open-in-new-tab",
+			tabId,
+			windowId,
+			url,
+		});
+	};
+
 	const mount = (payload: SwitcherPayload) => {
 		payload.shortcut = formatShortcut(combo);
 		payload.titleSource = titleSource;
 		payload.firstPress = firstPress;
+		payload.stayOpen = stayOpen;
+		payload.openTarget = openTarget;
 		const modifiersHeld = comboModifierKeys(combo).some((key) =>
 			heldModifiers.has(key),
 		);
@@ -699,7 +851,10 @@ export function installTabSwitcherHotkey(): () => void {
 			activateTab,
 			dismiss,
 			closeTab,
-			!modifiersHeld,
+			// A fast tap commits on mount only where releasing the modifier
+			// still commits; sticky mode waits for an explicit pick.
+			!modifiersHeld && switcherCommitsOnRelease(stayOpen),
+			openInNewTab,
 		);
 	};
 

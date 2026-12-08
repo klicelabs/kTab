@@ -2,16 +2,28 @@ import { useEffect, useState } from "react";
 import { ext } from "../../../lib/extension-api";
 import {
 	DEFAULT_TAB_SWITCHER_FIRST_PRESS,
+	DEFAULT_TAB_SWITCHER_OPEN_TARGET,
+	DEFAULT_TAB_SWITCHER_STAY_OPEN,
 	DEFAULT_TAB_SWITCHER_TITLE_SOURCE,
 	normalizeTabSwitcherFirstPress,
+	normalizeTabSwitcherOpenTarget,
+	normalizeTabSwitcherStayOpen,
 	normalizeTabSwitcherTitleSource,
 	readTabSwitcherFirstPress,
+	readTabSwitcherOpenTarget,
+	readTabSwitcherStayOpen,
 	readTabSwitcherTitleSource,
 	type SwitcherFirstPress,
+	type SwitcherOpenTarget,
+	type SwitcherStayOpen,
 	type SwitcherTitleSource,
 	TAB_SWITCHER_FIRST_PRESS_KEY,
+	TAB_SWITCHER_OPEN_TARGET_KEY,
+	TAB_SWITCHER_STAY_OPEN_KEY,
 	TAB_SWITCHER_TITLE_SOURCE_KEY,
 	writeTabSwitcherFirstPress,
+	writeTabSwitcherOpenTarget,
+	writeTabSwitcherStayOpen,
 	writeTabSwitcherTitleSource,
 } from "../../../lib/tab-switcher-settings";
 import {
@@ -51,6 +63,16 @@ const SWITCHER_FIRST_PRESS_OPTIONS = [
 	{ value: "next", label: "Jumps to the next tab" },
 ] as const;
 
+const SWITCHER_STAY_OPEN_OPTIONS = [
+	{ value: "shortcut", label: "Closes on pick" },
+	{ value: "sticky", label: "Stays open" },
+] as const;
+
+const SWITCHER_OPEN_TARGET_OPTIONS = [
+	{ value: "current", label: "Current tab" },
+	{ value: "new", label: "New tab" },
+] as const;
+
 /**
  * The tab switcher hotkey, remappable without leaving the extension. Chrome
  * cannot rebind a manifest command programmatically, so the key is owned by a
@@ -66,6 +88,12 @@ export function TabSwitcherShortcut() {
 	const [firstPress, setFirstPress] = useState<SwitcherFirstPress>(
 		DEFAULT_TAB_SWITCHER_FIRST_PRESS,
 	);
+	const [stayOpen, setStayOpen] = useState<SwitcherStayOpen>(
+		DEFAULT_TAB_SWITCHER_STAY_OPEN,
+	);
+	const [openTarget, setOpenTarget] = useState<SwitcherOpenTarget>(
+		DEFAULT_TAB_SWITCHER_OPEN_TARGET,
+	);
 	const [recording, setRecording] = useState(false);
 	const [feedback, setFeedback] = useState<Feedback | null>(null);
 
@@ -79,6 +107,12 @@ export function TabSwitcherShortcut() {
 		});
 		void readTabSwitcherFirstPress().then((value) => {
 			if (active) setFirstPress(value);
+		});
+		void readTabSwitcherStayOpen().then((value) => {
+			if (active) setStayOpen(value);
+		});
+		void readTabSwitcherOpenTarget().then((value) => {
+			if (active) setOpenTarget(value);
 		});
 		const onChanged = (
 			changes: Record<string, { newValue?: unknown }>,
@@ -101,6 +135,20 @@ export function TabSwitcherShortcut() {
 				setFirstPress(
 					normalizeTabSwitcherFirstPress(
 						changes[TAB_SWITCHER_FIRST_PRESS_KEY].newValue,
+					),
+				);
+			}
+			if (TAB_SWITCHER_STAY_OPEN_KEY in changes) {
+				setStayOpen(
+					normalizeTabSwitcherStayOpen(
+						changes[TAB_SWITCHER_STAY_OPEN_KEY].newValue,
+					),
+				);
+			}
+			if (TAB_SWITCHER_OPEN_TARGET_KEY in changes) {
+				setOpenTarget(
+					normalizeTabSwitcherOpenTarget(
+						changes[TAB_SWITCHER_OPEN_TARGET_KEY].newValue,
 					),
 				);
 			}
@@ -248,6 +296,30 @@ export function TabSwitcherShortcut() {
 					const next = normalizeTabSwitcherFirstPress(value);
 					setFirstPress(next);
 					void writeTabSwitcherFirstPress(next);
+				}}
+			/>
+			<SelectRow
+				label="After picking"
+				icon="eye"
+				tooltip="Whether the switcher stays on screen once you pick a tab. 'Stays open' lets you open several tabs in a row; Esc or a click outside still closes it."
+				value={stayOpen}
+				options={SWITCHER_STAY_OPEN_OPTIONS}
+				onChange={(value) => {
+					const next = normalizeTabSwitcherStayOpen(value);
+					setStayOpen(next);
+					void writeTabSwitcherStayOpen(next);
+				}}
+			/>
+			<SelectRow
+				label="Tabs open in"
+				icon="external-link"
+				tooltip="Where a picked tab goes. 'New tab' opens it in the background, so the page you are on stays in place. Ctrl/Cmd+Enter and each card's own button always open a new tab."
+				value={openTarget}
+				options={SWITCHER_OPEN_TARGET_OPTIONS}
+				onChange={(value) => {
+					const next = normalizeTabSwitcherOpenTarget(value);
+					setOpenTarget(next);
+					void writeTabSwitcherOpenTarget(next);
 				}}
 			/>
 		</SectionCard>
