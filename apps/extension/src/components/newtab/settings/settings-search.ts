@@ -112,11 +112,6 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
 		label: "After picking",
 		keywords: "tab switcher stay open sticky close dismiss overlay",
 	},
-	{
-		pane: "general",
-		label: "Tabs open in",
-		keywords: "tab switcher new tab background current",
-	},
 
 	// Appearance
 	{

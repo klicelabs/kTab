@@ -56,38 +56,15 @@ test("tab switcher commits on modifier release only in the default mode", () => 
 	expect(switcherCommitsOnRelease("sticky")).toBe(false);
 });
 
-test("tab switcher commit follows the open target preference", () => {
-	expect(planSwitcherCommit("current", "shortcut")).toEqual({
-		action: "activate",
-		closeOverlay: true,
-	});
-	expect(planSwitcherCommit("current", "sticky")).toEqual({
-		action: "activate",
-		closeOverlay: true,
-	});
-	expect(planSwitcherCommit("new", "shortcut")).toEqual({
-		action: "open-in-new-tab",
-		closeOverlay: true,
-	});
-	expect(planSwitcherCommit("new", "sticky")).toEqual({
-		action: "open-in-new-tab",
-		closeOverlay: false,
-	});
+test("tab switcher switches tabs and only the trailing card creates one", () => {
+	expect(planSwitcherCommit(0, 3)).toBe("activate");
+	expect(planSwitcherCommit(2, 3)).toBe("activate");
+	// The new-tab card sits one position past the last tab.
+	expect(planSwitcherCommit(3, 3)).toBe("create-tab");
 });
 
-test("tab switcher explicit new-tab pick wins over the preference", () => {
-	expect(planSwitcherCommit("current", "sticky", true)).toEqual({
-		action: "open-in-new-tab",
-		closeOverlay: false,
-	});
-	expect(planSwitcherCommit("current", "shortcut", true)).toEqual({
-		action: "open-in-new-tab",
-		closeOverlay: true,
-	});
-	expect(planSwitcherCommit("new", "sticky", false)).toEqual({
-		action: "open-in-new-tab",
-		closeOverlay: false,
-	});
+test("the new-tab card survives closing every open tab", () => {
+	expect(planSwitcherCommit(0, 0)).toBe("create-tab");
 });
 
 test("tab switcher caches only bounded image previews and attaches them by tab", () => {
