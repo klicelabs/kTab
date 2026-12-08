@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import type { SettingsPaneId } from "./settings-types";
 
 /**
  * The compact Settings route: the grouped list is the root, a pane is one
@@ -33,27 +33,46 @@ export function settingsMobileBackTarget(
  * Push one history entry so the browser's Back button and the sheet's Back
  * button are the same gesture. Guarded: a non-browser test harness, a sandbox
  * without History, or a rate-limited push must never break navigation.
+ *
+ * Returns whether an entry was actually added, so the caller only ever unwinds
+ * entries it owns.
  */
-export function pushSettingsHistoryEntry(): void {
-	if (typeof window === "undefined") return;
+export function pushSettingsHistoryEntry(): boolean {
+	if (typeof window === "undefined") return false;
 	try {
 		window.history.pushState({ ktabSettings: true }, "");
+		return true;
 	} catch {
 		// Firefox throws when a page has too many pushState calls in a burst.
 		// The route still moves; only the browser-Back tie is lost.
+		return false;
 	}
 }
 
 /**
- * Bind the browser/OS Back gesture to the shell while it is on screen. The
- * popstate itself is consumed here — the shell moves one level, nothing else
- * pushes a second copy of the route.
+ * Step back one entry, or report that the shell owns none. Reads as a boolean
+ * so the caller can fall back to moving the route itself.
  */
-export function useSettingsBackGesture(open: boolean, onBack: () => void) {
-	useEffect(() => {
-		if (!open || typeof window === "undefined") return;
-		const handler = () => onBack();
-		window.addEventListener("popstate", handler);
-		return () => window.removeEventListener("popstate", handler);
-	}, [open, onBack]);
+export function stepSettingsBrowserHistory(): boolean {
+	if (typeof window === "undefined") return false;
+	try {
+		window.history.back();
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Give back the entries the shell pushed, so closing Settings leaves the
+ * dashboard's history exactly where it was before the sheet opened.
+ */
+export function unwindSettingsHistory(entries: number): void {
+	if (typeof window === "undefined" || entries <= 0) return;
+	try {
+		window.history.go(-entries);
+	} catch {
+		// Nothing to unwind (a sandbox without History). The route is gone
+		// either way; only the browser's stack keeps the stale entries.
+	}
 }

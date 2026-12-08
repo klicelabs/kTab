@@ -12,8 +12,10 @@ import { isBelowBreakpoint } from "@ktab/ui/lib/breakpoints";
  * Below `compact` the toolbar therefore stops reserving: the history lane hugs
  * its group, the actions lane hugs its cluster, the tab lane takes everything
  * left, the contextual folder name (already on the active pill) disappears,
- * and the inline "+" stops competing for the lane because the overflow menu
- * already offers "New Folder".
+ * and the inline "+" keeps its place, because the measured overflow already
+ * budgets for it and hiding it left the toolbar without any way to create a
+ * root folder once everything fits (the overflow menu is only there when it
+ * does not).
  *
  * Widths are the toolbar's own measured width, never `window.innerWidth`.
  */
@@ -38,12 +40,17 @@ const SPACIOUS: Omit<ToolbarLayout, "compact"> = {
 	showAddInLane: true,
 };
 
-/** Compact: every lane hugs its own content, so the tabs get the real width. */
+/**
+ * Compact: the history lane hugs its group and the folder lane takes every
+ * pixel the actions cluster is not using. The right lane KEEPS its reserve —
+ * the Search/Settings cluster is a sibling of this toolbar, painted over that
+ * lane, so giving the lane away lets the folder pills slide underneath it.
+ */
 const COMPACT: Omit<ToolbarLayout, "compact"> = {
-	columns: "auto minmax(0,1fr) auto",
+	columns: "auto minmax(0,1fr) minmax(5rem,auto)",
 	tabMaxWidth: 120,
 	showContextualTitle: false,
-	showAddInLane: false,
+	showAddInLane: true,
 };
 
 export function toolbarLayout(width: number): ToolbarLayout {

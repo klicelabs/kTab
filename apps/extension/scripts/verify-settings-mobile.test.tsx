@@ -294,8 +294,11 @@ test("Back walks one level: subpage, then list, then closed", () => {
 	expect(settingsMobileBackTarget("pane", true)).toBe("previous-pane");
 	expect(settingsMobileBackTarget("pane", false)).toBe("list");
 	expect(settingsMobileBackTarget("list", false)).toBe("close");
-	// The browser gesture is wired to the same step, so a phone's system Back
-	// and the on-screen Back can never disagree.
-	expect(settingsSidebarSource).toContain("useSettingsBackGesture(");
-	expect(settingsSidebarSource).toContain("pushSettingsHistoryEntry()");
+	// The browser gesture is the same stack: the sheet pushes one entry per
+	// level, its Back presses the browser's Back, and closing hands every entry
+	// back so a later Back press cannot walk ghost levels.
+	expect(settingsSidebarSource).toContain("pushMobileHistory()");
+	expect(settingsSidebarSource).toContain("stepSettingsBrowserHistory()");
+	expect(settingsSidebarSource).toContain("unwindSettingsHistory(");
+	expect(settingsSidebarSource).toContain('addEventListener("popstate"');
 });

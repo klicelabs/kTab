@@ -35,7 +35,8 @@ import {
 	SETTINGS_MOBILE_LIST_ROUTE,
 	type SettingsMobileRoute,
 	settingsMobileBackTarget,
-	useSettingsBackGesture,
+	stepSettingsBrowserHistory,
+	unwindSettingsHistory,
 } from "./settings-mobile-route";
 import {
 	filterSettingsPaneGroups,
@@ -249,11 +250,26 @@ export function SettingsSidebar({
 	const canGoBack = canStepSettingsNavigation(navigation, "back");
 	const canGoForward = canStepSettingsNavigation(navigation, "forward");
 
-	const navigateTo = useCallback((pane: SettingsPaneId) => {
-		setQuery("");
-		setPaneDirection(1);
-		setNavigation((state) => pushSettingsNavigation(state, pane));
+	// Every compact level above the dashboard owns one history entry, so the
+	// browser/OS Back and the sheet's Back are the SAME gesture — one stack,
+	// no second copy of the route to keep in sync.
+	const mobileHistoryDepth = useRef(0);
+	const pushMobileHistory = useCallback(() => {
+		if (pushSettingsHistoryEntry()) mobileHistoryDepth.current += 1;
 	}, []);
+
+	const navigateTo = useCallback(
+		(pane: SettingsPaneId) => {
+			setQuery("");
+			setPaneDirection(1);
+			setNavigation((state) => pushSettingsNavigation(state, pane));
+			// Inside the compact shell a link from one pane to another is a
+			// new subpage, so it owns a history entry like any other level.
+			if (compact && mobileRoute === "pane") pushMobileHistory();
+		},
+		// biome-ignore lint/correctness/useExhaustiveDependencies: pushMobileHistory only touches a ref and the browser stack.
+		[compact, mobileRoute],
+	);
 
 	const stepHistory = useCallback((direction: "back" | "forward") => {
 		setQuery("");
@@ -279,15 +295,19 @@ export function SettingsSidebar({
 	// Entering a subpage starts a fresh pane history: the tapped pane is the
 	// only entry, so Back from it returns to the list (one level) while an
 	// in-pane link drawn from that pane can still be walked back through.
-	const openMobilePane = useCallback((pane: SettingsPaneId) => {
-		setQuery("");
-		setPaneDirection(1);
-		setNavigation(createSettingsNavigation(pane));
-		setMobileRoute("pane");
-		pushSettingsHistoryEntry();
-	}, []);
+	const openMobilePane = useCallback(
+		(pane: SettingsPaneId) => {
+			setQuery("");
+			setPaneDirection(1);
+			setNavigation(createSettingsNavigation(pane));
+			setMobileRoute("pane");
+			pushMobileHistory();
+		},
+		[pushMobileHistory],
+	);
 
-	const stepMobileBack = useCallback(() => {
+	/** One level up: subpage → its previous pane → list → closed. */
+	const applyMobileBack = useCallback(() => {
 		const target = settingsMobileBackTarget(mobileRoute, canGoBack);
 		if (target === "close") {
 			handleClose();
@@ -300,9 +320,36 @@ export function SettingsSidebar({
 		setQuery("");
 		setMobileRoute(SETTINGS_MOBILE_LIST_ROUTE);
 	}, [canGoBack, handleClose, mobileRoute, stepHistory]);
+	const applyMobileBackRef = useRef(applyMobileBack);
+	applyMobileBackRef.current = applyMobileBack;
 
-	// The browser/OS Back gesture is the sheet's Back: one level per press.
-	useSettingsBackGesture(open && compact, stepMobileBack);
+	// The sheet's Back presses the browser's Back, so a phone's system gesture
+	// and the on-screen button can never land on different levels.
+	const stepMobileBack = useCallback(() => {
+		if (mobileHistoryDepth.current > 0 && stepSettingsBrowserHistory()) return;
+		applyMobileBackRef.current();
+	}, []);
+
+	// Own the stack while the compact shell is on screen: one entry for the
+	// sheet itself (so Back from the list closes it instead of leaving the
+	// dashboard) plus one per subpage, and popstate is the only thing that
+	// moves the route backwards.
+	useEffect(() => {
+		if (!open || !compact) {
+			// Closing returns every entry the sheet pushed; without this a later
+			// Back press would walk through ghost levels of a closed sheet.
+			unwindSettingsHistory(mobileHistoryDepth.current);
+			mobileHistoryDepth.current = 0;
+			return;
+		}
+		const onPopState = () => {
+			mobileHistoryDepth.current = Math.max(0, mobileHistoryDepth.current - 1);
+			applyMobileBackRef.current();
+		};
+		if (mobileHistoryDepth.current === 0) pushMobileHistory();
+		window.addEventListener("popstate", onPopState);
+		return () => window.removeEventListener("popstate", onPopState);
+	}, [compact, open, pushMobileHistory]);
 
 	// A subpage is a new view. Move focus to its title so a keyboard or screen
 	// reader lands on the page it just opened instead of staying on the row

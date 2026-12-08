@@ -1129,8 +1129,10 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	}
 }
 
-/* Keep operation feedback clear of the selection shelf on compact windows. */
-@media (max-width: 900px) {
+/* Keep operation feedback clear of the selection shelf on compact windows.
+   Sized at the desktop step, not the tablet one: the selection tray keeps its
+   full height from 1024 down, so the toast needs the clearance for all of it. */
+@media (max-width: 1024px) {
 	body:has([data-selection-tray]) .refresh-progress-surface {
 		margin-bottom: 250px;
 	}

@@ -142,13 +142,15 @@ test("the toolbar's compact tier hugs its lanes below 760", () => {
 	const compact = toolbarLayout(BREAKPOINTS.compact);
 	expect(compact.compact).toBe(true);
 	// Every lane hugs its own cluster, so the folder lane gets the real width
-	// back instead of losing 5rem per side lane on a phone.
-	expect(compact.columns).toBe("auto minmax(0,1fr) auto");
+	// back instead of losing 5rem per side lane on a phone — while the actions
+	// lane keeps its reserve, because the Search/Settings cluster is painted
+	// over it as a sibling and the pills must never slide underneath.
+	expect(compact.columns).toBe("auto minmax(0,1fr) minmax(5rem,auto)");
 	// The contextual folder name duplicates the active pill: drop it first.
 	expect(compact.showContextualTitle).toBe(false);
-	// The overflow menu already offers "New Folder"; the inline "+" stops
-	// competing with the tabs for the same budget.
-	expect(compact.showAddInLane).toBe(false);
+	// The inline "+" stays: the measured overflow already budgets for it, and
+	// hiding it left no toolbar way to create a root folder once tabs fit.
+	expect(compact.showAddInLane).toBe(true);
 	expect(compact.tabMaxWidth).toBeLessThan(spacious.tabMaxWidth);
 	expect(toolbarLayout(BREAKPOINTS.compact + 1).compact).toBe(false);
 });
