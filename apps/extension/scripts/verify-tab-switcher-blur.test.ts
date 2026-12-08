@@ -114,17 +114,22 @@ test("the grid is taller and starts at the first row so no card is cut off", () 
 	expect(css).not.toContain("inset:-35%");
 });
 
-test("titles sit on a light frost chip with dark ink, legible on light and dark pages", () => {
+test("titles are plain text over the blur — no chip behind the caption", () => {
 	const css = styleFor(liquid);
-	// Caption chip: light veil + its own backdrop blur (liquid only).
-	expect(css).toContain(".caption{");
-	expect(css).toContain("background:rgba(255,255,255,0.58)");
-	expect(css).toContain("backdrop-filter:blur(14px) saturate(1.5)");
-	// Dark ink (Light glass foreground ladder), never the old white ink.
+	// The caption carries no background, pill or backdrop blur of its own.
+	expect(css).toContain(
+		".caption{display:flex;align-items:center;gap:6px;min-width:0;padding:5px 8px 0;",
+	);
+	expect(css).not.toContain("blur(14px)");
+	expect(css).not.toContain("rgba(255,255,255,0.58)");
+	// Plain light ink with a subtle dark halo (the legibility trade-off on
+	// light pages), as titles were before the chip experiment.
 	expect(css).toContain(".tabtitle{");
-	expect(css).toContain("color:rgba(18,20,26,0.94)");
-	expect(css).not.toContain("#f4f6fb");
-	// No-preview tiles wear the same light frost instead of dark slate.
+	expect(css).toContain("color:#f4f6fb");
+	expect(css).toContain("text-shadow:0 1px 5px rgba(0,0,0,0.38)");
+	expect(css).not.toContain("color:rgba(18,20,26,0.94)");
+	// No-preview tiles keep their light frost fill (not part of the chip
+	// complaint) instead of the old dark slate.
 	expect(css).toContain(".preview.is-fallback{");
 	expect(css).toContain("background:rgba(255,255,255,0.53)");
 });

@@ -49,12 +49,10 @@ export interface SwitcherTab {
  * Material inputs so the overlay renders the SAME Liquid Glass family as the
  * newtab toolbar. The background reads these from the persisted setup. The
  * overlay floats over arbitrary page luminance, so its band is tint-free blur
- * in every scheme and legibility is anchored on the cards themselves (light
- * frost chips with dark ink, mirroring the Light glass foreground ladder)
- * rather than on a scheme — one fixed ink cannot survive both a white page
- * and a black page. `colorScheme` and `liquid` stay part of the payload
- * contract: the overlay's blur is identical in flat and liquid mode and does
- * not key off the scheme.
+ * in every scheme and titles are plain text over that blur (light ink with a
+ * subtle dark halo — no chip behind the caption). `colorScheme` and `liquid`
+ * stay part of the payload contract: the overlay's blur is identical in flat
+ * and liquid mode and does not key off the scheme.
  */ export interface SwitcherAppearance {
 	colorScheme: "auto" | "light" | "dark";
 	liquid: boolean;
@@ -261,9 +259,9 @@ const DEFAULT_APPEARANCE: SwitcherAppearance = {
  * than a panel. It is macOS vibrancy and nothing else: blur + saturation over
  * a transparent background, in liquid AND flat mode, so no dark (or light)
  * rectangle ever paints over the page. Legibility therefore lives on the
- * cards: thumbnails are self-legible images, the no-preview tile and each
- * title caption wear a light frost chip with dark ink (the Light glass
- * foreground ladder), which reads over both white and black pages. Each card
+ * cards: thumbnails are self-legible images, titles are plain light text
+ * with a subtle dark halo over the blur (no chip behind the caption), and
+ * only the no-preview tile keeps its light frost fill. Each card
  * keeps a transparent frame around ONLY the thumbnail (title outside,
  * left-aligned); selection is a single toolbar-tier glass container
  * (`.highlight`) that glides between frames like a segmented control, driven
@@ -315,12 +313,12 @@ function buildStyles(appearance: SwitcherAppearance): string {
 	const frameSaturation = 1.01 + 0.08 * t;
 	const frameBrightness = 1.02 + 0.01 * t;
 
-	// Dark ink on light frost — the Light glass foreground ladder (primary
-	// is opaque black there). It is the only ink that survives a tint-free
-	// band: the chips below push their local luminance up enough that dark
-	// ink holds on white pages AND black pages, where white ink (the old
-	// dark-material palette) vanished on every light page.
-	const ink = "rgba(18,20,26,0.94)";
+	// Titles are plain light ink over the tint-free blur, as before — no
+	// chip or pill behind the caption. A subtle dark text-shadow on
+	// `.tabtitle` is the legibility trade-off on light pages. `inkMuted`
+	// stays dark: it only paints the fallback letter/`+` on the light
+	// frost preview tile.
+	const ink = "#f4f6fb";
 	const inkMuted = "rgba(18,20,26,0.62)";
 	const hairlineStrong = "rgba(18,20,26,0.32)";
 	// The highlight wears the toolbar tier's hairline in its light form
@@ -330,17 +328,10 @@ function buildStyles(appearance: SwitcherAppearance): string {
 	// Bevel belongs to the container's light material.
 	const bevel =
 		"inset 0 1px 0 rgba(0,0,0,0.08), inset 0 -10px 22px -10px rgba(60,90,140,0.08), inset 0.5px 0 0 rgba(0,0,0,0.045), inset -0.5px 0 0 rgba(0,0,0,0.035)";
-	// Legibility chips: a light frost veil at alpha ≥ ~0.54 composites to a
-	// mid-light grey even over a pure black page, so the dark ink above keeps
-	// ≥4.5:1 small-text contrast at both extremes — and stays near-invisible
-	// on light pages, where the ink alone would already read. The veil is on
-	// the caption/fallback tile only, never on the band.
-	const chipBackground = `rgba(255,255,255,${Math.round(54 + t * 6) / 100})`;
+	// The no-preview tile keeps a light frost fill (dark letter on it).
 	const tileBackground = `rgba(255,255,255,${Math.round(48 + t * 8) / 100})`;
 	// Every backdrop filter is unconditional — flat and liquid render the
 	// identical frost (see the `appearance.liquid` note above).
-	const chipFilter =
-		"backdrop-filter:blur(14px) saturate(1.5);-webkit-backdrop-filter:blur(14px) saturate(1.5);";
 	const tileFilter =
 		"backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);";
 	const bandFilter = `backdrop-filter:blur(${bandBlur}px) saturate(${bandSaturation});-webkit-backdrop-filter:blur(${bandBlur}px) saturate(${bandSaturation});`;
@@ -383,14 +374,14 @@ function buildStyles(appearance: SwitcherAppearance): string {
 .close:hover{background:rgba(235,60,60,0.16);color:#ff5f57}
 .close:focus-visible{outline:1px solid ${hairlineStrong};outline-offset:2px}
 .close svg{display:block;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,0.5))}
-.caption{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;max-width:100%;min-width:0;margin-top:6px;padding:3px 8px;border-radius:9px;corner-shape:squircle;background:${chipBackground};${chipFilter}box-shadow:inset 0 0 0 0.5px rgba(0,0,0,0.07);text-align:left}
+.caption{display:flex;align-items:center;gap:6px;min-width:0;padding:5px 8px 0;text-align:left}
 .favicon{width:14px;height:14px;flex:none;object-fit:contain;border-radius:4px;corner-shape:squircle}
-.tabtitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:550;letter-spacing:-.01em;color:${ink};opacity:.9}
+.tabtitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:550;letter-spacing:-.01em;color:${ink};opacity:.9;text-shadow:0 1px 5px rgba(0,0,0,0.38),0 0 2px rgba(0,0,0,0.22)}
 .card[aria-selected=true] .tabtitle{opacity:1}
 .card:focus-visible{outline:none}
-@supports not (corner-shape:squircle){.frame{border-radius:15px}.preview{border-radius:11px}.close{border-radius:8px}.highlight{border-radius:15px}.caption{border-radius:6px}}
+@supports not (corner-shape:squircle){.frame{border-radius:15px}.preview{border-radius:11px}.close{border-radius:8px}.highlight{border-radius:15px}}
 @keyframes ks-card{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
-@media(max-width:${BREAKPOINTS.compact}px){.ktab-switcher{padding:3vh 14px}.band{inset:-300px calc(50% - 50vw);-webkit-mask-image:${bandMaskCompact};mask-image:${bandMaskCompact}}.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));max-height:min(88vh,760px);gap:10px}.frame{padding:6px;border-radius:21px}.preview{border-radius:15px}.highlight{border-radius:21px}.caption{margin-top:4px;padding:2px 7px}}
+@media(max-width:${BREAKPOINTS.compact}px){.ktab-switcher{padding:3vh 14px}.band{inset:-300px calc(50% - 50vw);-webkit-mask-image:${bandMaskCompact};mask-image:${bandMaskCompact}}.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));max-height:min(88vh,760px);gap:10px}.frame{padding:6px;border-radius:21px}.preview{border-radius:15px}.highlight{border-radius:21px}.caption{padding:4px 6px 0}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 `;
 }
