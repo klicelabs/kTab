@@ -19,9 +19,11 @@ import {
 	toolbarIconSize,
 } from "@ktab/ui/product/toolbar-tokens";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMeasuredWidth } from "../../../hooks/use-measured-width";
 import { useSpringLoad } from "../../../hooks/use-spring-load";
 import { getActiveDrag } from "../../../lib/dnd";
 import type { NavigationDirection } from "../../../lib/navigation";
+import { toolbarLayout } from "../../../lib/responsive";
 import { cn } from "../../../lib/utils";
 import type { InsertPosition } from "../../../stores/setup-store";
 import type { Folder } from "../../../types";
@@ -110,6 +112,17 @@ export function NavigationToolbar({
 	const containerRef = useRef<HTMLDivElement>(null);
 	const measureRef = useRef<HTMLDivElement>(null);
 	const [visibleCount, setVisibleCount] = useState<number>(sorted.length);
+
+	// The toolbar's own width decides its layout tier (never window.innerWidth:
+	// a narrow window with a wide toolbar and vice versa must not agree).
+	const [navRef, navWidth] = useMeasuredWidth<HTMLElement>();
+	// Until the first measurement lands, assume the spacious tier: it is the
+	// layout with the fewest moving parts, and the layout effect inside the
+	// hook replaces it before the browser paints.
+	const layout = useMemo(
+		() => toolbarLayout(navWidth ?? Number.POSITIVE_INFINITY),
+		[navWidth],
+	);
 
 	const updateOverflow = useCallback(() => {
 		const container = containerRef.current;
@@ -202,11 +215,16 @@ export function NavigationToolbar({
 
 	return (
 		<nav
+			ref={navRef}
 			aria-label="Folder navigation"
-			className="pointer-events-none absolute inset-0 flex items-center px-[var(--speed-dial-lateral-gutter)]"
 			data-speed-dial-navigation="true"
+			data-toolbar-layout={layout.compact ? "compact" : "spacious"}
+			className="pointer-events-none absolute inset-0 flex items-center px-[var(--speed-dial-lateral-gutter)]"
 		>
-			<div className="grid w-full grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)_minmax(5rem,1fr)] items-center">
+			<div
+				className="grid w-full items-center"
+				style={{ gridTemplateColumns: layout.columns }}
+			>
 				<div className="pointer-events-auto flex min-w-0 items-center gap-2 overflow-hidden">
 					<HistoryControls
 						isLiquid={isLiquid}
@@ -215,18 +233,20 @@ export function NavigationToolbar({
 						onBack={onBack}
 						onForward={onForward}
 					/>
-					{showContextualTitle && contextualFolder && (
-						<span
-							className={cn(
-								"min-w-0 truncate font-medium text-[13px]",
-								wallpaperText("secondary"),
-							)}
-							style={{ textShadow: HERO_TEXT_SHADOW }}
-							title={contextualFolder.name}
-						>
-							{contextualFolder.name}
-						</span>
-					)}
+					{layout.showContextualTitle &&
+						showContextualTitle &&
+						contextualFolder && (
+							<span
+								className={cn(
+									"min-w-0 truncate font-medium text-[13px]",
+									wallpaperText("secondary"),
+								)}
+								style={{ textShadow: HERO_TEXT_SHADOW }}
+								title={contextualFolder.name}
+							>
+								{contextualFolder.name}
+							</span>
+						)}
 				</div>
 
 				<div
@@ -240,7 +260,8 @@ export function NavigationToolbar({
 							activeRootId={activeRootId}
 							activeFolderId={currentFolder?.id ?? activeRootId}
 							navigationDirection={navigationDirection}
-							showAddButton={!hasOverflow}
+							compact={layout.compact}
+							showAddButton={!hasOverflow && layout.showAddInLane}
 							onAddRoot={onNewRootFolder}
 							onAddFolder={onAddFolder}
 							onSelectFolder={onSelectFolder}
@@ -269,8 +290,9 @@ export function NavigationToolbar({
 								className={cn(
 									TOOLBAR.controlHeight,
 									TOOLBAR.radius,
-									"inline-flex max-w-[160px] items-center truncate px-3 font-normal text-[13px]",
+									"inline-flex items-center truncate px-3 font-normal text-[13px]",
 								)}
+								style={{ maxWidth: layout.tabMaxWidth }}
 							>
 								{folder.name}
 							</span>

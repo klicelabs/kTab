@@ -87,6 +87,11 @@ export interface KtabToolbarPillProps extends GlassAppearance {
 	overflow: KtabToolbarOverflowProps;
 	navigationDirection: "forward" | "back";
 	showAddButton?: boolean;
+	/**
+	 * Narrow toolbar tier (below the compact breakpoint): pills cap tighter so
+	 * more folders survive in the lane before the overflow menu takes them.
+	 */
+	compact?: boolean;
 	onAddRoot?: () => void;
 	onSelectFolder: (id: string) => void;
 	onToggleSelect?: (id: string) => void;
@@ -117,6 +122,7 @@ export function KtabToolbarPill({
 	barRef,
 	barHandlers,
 	className,
+	compact = false,
 	...appearance
 }: KtabToolbarPillProps) {
 	const { isLiquid, resolvedDark } = appearance;
@@ -153,6 +159,7 @@ export function KtabToolbarPill({
 								key={folder.id}
 								folder={folder}
 								isLiquid={isLiquid}
+								compact={compact}
 								onToggleSelect={onToggleSelect}
 							/>
 						))}
@@ -191,12 +198,14 @@ export function KtabToolbarPill({
 interface KtabFolderPillProps {
 	folder: KtabFolderPillItem;
 	isLiquid: boolean;
+	compact?: boolean;
 	onToggleSelect?: (id: string) => void;
 }
 
 function KtabFolderPill({
 	folder,
 	isLiquid,
+	compact = false,
 	onToggleSelect,
 }: KtabFolderPillProps) {
 	const {
@@ -215,7 +224,8 @@ function KtabFolderPill({
 	} = folder;
 
 	const baseClass = cn(
-		"max-w-[160px] select-none truncate px-3 text-[13px] [-webkit-user-drag:element]",
+		"select-none truncate px-3 text-[13px] [-webkit-user-drag:element]",
+		compact ? "max-w-[120px]" : "max-w-[160px]",
 		glassFocusRing(isLiquid),
 		active && "font-medium",
 		isLiquid ? toolbarControlLiquid(active) : toolbarControlClassic(active),
@@ -244,7 +254,12 @@ function KtabFolderPill({
 				className={cn(baseClass, "flex items-center")}
 				indicatorClassName={indicatorClass}
 				render={
-					<div className="flex max-w-[160px] items-center px-3">
+					<div
+						className={cn(
+							"flex items-center px-3",
+							compact ? "max-w-[120px]" : "max-w-[160px]",
+						)}
+					>
 						{renameControl}
 					</div>
 				}

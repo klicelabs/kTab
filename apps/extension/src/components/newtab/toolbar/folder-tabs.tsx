@@ -39,6 +39,8 @@ interface FolderTabsProps {
 	navigationDirection: NavigationDirection;
 	/** Inline "+" affordance. Only true while the lane has room (no overflow). */
 	showAddButton?: boolean;
+	/** Narrow toolbar tier: pills cap tighter before the overflow takes them. */
+	compact?: boolean;
 	onAddRoot?: () => void;
 	onAddFolder: (name: string) => string;
 	onSelectFolder: (id: string) => void;
@@ -131,6 +133,7 @@ export function FolderTabs({
 	activeFolderId,
 	navigationDirection,
 	showAddButton = false,
+	compact = false,
 	onAddRoot,
 	onAddFolder,
 	onSelectFolder,
@@ -478,6 +481,7 @@ export function FolderTabs({
 			activeId={activeRootId}
 			overflow={overflow}
 			navigationDirection={navigationDirection}
+			compact={compact}
 			showAddButton={showAddButton}
 			onAddRoot={onAddRoot}
 			onSelectFolder={handleSelectFolder}
