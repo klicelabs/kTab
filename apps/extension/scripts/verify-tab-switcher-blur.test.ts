@@ -85,12 +85,33 @@ test("the liquid band is blur and saturation only, with no background tint", () 
 	expect(css).not.toContain("color-scheme:dark;");
 });
 
-test("the flat band paints nothing instead of a solid dark plate", () => {
-	const css = styleFor({ ...liquid, liquid: false });
-	expect(css).toContain(".band{");
-	expect(css).toContain("background:transparent");
-	expect(css).not.toContain("rgba(24,26,32");
-	expect(css).not.toContain("rgba(40,44,54");
+test("flat renders the identical stylesheet as liquid — same blur, no plate", () => {
+	const flat = styleFor({ ...liquid, liquid: false });
+	// The whole overlay (band, chips, highlight) is mode-independent: the
+	// flat/liquid flag must not change a single rule.
+	expect(flat).toBe(styleFor(liquid));
+	expect(flat).toContain(".band{");
+	expect(flat).toContain("background:transparent");
+	expect(flat).toContain("backdrop-filter:blur(27.2px) saturate(1.66)");
+	expect(flat).not.toContain("rgba(24,26,32");
+	expect(flat).not.toContain("rgba(40,44,54");
+});
+
+test("the grid is taller and starts at the first row so no card is cut off", () => {
+	const css = styleFor(liquid);
+	expect(css).toContain("padding:5vh 32px");
+	expect(css).toContain("max-height:min(84vh,900px)");
+	// align-content:center + overflow clipped the first rows out of scroll
+	// reach with many tabs; start alignment scrolls from the first card.
+	expect(css).toContain("align-content:start");
+	expect(css).not.toContain("align-content:center");
+	expect(css).toContain("scroll-padding-block:10px");
+	// The blur band is taller by default (fixed generous inset, up from
+	// -440px/-240px): its height does NOT track the row count — the
+	// container is what grows/scrolls with more tabs.
+	expect(css).toContain("inset:-520px calc(50% - 50vw)");
+	expect(css).toContain("inset:-300px calc(50% - 50vw)");
+	expect(css).not.toContain("inset:-35%");
 });
 
 test("titles sit on a light frost chip with dark ink, legible on light and dark pages", () => {

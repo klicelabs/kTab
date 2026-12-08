@@ -52,8 +52,9 @@ export interface SwitcherTab {
  * in every scheme and legibility is anchored on the cards themselves (light
  * frost chips with dark ink, mirroring the Light glass foreground ladder)
  * rather than on a scheme — one fixed ink cannot survive both a white page
- * and a black page. `colorScheme` stays part of the payload contract for the
- * day a per-theme switch is wanted again.
+ * and a black page. `colorScheme` and `liquid` stay part of the payload
+ * contract: the overlay's blur is identical in flat and liquid mode and does
+ * not key off the scheme.
  */ export interface SwitcherAppearance {
 	colorScheme: "auto" | "light" | "dark";
 	liquid: boolean;
@@ -212,6 +213,39 @@ export function initialSwitcherSelection(
 	return activeIndex;
 }
 
+/**
+ * The scrollTop that brings a card fully into the grid's viewport, moving
+ * the minimum distance (plus a breath of padding). Pure so the many-tabs
+ * scroll math is testable without layout: cardTop/cardHeight are in grid
+ * content coordinates (the card's offsetTop/offsetHeight), exactly like the
+ * highlight's geometry. A card taller than the viewport aligns its top —
+ * its first row is never the part that gets cut.
+ */
+export function cardScrollTop(input: {
+	scrollTop: number;
+	clientHeight: number;
+	cardTop: number;
+	cardHeight: number;
+	padding?: number;
+}): number {
+	const padding = input.padding ?? 10;
+	if (input.clientHeight <= 0) return input.scrollTop;
+	if (input.cardHeight >= input.clientHeight - padding * 2) {
+		return Math.max(0, input.cardTop - padding);
+	}
+	const viewportBottom = input.scrollTop + input.clientHeight;
+	if (input.cardTop < input.scrollTop + padding) {
+		return Math.max(0, input.cardTop - padding);
+	}
+	if (input.cardTop + input.cardHeight > viewportBottom - padding) {
+		return Math.max(
+			0,
+			input.cardTop + input.cardHeight - input.clientHeight + padding,
+		);
+	}
+	return input.scrollTop;
+}
+
 const DEFAULT_APPEARANCE: SwitcherAppearance = {
 	colorScheme: "auto",
 	liquid: true,
@@ -262,15 +296,17 @@ function bandFrostMask(span: number): string {
 }
 
 function buildStyles(appearance: SwitcherAppearance): string {
-	const liquid = appearance.liquid;
+	// `appearance.liquid` is deliberately NOT consulted: the switcher's blur
+	// is the same material in flat and liquid mode (product decision — the
+	// overlay frosts the page either way). The field stays in the payload
+	// contract because the background sends it for the whole material family.
 	const t = Math.min(100, Math.max(0, appearance.intensity)) / 100;
 	const bandBlur = 20 + 12 * t;
 	// The band is pure vibrancy: blur + saturation over a transparent
 	// background, with no brightness term and no tint of its own. Saturation
 	// sits well above the in-app tiers because that is the macOS material
 	// cue — the page behind keeps its colours, only softened. Any veil here
-	// (dark or light) read as a rectangle over the page, so there is none,
-	// in liquid mode or in the flat fallback.
+	// (dark or light) read as a rectangle over the page, so there is none.
 	const bandSaturation = 1.45 + 0.35 * t;
 	const frameBlur = 1.5 + 3.5 * t;
 	// The selection container wears the LIGHT toolbar recipe: the smoked dark
@@ -301,35 +337,35 @@ function buildStyles(appearance: SwitcherAppearance): string {
 	// the caption/fallback tile only, never on the band.
 	const chipBackground = `rgba(255,255,255,${Math.round(54 + t * 6) / 100})`;
 	const tileBackground = `rgba(255,255,255,${Math.round(48 + t * 8) / 100})`;
-	const chipFilter = liquid
-		? "backdrop-filter:blur(14px) saturate(1.5);-webkit-backdrop-filter:blur(14px) saturate(1.5);"
-		: "";
-	const tileFilter = liquid
-		? "backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);"
-		: "";
-
-	const bandFilter = liquid
-		? `backdrop-filter:blur(${bandBlur}px) saturate(${bandSaturation});-webkit-backdrop-filter:blur(${bandBlur}px) saturate(${bandSaturation});`
-		: "";
-	const frameFilter = liquid
-		? `backdrop-filter:blur(${frameBlur}px) saturate(${frameSaturation}) brightness(${frameBrightness});-webkit-backdrop-filter:blur(${frameBlur}px) saturate(${frameSaturation}) brightness(${frameBrightness});`
-		: "";
-	// ~340px dissolve at typical band heights; the ramp lives inside the band's
-	// negative inset so full frost strength arrives at or before the cards, and
-	// the shorter inset keeps the haze from reaching too far above and below.
+	// Every backdrop filter is unconditional — flat and liquid render the
+	// identical frost (see the `appearance.liquid` note above).
+	const chipFilter =
+		"backdrop-filter:blur(14px) saturate(1.5);-webkit-backdrop-filter:blur(14px) saturate(1.5);";
+	const tileFilter =
+		"backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);";
+	const bandFilter = `backdrop-filter:blur(${bandBlur}px) saturate(${bandSaturation});-webkit-backdrop-filter:blur(${bandBlur}px) saturate(${bandSaturation});`;
+	const frameFilter = `backdrop-filter:blur(${frameBlur}px) saturate(${frameSaturation}) brightness(${frameBrightness});-webkit-backdrop-filter:blur(${frameBlur}px) saturate(${frameSaturation}) brightness(${frameBrightness});`;
+	// `.grid` uses align-content:start on purpose: with overflow-y:auto, a
+	// centered content distribution overflows past the scroll origin — with
+	// many rows the first cards were cut at the top and unreachable by
+	// scrolling. Start-aligned tracks scroll from the very first row.
+	// The band's height is a fixed, generous default (the negative inset on
+	// `.band`) — the blur's reach does not track the content. What grows
+	// with the number of tab rows is the CONTAINER (stage/grid, capped by
+	// its max-height, then scrolling); the band simply stays tall behind it
+	// at every row count, and the mask dissolves its edges above/below.
 	const bandMask = bandFrostMask(26);
 	const bandMaskCompact = bandFrostMask(24);
-	// Milky light toolbar veil in both modes — see frameSaturation. Flat mode
-	// drops only the backdrop blur, never swaps in a dark plate.
+	// Milky light toolbar veil — see frameSaturation.
 	const selectedBackground = `rgba(255,255,255,${(34 + t * 10) / 100})`;
 
 	return `
 :host{all:initial;color-scheme:light dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 *{box-sizing:border-box}
-.ktab-switcher{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:8vh 32px;overflow:hidden}
+.ktab-switcher{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:5vh 32px;overflow:hidden}
 .stage{position:relative;display:flex;width:100%;max-width:min(1200px,100%);max-height:100%}
-.band{position:absolute;inset:-440px calc(50% - 50vw);background:transparent;${bandFilter}pointer-events:none;-webkit-mask-image:${bandMask};mask-image:${bandMask}}
-.grid{position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(216px,1fr));align-content:center;gap:16px;width:100%;max-height:min(74vh,760px);overflow-y:auto;overflow-x:hidden;padding:10px 8px;scrollbar-width:thin;scrollbar-color:rgba(128,128,128,0.5) transparent}
+.band{position:absolute;inset:-520px calc(50% - 50vw);background:transparent;${bandFilter}pointer-events:none;-webkit-mask-image:${bandMask};mask-image:${bandMask}}
+.grid{position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(216px,1fr));align-content:start;gap:16px;width:100%;max-height:min(84vh,900px);overflow-y:auto;overflow-x:hidden;padding:10px 8px;scroll-padding-block:10px;scrollbar-width:thin;scrollbar-color:rgba(128,128,128,0.5) transparent}
 .grid::-webkit-scrollbar{width:8px}
 .grid::-webkit-scrollbar-thumb{border-radius:99px;background:rgba(128,128,128,0.45)}
 .grid::-webkit-scrollbar-thumb:hover{background:rgba(128,128,128,0.7)}
@@ -354,7 +390,7 @@ function buildStyles(appearance: SwitcherAppearance): string {
 .card:focus-visible{outline:none}
 @supports not (corner-shape:squircle){.frame{border-radius:15px}.preview{border-radius:11px}.close{border-radius:8px}.highlight{border-radius:15px}.caption{border-radius:6px}}
 @keyframes ks-card{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
-@media(max-width:${BREAKPOINTS.compact}px){.ktab-switcher{padding:5vh 14px}.band{inset:-240px calc(50% - 50vw);-webkit-mask-image:${bandMaskCompact};mask-image:${bandMaskCompact}}.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.frame{padding:6px;border-radius:21px}.preview{border-radius:15px}.highlight{border-radius:21px}.caption{margin-top:4px;padding:2px 7px}}
+@media(max-width:${BREAKPOINTS.compact}px){.ktab-switcher{padding:3vh 14px}.band{inset:-300px calc(50% - 50vw);-webkit-mask-image:${bandMaskCompact};mask-image:${bandMaskCompact}}.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));max-height:min(88vh,760px);gap:10px}.frame{padding:6px;border-radius:21px}.preview{border-radius:15px}.highlight{border-radius:21px}.caption{margin-top:4px;padding:2px 7px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 `;
 }
@@ -393,6 +429,15 @@ export function mountTabSwitcher(
 	onCreateTab: (windowId: number) => void = () => {},
 ): () => void {
 	document.getElementById("ktab-tab-switcher")?.remove();
+	// The overlay takes focus for its cards; remember what had it so cleanup
+	// can hand it back instead of dropping the page to <body>.
+	// Duck-typed, not instanceof: in a content script's isolated world the
+	// page element's realm can make `instanceof HTMLElement` fail.
+	const activeElement = document.activeElement as HTMLElement | null;
+	const previouslyFocused =
+		activeElement && typeof activeElement.focus === "function"
+			? activeElement
+			: null;
 	const appearance = payload.appearance ?? DEFAULT_APPEARANCE;
 	const titleSource = payload.titleSource ?? DEFAULT_TAB_SWITCHER_TITLE_SOURCE;
 	const stayOpen = payload.stayOpen ?? DEFAULT_TAB_SWITCHER_STAY_OPEN;
@@ -618,6 +663,19 @@ export function mountTabSwitcher(
 		}
 	};
 
+	// Scroll ONLY the grid to the selected card. scrollIntoView also scrolled
+	// every ancestor — the host page behind the overlay jumped along — and
+	// never guaranteed the first row stayed reachable with many tabs.
+	const ensureCardVisible = (card: HTMLElement) => {
+		const top = cardScrollTop({
+			scrollTop: grid.scrollTop,
+			clientHeight: grid.clientHeight,
+			cardTop: card.offsetTop,
+			cardHeight: card.offsetHeight,
+		});
+		if (top !== grid.scrollTop) grid.scrollTop = top;
+	};
+
 	const updateSelection = (next: number) => {
 		if (!cards.length) return;
 		selected = (next + cards.length) % cards.length;
@@ -625,7 +683,7 @@ export function mountTabSwitcher(
 			card.setAttribute("aria-selected", String(index === selected));
 		});
 		cards[selected].focus({ preventScroll: true });
-		cards[selected].scrollIntoView({ block: "nearest", inline: "nearest" });
+		ensureCardVisible(cards[selected]);
 		moveHighlight(true);
 	};
 
@@ -686,6 +744,10 @@ export function mountTabSwitcher(
 
 	const onWindowBlur = () => cleanup();
 
+	// A resize reflows the grid; without this the highlight stayed parked at
+	// the selected card's old geometry.
+	const onResize = () => moveHighlight(false);
+
 	let cleanedUp = false;
 	cleanup = () => {
 		if (cleanedUp) return;
@@ -695,16 +757,24 @@ export function mountTabSwitcher(
 		document.removeEventListener("keyup", keyup, true);
 		document.removeEventListener("visibilitychange", onVisibilityChange);
 		window.removeEventListener("blur", onWindowBlur);
+		window.removeEventListener("resize", onResize);
 		scrim.removeEventListener("click", onScrimClick);
 		host.remove();
+		if (previouslyFocused?.isConnected) {
+			previouslyFocused.focus({ preventScroll: true });
+		}
 		onDismiss();
 	};
 	document.addEventListener("keydown", keydown, true);
 	document.addEventListener("keyup", keyup, true);
 	document.addEventListener("visibilitychange", onVisibilityChange);
 	window.addEventListener("blur", onWindowBlur);
+	window.addEventListener("resize", onResize);
 	scrim.addEventListener("click", onScrimClick);
 	cards[selected]?.focus({ preventScroll: true });
+	// Open already showing the selection: with many tabs the initial card can
+	// sit below the first rows, and scrollTop starts at 0.
+	if (cards[selected]) ensureCardVisible(cards[selected]);
 	moveHighlight(false);
 	if (activateOnMount && cards.length) commit(selected);
 	return cleanup;
@@ -834,16 +904,25 @@ export function installTabSwitcherHotkey(): () => void {
 		const modifiersHeld = comboModifierKeys(combo).some((key) =>
 			heldModifiers.has(key),
 		);
+		// A fast tap commits INSIDE mountTabSwitcher, before it returns its
+		// cleanup — dismiss fires during the call, so assigning the returned
+		// cleanup afterwards would resurrect a dead overlay and block every
+		// later open. Track the in-mount dismissal and drop the stale handle.
+		let closedDuringMount = false;
 		currentCleanup = mountTabSwitcher(
 			payload,
 			activateTab,
-			dismiss,
+			() => {
+				closedDuringMount = true;
+				dismiss();
+			},
 			closeTab,
 			// A fast tap commits on mount only where releasing the modifier
 			// still commits; sticky mode waits for an explicit pick.
 			!modifiersHeld && switcherCommitsOnRelease(stayOpen),
 			createTab,
 		);
+		if (closedDuringMount) currentCleanup = null;
 	};
 
 	const open = async () => {
