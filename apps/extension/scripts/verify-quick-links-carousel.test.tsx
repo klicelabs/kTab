@@ -1,0 +1,267 @@
+/**
+ * Quick links never widen the page.
+ *
+ * The rail is the one surface that grows sideways by design. On a phone its
+ * overflow has to be consumed by the rail itself — one whole chip per snap
+ * step — and the document must stay exactly viewport-wide. The tier is decided
+ * by the rail's own measured width, and the wide tier keeps the plain scroller
+ * so trackpad and wheel scrolling still work there.
+ * Run: cd apps/extension && bun test --isolate scripts/
+ */
+
+import { afterEach, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { BREAKPOINTS } from "@ktab/ui/lib/breakpoints";
+import { parseHTML } from "linkedom";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { useSetupStore } from "../src/stores/setup-store";
+
+const quickLinksSource = readFileSync(
+	new URL("../src/components/newtab/quick-links.tsx", import.meta.url),
+	"utf8",
+);
+const carouselSource = readFileSync(
+	new URL("../../../packages/ui/src/components/carousel.tsx", import.meta.url),
+	"utf8",
+);
+const productCss = readFileSync(
+	new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
+	"utf8",
+);
+const packageJson = readFileSync(
+	new URL("../package.json", import.meta.url),
+	"utf8",
+);
+const uiPackageJson = readFileSync(
+	new URL("../../../packages/ui/package.json", import.meta.url),
+	"utf8",
+);
+
+const { window } = parseHTML(
+	"<!doctype html><html><body><div id=app></div></body></html>",
+);
+Object.assign(globalThis, {
+	window,
+	document: window.document,
+	self: window,
+	navigator: window.navigator,
+	HTMLElement: window.HTMLElement,
+	Element: window.Element,
+	Node: window.Node,
+	Event: window.Event,
+	ResizeObserver: class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	},
+	getComputedStyle: () => ({ getPropertyValue: () => "" }),
+	matchMedia: () => ({
+		matches: false,
+		addEventListener() {},
+		removeEventListener() {},
+	}),
+	requestAnimationFrame: (callback: FrameRequestCallback) =>
+		setTimeout(() => callback(Date.now()), 0),
+	cancelAnimationFrame: (id: number) => clearTimeout(id),
+});
+window.HTMLElement.prototype.scrollTo = () => undefined;
+// Embla (the shadcn carousel's engine) observes the viewport to know when it
+// is visible; a harness without the API would skip that setup entirely.
+class IntersectionObserverStub {
+	root = null;
+	rootMargin = "0px";
+	thresholds: number[] = [];
+	observe() {}
+	unobserve() {}
+	disconnect() {}
+	takeRecords() {
+		return [];
+	}
+}
+Object.assign(globalThis, { IntersectionObserver: IntersectionObserverStub });
+Object.assign(window, { IntersectionObserver: IntersectionObserverStub });
+const MutationObserverStub = class {
+	observe() {}
+	disconnect() {}
+	takeRecords() {
+		return [];
+	}
+};
+Object.assign(globalThis, { MutationObserver: MutationObserverStub });
+Object.assign(window, { MutationObserver: MutationObserverStub });
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const { QuickLinks } = await import("../src/components/newtab/quick-links");
+
+let root: Root | null = null;
+
+afterEach(() => {
+	act(() => root?.unmount());
+	root = null;
+	useSetupStore.setState(useSetupStore.getInitialState());
+	document.body.innerHTML = "<div id=app></div>";
+});
+
+/** Chips per row the carousel must be able to reach: all of them. */
+const LINKS = Array.from({ length: 9 }, (_, index) => ({
+	id: `link-${index}`,
+	label: `Site ${index + 1}`,
+	url: `https://example${index + 1}.com/`,
+}));
+
+async function mountRail(width: number) {
+	useSetupStore.setState((state) => ({
+		settings: {
+			...state.settings,
+			quickLinks: { ...state.settings.quickLinks, enabled: true, items: LINKS },
+		},
+	}));
+	window.HTMLElement.prototype.getBoundingClientRect = () =>
+		({
+			left: 0,
+			top: 0,
+			right: width,
+			bottom: 78,
+			width,
+			height: 78,
+			x: 0,
+			y: 0,
+			toJSON: () => ({}),
+		}) as DOMRect;
+	const mount = document.getElementById("app");
+	if (!mount) throw new Error("test mount missing");
+	root = createRoot(mount);
+	await act(async () => {
+		root?.render(<QuickLinks />);
+	});
+	await act(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 40));
+	});
+}
+
+test("a phone rail mounts the carousel, a wide rail keeps the scroller", async () => {
+	await mountRail(BREAKPOINTS.compact - 10);
+	expect(document.querySelector('[data-slot="carousel"]')).not.toBeNull();
+	// Every chip is still an item of the same rail: a list, not a redesign.
+	expect(document.querySelectorAll("[data-quick-link-id]")).toHaveLength(
+		LINKS.length,
+	);
+	expect(document.querySelectorAll('[data-slot="carousel-item"]')).toHaveLength(
+		LINKS.length,
+	);
+	// The rail keeps its accessible name and stays a nav landmark.
+	expect(document.querySelector('[aria-label="Quick links"]')?.tagName).toBe(
+		"NAV",
+	);
+
+	act(() => root?.unmount());
+	root = null;
+	document.body.innerHTML = "<div id=app></div>";
+
+	await mountRail(1280);
+	// Wide tier: the plain scroller, exactly as before this change.
+	expect(document.querySelector('[data-slot="carousel"]')).toBeNull();
+	expect(document.querySelectorAll("[data-quick-link-id]")).toHaveLength(
+		LINKS.length,
+	);
+});
+
+test("enabling quick links on a phone rail still measures the new node", async () => {
+	// The rail is conditionally rendered, so switching Show quick links on
+	// mounts a brand-new element. The measurement has to follow the node, or the
+	// fresh rail keeps the scroller the previous (absent) rail left behind.
+	useSetupStore.setState((state) => ({
+		settings: {
+			...state.settings,
+			quickLinks: { ...state.settings.quickLinks, enabled: false },
+		},
+	}));
+	window.HTMLElement.prototype.getBoundingClientRect = () =>
+		({
+			left: 0,
+			top: 0,
+			right: BREAKPOINTS.compact - 10,
+			bottom: 78,
+			width: BREAKPOINTS.compact - 10,
+			height: 78,
+			x: 0,
+			y: 0,
+			toJSON: () => ({}),
+		}) as DOMRect;
+	const mount = document.getElementById("app");
+	if (!mount) throw new Error("test mount missing");
+	root = createRoot(mount);
+	await act(async () => {
+		root?.render(<QuickLinks />);
+	});
+	expect(document.querySelector("[data-quick-links]")).toBeNull();
+
+	await act(async () => {
+		useSetupStore.setState((state) => ({
+			settings: {
+				...state.settings,
+				quickLinks: {
+					...state.settings.quickLinks,
+					enabled: true,
+					items: LINKS,
+				},
+			},
+		}));
+	});
+	await act(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 40));
+	});
+	expect(document.querySelector("[data-quick-links]")).not.toBeNull();
+	expect(document.querySelector('[data-slot="carousel"]')).not.toBeNull();
+});
+
+test("the compact rail snaps one chip per step and never shows a bar", () => {
+	// Snap alignment comes from embla (align: start, trimSnaps) and the track is
+	// the only scroller, so the document cannot gain a horizontal scrollbar.
+	expect(quickLinksSource).toContain('align: "start"');
+	expect(quickLinksSource).toContain('containScroll: "trimSnaps"');
+	expect(productCss).toContain(
+		'.speed-dial-quick-links [data-slot="carousel-viewport"]',
+	);
+	expect(productCss).toContain("overscroll-behavior-x: contain");
+	expect(productCss).toContain("touch-action: pan-y pinch-zoom");
+	// A sideways rail must never claim the page's vertical gesture.
+	expect(carouselSource).toContain('"min-w-0 shrink-0 grow-0 basis-auto"');
+});
+
+test("keyboard reaches every chip: focus steps the rail to it", () => {
+	// Tab lands on a chip; the rail scrolls to that chip so focus can never sit
+	// on something out of view. Reduced motion jumps instead of sliding.
+	expect(quickLinksSource).toContain("onFocusCapture");
+	expect(quickLinksSource).toContain("api?.scrollTo(index");
+	expect(quickLinksSource).toContain("Boolean(reduceMotion)");
+	// No autoplay: nothing in the rail (or the component) advances on a timer.
+	expect(quickLinksSource).not.toContain("autoplay");
+	expect(carouselSource).not.toMatch(/autoplay\s*[:=]\s*true/i);
+	expect(quickLinksSource).not.toContain("setInterval");
+});
+
+test("the reorder gesture cannot fight the carousel", () => {
+	// Reordering is HTML5 drag, which no touch browser fires. On the compact tier
+	// the chips drop it entirely, so the carousel owns the only horizontal drag
+	// a phone has; the wide tier keeps the reorder untouched.
+	expect(quickLinksSource).toContain("reorder?.dragProps(link.id)");
+	expect(quickLinksSource).toContain("reorder?.dropProps(link.id)");
+	expect(quickLinksSource).toContain(
+		"const reorderForTier = compact ? null : reorder",
+	);
+	const reorderHook = readFileSync(
+		new URL("../src/hooks/use-quick-link-reorder.ts", import.meta.url),
+		"utf8",
+	);
+	expect(reorderHook).toContain("onDragStart");
+	expect(reorderHook).not.toContain("onPointerDown");
+});
+
+test("the carousel is the shared component, not a copy in the app", () => {
+	expect(quickLinksSource).toContain('from "@ktab/ui/components/carousel"');
+	expect(uiPackageJson).toContain("embla-carousel-react");
+	// The extension never imports embla directly: one owner, in @ktab/ui.
+	expect(packageJson).not.toContain("embla");
+});

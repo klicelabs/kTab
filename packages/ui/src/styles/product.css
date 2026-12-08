@@ -2876,6 +2876,24 @@ html[data-search-receding] .ktab-search-recede-veil {
 	flex: 0 0 auto;
 }
 
+/* Compact rail: one chip per snap step, so a phone's sideways drag always
+   lands on a whole chip instead of half of one. The carousel's track owns the
+   scrolling, so the page itself never gains a horizontal scrollbar, and the
+   scrollbar stays hidden exactly like the wide rail's. Pointer-fine free
+   scrolling is untouched: they keep the plain scroller. */
+.speed-dial-quick-links [data-slot="carousel-viewport"] {
+	overscroll-behavior-x: contain;
+	touch-action: pan-y pinch-zoom;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	/* Focus reveal jumps instead of sliding: the embla duration is read by the
+	   host (see QuickLinksCarousel), and the drag itself never animates. */
+	.speed-dial-quick-links [data-slot="carousel-viewport"] {
+		scroll-behavior: auto;
+	}
+}
+
 .quick-link-icon .icon-label {
 	font-size: 10px;
 	line-height: 13px;
