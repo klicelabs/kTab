@@ -177,4 +177,5 @@ Reference, not required reading. Reach for these only when the question matches:
 | What is this product? Vision, principles, requirements, tone | `docs/PRODUCT.md` |
 | Stack, data model, storage, MV3 specifics | `docs/ARCHITECTURE.md` |
 | Open decisions (backend, AI, billing, budget, i18n) | `docs/DECISIONS.md` |
+| What a product term means | `GLOSSARY.md` |
 | Performance history and constraints | `docs/perf/diagnosis.md` |

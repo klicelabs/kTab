@@ -55,3 +55,10 @@ Locked context: local-first MV3, no accounts/billing/sync. The Pexels wallpaper 
 - **Google S2 excluded from the resolver; DDG ip3 is the sole provider.** S2 answers 200 with a generic mark for any domain → unverifiable misses would poison negative caching. S2 stays as the first-paint baseline only.
 - **og:image out of the probe.** Social banners are non-square; manifest/apple-touch already cover proper square art.
 - **Probe scope note.** Cross-origin HTML/manifest fetches ride the install-time `http/https` host permissions (Chrome grants them at install; Firefox 127+ shows and grants them in the install prompt). Scheme targets are pre-filtered (`isAbsoluteHttpUrl`), so no escalation beyond existing grants is required. Re-evaluate only if private-network icon sources (self-hosted Dashmarks/Homarr-style pages on localhost) become a supported story.
+
+### D8 — Where the domain model lives: one glossary, decisions stay here (decided)
+**Status:** decided
+- **One glossary, at the repo root.** `GLOSSARY.md` holds the product's vocabulary and nothing else — no file paths, no specs, no pending questions. kTab is a single bounded context, so there is no `GLOSSARY-MAP.md` and no per-area glossary.
+- **No `docs/adr/`.** Decisions keep living in this file, with `D<n>` numbering, a `Status:` line and the bullets under the heading. A second decision log would give the same decision two owners, which the repo rules forbid.
+- **The skill's ADR bar still applies, to what gets recorded — not to where.** Hard to reverse, surprising without context, and the result of a real trade-off; if one is missing, nothing is recorded.
+- **Consequence:** when a term and the code disagree, the glossary is corrected in the same change that fixes the code, and the term is renamed at the source rather than aliased.
