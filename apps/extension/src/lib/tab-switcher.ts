@@ -257,13 +257,12 @@ function buildStyles(appearance: SwitcherAppearance): string {
 	const liquid = appearance.liquid;
 	const t = Math.min(100, Math.max(0, appearance.intensity)) / 100;
 	const bandBlur = 20 + 12 * t;
-	// The whole overlay renders the DARK material system in every theme: the
-	// near-neutral light frost read washed-out on wallpapers, while the dark
-	// one keeps the chromatic bleed that makes the haze feel alive. Ink, veils
-	// and fallbacks below are the dark palette; only the selection container
-	// keeps its own milky light material.
+	// The band is pure frost: it blurs and enriches what is behind it, but adds
+	// no colour of its own. A dark veil used to ride along with the blur and
+	// read as a black rectangle over the page, so the tint is gone and the
+	// brightness stays neutral.
 	const bandSaturation = 1.08 + 0.22 * t;
-	const bandBrightness = 0.97 - 0.06 * t;
+	const bandBrightness = 1;
 	const frameBlur = 1.5 + 3.5 * t;
 	// The selection container wears the LIGHT toolbar recipe: the smoked dark
 	// veil read too transparent around a thumbnail, while the milky veil gives
@@ -278,7 +277,11 @@ function buildStyles(appearance: SwitcherAppearance): string {
 	// (black/10) — part of the milky container material.
 	const highlightHairline = "rgba(0,0,0,0.10)";
 
-	const bandVeil = `rgba(10,12,18,${(15 + t * 9) / 100})`;
+	// Blur only, with nothing tinting the page under it: a backdrop-filter paints
+	// regardless of the element's own background, so the band needs no colour to
+	// frost the page. The solid fallback below exists for engines without
+	// backdrop-filter, where an untinted band would render nothing at all.
+	const bandVeil = "transparent";
 	// Bevel belongs to the container's light material.
 	const bevel =
 		"inset 0 1px 0 rgba(0,0,0,0.08), inset 0 -10px 22px -10px rgba(60,90,140,0.08), inset 0.5px 0 0 rgba(0,0,0,0.045), inset -0.5px 0 0 rgba(0,0,0,0.035)";
@@ -306,7 +309,7 @@ function buildStyles(appearance: SwitcherAppearance): string {
 *{box-sizing:border-box}
 .ktab-switcher{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:8vh 32px;overflow:hidden}
 .stage{position:relative;display:flex;width:100%;max-width:min(1200px,100%);max-height:100%}
-.band{position:absolute;inset:-300px calc(50% - 50vw);background:${bandBackground};${bandFilter}pointer-events:none;-webkit-mask-image:${bandMask};mask-image:${bandMask}}
+.band{position:absolute;inset:-440px calc(50% - 50vw);background:${bandBackground};${bandFilter}pointer-events:none;-webkit-mask-image:${bandMask};mask-image:${bandMask}}
 .grid{position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(216px,1fr));align-content:center;gap:16px;width:100%;max-height:min(74vh,760px);overflow-y:auto;overflow-x:hidden;padding:10px 8px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,0.28) transparent}
 .grid::-webkit-scrollbar{width:8px}
 .grid::-webkit-scrollbar-thumb{border-radius:99px;background:rgba(255,255,255,0.24)}
@@ -331,7 +334,7 @@ function buildStyles(appearance: SwitcherAppearance): string {
 .card:focus-visible{outline:none}
 @supports not (corner-shape:squircle){.frame{border-radius:15px}.preview{border-radius:11px}.close{border-radius:8px}.highlight{border-radius:15px}}
 @keyframes ks-card{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
-@media(max-width:${BREAKPOINTS.compact}px){.ktab-switcher{padding:5vh 14px}.band{inset:-150px calc(50% - 50vw);-webkit-mask-image:${bandMaskCompact};mask-image:${bandMaskCompact}}.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.frame{padding:6px;border-radius:21px}.preview{border-radius:15px}.highlight{border-radius:21px}.caption{padding:4px 6px 0}}
+@media(max-width:${BREAKPOINTS.compact}px){.ktab-switcher{padding:5vh 14px}.band{inset:-240px calc(50% - 50vw);-webkit-mask-image:${bandMaskCompact};mask-image:${bandMaskCompact}}.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.frame{padding:6px;border-radius:21px}.preview{border-radius:15px}.highlight{border-radius:21px}.caption{padding:4px 6px 0}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 `;
 }
