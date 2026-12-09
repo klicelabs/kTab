@@ -15,6 +15,7 @@ import {
 	MorphPopoverContent,
 } from "@ktab/ui/components/motion/popover-morph";
 import { Icon } from "@ktab/ui/icons/icon";
+import { ITEM_DRAG_INTENT_PX } from "@ktab/ui/lib/touch";
 import {
 	glassDropdownItem,
 	glassMenu,
@@ -103,7 +104,10 @@ const WIDGET_EASE = [0.22, 1, 0.36, 1] as const;
 const INTERACTIVE_SELECTOR =
 	"button, a, input, textarea, select, summary, [contenteditable='true'], [role='button'], [role='link'], [data-widget-no-drag]";
 const WIDGET_SLOT_SELECTOR = "[data-widget-slot-id]";
-const WIDGET_DRAG_THRESHOLD = 7;
+// Drag intent is the shared touch arbitration threshold (12px, beyond the
+// long-press tolerance): movement cancels the menu timer before a drag may
+// start, so a widget press can never open the menu mid-drag.
+const WIDGET_DRAG_THRESHOLD = ITEM_DRAG_INTENT_PX;
 
 interface WidgetPointerDrag {
 	id: DashboardWidgetId;

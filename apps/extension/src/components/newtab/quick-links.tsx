@@ -3,6 +3,7 @@ import {
 	type CarouselApi,
 	CarouselContent,
 	CarouselItem,
+	useCarouselApi,
 } from "@ktab/ui/components/carousel";
 import {
 	ContextMenu,
@@ -12,19 +13,13 @@ import {
 	ContextMenuTrigger,
 } from "@ktab/ui/components/motion/context-menu";
 import { Icon } from "@ktab/ui/icons/icon";
-import { isBelowBreakpoint } from "@ktab/ui/lib/breakpoints";
 import {
 	glassDropdownItem,
 	glassFocusRing,
 	glassMenu,
 } from "@ktab/ui/product/glass";
 import { useReducedMotion } from "motion/react";
-import { Fragment, type ReactNode, useCallback, useState } from "react";
-import { useMeasuredWidth } from "../../hooks/use-measured-width";
-import {
-	type useQuickLinkReorder,
-	useQuickLinkReorder as useReorder,
-} from "../../hooks/use-quick-link-reorder";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { hoverEffectParts } from "../../lib/hover-effect";
 import { faviconUrl } from "../../lib/url";
 import { cn } from "../../lib/utils";
@@ -35,24 +30,22 @@ import { DialHoverVeil } from "./dial-hover-veil";
 import { ICON_MODE_SURFACE_CLASS, IconModeTile } from "./icon-mode-tile";
 import { QuickLinkEditorDialog } from "./quick-link-editor-dialog";
 
-type Reorder = ReturnType<typeof useQuickLinkReorder>;
-
 /**
  * Small launch rail between the hero and bookmark grid. Every item uses the
  * Icon mode tile primitive and the same local context-menu contract as cards.
  *
- * ONE rail, two overflow mechanisms, decided by the rail's own measured width:
+ * One mechanism at every width: the shared Embla carousel, set free
+ * (`dragFree`, no mandatory snap) so a sideways drag scrolls at the
+ * finger's pace and stops where the finger stops. A measured-width tier
+ * switch used to remount the rail between a plain scroller and Embla
+ * mid-resize; one engine everywhere removes that hitch and the second
+ * scroll implementation with it.
  *
- * - Wide: the plain horizontal scroller it has always been. Trackpad wheel,
- *   shift-wheel and the scrollbar all keep working, and nothing about the row
- *   moves or animates differently.
- * - Compact: the same chips inside the shadcn/embla carousel, set free
- *   (`dragFree`, no mandatory snap): a sideways drag scrolls at the finger's
- *   pace and stops where the finger stops, like every native rail on mobile.
- *
- * The reorder gesture is HTML5 drag, which no touch browser fires, so it can
- * never compete with the carousel's pointer drag: on a phone the chips drag
- * the rail, on a desktop they still drag each other.
+ * Embla suppresses native dragstart on its viewport, so in-rail HTML5
+ * reorder cannot coexist with it: reordering quick links lives in the
+ * Settings list (vertical drag), the rail is purely a launcher + scroller.
+ * A chip's long-press menu disables Embla dragging while open, so the
+ * finger that opened the menu never scrolls the rail underneath it.
  */
 export function QuickLinks() {
 	const { isLiquid, resolvedDark } = useAppearance();
@@ -65,12 +58,6 @@ export function QuickLinks() {
 	const hoverParts = hoverEffectParts(
 		useSetupStore((s) => s.settings.hoverEffect),
 	);
-	const reorder = useReorder("horizontal");
-	const [railRef, railWidth] = useMeasuredWidth<HTMLElement>();
-	// Until the rail is measured, keep the scroller: it is the layout that
-	// never has to be corrected, and the measurement lands before paint.
-	const compact = railWidth !== null && isBelowBreakpoint("compact", railWidth);
-
 	if (!quickLinks.enabled) return null;
 
 	function openLink(link: QuickLink) {
@@ -81,17 +68,11 @@ export function QuickLinks() {
 		window.location.assign(link.url);
 	}
 
-	// Below compact the chips stop being HTML5-draggable: on a phone that
-	// attribute is inert anyway (no touch browser fires it), and on a narrow
-	// desktop window it would steal the mouse drag the carousel needs. The wide
-	// rail keeps the reorder exactly as it always had it.
-	const reorderForTier = compact ? null : reorder;
 	const chips = quickLinks.items.map((link) => ({
 		id: link.id,
 		node: (
 			<QuickLinkChip
 				link={link}
-				reorder={reorderForTier}
 				openInNewTab={openInNewTab}
 				isLiquid={isLiquid}
 				resolvedDark={resolvedDark}
@@ -106,7 +87,6 @@ export function QuickLinks() {
 	return (
 		<>
 			<nav
-				ref={railRef}
 				aria-label="Quick links"
 				className="speed-dial-quick-links"
 				data-quick-links="true"
@@ -118,19 +98,8 @@ export function QuickLinks() {
 					{hoverParts.selection ? (
 						<DialHoverVeil resetKey="quick-links" />
 					) : null}
-					{compact ? (
-						<QuickLinksCarousel chips={chips} />
-					) : (
-						<div className="scrollbar-hidden flex max-w-full gap-2 overflow-x-auto px-1 py-1.5 sm:gap-2.5">
-							{chips.map((chip) => (
-								<Fragment key={chip.id}>{chip.node}</Fragment>
-							))}
-						</div>
-					)}
+					<QuickLinksCarousel chips={chips} />
 				</div>
-				<span className="sr-only" aria-live="polite">
-					{reorder.announcement}
-				</span>
 			</nav>
 
 			<QuickLinkEditorDialog
@@ -150,10 +119,10 @@ export function QuickLinks() {
 }
 
 /**
- * The compact rail: free scroll dragged by the finger (`dragFree`, no snap
- * obligation), and every chip still reaches the keyboard. Tab lands on a chip
- * and the rail steps to it, so focus can never sit on a chip that is out of
- * view.
+ * The rail at every width: free scroll dragged by the finger (`dragFree`,
+ * no snap obligation), and every chip still reaches the keyboard. Tab
+ * lands on a chip and the rail steps to it, so focus can never sit on a
+ * chip that is out of view.
  */
 function QuickLinksCarousel({
 	chips,
@@ -204,8 +173,6 @@ function QuickLinksCarousel({
 
 interface QuickLinkChipProps {
 	link: QuickLink;
-	/** Null on the compact tier: the finger belongs to the carousel. */
-	reorder: Reorder | null;
 	openInNewTab: boolean;
 	isLiquid: boolean;
 	resolvedDark: boolean;
@@ -215,10 +182,14 @@ interface QuickLinkChipProps {
 	onRemove: () => void;
 }
 
-/** One chip: the tile, its context menu, and the drag contract it inherits. */
+/**
+ * One chip: the tile and its context menu. While the menu is open the
+ * carousel's drag is disabled — the finger that long-pressed the menu
+ * must never scroll the rail underneath it (touch arbitration, see
+ * @ktab/ui/lib/touch).
+ */
 function QuickLinkChip({
 	link,
-	reorder,
 	openInNewTab,
 	isLiquid,
 	resolvedDark,
@@ -227,18 +198,25 @@ function QuickLinkChip({
 	onAdd,
 	onRemove,
 }: QuickLinkChipProps) {
+	const emblaApi = useCarouselApi();
+	const [menuOpen, setMenuOpen] = useState(false);
+	useEffect(() => {
+		if (!menuOpen) return;
+		// Embla 8 has no public drag lock; pointer lockout on its root is the
+		// same guarantee (the menu portal lives outside the carousel, and a
+		// press elsewhere still closes the menu via the window listener).
+		const root = emblaApi?.rootNode();
+		if (!root) return;
+		const previous = root.style.pointerEvents;
+		root.style.pointerEvents = "none";
+		return () => {
+			root.style.pointerEvents = previous;
+		};
+	}, [emblaApi, menuOpen]);
 	return (
-		<ContextMenu>
+		<ContextMenu onOpenChange={setMenuOpen}>
 			<ContextMenuTrigger>
 				<a
-					{...(reorder?.dragProps(link.id) ?? {})}
-					{...(reorder?.dropProps(link.id) ?? {})}
-					data-dragging={reorder?.draggingId === link.id ? "true" : undefined}
-					data-quick-link-drop={
-						reorder?.dropTarget?.id === link.id
-							? reorder.dropTarget.position
-							: undefined
-					}
 					data-local-context-menu
 					data-hover-tile=""
 					href={link.url}
@@ -248,7 +226,7 @@ function QuickLinkChip({
 					title={link.label}
 					data-quick-link-id={link.id}
 					className={cn(
-						"quick-link-icon dial-cell quick-link-reorder-horizontal",
+						"quick-link-icon dial-cell",
 						ICON_MODE_SURFACE_CLASS,
 						glassFocusRing(isLiquid),
 					)}

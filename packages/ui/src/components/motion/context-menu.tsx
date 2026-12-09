@@ -4,7 +4,12 @@
 
 import { EASE_OUT, SPRING_LAYOUT, SPRING_PANEL } from "@ktab/ui/lib/ease";
 import { KtabShape } from "@ktab/ui/lib/shapes";
-import { holdSelection, TOUCH_GESTURE_CONTENT_CLASS } from "@ktab/ui/lib/touch";
+import {
+	holdSelection,
+	LONG_PRESS_DELAY_MS,
+	LONG_PRESS_TOLERANCE_PX,
+	TOUCH_GESTURE_CONTENT_CLASS,
+} from "@ktab/ui/lib/touch";
 import { cn } from "@ktab/ui/lib/utils";
 import { Check, ChevronRight } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -33,8 +38,6 @@ type OpenModality = "pointer" | "keyboard" | "touch";
 type MenuPoint = { x: number; y: number };
 
 const VIEWPORT_PADDING = 8;
-const LONG_PRESS_DELAY = 520;
-const LONG_PRESS_TOLERANCE = 10;
 const MORPH_DURATION = 0.3;
 
 type TriggerElementProps = React.HTMLAttributes<HTMLElement> & {
@@ -277,7 +280,7 @@ export function ContextMenuTrigger({
 			context.openAt(origin, "touch");
 			longPressTimer.current = null;
 			touchOrigin.current = null;
-		}, LONG_PRESS_DELAY);
+		}, LONG_PRESS_DELAY_MS);
 	};
 
 	const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
@@ -286,7 +289,7 @@ export function ContextMenuTrigger({
 		if (
 			origin &&
 			Math.hypot(event.clientX - origin.x, event.clientY - origin.y) >
-				LONG_PRESS_TOLERANCE
+				LONG_PRESS_TOLERANCE_PX
 		) {
 			cancelLongPress();
 		}

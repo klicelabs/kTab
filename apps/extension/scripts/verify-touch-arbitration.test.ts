@@ -1,0 +1,67 @@
+/**
+ * Touch arbitration (@ktab/ui/lib/touch): one shared decision for every
+ * surface that is both draggable and menu-able. Stationary hold → context
+ * menu; sideways travel past intent → drag; mostly-vertical travel →
+ * scroll (cancels both); short still press → tap. The drag intent travel
+ * sits beyond the long-press tolerance, so a drag can never start while
+ * the menu timer is still armed.
+ * Run: cd apps/extension && bun test --isolate scripts/
+ */
+
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import {
+	ITEM_DRAG_INTENT_PX,
+	LONG_PRESS_DELAY_MS,
+	LONG_PRESS_TOLERANCE_PX,
+	touchItemIntent,
+} from "../../../packages/ui/src/lib/touch";
+
+const read = (relative: string) =>
+	readFileSync(new URL(relative, import.meta.url), "utf8").replace(
+		/\r\n/g,
+		"\n",
+	);
+
+test("threshold order: menu cancels before drag may start", () => {
+	expect(ITEM_DRAG_INTENT_PX).toBeGreaterThan(LONG_PRESS_TOLERANCE_PX);
+	expect(LONG_PRESS_DELAY_MS).toBeGreaterThanOrEqual(450);
+});
+
+test("a stationary hold classifies as long-press, a short press as tap", () => {
+	expect(
+		touchItemIntent({ deltaX: 3, deltaY: -2, elapsedMs: LONG_PRESS_DELAY_MS }),
+	).toBe("long-press");
+	expect(touchItemIntent({ deltaX: 2, deltaY: 0, elapsedMs: 120 })).toBe("tap");
+	expect(touchItemIntent({ deltaX: 0, deltaY: 0, elapsedMs: 0 })).toBe("tap");
+});
+
+test("sideways travel past intent is a drag, vertical travel is a scroll", () => {
+	expect(touchItemIntent({ deltaX: -40, deltaY: 5, elapsedMs: 80 })).toBe(
+		"drag",
+	);
+	expect(touchItemIntent({ deltaX: 4, deltaY: -60, elapsedMs: 80 })).toBe(
+		"scroll",
+	);
+	// Diagonal mostly-vertical still reads as scroll (page keeps the gesture).
+	expect(touchItemIntent({ deltaX: 20, deltaY: -50, elapsedMs: 80 })).toBe(
+		"scroll",
+	);
+});
+
+test("widgets drag on the shared intent threshold, not a private one", () => {
+	const widgetSection = read(
+		"../src/components/newtab/widget-section.tsx",
+	);
+	expect(widgetSection).toContain("ITEM_DRAG_INTENT_PX");
+	expect(widgetSection).toContain("WIDGET_DRAG_THRESHOLD = ITEM_DRAG_INTENT_PX");
+});
+
+test("the context-menu trigger runs on the shared long-press constants", () => {
+	const contextMenu = read(
+		"../../../packages/ui/src/components/motion/context-menu.tsx",
+	);
+	expect(contextMenu).toContain("LONG_PRESS_DELAY_MS");
+	expect(contextMenu).toContain("LONG_PRESS_TOLERANCE_PX");
+	expect(contextMenu).not.toContain("const LONG_PRESS_DELAY =");
+});

@@ -40,6 +40,35 @@ Object.assign(globalThis, {
 		setTimeout(() => callback(Date.now()), 0) as unknown as number,
 	cancelAnimationFrame: (handle: number) => clearTimeout(handle),
 });
+// The rail is Embla at every width now: its engine reads computed styles
+// and observes visibility on the slide's owner window.
+class IntersectionObserverStub {
+	observe() {}
+	unobserve() {}
+	disconnect() {}
+	takeRecords() {
+		return [];
+	}
+}
+Object.assign(window, {
+	IntersectionObserver: IntersectionObserverStub,
+	getComputedStyle: () => ({
+		getPropertyValue: () => "",
+		marginLeft: "0px",
+		marginRight: "0px",
+	}),
+});
+Object.assign(globalThis, {
+	IntersectionObserver: IntersectionObserverStub,
+	MutationObserver: class {
+		observe() {}
+		disconnect() {}
+		takeRecords() {
+			return [];
+		}
+	},
+	getComputedStyle: () => ({ getPropertyValue: () => "" }),
+});
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | null = null;

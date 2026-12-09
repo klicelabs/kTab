@@ -1,11 +1,10 @@
 /**
  * Quick links never widen the page.
  *
- * The rail is the one surface that grows sideways by design. On a phone its
- * overflow has to be consumed by the rail itself — one whole chip per snap
- * step — and the document must stay exactly viewport-wide. The tier is decided
- * by the rail's own measured width, and the wide tier keeps the plain scroller
- * so trackpad and wheel scrolling still work there.
+ * The rail is the one surface that grows sideways by design. Its overflow
+ * is consumed by the rail itself — the shared Embla carousel at EVERY
+ * width (one engine, no measured-width tier switch between a plain
+ * scroller and Embla) — and the document stays exactly viewport-wide.
  * Run: cd apps/extension && bun test --isolate scripts/
  */
 
@@ -140,7 +139,7 @@ async function mountRail(width: number) {
 	});
 }
 
-test("a phone rail mounts the carousel, a wide rail keeps the scroller", async () => {
+test("phone and wide rails both mount the one Embla carousel", async () => {
 	await mountRail(BREAKPOINTS.compact - 10);
 	expect(document.querySelector('[data-slot="carousel"]')).not.toBeNull();
 	// Every chip is still an item of the same rail: a list, not a redesign.
@@ -160,17 +159,19 @@ test("a phone rail mounts the carousel, a wide rail keeps the scroller", async (
 	document.body.innerHTML = "<div id=app></div>";
 
 	await mountRail(1280);
-	// Wide tier: the plain scroller, exactly as before this change.
-	expect(document.querySelector('[data-slot="carousel"]')).toBeNull();
+	// Wide tier: the same Embla carousel — no second scroller mechanism.
+	expect(document.querySelector('[data-slot="carousel"]')).not.toBeNull();
 	expect(document.querySelectorAll("[data-quick-link-id]")).toHaveLength(
 		LINKS.length,
 	);
+	// And no plain overflow scroller div anywhere in the rail.
+	expect(quickLinksSource).not.toContain("overflow-x-auto");
 });
 
-test("enabling quick links on a phone rail still measures the new node", async () => {
+test("enabling quick links on a phone rail mounts the carousel immediately", async () => {
 	// The rail is conditionally rendered, so switching Show quick links on
-	// mounts a brand-new element. The measurement has to follow the node, or the
-	// fresh rail keeps the scroller the previous (absent) rail left behind.
+	// mounts a brand-new element. With one Embla mechanism at every width
+	// there is no measurement left to lag behind the fresh node.
 	useSetupStore.setState((state) => ({
 		settings: {
 			...state.settings,
@@ -242,21 +243,30 @@ test("keyboard reaches every chip: focus steps the rail to it", () => {
 	expect(quickLinksSource).not.toContain("setInterval");
 });
 
-test("the reorder gesture cannot fight the carousel", () => {
-	// Reordering is HTML5 drag, which no touch browser fires. On the compact tier
-	// the chips drop it entirely, so the carousel owns the only horizontal drag
-	// a phone has; the wide tier keeps the reorder untouched.
-	expect(quickLinksSource).toContain("reorder?.dragProps(link.id)");
-	expect(quickLinksSource).toContain("reorder?.dropProps(link.id)");
-	expect(quickLinksSource).toContain(
-		"const reorderForTier = compact ? null : reorder",
-	);
+test("no in-rail HTML5 reorder fights the carousel; the menu locks its drag", () => {
+	// Embla suppresses native dragstart on its viewport, so chip reorder by
+	// HTML5 drag cannot coexist with the carousel. The rail drops it
+	// entirely (reordering lives in the Settings vertical list, which keeps
+	// the shared hook), and while a chip's context menu is open the
+	// carousel root takes pointer-events:none so the finger that opened the
+	// menu can never scroll the rail underneath it.
+	expect(quickLinksSource).not.toContain("useQuickLinkReorder");
+	expect(quickLinksSource).not.toContain("quick-link-reorder-horizontal");
+	expect(quickLinksSource).toContain("rootNode()");
+	expect(quickLinksSource).toContain('root.style.pointerEvents = "none"');
+	expect(quickLinksSource).toContain("onOpenChange={setMenuOpen}");
 	const reorderHook = readFileSync(
 		new URL("../src/hooks/use-quick-link-reorder.ts", import.meta.url),
 		"utf8",
 	);
 	expect(reorderHook).toContain("onDragStart");
 	expect(reorderHook).not.toContain("onPointerDown");
+	// The Settings list still reorders vertically through the same hook.
+	const settingsSource = readFileSync(
+		new URL("../src/components/newtab/quick-links-settings.tsx", import.meta.url),
+		"utf8",
+	);
+	expect(settingsSource).toContain('useQuickLinkReorder("vertical")');
 });
 
 test("the carousel is the shared component, not a copy in the app", () => {
