@@ -1028,8 +1028,7 @@ export function DialGrid({
 					{
 						length: Math.min(
 							orderedRefs.length,
-							Math.max(1, gridMetrics.columns) *
-								(1 + VIRTUAL_OVERSCAN_ROWS),
+							Math.max(1, gridMetrics.columns) * (1 + VIRTUAL_OVERSCAN_ROWS),
 						),
 					},
 					(_, index) => index,

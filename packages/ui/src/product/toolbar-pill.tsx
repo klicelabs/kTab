@@ -262,7 +262,7 @@ export function KtabToolbarPill({
 				ref={compactLaneRef}
 				data-toolbar-pill-carousel="true"
 				className={cn(
-					"flex min-w-0 max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain px-1 py-1 scrollbar-hidden",
+					"scrollbar-hidden flex min-w-0 max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain px-1 py-1",
 					className,
 				)}
 			>

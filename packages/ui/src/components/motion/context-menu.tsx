@@ -577,7 +577,7 @@ export function ContextMenuContent({
 					// Viewport-capped: a long menu on a short landscape phone scrolls
 					// inside the panel instead of bleeding past the bottom edge
 					// (the clamp below can only position, never shrink, the menu).
-					"max-h-[calc(100dvh-16px)] max-w-[calc(100vw-16px)] min-w-56 overflow-x-hidden overflow-y-auto rounded-xl p-1.5 text-[var(--ktab-glass-foreground-primary)] shadow-[0_18px_28px_rgba(0,0,0,0.2)] outline-none",
+					"max-h-[calc(100dvh-16px)] min-w-56 max-w-[calc(100vw-16px)] overflow-y-auto overflow-x-hidden rounded-xl p-1.5 text-[var(--ktab-glass-foreground-primary)] shadow-[0_18px_28px_rgba(0,0,0,0.2)] outline-none",
 					className,
 				)}
 			>
@@ -995,7 +995,7 @@ export function ContextMenuSubContent({
 				onKeyDown={onKeyDown}
 				onContextMenu={(event) => event.preventDefault()}
 				className={cn(
-					"fixed z-[101] max-h-[calc(100dvh-16px)] max-w-[calc(100vw-16px)] min-w-48 overflow-x-hidden overflow-y-auto rounded-xl p-1.5 text-[var(--ktab-glass-foreground-primary)] shadow-[0_18px_28px_rgba(0,0,0,0.2)] outline-none",
+					"fixed z-[101] max-h-[calc(100dvh-16px)] min-w-48 max-w-[calc(100vw-16px)] overflow-y-auto overflow-x-hidden rounded-xl p-1.5 text-[var(--ktab-glass-foreground-primary)] shadow-[0_18px_28px_rgba(0,0,0,0.2)] outline-none",
 					className,
 				)}
 			>

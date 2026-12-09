@@ -14,8 +14,8 @@
 
 import { expect, test } from "bun:test";
 import {
-	revealCarouselScrollLeft,
 	type CarouselScrollGeometry,
+	revealCarouselScrollLeft,
 } from "../../../packages/ui/src/lib/carousel-scroll";
 
 // Lane: 300px viewport over 900px of content (max scrollLeft 600), pills
@@ -67,9 +67,7 @@ test("a lane whose content fits never scrolls", () => {
 		revealCarouselScrollLeft(at(390, { clientWidth: 900, scrollWidth: 900 })),
 	).toBe(0);
 	expect(
-		revealCarouselScrollLeft(
-			at(390, { clientWidth: 1200, scrollWidth: 900 }),
-		),
+		revealCarouselScrollLeft(at(390, { clientWidth: 1200, scrollWidth: 900 })),
 	).toBe(0);
 });
 

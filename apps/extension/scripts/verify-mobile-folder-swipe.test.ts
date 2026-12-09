@@ -203,25 +203,25 @@ test("release commits by distance past the fraction of the stage", () => {
 test("a fast flick commits a shorter drag; a slow short drag snaps back", () => {
 	const base = { width: 412, direction: "next" as const, hasNeighbor: true };
 	// 80px at 1.2px/ms toward next (finger moving left).
-	expect(
-		shouldCommitSwipe({ ...base, deltaX: -80, velocityX: -1.2 }),
-	).toBe(true);
+	expect(shouldCommitSwipe({ ...base, deltaX: -80, velocityX: -1.2 })).toBe(
+		true,
+	);
 	// Same travel, crawling: no commit.
-	expect(
-		shouldCommitSwipe({ ...base, deltaX: -80, velocityX: -0.1 }),
-	).toBe(false);
+	expect(shouldCommitSwipe({ ...base, deltaX: -80, velocityX: -0.1 })).toBe(
+		false,
+	);
 	// Fast but barely moved: below the minimum progress, never pages.
-	expect(
-		shouldCommitSwipe({ ...base, deltaX: -20, velocityX: -2 }),
-	).toBe(false);
+	expect(shouldCommitSwipe({ ...base, deltaX: -20, velocityX: -2 })).toBe(
+		false,
+	);
 	// Moving AWAY from the neighbour never velocity-commits to it — but a
 	// drag already past the distance fraction commits on distance alone.
-	expect(
-		shouldCommitSwipe({ ...base, deltaX: -80, velocityX: 1.5 }),
-	).toBe(false);
-	expect(
-		shouldCommitSwipe({ ...base, deltaX: -200, velocityX: 1.5 }),
-	).toBe(true);
+	expect(shouldCommitSwipe({ ...base, deltaX: -80, velocityX: 1.5 })).toBe(
+		false,
+	);
+	expect(shouldCommitSwipe({ ...base, deltaX: -200, velocityX: 1.5 })).toBe(
+		true,
+	);
 });
 
 test("no neighbour, no commit — at any distance or velocity", () => {

@@ -50,11 +50,11 @@ test("sideways travel past intent is a drag, vertical travel is a scroll", () =>
 });
 
 test("widgets drag on the shared intent threshold, not a private one", () => {
-	const widgetSection = read(
-		"../src/components/newtab/widget-section.tsx",
-	);
+	const widgetSection = read("../src/components/newtab/widget-section.tsx");
 	expect(widgetSection).toContain("ITEM_DRAG_INTENT_PX");
-	expect(widgetSection).toContain("WIDGET_DRAG_THRESHOLD = ITEM_DRAG_INTENT_PX");
+	expect(widgetSection).toContain(
+		"WIDGET_DRAG_THRESHOLD = ITEM_DRAG_INTENT_PX",
+	);
 });
 
 test("the context-menu trigger runs on the shared long-press constants", () => {

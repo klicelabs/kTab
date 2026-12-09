@@ -263,7 +263,10 @@ test("no in-rail HTML5 reorder fights the carousel; the menu locks its drag", ()
 	expect(reorderHook).not.toContain("onPointerDown");
 	// The Settings list still reorders vertically through the same hook.
 	const settingsSource = readFileSync(
-		new URL("../src/components/newtab/quick-links-settings.tsx", import.meta.url),
+		new URL(
+			"../src/components/newtab/quick-links-settings.tsx",
+			import.meta.url,
+		),
 		"utf8",
 	);
 	expect(settingsSource).toContain('useQuickLinkReorder("vertical")');

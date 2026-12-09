@@ -4,13 +4,13 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { getActiveDrag } from "../lib/dnd";
 import {
+	type FolderSwipeDirection,
 	folderSwipeDragOffset,
 	folderSwipeIntent,
-	type FolderSwipeDirection,
 	isFolderSwipeBlockedStart,
 	neighborRootId,
-	shouldCommitSwipe,
 	type SwipeSample,
+	shouldCommitSwipe,
 	swipeVelocityX,
 } from "../lib/folder-swipe";
 import { settingsMotionStore } from "../stores/settings-motion-store";
@@ -180,8 +180,7 @@ export function useFolderPager({
 			if (event.pointerType !== "touch" || !event.isPrimary) return;
 			if (settlingRef.current) return;
 			if (settingsMotionStore.getState().phase === "open") return;
-			if (!window.matchMedia(belowBreakpointQuery("tablet")).matches)
-				return;
+			if (!window.matchMedia(belowBreakpointQuery("tablet")).matches) return;
 			if (getActiveDrag()) return;
 			if (isFolderSwipeBlockedStart(event.target, scroller)) return;
 			gestureRef.current = {
@@ -223,8 +222,11 @@ export function useFolderPager({
 			if (gesture.samples.length > 8) gesture.samples.shift();
 			const { rootIds: ids, activeRootId: active } = latestRef.current;
 			const hasNeighbor =
-				neighborRootId(ids, active, gesture.direction as FolderSwipeDirection) !==
-				null;
+				neighborRootId(
+					ids,
+					active,
+					gesture.direction as FolderSwipeDirection,
+				) !== null;
 			const el = track();
 			if (el) {
 				el.style.transform = `translate3d(${folderSwipeDragOffset(deltaX, hasNeighbor)}px, 0, 0)`;

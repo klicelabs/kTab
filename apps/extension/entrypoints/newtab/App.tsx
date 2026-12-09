@@ -1335,8 +1335,7 @@ export default function App() {
 		onCommit: handlePagerCommit,
 	});
 	const showPagerPrevious =
-		pagerPreviousView !== null &&
-		(pagerPreloaded || pagerSide === "previous");
+		pagerPreviousView !== null && (pagerPreloaded || pagerSide === "previous");
 	const showPagerNext =
 		pagerNextView !== null && (pagerPreloaded || pagerSide === "next");
 

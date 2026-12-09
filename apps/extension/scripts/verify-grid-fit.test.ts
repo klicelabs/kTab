@@ -86,7 +86,6 @@ test("gridFit ships off and survives a normalization round-trip", () => {
 	expect(normalizeState(corrupt).settings.gridFit).toBe(false);
 });
 
-
 test("fit mode positions cells per cell but never windows below 250", () => {
 	const THRESHOLD = 250;
 	// A small fit grid keeps its absolute alignment and stays fully mounted:
@@ -165,7 +164,12 @@ test("pre-measurement widths can never blank the first paint", () => {
 	// width — otherwise every first-paint cell lands off-stage.
 	expect(fitColumnCount(Number.POSITIVE_INFINITY, CELL, GAP, 7)).toBe(1);
 	expect(
-		fitColumnCount(Number.POSITIVE_INFINITY, CELL, GAP, Number.POSITIVE_INFINITY),
+		fitColumnCount(
+			Number.POSITIVE_INFINITY,
+			CELL,
+			GAP,
+			Number.POSITIVE_INFINITY,
+		),
 	).toBe(1);
 	expect(fitColumnCount(Number.NaN, CELL, GAP, 7)).toBe(1);
 	expect(dialGridSource).toContain("Number.isFinite(rawWidth)");

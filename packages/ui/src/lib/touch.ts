@@ -28,9 +28,7 @@ export function touchItemIntent(input: {
 }): TouchItemIntent {
 	const travel = Math.hypot(input.deltaX, input.deltaY);
 	if (travel > ITEM_DRAG_INTENT_PX) {
-		return Math.abs(input.deltaY) > Math.abs(input.deltaX)
-			? "scroll"
-			: "drag";
+		return Math.abs(input.deltaY) > Math.abs(input.deltaX) ? "scroll" : "drag";
 	}
 	if (input.elapsedMs >= LONG_PRESS_DELAY_MS) return "long-press";
 	return "tap";

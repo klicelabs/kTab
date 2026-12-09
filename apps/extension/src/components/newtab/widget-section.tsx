@@ -57,7 +57,10 @@ interface WidgetSectionProps {
 	/** Which zone this instance renders: the clock row or the lower shelf. */
 	placement: WidgetPlacement;
 	/** Moves a widget between the clock row and the shelf. */
-	onPlacementChange?: (id: DashboardWidgetId, placement: WidgetPlacement) => void;
+	onPlacementChange?: (
+		id: DashboardWidgetId,
+		placement: WidgetPlacement,
+	) => void;
 	/** Opens Settings; the optional pane targets the widget CTA's destination. */
 	onOpenSettings?: (pane?: SettingsPaneId) => void;
 }
@@ -241,7 +244,9 @@ export function WidgetSection({
 			return false;
 		}
 		// The empty clock-row strip accepts a placement change with no reorder.
-		const dropStrip = hitTarget.closest<HTMLElement>("[data-widget-clock-drop]");
+		const dropStrip = hitTarget.closest<HTMLElement>(
+			"[data-widget-clock-drop]",
+		);
 		if (dropStrip) {
 			drag.targetPlacement =
 				dropStrip.closest<HTMLElement>("[data-widget-placement]")?.dataset
@@ -323,7 +328,7 @@ export function WidgetSection({
 							drag.targetPlacement === "clock"
 								? "beside the clock"
 								: "to the widget shelf"
-							}.`,
+						}.`,
 					);
 				} else {
 					setAnnouncement(
@@ -463,7 +468,9 @@ export function WidgetSection({
 
 	/** One settings write turns every widget off together, from the shelf menu. */
 	function hideAllWidgets() {
-		updateSettings(disableAllWidgets({ weather: weatherSettings, widgets: widgetSettings }));
+		updateSettings(
+			disableAllWidgets({ weather: weatherSettings, widgets: widgetSettings }),
+		);
 	}
 
 	function hideWidget(id: DashboardWidgetId) {
@@ -630,10 +637,9 @@ export function WidgetSection({
 								>
 									{item.content}
 								</div>
-								{item.id ===
-								orderedItems[orderedItems.length - 1]?.id
+								{item.id === orderedItems[orderedItems.length - 1]?.id
 									? renderManageControl()
-								: null}
+									: null}
 							</motion.div>
 						</ContextMenuTrigger>
 						<ContextMenuContent
