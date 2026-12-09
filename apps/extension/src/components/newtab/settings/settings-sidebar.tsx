@@ -65,7 +65,6 @@ import {
 	SETTINGS_NAV_ITEM,
 	SETTINGS_NAV_TILE,
 	SETTINGS_RADIUS,
-	SETTINGS_SEARCH_FIELD,
 	SETTINGS_SIDEBAR_COLUMN,
 } from "./shared/settings-tokens";
 
@@ -496,7 +495,10 @@ export function SettingsSidebar({
 						completeTransition();
 					}
 				}}
-				className={cn("h-full min-h-0 min-w-0 shrink-0", glassShape("panel"))}
+				className={cn(
+					"h-full min-h-0 min-w-0 shrink-0",
+					compact ? "rounded-none" : glassShape("panel"),
+				)}
 			>
 				<div
 					ref={panelRef}
@@ -508,59 +510,51 @@ export function SettingsSidebar({
 				>
 					{compact ? (
 						<div
-							className="flex h-full min-h-0 w-full flex-col"
+							// Compact is a full page, not a floating window: the shell
+							// itself owns the solid theme surface (no glass, no
+							// backdrop showing through) edge-to-edge — see the
+							// `data-settings-shell="compact"` rules in product.css.
+							className="flex h-full min-h-0 w-full flex-col bg-white text-neutral-900 dark:bg-[#1e1e1e] dark:text-neutral-100"
 							data-settings-mobile-shell="true"
 						>
-							<div className="flex shrink-0 items-center gap-2 px-3 pt-3 pb-1">
+							{/* No traffic lights on mobile: the header is the Home
+							    toolbar pattern — a ≥44px chevron back button beside the
+							    page title. At the root list Back closes Settings; in a
+							    pane it walks one history level, exactly like the
+							    browser/OS Back gesture above. */}
+							<header className="flex min-h-11 shrink-0 items-center gap-1 px-2 pt-[env(safe-area-inset-top)]">
 								<button
 									type="button"
-									onClick={handleClose}
-									aria-label="Close settings"
-									title="Close settings"
-									data-settings-close="true"
-									className="relative size-3 rounded-full border-0 bg-[#ff5f57] p-0 shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.16)] transition-[filter,transform] duration-150 after:absolute after:-inset-3 after:rounded-full hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ktab-accent)] active:scale-90"
-								/>
-								<span
-									aria-hidden="true"
-									className="size-3 rounded-full bg-[#febc2e] shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.16)]"
-								/>
-								<span
-									aria-hidden="true"
-									className="size-3 rounded-full bg-[#28c840] shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.16)]"
-								/>
-							</div>
-
-							<header className="flex min-h-11 shrink-0 items-center gap-1 px-2">
-								{mobileRoute === "pane" ? (
-									<button
-										type="button"
-										onClick={stepMobileBack}
-										data-settings-mobile-back="true"
-										aria-label="Back to Settings"
-										className={cn(
-											"flex min-h-11 items-center gap-0.5 pr-1 text-[15px] text-[var(--ktab-accent)]",
-											SETTINGS_FOCUS_RING,
-										)}
-									>
-										<Icon
-											name="chevron-left"
-											size={17}
-											strokeWidth={2.25}
-											aria-hidden="true"
-										/>
-										Settings
-									</button>
-								) : null}
+									onClick={
+										mobileRoute === "pane" ? stepMobileBack : handleClose
+									}
+									data-settings-mobile-back="true"
+									data-settings-close={
+										mobileRoute === "list" ? "true" : undefined
+									}
+									aria-label={
+										mobileRoute === "pane" ? "Back to Settings" : "Back to Home"
+									}
+									title={
+										mobileRoute === "pane" ? "Back to Settings" : "Back to Home"
+									}
+									className={cn(
+										"flex size-11 shrink-0 items-center justify-center rounded-full text-[var(--ktab-accent)]",
+										SETTINGS_FOCUS_RING,
+									)}
+								>
+									<Icon
+										name="chevron-left"
+										size={20}
+										strokeWidth={2.25}
+										aria-hidden="true"
+									/>
+								</button>
 								<h2
 									id="settings-panel-title"
 									aria-live="polite"
 									tabIndex={-1}
-									className={cn(
-										"min-w-0 truncate font-semibold tracking-[-0.01em] outline-none",
-										mobileRoute === "list"
-											? "flex-1 px-2 text-[17px]"
-											: "flex-1 text-[17px]",
-									)}
+									className="min-w-0 flex-1 truncate px-1 font-semibold text-[17px] tracking-[-0.01em] outline-none"
 								>
 									{mobileRoute === "list" ? "Settings" : activePaneLabel}
 								</h2>
