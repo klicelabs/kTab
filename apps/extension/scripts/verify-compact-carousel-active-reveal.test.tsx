@@ -1,8 +1,10 @@
 /**
- * Compact folder carousel: the active pill is centered on mount and when
+ * Compact folder carousel: the active pill is revealed on mount and when
  * the active root changes, without any tap/focus on the pill — by scrolling
- * the lane itself with a clamped left, never via scrollIntoView (which
- * also scrolls ancestors and shifted the whole page near the lane's end).
+ * the lane itself the minimum needed, flush against the crossed edge
+ * (Vivaldi-style edge stickiness, never centered), and never via
+ * scrollIntoView (which also scrolls ancestors and shifted the whole page
+ * near the lane's end).
  *
  * On the compact tier there is no contextual title fallback, so a lane
  * opening at scrollLeft 0 on a persisted active folder (or after
@@ -62,10 +64,13 @@ Object.defineProperty(window, "innerHeight", {
 // math has real geometry to work on; the lane reports a 300px viewport over
 // 900px of content.
 const PILL_LEFTS: Record<string, number> = { a: 0, b: 200, c: 400 };
+// Visual pill positions shift with the lane's scrollLeft, like real rects.
+let laneScrollLeftValue = 0;
 window.HTMLElement.prototype.getBoundingClientRect = function (
 	this: HTMLElement,
 ) {
-	const left = PILL_LEFTS[this.dataset?.tabId ?? ""] ?? 0;
+	const base = PILL_LEFTS[this.dataset?.tabId ?? ""];
+	const left = base === undefined ? 0 : base - laneScrollLeftValue;
 	return {
 		left,
 		top: 0,
@@ -125,7 +130,13 @@ window.HTMLElement.prototype.scrollTo = function (
 	this: HTMLElement,
 	options?: ScrollToOptions,
 ) {
-	laneScrolls.push(typeof options === "number" ? options : options?.left);
+	const left = typeof options === "number" ? options : options?.left;
+	laneScrolls.push(left);
+	// Like the real lane: the scroll position sticks for the next reveal.
+	if (typeof left === "number") {
+		this.scrollLeft = left;
+		laneScrollLeftValue = left;
+	}
 };
 
 // ---- Harness ---------------------------------------------------------------
@@ -142,6 +153,7 @@ afterEach(() => {
 	root = null;
 	scrollCalls = [];
 	laneScrolls = [];
+	laneScrollLeftValue = 0;
 	document.body.innerHTML = "<div id='app'></div>";
 });
 
@@ -177,21 +189,21 @@ async function renderTabs(compact: boolean, activeRootId: string) {
 
 // Geometry from the stubs above: lane viewport 300 over content 900
 // (max scrollLeft 600), pills 200 wide at lefts a=0, b=200, c=400, lane at
-// scrollLeft 0. Centered left = pillLeft + 100 - 150.
-const CENTERED_LEFTS = { b: 150, c: 350 } as const;
-
-test("compact mount centers the persisted active pill via the lane itself", async () => {
+// scrollLeft 0. Edge reveal: c (400..600) crosses the right edge →
+// 600 - 300 = 300 (flush right); going back to b from scrollLeft 300, b's
+// left edge (200) is left of the window → 200 (flush left). Never centered.
+test("compact mount reveals the persisted active pill at the right edge", async () => {
 	await renderTabs(true, "c");
-	expect(laneScrolls).toEqual([CENTERED_LEFTS.c]);
+	expect(laneScrolls).toEqual([300]);
 	// The page-shift bug: no pivot through scrollIntoView on the pill.
 	expect(pillReveals()).toEqual([]);
 });
 
-test("compact centers the new active pill when activeRootId changes", async () => {
+test("compact reveals the new active pill at the left edge when paging back", async () => {
 	await renderTabs(true, "c");
 	laneScrolls = [];
 	await renderTabs(true, "b");
-	expect(laneScrolls).toEqual([CENTERED_LEFTS.b]);
+	expect(laneScrolls).toEqual([200]);
 	expect(pillReveals()).toEqual([]);
 });
 
