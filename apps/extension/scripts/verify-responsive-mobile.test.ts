@@ -188,6 +188,19 @@ test("mobile stuck search fixes the one bar above chips, desktop untouched", () 
 		'[data-speed-dial-frame][data-search-stuck="true"]',
 	);
 	expect(productCss).toContain("translateY(68px)");
+	// Stacking order while stuck: the anchor subtree rises one step above
+	// the app-toolbar layer so scrolled content passes under the bar (it
+	// used to paint over it from the content layer), the open bar keeps the
+	// search layer, and an open Settings panel covers the stuck bar again.
+	expect(productCss).toContain(
+		"z-index: calc(var(--speed-dial-layer-app-toolbar) + 1);",
+	);
+	expect(productCss).toContain(
+		'.speed-dial-search-anchor:has([data-search-open="true"]) {\n\t\tz-index: var(--speed-dial-layer-search);',
+	);
+	expect(productCss).toContain(
+		'[data-settings-sidebar-slot][data-settings-open="true"]',
+	);
 	// No Search button beside Settings on mobile (the sticking bar is the
 	// way in); desktop keeps the offscreen-bar button. The button survives
 	// only where no bar exists to stick (bar disabled + quick access).

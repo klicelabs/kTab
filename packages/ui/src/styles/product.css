@@ -2075,6 +2075,28 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
    The anchor slot keeps its 56px in flow, so nothing below jumps. Desktop
    never engages: every rule here is inside the compact media query. */
 @media (max-width: 760px) {
+	/* Stacking: the anchor lives at the content layer (z-index 0), so even
+	   fixed, everything scrolled later in the DOM (transformed widgets,
+	   cards) painted over the stuck bar. Stuck, the whole anchor subtree
+	   rises one step above the app toolbar (60) — content passes UNDER the
+	   bar and under the chips; the open overlay keeps its search layer. */
+	[data-speed-dial-frame][data-search-stuck="true"] .speed-dial-search-anchor {
+		z-index: calc(var(--speed-dial-layer-app-toolbar) + 1);
+	}
+	[data-speed-dial-frame][data-search-stuck="true"]
+		.speed-dial-search-anchor:has([data-search-open="true"]) {
+		z-index: var(--speed-dial-layer-search);
+	}
+	/* The Settings panel (same 60 slot) covers Home when open: the stuck
+	   bar must not float back over it. */
+	[data-settings-workspace-panels]:has(
+			[data-settings-sidebar-slot][data-settings-open="true"]
+		)
+		[data-speed-dial-frame][data-search-stuck="true"]
+		.speed-dial-search-anchor {
+		z-index: var(--speed-dial-layer-content);
+	}
+
 	[data-speed-dial-frame][data-search-stuck="true"]
 		.speed-dial-search-anchor
 		> [data-unified-search] {
