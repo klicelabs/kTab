@@ -246,11 +246,16 @@ textarea,
 }
 
 /* The new-tab workspace owns its scroll regions. Keep the browser viewport
-   fixed so the Speed Dial's internal scroll is the only page-level scroll. */
+   fixed so the Speed Dial's internal scroll is the only page-level scroll.
+   dvh tracks the VISIBLE viewport on mobile browsers (100%/100vh resolve
+   against the large viewport, leaving the footer chrome — floating Settings,
+   photo credit, panel bottom — underneath the browser's address bar
+   whenever it is shown); on desktop dvh and vh are the same number. */
 html,
 body,
 #root {
 	height: 100%;
+	height: 100dvh;
 	overflow: hidden;
 }
 

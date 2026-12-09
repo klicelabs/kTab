@@ -29,7 +29,12 @@ export function SettingsMotionWorkspace({
 		// SidebarProvider is intentionally uncontrolled here. Its generic open
 		// context wraps Home; changing it would propagate through the full grid.
 		// Only the sibling Settings panel subscribes to its motion phase.
-		<SidebarProvider className="settings-workspace relative h-screen min-h-screen w-screen min-w-0 overflow-hidden bg-neutral-100 dark:bg-[#252525]">
+		// dvh, not vh: 100vh is the LARGE viewport (browser chrome hidden), so
+		// on a phone the whole workspace — and every footer element anchored
+		// to it (floating Settings, photo credit, Settings panel) — was born
+		// below the visible area whenever the address bar showed. 100dvh
+		// tracks the visible viewport as the chrome appears/disappears.
+		<SidebarProvider className="settings-workspace relative h-dvh min-h-dvh w-full min-w-0 overflow-hidden bg-neutral-100 dark:bg-[#252525]">
 			{children}
 		</SidebarProvider>
 	);

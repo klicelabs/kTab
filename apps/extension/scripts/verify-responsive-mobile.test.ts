@@ -31,6 +31,12 @@ const contextMenu = read(
 );
 const responsive = read("../src/lib/responsive.ts");
 const appEntry = read("../entrypoints/newtab/App.tsx");
+const motionWorkspace = read(
+	"../src/components/newtab/settings/settings-motion-workspace.tsx",
+);
+const settingsSidebar = read(
+	"../src/components/newtab/settings/settings-sidebar.tsx",
+);
 
 test("touch reveals the selection checkbox only once selection exists", () => {
 	// The old `@media (hover: none)` block forced every checkbox on at all
@@ -108,6 +114,35 @@ test("compact settings float bottom-right, aligned with the photo credit", () =>
 	);
 	expect(productCss).toContain(".speed-dial-weather-toolbar-slot");
 	expect(productCss).toContain('[data-go-to-top="true"]');
+});
+
+test("the workspace height tracks the visible viewport (dvh, not vh)", () => {
+	// Regression (Galaxy/Vivaldi): 100vh is the LARGE viewport — with the
+	// address bar showing, the frame was taller than the visible area, so
+	// everything anchored to its bottom (floating Settings, photo credit,
+	// the Settings panel's last section) was born off-screen. dvh follows
+	// the visible viewport as the browser chrome appears/disappears.
+	expect(motionWorkspace).toContain("h-dvh min-h-dvh");
+	expect(motionWorkspace).not.toContain("h-screen");
+	expect(motionWorkspace).not.toContain("w-screen");
+	expect(productCss).toContain("height: 100dvh");
+	const pageContextMenu = read(
+		"../src/components/newtab/page-context-menu.tsx",
+	);
+	expect(pageContextMenu).toContain("min-h-dvh");
+	expect(pageContextMenu).not.toContain("min-h-screen");
+	const restMode = read("../src/components/newtab/rest-mode.tsx");
+	expect(restMode).toContain("min-h-dvh");
+	expect(restMode).not.toContain("min-h-screen");
+});
+
+test("compact settings scroll ends with respiro above the visible bottom", () => {
+	// The scroll container is a true flex scroller (min-h-0 flex-1) and its
+	// end padding clears the safe area, so the last section scrolls fully
+	// into the visible viewport instead of ending under the browser chrome.
+	expect(settingsSidebar).toContain(
+		"settings-content-scroll scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-3 pt-1 pb-[max(1rem,env(safe-area-inset-bottom))]",
+	);
 });
 
 test("compact folder swipe is wired in App with the own-scroll exclusion", () => {

@@ -113,7 +113,7 @@ export function PageContextMenu({
 	return (
 		<ContextMenu open={open} onOpenChange={setOpen}>
 			<ContextMenuTrigger shouldOpenContextMenu={shouldOpenPageMenu}>
-				<div className="block min-h-screen w-full">{children}</div>
+				<div className="block min-h-dvh w-full">{children}</div>
 			</ContextMenuTrigger>
 
 			<ContextMenuContent
