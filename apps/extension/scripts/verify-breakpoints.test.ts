@@ -141,11 +141,10 @@ test("the toolbar's compact tier hugs its lanes below 760", () => {
 
 	const compact = toolbarLayout(BREAKPOINTS.compact);
 	expect(compact.compact).toBe(true);
-	// Every lane hugs its own cluster, so the folder lane gets the real width
-	// back instead of losing 5rem per side lane on a phone — while the actions
-	// lane keeps its reserve, because the Search/Settings cluster is painted
-	// over it as a sibling and the pills must never slide underneath.
-	expect(compact.columns).toBe("auto minmax(0,1fr) minmax(5rem,auto)");
+	// Both side lanes collapse: there is no history group on this tier and
+	// the Search/Settings cluster floats at the bottom-right instead of
+	// reserving the right lane, so the folder lane scrolls full width.
+	expect(compact.columns).toBe("0 minmax(0,1fr) 0");
 	// The contextual folder name duplicates the active pill: drop it first.
 	expect(compact.showContextualTitle).toBe(false);
 	// The inline "+" stays: the measured overflow already budgets for it, and

@@ -139,18 +139,18 @@ async function renderTabs(compact: boolean, activeRootId: string) {
 	});
 }
 
-const NEAREST = { block: "nearest", inline: "nearest" } as const;
+const CENTERED = { block: "nearest", inline: "center" } as const;
 
-test("compact mount reveals the persisted active pill", async () => {
+test("compact mount centers the persisted active pill", async () => {
 	await renderTabs(true, "c");
-	expect(pillReveals()).toEqual([{ tabId: "c", options: NEAREST }]);
+	expect(pillReveals()).toEqual([{ tabId: "c", options: CENTERED }]);
 });
 
-test("compact reveals the new active pill when activeRootId changes", async () => {
+test("compact centers the new active pill when activeRootId changes", async () => {
 	await renderTabs(true, "c");
 	scrollCalls = [];
 	await renderTabs(true, "b");
-	expect(pillReveals()).toEqual([{ tabId: "b", options: NEAREST }]);
+	expect(pillReveals()).toEqual([{ tabId: "b", options: CENTERED }]);
 });
 
 test("spacious never scrolls a pill into view on mount or change", async () => {

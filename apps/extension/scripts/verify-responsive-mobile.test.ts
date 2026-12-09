@@ -25,12 +25,12 @@ const navigationToolbar = read(
 	"../src/components/newtab/toolbar/navigation-toolbar.tsx",
 );
 const quickLinks = read("../src/components/newtab/quick-links.tsx");
-const backgroundLayer = read(
-	"../src/components/newtab/background-layer.tsx",
-);
+const backgroundLayer = read("../src/components/newtab/background-layer.tsx");
 const contextMenu = read(
 	"../../../packages/ui/src/components/motion/context-menu.tsx",
 );
+const responsive = read("../src/lib/responsive.ts");
+const appEntry = read("../entrypoints/newtab/App.tsx");
 
 test("touch reveals the selection checkbox only once selection exists", () => {
 	// The old `@media (hover: none)` block forced every checkbox on at all
@@ -51,7 +51,7 @@ test("touch reveals the selection checkbox only once selection exists", () => {
 	);
 	// And the grid really carries the active flag the rule keys on.
 	const dialGrid = read("../src/components/newtab/dial-grid.tsx");
-	expect(dialGrid).toContain('data-selection-active={selectedIds.length > 0');
+	expect(dialGrid).toContain("data-selection-active={selectedIds.length > 0");
 });
 
 test("compact folder pills are individual surfaces in a free scroller", () => {
@@ -67,13 +67,51 @@ test("compact folder pills are individual surfaces in a free scroller", () => {
 	// The spacious branch is untouched — one shell surface around the tabs.
 	expect(toolbarPill).toContain('variant="toolbar"');
 	// NavigationToolbar feeds the carousel every folder (no overflow split)
-	// and hides Forward on the compact tier only.
+	// and renders no history group at all on the compact tier: the top bar
+	// is the pills only, across the full width (both side lanes collapse).
 	expect(navigationToolbar).toContain(
 		"layout.compact ? sorted : sorted.slice(0, visibleCount)",
 	);
 	expect(navigationToolbar).toContain("layout.compact ? [] : sorted.slice");
-	expect(navigationToolbar).toContain("hideForward={layout.compact}");
-	expect(navigationToolbar).toContain("canGoForward && !hideForward");
+	expect(navigationToolbar).toContain("{!layout.compact && (");
+	expect(navigationToolbar).not.toContain("hideForward");
+	expect(responsive).toContain('columns: "0 minmax(0,1fr) 0"');
+});
+
+test("compact pill surfaces have no internal padding around the trigger", () => {
+	// The active wash used to float inset by TOOLBAR.groupPadding (3px),
+	// which read as a glass ring around the active pill. On compact the
+	// trigger fills the surface edge-to-edge instead: p-0 on the surface,
+	// full surface height on the trigger. The spacious shell keeps its
+	// inset group padding.
+	expect(toolbarPill).toContain('data-compact-pill-surface="true"');
+	expect(toolbarPill).toContain('"p-0"');
+	expect(toolbarPill).toContain("compact && TOOLBAR.groupHeight");
+	expect(toolbarPill).toContain("TOOLBAR.groupPadding");
+});
+
+test("compact settings float bottom-right, aligned with the photo credit", () => {
+	// Same glass pill group, new corner: the actions slot leaves the top bar
+	// and sits at bottom-right on compact, on the credit's 12px baseline,
+	// clear of the safe area. The opt-in weather chip has no compact top
+	// slot (pills only), and Go to Top stacks above the floating pill.
+	expect(appEntry).toContain("speed-dial-floating-actions");
+	expect(appEntry).toContain("speed-dial-weather-toolbar-slot");
+	expect(productCss).toContain(".speed-dial-floating-actions");
+	expect(productCss).toContain(
+		"bottom: calc(12px + env(safe-area-inset-bottom, 0px))",
+	);
+	expect(productCss).toContain(".speed-dial-weather-toolbar-slot");
+	expect(productCss).toContain('[data-go-to-top="true"]');
+});
+
+test("compact folder swipe is wired in App with the own-scroll exclusion", () => {
+	expect(appEntry).toContain("isFolderSwipeBlockedStart");
+	expect(appEntry).toContain("folderSwipeDirection");
+	expect(appEntry).toContain("neighborRootId");
+	expect(appEntry).toContain('event.pointerType !== "touch"');
+	expect(appEntry).toContain('belowBreakpointQuery("compact")');
+	expect(appEntry).toContain("touch-pan-y");
 });
 
 test("compact quick links scroll free without a mandatory snap", () => {

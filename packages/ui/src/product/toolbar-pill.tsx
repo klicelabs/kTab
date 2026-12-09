@@ -128,14 +128,15 @@ export function KtabToolbarPill({
 	const { isLiquid, resolvedDark } = appearance;
 	const compactLaneRef = useRef<HTMLDivElement | null>(null);
 
-	// Compact carousel: reveal the active pill when the lane mounts (a
+	// Compact carousel: center the active pill when the lane mounts (a
 	// persisted active root) and whenever the active root changes without a
-	// tap on the pill (Back/Forward) — keyboard focus alone left the lane at
-	// scrollLeft 0 with the active pill off-screen, and the compact tier
-	// hides the contextual title that would otherwise name the folder.
-	// `nearest` on both axes: no smooth ride, no focus steal, no page scroll
-	// while the pill is already in the lane. Spacious never scrolls: its
-	// folders are truncated into the overflow instead.
+	// tap on the pill — keyboard focus alone left the lane at scrollLeft 0
+	// with the active pill off-screen, and the compact tier hides the
+	// contextual title that would otherwise name the folder. Horizontal
+	// centering is the mobile paging contract (a swipe or Back/Forward
+	// lands with the new folder in the middle of the lane); `block: nearest`
+	// keeps the page itself unmoved. Spacious never scrolls: its folders are
+	// truncated into the overflow instead.
 	useEffect(() => {
 		if (!compact) return;
 		const lane = compactLaneRef.current;
@@ -143,7 +144,7 @@ export function KtabToolbarPill({
 		const active = Array.from(
 			lane.querySelectorAll<HTMLElement>("[data-tab-id]"),
 		).find((el) => el.dataset.tabId === activeId);
-		active?.scrollIntoView({ block: "nearest", inline: "nearest" });
+		active?.scrollIntoView({ block: "nearest", inline: "center" });
 	}, [compact, activeId]);
 	const addButton = showAddButton && (
 		<button
@@ -153,6 +154,10 @@ export function KtabToolbarPill({
 			title="New folder"
 			className={cn(
 				TOOLBAR.innerSize,
+				// Compact surfaces carry no internal padding (see the per-folder
+				// surfaces below), so the control itself takes the full surface
+				// height instead of sitting inset inside it.
+				compact && TOOLBAR.standaloneSize,
 				"flex shrink-0 items-center justify-center rounded-full transition-colors duration-150",
 				glassFocusRing(isLiquid),
 				isLiquid
@@ -196,15 +201,19 @@ export function KtabToolbarPill({
 							// Compact: no shared nav container — each folder is its
 							// own floating pill surface inside the free horizontal
 							// scroller below. The Tabs indicator still slides between
-							// triggers; only the material ownership changes.
+							// triggers; only the material ownership changes. The
+							// surface carries NO internal padding on this tier: the
+							// trigger fills it edge-to-edge (height from
+							// TOOLBAR.groupHeight in KtabFolderPill), so the active
+							// wash reaches the pill edge instead of floating inset
+							// with a glass ring around it. Glass material and the
+							// active colors are unchanged — only the inset goes.
 							<KtabGlassSurface
 								key={folder.id}
 								shadowless
 								variant="toolbar"
-								className={cn(
-									TOOLBAR.groupPadding,
-									"shrink-0 justify-center",
-								)}
+								data-compact-pill-surface="true"
+								className={cn("p-0", "shrink-0 justify-center")}
 								{...appearance}
 							>
 								<KtabFolderPill
@@ -254,7 +263,7 @@ export function KtabToolbarPill({
 					<KtabGlassSurface
 						shadowless
 						variant="toolbar"
-						className={cn(TOOLBAR.groupPadding, "shrink-0 justify-center")}
+						className={cn("p-0", "shrink-0 justify-center")}
 						{...appearance}
 					>
 						{addButton}
@@ -264,7 +273,7 @@ export function KtabToolbarPill({
 					<KtabGlassSurface
 						shadowless
 						variant="toolbar"
-						className={cn(TOOLBAR.groupPadding, "shrink-0 justify-center")}
+						className={cn("p-0", "shrink-0 justify-center")}
 						{...appearance}
 					>
 						{overflowButton}
@@ -326,6 +335,10 @@ function KtabFolderPill({
 		glassFocusRing(isLiquid),
 		active && "font-medium",
 		isLiquid ? toolbarControlLiquid(active) : toolbarControlClassic(active),
+		// Compact surfaces have no internal padding, so the trigger takes the
+		// full surface height (34px) and the active wash fills the pill.
+		// Replaces the inset control height from toolbarControl* above.
+		compact && TOOLBAR.groupHeight,
 		selected &&
 			(isLiquid
 				? "ring-1 ring-foreground/40 ring-inset"
@@ -355,6 +368,7 @@ function KtabFolderPill({
 						className={cn(
 							"flex items-center px-3",
 							compact ? "max-w-[120px]" : "max-w-[160px]",
+							compact && TOOLBAR.groupHeight,
 						)}
 					>
 						{renameControl}

@@ -9,13 +9,13 @@ import { isBelowBreakpoint } from "@ktab/ui/lib/breakpoints";
  * lanes kept their reserved 5rem each — the lane was squeezed by a reservation
  * it did not need, not by real content.
  *
- * Below `compact` the toolbar therefore stops reserving: the history lane hugs
- * its group, the actions lane hugs its cluster, the tab lane takes everything
- * left, the contextual folder name (already on the active pill) disappears,
- * and the inline "+" keeps its place, because the measured overflow already
- * budgets for it and hiding it left the toolbar without any way to create a
- * root folder once everything fits (the overflow menu is only there when it
- * does not).
+ * Below `compact` the toolbar therefore stops reserving: both side lanes
+ * collapse (no history group, no actions reserve), the tab lane takes the
+ * full width, the contextual folder name (already on the active pill)
+ * disappears, and the inline "+" keeps its place in the pill lane, because
+ * the measured overflow already budgets for it and hiding it left the
+ * toolbar without any way to create a root folder once everything fits
+ * (the overflow menu is only there when it does not).
  *
  * Widths are the toolbar's own measured width, never `window.innerWidth`.
  */
@@ -41,15 +41,15 @@ const SPACIOUS: Omit<ToolbarLayout, "compact"> = {
 };
 
 /**
- * Compact: the history lane hugs its group and the folder lane takes every
- * pixel the actions cluster is not using. The right lane KEEPS its reserve —
- * the Search/Settings cluster is a sibling of this toolbar, painted over that
- * lane, so giving the lane away lets the folder pills slide underneath it.
- * The folder lane itself becomes a free horizontal pill carousel (no measured
- * overflow split, Forward hidden) — see KtabToolbarPill's compact branch.
+ * Compact: the top bar is the folder pills and nothing else. Both side lanes
+ * collapse to zero — there is no Back/Forward group on this tier and the
+ * Search/Settings cluster floats at the bottom-right instead of reserving
+ * the right lane — so the pill lane scrolls across the full width. The lane
+ * itself becomes a free horizontal pill carousel (no measured overflow
+ * split) — see KtabToolbarPill's compact branch.
  */
 const COMPACT: Omit<ToolbarLayout, "compact"> = {
-	columns: "auto minmax(0,1fr) minmax(5rem,auto)",
+	columns: "0 minmax(0,1fr) 0",
 	tabMaxWidth: 120,
 	showContextualTitle: false,
 	showAddInLane: true,

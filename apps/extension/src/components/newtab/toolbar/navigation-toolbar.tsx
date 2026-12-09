@@ -230,14 +230,17 @@ export function NavigationToolbar({
 				style={{ gridTemplateColumns: layout.columns }}
 			>
 				<div className="pointer-events-auto flex min-w-0 items-center gap-2 overflow-hidden">
-					<HistoryControls
-						isLiquid={isLiquid}
-						canGoBack={canGoBack}
-						canGoForward={canGoForward}
-						hideForward={layout.compact}
-						onBack={onBack}
-						onForward={onForward}
-					/>
+					{/* Compact tier: no history group at all — the top bar is the
+					    folder pills only, and folder paging is the swipe. */}
+					{!layout.compact && (
+						<HistoryControls
+							isLiquid={isLiquid}
+							canGoBack={canGoBack}
+							canGoForward={canGoForward}
+							onBack={onBack}
+							onForward={onForward}
+						/>
+					)}
 					{layout.showContextualTitle &&
 						showContextualTitle &&
 						contextualFolder && (
@@ -315,8 +318,6 @@ interface HistoryControlsProps {
 	isLiquid: boolean;
 	canGoBack: boolean;
 	canGoForward: boolean;
-	/** Compact tier: Forward is hidden (Back and the gesture stay). */
-	hideForward?: boolean;
 	onBack: () => void;
 	onForward: () => void;
 }
@@ -325,7 +326,6 @@ function HistoryControls({
 	isLiquid,
 	canGoBack,
 	canGoForward,
-	hideForward = false,
 	onBack,
 	onForward,
 }: HistoryControlsProps) {
@@ -367,7 +367,7 @@ function HistoryControls({
 				onSpringNavigate={onBack}
 				springGate={springGate}
 			/>
-			{canGoForward && !hideForward && (
+			{canGoForward && (
 				<>
 					<HistoryDivider isLiquid={isLiquid} />
 					<HistoryButton

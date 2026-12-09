@@ -1,5 +1,6 @@
 import { SidebarInset } from "@ktab/ui/components/sidebar";
 import { Toaster } from "@ktab/ui/components/sonner";
+import { belowBreakpointQuery } from "@ktab/ui/lib/breakpoints";
 import {
 	memo,
 	type RefObject,
@@ -57,7 +58,13 @@ import { MusicWidget } from "../../src/components/newtab/widgets/music-widget";
 import { MoveToDialog } from "../../src/components/shared/move-to-dialog";
 import { useCrossTabSync } from "../../src/hooks/use-cross-tab-sync";
 import { usePersistenceErrorToast } from "../../src/hooks/use-persistence-error-toast";
+import { getActiveDrag } from "../../src/lib/dnd";
 import { resolveFrozenDragGroup } from "../../src/lib/drag-group";
+import {
+	folderSwipeDirection,
+	isFolderSwipeBlockedStart,
+	neighborRootId,
+} from "../../src/lib/folder-swipe";
 import {
 	getBreadcrumb,
 	getChildren,
@@ -265,7 +272,10 @@ const HomeSurface = memo(function HomeSurface({
 
 			<div
 				ref={speedDialScrollRef}
-				className="scrollbar-hidden relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden"
+				// pan-y: the browser keeps vertical scrolling (and claims it via
+				// pointercancel) while horizontal travel stays observable for
+				// the folder swipe — see lib/folder-swipe.ts.
+				className="scrollbar-hidden relative flex min-h-0 flex-1 touch-pan-y flex-col overflow-y-auto overflow-x-hidden"
 				data-speed-dial-scroll="true"
 			>
 				<div className={cn(restMode && "rest-mode-hidden")}>
@@ -1157,6 +1167,81 @@ export default function App() {
 			);
 	}, [handleSpeedDialBackgroundPointer]);
 
+	// Compact folder swipe: a sideways touch anywhere on Home pages between
+	// root folders (see lib/folder-swipe.ts for the threshold and the
+	// own-horizontal-scroll exclusion). Touch-only (mouse drags are DnD),
+	// compact viewport only, and never while Settings is open or an HTML5
+	// drag is live. The gesture is judged on pointerup; a pointercancel
+	// (the browser claiming the vertical pan) drops it silently.
+	useEffect(() => {
+		if (restMode) return;
+		const scrollContainer = speedDialScrollRef.current;
+		if (!scrollContainer) return;
+		let gesture: { id: number; startX: number; startY: number } | null = null;
+
+		function onPointerDown(event: PointerEvent) {
+			if (event.pointerType !== "touch" || !event.isPrimary) return;
+			if (settingsMotionStore.getState().phase === "open") return;
+			if (!window.matchMedia(belowBreakpointQuery("compact")).matches) return;
+			if (getActiveDrag()) return;
+			if (isFolderSwipeBlockedStart(event.target, scrollContainer)) return;
+			gesture = {
+				id: event.pointerId,
+				startX: event.clientX,
+				startY: event.clientY,
+			};
+		}
+
+		function onPointerUp(event: PointerEvent) {
+			if (!gesture || event.pointerId !== gesture.id) return;
+			const start = gesture;
+			gesture = null;
+			const direction = folderSwipeDirection(
+				event.clientX - start.startX,
+				event.clientY - start.startY,
+			);
+			if (!direction) return;
+			const orderedIds = [...rootFolders]
+				.sort((a, b) => a.order - b.order)
+				.map((folder) => folder.id);
+			const nextId = neighborRootId(orderedIds, activeRootId, direction);
+			if (!nextId) return;
+			handleSelectFolder(nextId);
+			// The swipe ended over whatever was under the finger (a card, a
+			// link): swallow the click that follows so paging never also
+			// opens the tile it started on. Self-removing, with a timeout
+			// backstop for releases that produce no click at all.
+			const suppressClick = (click: MouseEvent) => {
+				click.preventDefault();
+				click.stopPropagation();
+			};
+			window.addEventListener("click", suppressClick, {
+				capture: true,
+				once: true,
+			});
+			window.setTimeout(
+				() =>
+					window.removeEventListener("click", suppressClick, {
+						capture: true,
+					}),
+				700,
+			);
+		}
+
+		function onPointerCancel() {
+			gesture = null;
+		}
+
+		scrollContainer.addEventListener("pointerdown", onPointerDown);
+		scrollContainer.addEventListener("pointerup", onPointerUp);
+		scrollContainer.addEventListener("pointercancel", onPointerCancel);
+		return () => {
+			scrollContainer.removeEventListener("pointerdown", onPointerDown);
+			scrollContainer.removeEventListener("pointerup", onPointerUp);
+			scrollContainer.removeEventListener("pointercancel", onPointerCancel);
+		};
+	}, [restMode, rootFolders, activeRootId, handleSelectFolder]);
+
 	useEffect(() => {
 		if (restMode) {
 			return;
@@ -1274,45 +1359,56 @@ export default function App() {
 								data-speed-dial-frame="true"
 							>
 								{!restMode && (
-									<div
-										ref={appToolbarRef}
-										className="speed-dial-app-toolbar pointer-events-none absolute inset-x-0 top-0 z-[var(--speed-dial-layer-app-toolbar)] flex h-14 items-center justify-end"
-										data-speed-dial-app-toolbar="true"
-										data-material={
-											appearanceMode === "liquid" ? "liquid" : "flat"
-										}
-									>
-										<NavigationToolbar
-											rootFolders={rootFolders}
-											activeRootId={activeRootId}
-											navigationDirection={navigation.direction}
-											breadcrumb={breadcrumb}
-											canGoBack={navigationHistory.back.length > 0}
-											canGoForward={navigationHistory.forward.length > 0}
-											onBack={handleBack}
-											onForward={handleForward}
-											onSelectFolder={handleSelectFolder}
-											onAddFolder={handleAddRootFolder}
-											onNewRootFolder={() => handleNewSubfolder(null)}
-											onNewSubfolder={handleNewSubfolder}
-											onDeleteFolder={handleDeleteFolder}
-											onPreviewReorderFolders={handleReorderTabFolders}
-											onCommitReorderFolders={handleCommitReorderTabFolders}
-											onDropCards={handleTabDrop}
-											onMoveFolders={handleTabDrop}
-											onMoveFolderToRoot={handleMoveFolderToRoot}
-											isRootFolder={isRootFolder}
-											canNestFolder={canNestFolder}
-										/>
-										<div className="pointer-events-auto flex min-w-0 items-center gap-1.5">
-											<WeatherToolbar />
+									<>
+										<div
+											ref={appToolbarRef}
+											className="speed-dial-app-toolbar pointer-events-none absolute inset-x-0 top-0 z-[var(--speed-dial-layer-app-toolbar)] flex h-14 items-center justify-end"
+											data-speed-dial-app-toolbar="true"
+											data-material={
+												appearanceMode === "liquid" ? "liquid" : "flat"
+											}
+										>
+											<NavigationToolbar
+												rootFolders={rootFolders}
+												activeRootId={activeRootId}
+												navigationDirection={navigation.direction}
+												breadcrumb={breadcrumb}
+												canGoBack={navigationHistory.back.length > 0}
+												canGoForward={navigationHistory.forward.length > 0}
+												onBack={handleBack}
+												onForward={handleForward}
+												onSelectFolder={handleSelectFolder}
+												onAddFolder={handleAddRootFolder}
+												onNewRootFolder={() => handleNewSubfolder(null)}
+												onNewSubfolder={handleNewSubfolder}
+												onDeleteFolder={handleDeleteFolder}
+												onPreviewReorderFolders={handleReorderTabFolders}
+												onCommitReorderFolders={handleCommitReorderTabFolders}
+												onDropCards={handleTabDrop}
+												onMoveFolders={handleTabDrop}
+												onMoveFolderToRoot={handleMoveFolderToRoot}
+												isRootFolder={isRootFolder}
+												canNestFolder={canNestFolder}
+											/>
+											<div className="pointer-events-auto flex min-w-0 items-center gap-1.5">
+												<span className="speed-dial-weather-toolbar-slot">
+													<WeatherToolbar />
+												</span>
+											</div>
+										</div>
+										{/* Search/Settings: top-right on the spacious tier,
+										    a floating pill at the bottom-right on compact
+										    (aligned with the photo credit's baseline) —
+										    geometry lives in product.css under
+										    .speed-dial-floating-actions. */}
+										<div className="speed-dial-floating-actions pointer-events-auto">
 											<SettingsMotionToolbarActions
 												onSettings={handleToggleSettings}
 												onSearch={handleToggleSearch}
 												compactSearch={searchControls.showToolbar}
 											/>
 										</div>
-									</div>
+									</>
 								)}
 								<HomeSurface
 									restMode={restMode}

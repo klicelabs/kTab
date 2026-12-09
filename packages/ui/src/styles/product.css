@@ -2019,6 +2019,41 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	}
 }
 
+/* Search/Settings cluster slot. Spacious: the top-right toolbar corner it
+   always occupied (the 56px toolbar centers the 34px group at 11px). Compact:
+   a floating pill at the bottom-right, sharing the photo credit's baseline
+   (bottom-3 at the opposite gutter) and clearing the safe area, so the top
+   bar stays pills-only. */
+.speed-dial-floating-actions {
+	position: absolute;
+	top: 11px;
+	right: var(--speed-dial-lateral-gutter);
+	z-index: var(--speed-dial-layer-app-toolbar);
+}
+
+.speed-dial-weather-toolbar-slot {
+	display: contents;
+}
+
+@media (max-width: 760px) {
+	.speed-dial-floating-actions {
+		top: auto;
+		bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+	}
+
+	/* The compact top bar is pills only: the opt-in weather toolbar chip has
+	   no top slot there (its widget displays are untouched). */
+	.speed-dial-weather-toolbar-slot {
+		display: none;
+	}
+
+	/* Go to Top shares the bottom-right corner with the floating actions on
+	   compact: stack it directly above them instead of underneath. */
+	[data-go-to-top="true"] {
+		bottom: calc(58px + env(safe-area-inset-bottom, 0px)) !important;
+	}
+}
+
 .speed-dial-hero {
 	position: relative;
 	display: flex;
@@ -2549,7 +2584,8 @@ html[data-search-receding] .ktab-search-recede-veil {
 .speed-dial-widget-drag-layer {
 	min-width: 0;
 }
-.speed-dial-widget-slot[data-widget-dragging="true"] .speed-dial-widget-drag-layer {
+.speed-dial-widget-slot[data-widget-dragging="true"]
+	.speed-dial-widget-drag-layer {
 	filter: drop-shadow(0 18px 32px rgb(0 0 0 / 0.35));
 }
 
