@@ -45,6 +45,8 @@ const SPACIOUS: Omit<ToolbarLayout, "compact"> = {
  * pixel the actions cluster is not using. The right lane KEEPS its reserve —
  * the Search/Settings cluster is a sibling of this toolbar, painted over that
  * lane, so giving the lane away lets the folder pills slide underneath it.
+ * The folder lane itself becomes a free horizontal pill carousel (no measured
+ * overflow split, Forward hidden) — see KtabToolbarPill's compact branch.
  */
 const COMPACT: Omit<ToolbarLayout, "compact"> = {
 	columns: "auto minmax(0,1fr) minmax(5rem,auto)",

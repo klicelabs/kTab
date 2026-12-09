@@ -126,6 +126,134 @@ export function KtabToolbarPill({
 	...appearance
 }: KtabToolbarPillProps) {
 	const { isLiquid, resolvedDark } = appearance;
+	const addButton = showAddButton && (
+		<button
+			type="button"
+			onClick={onAddRoot}
+			aria-label="New folder"
+			title="New folder"
+			className={cn(
+				TOOLBAR.innerSize,
+				"flex shrink-0 items-center justify-center rounded-full transition-colors duration-150",
+				glassFocusRing(isLiquid),
+				isLiquid
+					? `${glassForeground()} hover:bg-foreground/[0.10] hover:text-[var(--ktab-glass-foreground-primary)] active:bg-foreground/15`
+					: "text-flat-ink hover:bg-[var(--flat-wash-hover)] active:bg-[var(--flat-wash-press)]",
+			)}
+		>
+			<Icon name="plus" size={15} strokeWidth={TOOLBAR_ICON.strokeWidth} />
+		</button>
+	);
+	const overflowButton = overflow.folders.length > 0 && (
+		<KtabToolbarOverflow
+			{...overflow}
+			isLiquid={isLiquid}
+			resolvedDark={resolvedDark}
+		/>
+	);
+	const tabs = (
+		<Tabs
+			value={activeId}
+			variant="pill"
+			direction={navigationDirection}
+			onValueChange={onSelectFolder}
+			className="flex shrink-0 items-center"
+		>
+			<div
+				ref={barRef}
+				role="none"
+				className="flex min-w-0 items-center"
+				{...barHandlers}
+			>
+				<TabsList
+					ariaLabel="Folders"
+					className={cn(
+						"rounded-full bg-transparent p-0",
+						compact ? "gap-2" : "gap-0.5",
+					)}
+				>
+					{folders.map((folder) =>
+						compact ? (
+							// Compact: no shared nav container — each folder is its
+							// own floating pill surface inside the free horizontal
+							// scroller below. The Tabs indicator still slides between
+							// triggers; only the material ownership changes.
+							<KtabGlassSurface
+								key={folder.id}
+								shadowless
+								variant="toolbar"
+								className={cn(
+									TOOLBAR.groupPadding,
+									"shrink-0 justify-center",
+								)}
+								{...appearance}
+							>
+								<KtabFolderPill
+									folder={folder}
+									isLiquid={isLiquid}
+									compact={compact}
+									onToggleSelect={onToggleSelect}
+								/>
+							</KtabGlassSurface>
+						) : (
+							<KtabFolderPill
+								key={folder.id}
+								folder={folder}
+								isLiquid={isLiquid}
+								compact={compact}
+								onToggleSelect={onToggleSelect}
+							/>
+						),
+					)}
+				</TabsList>
+			</div>
+		</Tabs>
+	);
+
+	if (compact) {
+		// Free horizontal carousel: every folder reachable by scrolling, with
+		// the "+" and the overflow (when a host still splits folders) as their
+		// own pill surfaces at the end of the same lane. Native overflow — not
+		// a pointer-drag carousel — is what keeps the two gestures apart: a
+		// touch swipe scrolls (touch never fires HTML5 drag, so folder drag is
+		// a mouse-only gesture and cannot fight the scroll), while wheel,
+		// trackpad and keyboard focus (each pill scrolls itself into view on
+		// focus, see KtabFolderPill) all keep working. The page's vertical
+		// scroll stays intact: touch-action is untouched, so a vertical swipe
+		// starting on a pill still scrolls Home.
+		return (
+			<div
+				data-toolbar-pill-carousel="true"
+				className={cn(
+					"flex min-w-0 max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain px-1 py-1 scrollbar-hidden",
+					className,
+				)}
+			>
+				{tabs}
+				{showAddButton && (
+					<KtabGlassSurface
+						shadowless
+						variant="toolbar"
+						className={cn(TOOLBAR.groupPadding, "shrink-0 justify-center")}
+						{...appearance}
+					>
+						{addButton}
+					</KtabGlassSurface>
+				)}
+				{overflow.folders.length > 0 && (
+					<KtabGlassSurface
+						shadowless
+						variant="toolbar"
+						className={cn(TOOLBAR.groupPadding, "shrink-0 justify-center")}
+						{...appearance}
+					>
+						{overflowButton}
+					</KtabGlassSurface>
+				)}
+			</div>
+		);
+	}
+
 	return (
 		<KtabGlassSurface
 			shadowless
@@ -137,60 +265,9 @@ export function KtabToolbarPill({
 			)}
 			{...appearance}
 		>
-			<Tabs
-				value={activeId}
-				variant="pill"
-				direction={navigationDirection}
-				onValueChange={onSelectFolder}
-				className="flex items-center"
-			>
-				<div
-					ref={barRef}
-					role="none"
-					className="flex min-w-0 items-center"
-					{...barHandlers}
-				>
-					<TabsList
-						ariaLabel="Folders"
-						className="gap-0.5 rounded-full bg-transparent p-0"
-					>
-						{folders.map((folder) => (
-							<KtabFolderPill
-								key={folder.id}
-								folder={folder}
-								isLiquid={isLiquid}
-								compact={compact}
-								onToggleSelect={onToggleSelect}
-							/>
-						))}
-					</TabsList>
-				</div>
-			</Tabs>
-			{showAddButton && (
-				<button
-					type="button"
-					onClick={onAddRoot}
-					aria-label="New folder"
-					title="New folder"
-					className={cn(
-						TOOLBAR.innerSize,
-						"flex shrink-0 items-center justify-center rounded-full transition-colors duration-150",
-						glassFocusRing(isLiquid),
-						isLiquid
-							? `${glassForeground()} hover:bg-foreground/[0.10] hover:text-[var(--ktab-glass-foreground-primary)] active:bg-foreground/15`
-							: "text-flat-ink hover:bg-[var(--flat-wash-hover)] active:bg-[var(--flat-wash-press)]",
-					)}
-				>
-					<Icon name="plus" size={15} strokeWidth={TOOLBAR_ICON.strokeWidth} />
-				</button>
-			)}
-			{overflow.folders.length > 0 && (
-				<KtabToolbarOverflow
-					{...overflow}
-					isLiquid={isLiquid}
-					resolvedDark={resolvedDark}
-				/>
-			)}
+			{tabs}
+			{addButton}
+			{overflowButton}
 		</KtabGlassSurface>
 	);
 }
@@ -294,6 +371,15 @@ function KtabFolderPill({
 						}}
 						onDragStart={onDragStart}
 						onDragEnd={onDragEnd}
+						onFocus={
+							compact
+								? (event) =>
+										event.currentTarget.scrollIntoView({
+											block: "nearest",
+											inline: "nearest",
+										})
+								: undefined
+						}
 					>
 						{name}
 					</button>

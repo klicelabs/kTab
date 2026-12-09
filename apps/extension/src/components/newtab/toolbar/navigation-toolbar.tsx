@@ -194,13 +194,17 @@ export function NavigationToolbar({
 		};
 	}, [updateOverflow]);
 
+	// Compact replaces the measured overflow split with the free pill
+	// carousel (see KtabToolbarPill): every folder stays in the lane and the
+	// finger scrolls to it, so nothing is hidden behind "⋯" on a phone. The
+	// measurement above still runs for the spacious tier unchanged.
 	const visibleFolders = useMemo(
-		() => sorted.slice(0, visibleCount),
-		[sorted, visibleCount],
+		() => (layout.compact ? sorted : sorted.slice(0, visibleCount)),
+		[layout.compact, sorted, visibleCount],
 	);
 	const hiddenFolders = useMemo(
-		() => sorted.slice(visibleCount),
-		[sorted, visibleCount],
+		() => (layout.compact ? [] : sorted.slice(visibleCount)),
+		[layout.compact, sorted, visibleCount],
 	);
 	const hasOverflow = hiddenFolders.length > 0;
 	const activeRootVisible = visibleFolders.some(
@@ -230,6 +234,7 @@ export function NavigationToolbar({
 						isLiquid={isLiquid}
 						canGoBack={canGoBack}
 						canGoForward={canGoForward}
+						hideForward={layout.compact}
 						onBack={onBack}
 						onForward={onForward}
 					/>
@@ -310,6 +315,8 @@ interface HistoryControlsProps {
 	isLiquid: boolean;
 	canGoBack: boolean;
 	canGoForward: boolean;
+	/** Compact tier: Forward is hidden (Back and the gesture stay). */
+	hideForward?: boolean;
 	onBack: () => void;
 	onForward: () => void;
 }
@@ -318,6 +325,7 @@ function HistoryControls({
 	isLiquid,
 	canGoBack,
 	canGoForward,
+	hideForward = false,
 	onBack,
 	onForward,
 }: HistoryControlsProps) {
@@ -359,7 +367,7 @@ function HistoryControls({
 				onSpringNavigate={onBack}
 				springGate={springGate}
 			/>
-			{canGoForward && (
+			{canGoForward && !hideForward && (
 				<>
 					<HistoryDivider isLiquid={isLiquid} />
 					<HistoryButton
