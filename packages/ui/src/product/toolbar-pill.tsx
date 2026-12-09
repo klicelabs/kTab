@@ -126,6 +126,25 @@ export function KtabToolbarPill({
 	...appearance
 }: KtabToolbarPillProps) {
 	const { isLiquid, resolvedDark } = appearance;
+	const compactLaneRef = useRef<HTMLDivElement | null>(null);
+
+	// Compact carousel: reveal the active pill when the lane mounts (a
+	// persisted active root) and whenever the active root changes without a
+	// tap on the pill (Back/Forward) — keyboard focus alone left the lane at
+	// scrollLeft 0 with the active pill off-screen, and the compact tier
+	// hides the contextual title that would otherwise name the folder.
+	// `nearest` on both axes: no smooth ride, no focus steal, no page scroll
+	// while the pill is already in the lane. Spacious never scrolls: its
+	// folders are truncated into the overflow instead.
+	useEffect(() => {
+		if (!compact) return;
+		const lane = compactLaneRef.current;
+		if (!lane) return;
+		const active = Array.from(
+			lane.querySelectorAll<HTMLElement>("[data-tab-id]"),
+		).find((el) => el.dataset.tabId === activeId);
+		active?.scrollIntoView({ block: "nearest", inline: "nearest" });
+	}, [compact, activeId]);
 	const addButton = showAddButton && (
 		<button
 			type="button"
@@ -223,6 +242,7 @@ export function KtabToolbarPill({
 		// starting on a pill still scrolls Home.
 		return (
 			<div
+				ref={compactLaneRef}
 				data-toolbar-pill-carousel="true"
 				className={cn(
 					"flex min-w-0 max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain px-1 py-1 scrollbar-hidden",
