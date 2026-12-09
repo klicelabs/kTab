@@ -49,10 +49,12 @@ export interface SwitcherTab {
  * Material inputs so the overlay renders the SAME Liquid Glass family as the
  * newtab toolbar. The background reads these from the persisted setup. The
  * overlay floats over arbitrary page luminance, so its band is tint-free blur
- * in every scheme and titles are plain text over that blur (light ink with a
- * subtle dark halo — no chip behind the caption). `colorScheme` and `liquid`
- * stay part of the payload contract: the overlay's blur is identical in flat
- * and liquid mode and does not key off the scheme.
+ * in every scheme and titles are plain text over that blur (no chip behind
+ * the caption) whose ink adapts to the backdrop actually behind the band —
+ * see `switcherInkForBackdrop`. `colorScheme` and `liquid` stay part of the
+ * payload contract: the overlay's blur is identical in flat and liquid mode
+ * and deliberately does not key off the product scheme, because the page
+ * behind the band may be white in either product scheme.
  */ export interface SwitcherAppearance {
 	colorScheme: "auto" | "light" | "dark";
 	liquid: boolean;
@@ -244,6 +246,404 @@ export function cardScrollTop(input: {
 	return input.scrollTop;
 }
 
+/**
+ * Title ink follows the page actually behind the band, not the product's own
+ * scheme: the band is tint-free blur, so on a white page the original light
+ * ink camouflaged into the background (reported in both product schemes —
+ * it is the page underneath that is sometimes white). A light backdrop gets
+ * dark ink from the light-glass family with a pale halo; a dark backdrop
+ * keeps the original light ink with its dark halo. Titles stay plain text
+ * either way — no chip, veil or tint returns to the band. An indeterminate
+ * backdrop keeps the original light-ink fallback.
+ */
+export type SwitcherBackdropTone = "light" | "dark";
+
+export interface SwitcherInk {
+	tone: SwitcherBackdropTone;
+	color: string;
+	textShadow: string;
+}
+
+/**
+ * Relative-luminance crossover where the two inks carry equal contrast
+ * against the backdrop (~0.2 for #f4f6fb vs rgba(18,20,26,0.94)); at or
+ * above it the dark ink wins, below it the light ink wins.
+ */
+export const SWITCHER_LIGHT_BACKDROP_THRESHOLD = 0.22;
+
+const SWITCHER_DARK_BACKDROP_INK: SwitcherInk = {
+	tone: "dark",
+	color: "#f4f6fb",
+	textShadow: "0 1px 5px rgba(0,0,0,0.38),0 0 2px rgba(0,0,0,0.22)",
+};
+
+const SWITCHER_LIGHT_BACKDROP_INK: SwitcherInk = {
+	tone: "light",
+	color: "rgba(18,20,26,0.94)",
+	textShadow: "0 1px 5px rgba(255,255,255,0.45),0 0 2px rgba(255,255,255,0.28)",
+};
+
+/** WCAG relative luminance of an sRGB triple, 0 (black) to 1 (white). */
+export function relativeLuminance(
+	red: number,
+	green: number,
+	blue: number,
+): number {
+	const channel = (value: number) => {
+		const s = Math.min(1, Math.max(0, value / 255));
+		return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+	};
+	return (
+		0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue)
+	);
+}
+
+export function toneForBackdropLuminance(
+	luminance: number | null | undefined,
+): SwitcherBackdropTone {
+	return typeof luminance === "number" &&
+		Number.isFinite(luminance) &&
+		luminance >= SWITCHER_LIGHT_BACKDROP_THRESHOLD
+		? "light"
+		: "dark";
+}
+
+/** Pick the title ink for a backdrop luminance, an explicit tone, or unknown. */
+export function switcherInkForBackdrop(
+	input: number | SwitcherBackdropTone | null | undefined,
+): SwitcherInk {
+	const tone =
+		typeof input === "string" ? input : toneForBackdropLuminance(input);
+	return tone === "light"
+		? { ...SWITCHER_LIGHT_BACKDROP_INK }
+		: { ...SWITCHER_DARK_BACKDROP_INK };
+}
+
+export interface RgbColor {
+	red: number;
+	green: number;
+	blue: number;
+	alpha: number;
+}
+
+/**
+ * Parse the color spellings a page can paint its background with: hex
+ * (#rgb/#rrggbb/#rrggbbaa), rgb()/rgba() (comma or space/slash syntax),
+ * and the transparent/white/black keywords. Anything else is unknown.
+ */
+export function parseCssColor(
+	value: string | null | undefined,
+): RgbColor | null {
+	if (!value) return null;
+	const text = value.trim().toLowerCase();
+	if (text === "transparent") return { red: 0, green: 0, blue: 0, alpha: 0 };
+	if (text === "white") return { red: 255, green: 255, blue: 255, alpha: 1 };
+	if (text === "black") return { red: 0, green: 0, blue: 0, alpha: 1 };
+	const hex = text.match(/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/);
+	if (hex) {
+		const digits = hex[1];
+		if (digits.length === 3) {
+			return {
+				red: Number.parseInt(digits[0] + digits[0], 16),
+				green: Number.parseInt(digits[1] + digits[1], 16),
+				blue: Number.parseInt(digits[2] + digits[2], 16),
+				alpha: 1,
+			};
+		}
+		return {
+			red: Number.parseInt(digits.slice(0, 2), 16),
+			green: Number.parseInt(digits.slice(2, 4), 16),
+			blue: Number.parseInt(digits.slice(4, 6), 16),
+			alpha:
+				digits.length === 8 ? Number.parseInt(digits.slice(6, 8), 16) / 255 : 1,
+		};
+	}
+	const rgb = text.match(/^rgba?\(([^)]+)\)$/);
+	if (rgb) {
+		const parts = rgb[1].split(/[\s,/]+/).filter(Boolean);
+		if (parts.length < 3) return null;
+		const channel = (part: string) => {
+			const parsed = Number.parseFloat(part);
+			if (!Number.isFinite(parsed)) return null;
+			return Math.min(
+				255,
+				Math.max(0, part.endsWith("%") ? (parsed / 100) * 255 : parsed),
+			);
+		};
+		const red = channel(parts[0]);
+		const green = channel(parts[1]);
+		const blue = channel(parts[2]);
+		if (red === null || green === null || blue === null) return null;
+		let alpha = 1;
+		if (parts[3] !== undefined) {
+			const parsedAlpha = Number.parseFloat(parts[3]);
+			if (!Number.isFinite(parsedAlpha)) return null;
+			alpha = parts[3].endsWith("%")
+				? Math.min(1, Math.max(0, parsedAlpha / 100))
+				: Math.min(1, Math.max(0, parsedAlpha));
+		}
+		return { red, green, blue, alpha };
+	}
+	return null;
+}
+
+/**
+ * Luminance of a painted color. Fully transparent is unknown (the canvas
+ * behind it decides, handled by the caller's fallbacks), and a mostly-clear
+ * translucent wash counts as unknown too — its effective tone depends on
+ * what sits under it.
+ */
+export function luminanceForCssColor(
+	value: string | null | undefined,
+): number | null {
+	const color = parseCssColor(value);
+	if (!color || color.alpha < 0.5) return null;
+	return relativeLuminance(color.red, color.green, color.blue);
+}
+
+/** First explicit color in a shorthand/gradient value, if one is written. */
+function firstCssColorIn(value: string | null | undefined): string | null {
+	if (!value) return null;
+	const match = value.match(
+		/#[0-9a-f]{3}(?:[0-9a-f]{3}(?:[0-9a-f]{2})?)?\b|rgba?\([^)]*\)|\bwhite\b|\bblack\b/i,
+	);
+	return match?.[0] ?? null;
+}
+
+/**
+ * Read one style property the way a browser knows it (computed), falling
+ * back to the inline style — which is all a sparse DOM (tests) exposes.
+ */
+function readStyleProperty(
+	doc: Document,
+	element: Element,
+	property: string,
+): string {
+	try {
+		const computed = doc.defaultView?.getComputedStyle(element) as
+			| Record<string, string | undefined>
+			| undefined;
+		const value = computed?.[property];
+		if (value) return value;
+	} catch {
+		/* fall through to the inline style */
+	}
+	const inline = (element as HTMLElement).style as unknown as
+		| Record<string, string | undefined>
+		| undefined;
+	return inline?.[property] ?? "";
+}
+
+/** Luminance proxies for the two UA canvas tones. */
+const LIGHT_CANVAS_LUMINANCE = 0.9;
+const DARK_CANVAS_LUMINANCE = 0.02;
+
+function systemSchemeLuminance(doc: Document): number | null {
+	try {
+		const matches = doc.defaultView?.matchMedia(
+			"(prefers-color-scheme: dark)",
+		)?.matches;
+		if (typeof matches !== "boolean") return null;
+		return matches ? DARK_CANVAS_LUMINANCE : LIGHT_CANVAS_LUMINANCE;
+	} catch {
+		return null;
+	}
+}
+
+function blendLuminance(
+	luminance: number,
+	opacity: number,
+	underlying: number | null,
+): number {
+	return underlying === null
+		? luminance
+		: luminance * opacity + underlying * (1 - opacity);
+}
+
+function elementOpacity(doc: Document, element: Element): number {
+	const parsed = Number.parseFloat(readStyleProperty(doc, element, "opacity"));
+	return Number.isFinite(parsed) ? Math.min(1, Math.max(0, parsed)) : 1;
+}
+
+/**
+ * The kTab newtab's backdrop is the wallpaper layer, not the page
+ * background. Its tone, synchronously: a solid color or a gradient reads
+ * directly; an image cannot be measured synchronously, so the known theme
+ * tone (the `dark`/`light` class the appearance provider sets) stands in
+ * until the async sampler in `mountTabSwitcher` can measure the image and
+ * correct the ink if the wallpaper disagrees with the theme.
+ */
+function luminanceForNewtabBackdrop(
+	doc: Document,
+	bgLayer: Element,
+): number | null {
+	const root = doc.documentElement;
+	const themeTone: SwitcherBackdropTone | null = root.classList.contains("dark")
+		? "dark"
+		: root.classList.contains("light")
+			? "light"
+			: null;
+	const underlying =
+		themeTone === "light"
+			? LIGHT_CANVAS_LUMINANCE
+			: themeTone === "dark"
+				? DARK_CANVAS_LUMINANCE
+				: systemSchemeLuminance(doc);
+	const opacity = elementOpacity(doc, bgLayer);
+	const image = readStyleProperty(doc, bgLayer, "backgroundImage");
+	if (image.includes("url(")) return underlying;
+	if (image.includes("gradient(")) {
+		const luminance = luminanceForCssColor(firstCssColorIn(image));
+		if (luminance !== null)
+			return blendLuminance(luminance, opacity, underlying);
+	}
+	const colorLuminance =
+		luminanceForCssColor(readStyleProperty(doc, bgLayer, "backgroundColor")) ??
+		luminanceForCssColor(
+			firstCssColorIn(readStyleProperty(doc, bgLayer, "background")),
+		);
+	if (colorLuminance !== null) {
+		return blendLuminance(colorLuminance, opacity, underlying);
+	}
+	return underlying;
+}
+
+/**
+ * The luminance actually painted behind the centred band, measured at
+ * mount. Order: the kTab wallpaper layer on the newtab; otherwise the page
+ * background (`<html>` then `<body>`, the first opaque one); then a
+ * `theme-color` meta that matches the current scheme; then a single-value
+ * `color-scheme` (it decides the UA canvas color); then
+ * `prefers-color-scheme` for transparent/indeterminate pages. Null means
+ * "cannot tell" and `switcherInkForBackdrop` falls back to light ink.
+ * Never throws — detection must not break the switcher.
+ */
+export function detectSwitcherBackdropLuminance(
+	doc: Document = document,
+): number | null {
+	try {
+		if (!doc?.documentElement) return null;
+		const bgLayer = doc.getElementById("bg-layer");
+		if (bgLayer) return luminanceForNewtabBackdrop(doc, bgLayer);
+
+		for (const element of [doc.documentElement, doc.body]) {
+			if (!element) continue;
+			const luminance = luminanceForCssColor(
+				readStyleProperty(doc, element, "backgroundColor"),
+			);
+			if (luminance !== null) return luminance;
+			const shorthand = readStyleProperty(doc, element, "background");
+			if (shorthand && !shorthand.includes("url(")) {
+				const shorthandLuminance = luminanceForCssColor(
+					firstCssColorIn(shorthand),
+				);
+				if (shorthandLuminance !== null) return shorthandLuminance;
+			}
+		}
+
+		for (const meta of doc.querySelectorAll('meta[name="theme-color"]')) {
+			const media = meta.getAttribute("media")?.trim();
+			if (media) {
+				let matches: boolean | undefined;
+				try {
+					matches = doc.defaultView?.matchMedia(media)?.matches;
+				} catch {
+					matches = undefined;
+				}
+				if (matches === false) continue;
+			}
+			const luminance = luminanceForCssColor(meta.getAttribute("content"));
+			if (luminance !== null) return luminance;
+		}
+
+		const colorScheme = readStyleProperty(
+			doc,
+			doc.documentElement,
+			"colorScheme",
+		)
+			.trim()
+			.toLowerCase();
+		if (colorScheme === "light") return LIGHT_CANVAS_LUMINANCE;
+		if (colorScheme === "dark") return DARK_CANVAS_LUMINANCE;
+
+		return systemSchemeLuminance(doc);
+	} catch {
+		return null;
+	}
+}
+
+function brightnessFactor(filter: string): number {
+	const match = filter.match(/brightness\(([\d.]+)(%?)\)/);
+	if (!match) return 1;
+	const value = Number.parseFloat(match[1]);
+	if (!Number.isFinite(value) || value < 0) return 1;
+	return match[2] === "%" ? value / 100 : value;
+}
+
+/**
+ * Average the newtab wallpaper image actually painted behind the band
+ * (16×16 downsample, mean relative luminance, with the layer's brightness
+ * filter and opacity applied over `underlying`). Used only to correct the
+ * synchronous theme estimate — a white wallpaper under a dark theme must
+ * still get dark titles. Cross-origin pixels taint the canvas and throw;
+ * that, an undecodable image, or a missing canvas all yield null and the
+ * synchronous estimate stands. Never rejects.
+ */
+async function sampleBackdropImageLuminance(
+	doc: Document,
+	bgLayer: Element,
+	underlying: number | null,
+): Promise<number | null> {
+	try {
+		const imageCss =
+			readStyleProperty(doc, bgLayer, "backgroundImage") ||
+			readStyleProperty(doc, bgLayer, "background");
+		const urlMatch = imageCss.match(/url\((?:"([^"]+)"|'([^']+)'|([^)]+))\)/);
+		const url = urlMatch?.[1] ?? urlMatch?.[2] ?? urlMatch?.[3]?.trim();
+		const ImageCtor = doc.defaultView?.Image;
+		if (!url || typeof ImageCtor !== "function") return null;
+		const img = new ImageCtor();
+		img.src = url;
+		try {
+			await img.decode();
+		} catch {
+			if (!img.complete || !img.naturalWidth) return null;
+		}
+		if (!img.naturalWidth || !img.naturalHeight) return null;
+		const canvas = doc.createElement("canvas");
+		canvas.width = 16;
+		canvas.height = 16;
+		const ctx = canvas.getContext("2d");
+		if (!ctx) return null;
+		ctx.drawImage(img, 0, 0, 16, 16);
+		const pixels = ctx.getImageData(0, 0, 16, 16).data;
+		const brightness = brightnessFactor(
+			readStyleProperty(doc, bgLayer, "filter"),
+		);
+		const scaleChannel = (value: number) =>
+			Math.min(255, Math.max(0, value * brightness));
+		let total = 0;
+		let count = 0;
+		for (let i = 0; i + 3 < pixels.length; i += 4) {
+			if (pixels[i + 3] === 0) continue;
+			total += relativeLuminance(
+				scaleChannel(pixels[i]),
+				scaleChannel(pixels[i + 1]),
+				scaleChannel(pixels[i + 2]),
+			);
+			count += 1;
+		}
+		if (!count) return null;
+		return blendLuminance(
+			total / count,
+			elementOpacity(doc, bgLayer),
+			underlying,
+		);
+	} catch {
+		return null;
+	}
+}
+
 const DEFAULT_APPEARANCE: SwitcherAppearance = {
 	colorScheme: "auto",
 	liquid: true,
@@ -259,8 +659,10 @@ const DEFAULT_APPEARANCE: SwitcherAppearance = {
  * than a panel. It is macOS vibrancy and nothing else: blur + saturation over
  * a transparent background, in liquid AND flat mode, so no dark (or light)
  * rectangle ever paints over the page. Legibility therefore lives on the
- * cards: thumbnails are self-legible images, titles are plain light text
- * with a subtle dark halo over the blur (no chip behind the caption), and
+ * cards: thumbnails are self-legible images, titles are plain text over
+ * the blur whose ink adapts to the backdrop tone behind the band (dark ink
+ * with a pale halo on a light page, light ink with a dark halo on a dark
+ * page — see `switcherInkForBackdrop`; no chip behind the caption), and
  * only the no-preview tile keeps its light frost fill. Each card
  * keeps a transparent frame around ONLY the thumbnail (title outside,
  * left-aligned); selection is a single toolbar-tier glass container
@@ -293,7 +695,7 @@ function bandFrostMask(span: number): string {
 	return `linear-gradient(to bottom, ${[...top, ...bottom].join(",")})`;
 }
 
-function buildStyles(appearance: SwitcherAppearance): string {
+function buildStyles(appearance: SwitcherAppearance, ink: SwitcherInk): string {
 	// `appearance.liquid` is deliberately NOT consulted: the switcher's blur
 	// is the same material in flat and liquid mode (product decision — the
 	// overlay frosts the page either way). The field stays in the payload
@@ -313,12 +715,12 @@ function buildStyles(appearance: SwitcherAppearance): string {
 	const frameSaturation = 1.01 + 0.08 * t;
 	const frameBrightness = 1.02 + 0.01 * t;
 
-	// Titles are plain light ink over the tint-free blur, as before — no
-	// chip or pill behind the caption. A subtle dark text-shadow on
-	// `.tabtitle` is the legibility trade-off on light pages. `inkMuted`
+	// Titles are plain ink over the tint-free blur, as before — no chip or
+	// pill behind the caption. `ink` is chosen for the backdrop tone behind
+	// the band (`switcherInkForBackdrop`): dark ink with a pale halo on a
+	// light page, light ink with a dark halo on a dark page. `inkMuted`
 	// stays dark: it only paints the fallback letter/`+` on the light
 	// frost preview tile.
-	const ink = "#f4f6fb";
 	const inkMuted = "rgba(18,20,26,0.62)";
 	const hairlineStrong = "rgba(18,20,26,0.32)";
 	// The highlight wears the toolbar tier's hairline in its light form
@@ -360,7 +762,7 @@ function buildStyles(appearance: SwitcherAppearance): string {
 .grid::-webkit-scrollbar{width:8px}
 .grid::-webkit-scrollbar-thumb{border-radius:99px;background:rgba(128,128,128,0.45)}
 .grid::-webkit-scrollbar-thumb:hover{background:rgba(128,128,128,0.7)}
-.card{position:relative;display:flex;flex-direction:column;padding:0;border:0;background:none;color:${ink};text-align:left;animation:ks-card .24s cubic-bezier(.16,1,.3,1) backwards}
+.card{position:relative;display:flex;flex-direction:column;padding:0;border:0;background:none;color:${ink.color};text-align:left;animation:ks-card .24s cubic-bezier(.16,1,.3,1) backwards}
 .frame{position:relative;display:block;padding:8px;border:0.5px solid transparent;border-radius:26px;corner-shape:squircle;background:transparent}
 .highlight{position:absolute;left:0;top:0;border:0.5px solid ${highlightHairline};border-radius:26px;corner-shape:squircle;background:${selectedBackground};${frameFilter}box-shadow:${bevel},0 14px 36px -18px rgba(0,0,0,0.28);pointer-events:none;opacity:0;transition:opacity .18s cubic-bezier(.16,1,.3,1)}
 .highlight.on{opacity:1}
@@ -376,7 +778,7 @@ function buildStyles(appearance: SwitcherAppearance): string {
 .close svg{display:block;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,0.5))}
 .caption{display:flex;align-items:center;gap:6px;min-width:0;padding:5px 8px 0;text-align:left}
 .favicon{width:14px;height:14px;flex:none;object-fit:contain;border-radius:4px;corner-shape:squircle}
-.tabtitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:550;letter-spacing:-.01em;color:${ink};opacity:.9;text-shadow:0 1px 5px rgba(0,0,0,0.38),0 0 2px rgba(0,0,0,0.22)}
+.tabtitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:550;letter-spacing:-.01em;color:${ink.color};opacity:.9;text-shadow:${ink.textShadow}}
 .card[aria-selected=true] .tabtitle{opacity:1}
 .card:focus-visible{outline:none}
 @supports not (corner-shape:squircle){.frame{border-radius:15px}.preview{border-radius:11px}.close{border-radius:8px}.highlight{border-radius:15px}}
@@ -430,6 +832,11 @@ export function mountTabSwitcher(
 			? activeElement
 			: null;
 	const appearance = payload.appearance ?? DEFAULT_APPEARANCE;
+	// Ink for the backdrop actually behind the band (see
+	// `detectSwitcherBackdropLuminance`); the newtab wallpaper sampler below
+	// may correct it once the image is measured.
+	const backdropLuminance = detectSwitcherBackdropLuminance(document);
+	let currentInk = switcherInkForBackdrop(backdropLuminance);
 	const titleSource = payload.titleSource ?? DEFAULT_TAB_SWITCHER_TITLE_SOURCE;
 	const stayOpen = payload.stayOpen ?? DEFAULT_TAB_SWITCHER_STAY_OPEN;
 	const combo: ShortcutCombo =
@@ -440,7 +847,7 @@ export function mountTabSwitcher(
 	host.id = "ktab-tab-switcher";
 	const shadow = host.attachShadow({ mode: "closed" });
 	const style = document.createElement("style");
-	style.textContent = buildStyles(appearance);
+	style.textContent = buildStyles(appearance, currentInk);
 
 	const scrim = document.createElement("div");
 	scrim.className = "ktab-switcher";
@@ -621,6 +1028,27 @@ export function mountTabSwitcher(
 	scrim.append(stage);
 	shadow.append(style, scrim);
 	document.documentElement.append(host);
+
+	// Newtab only: the synchronous ink above came from the theme tone. If
+	// the wallpaper image behind the band measures to the other tone (a
+	// white photo under a dark theme), swap the stylesheet's ink once the
+	// sample lands — the overlay is still up, and a dead overlay (host
+	// removed) ignores the late result.
+	const bgLayer = document.getElementById("bg-layer");
+	if (bgLayer) {
+		void sampleBackdropImageLuminance(
+			document,
+			bgLayer,
+			backdropLuminance,
+		).then((luminance) => {
+			if (luminance === null || !host.isConnected) return;
+			const nextInk = switcherInkForBackdrop(luminance);
+			if (nextInk.tone !== currentInk.tone) {
+				currentInk = nextInk;
+				style.textContent = buildStyles(appearance, nextInk);
+			}
+		});
+	}
 
 	// Segmented-control highlight: one glass container glides between the
 	// cards' frames, following hover and keyboard selection.
