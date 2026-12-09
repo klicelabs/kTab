@@ -11,10 +11,17 @@
 import { expect, test } from "bun:test";
 import { parseHTML } from "linkedom";
 import {
+	FOLDER_SWIPE_COMMIT_FRACTION,
+	FOLDER_SWIPE_EDGE_RESISTANCE,
+	FOLDER_SWIPE_INTENT_PX,
 	FOLDER_SWIPE_THRESHOLD_PX,
 	folderSwipeDirection,
+	folderSwipeDragOffset,
+	folderSwipeIntent,
 	isFolderSwipeBlockedStart,
 	neighborRootId,
+	shouldCommitSwipe,
+	swipeVelocityX,
 } from "../src/lib/folder-swipe";
 
 const { window } = parseHTML(
@@ -138,6 +145,125 @@ test("widget slots, editable fields, and floating chrome never page", () => {
 	expect(isFolderSwipeBlockedStart(trigger, null)).toBe(true);
 	const dialog = el('<div role="dialog"><p>menu</p></div>');
 	expect(isFolderSwipeBlockedStart(dialog.querySelector("p"), null)).toBe(true);
+});
+
+// ---- Continuous pager math --------------------------------------------------
+
+test("horizontal intent locks early and only when clearly sideways", () => {
+	expect(folderSwipeIntent(-(FOLDER_SWIPE_INTENT_PX - 1), 0)).toBeNull();
+	expect(folderSwipeIntent(-FOLDER_SWIPE_INTENT_PX, 0)).toBe("next");
+	expect(folderSwipeIntent(FOLDER_SWIPE_INTENT_PX, 0)).toBe("previous");
+	// Mostly vertical (scroll start) never locks.
+	expect(folderSwipeIntent(-30, 40)).toBeNull();
+	// Slightly diagonal still locks.
+	expect(folderSwipeIntent(-60, 30)).toBe("next");
+});
+
+test("drag offset follows the finger, resisted past the ends", () => {
+	expect(folderSwipeDragOffset(-200, true)).toBe(-200);
+	expect(folderSwipeDragOffset(120, true)).toBe(120);
+	expect(folderSwipeDragOffset(-200, false)).toBe(
+		-200 * FOLDER_SWIPE_EDGE_RESISTANCE,
+	);
+});
+
+test("release commits by distance past the fraction of the stage", () => {
+	const width = 412;
+	const far = width * FOLDER_SWIPE_COMMIT_FRACTION + 1;
+	expect(
+		shouldCommitSwipe({
+			deltaX: -far,
+			velocityX: 0,
+			width,
+			direction: "next",
+			hasNeighbor: true,
+		}),
+	).toBe(true);
+	expect(
+		shouldCommitSwipe({
+			deltaX: -(far - 1),
+			velocityX: 0,
+			width,
+			direction: "next",
+			hasNeighbor: true,
+		}),
+	).toBe(false);
+	// Opposite direction mirrors.
+	expect(
+		shouldCommitSwipe({
+			deltaX: far,
+			velocityX: 0,
+			width,
+			direction: "previous",
+			hasNeighbor: true,
+		}),
+	).toBe(true);
+});
+
+test("a fast flick commits a shorter drag; a slow short drag snaps back", () => {
+	const base = { width: 412, direction: "next" as const, hasNeighbor: true };
+	// 80px at 1.2px/ms toward next (finger moving left).
+	expect(
+		shouldCommitSwipe({ ...base, deltaX: -80, velocityX: -1.2 }),
+	).toBe(true);
+	// Same travel, crawling: no commit.
+	expect(
+		shouldCommitSwipe({ ...base, deltaX: -80, velocityX: -0.1 }),
+	).toBe(false);
+	// Fast but barely moved: below the minimum progress, never pages.
+	expect(
+		shouldCommitSwipe({ ...base, deltaX: -20, velocityX: -2 }),
+	).toBe(false);
+	// Moving AWAY from the neighbour never velocity-commits to it — but a
+	// drag already past the distance fraction commits on distance alone.
+	expect(
+		shouldCommitSwipe({ ...base, deltaX: -80, velocityX: 1.5 }),
+	).toBe(false);
+	expect(
+		shouldCommitSwipe({ ...base, deltaX: -200, velocityX: 1.5 }),
+	).toBe(true);
+});
+
+test("no neighbour, no commit — at any distance or velocity", () => {
+	expect(
+		shouldCommitSwipe({
+			deltaX: -400,
+			velocityX: -3,
+			width: 412,
+			direction: "next",
+			hasNeighbor: false,
+		}),
+	).toBe(false);
+});
+
+test("velocity reads the trailing window, not stale travel", () => {
+	const now = 1000;
+	// Travelled early, then held: velocity ~0 despite total distance.
+	expect(
+		swipeVelocityX(
+			[
+				{ x: 350, t: 600 },
+				{ x: 200, t: 650 },
+				{ x: 200, t: 950 },
+				{ x: 200, t: now },
+			],
+			now,
+		),
+	).toBe(0);
+	// Steady leftward flick inside the window: signed px/ms.
+	expect(
+		swipeVelocityX(
+			[
+				{ x: 350, t: 900 },
+				{ x: 250, t: 950 },
+				{ x: 150, t: now },
+			],
+			now,
+		),
+	).toBeCloseTo(-2);
+	// Degenerate samples never poison the math.
+	expect(swipeVelocityX([], now)).toBe(0);
+	expect(swipeVelocityX([{ x: 10, t: now }], now)).toBe(0);
 });
 
 test("plain page content is free to swipe", () => {

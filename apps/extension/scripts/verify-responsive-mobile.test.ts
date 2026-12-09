@@ -207,13 +207,24 @@ test("mobile stuck search fixes the one bar above chips, desktop untouched", () 
 	expect(appEntry).toContain("!(compactViewport && searchEnabled)");
 });
 
-test("compact folder swipe is wired in App with the own-scroll exclusion", () => {
-	expect(appEntry).toContain("isFolderSwipeBlockedStart");
-	expect(appEntry).toContain("folderSwipeDirection");
-	expect(appEntry).toContain("neighborRootId");
-	expect(appEntry).toContain('event.pointerType !== "touch"');
-	expect(appEntry).toContain('belowBreakpointQuery("compact")');
+test("continuous folder pager is wired with the own-scroll exclusion", () => {
+	// The gesture engine lives in the pager hook: touch-only, tablet tier
+	// (not just compact — tablets page too), own-scroll/widget/editable
+	// exclusions, and a hard abort when a long-press menu is open.
+	const pagerHook = read("../src/hooks/use-folder-pager.ts");
+	expect(pagerHook).toContain("isFolderSwipeBlockedStart");
+	expect(pagerHook).toContain("folderSwipeIntent");
+	expect(pagerHook).toContain("shouldCommitSwipe");
+	expect(pagerHook).toContain('event.pointerType !== "touch"');
+	expect(pagerHook).toContain('belowBreakpointQuery("tablet")');
+	expect(pagerHook).toContain("[data-context-menu-portal]");
+	// App owns the stage refs and commits instantly (the slide already
+	// happened under the finger); the scroller keeps vertical pan native.
+	expect(appEntry).toContain("useFolderPager");
+	expect(appEntry).toContain("folderPagerTrackRef");
+	expect(appEntry).toContain("data-folder-pager-stage");
 	expect(appEntry).toContain("touch-pan-y");
+	expect(appEntry).toContain("instant: true");
 });
 
 test("compact quick links scroll free without a mandatory snap", () => {

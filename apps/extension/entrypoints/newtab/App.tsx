@@ -3,6 +3,7 @@ import { Toaster } from "@ktab/ui/components/sonner";
 import { belowBreakpointQuery } from "@ktab/ui/lib/breakpoints";
 import {
 	memo,
+	type ReactNode,
 	type RefObject,
 	useCallback,
 	useEffect,
@@ -59,14 +60,11 @@ import { MarketWidget } from "../../src/components/newtab/widgets/market-widget"
 import { MusicWidget } from "../../src/components/newtab/widgets/music-widget";
 import { MoveToDialog } from "../../src/components/shared/move-to-dialog";
 import { useCrossTabSync } from "../../src/hooks/use-cross-tab-sync";
+import { useFolderPager } from "../../src/hooks/use-folder-pager";
 import { usePersistenceErrorToast } from "../../src/hooks/use-persistence-error-toast";
 import { getActiveDrag } from "../../src/lib/dnd";
 import { resolveFrozenDragGroup } from "../../src/lib/drag-group";
-import {
-	folderSwipeDirection,
-	isFolderSwipeBlockedStart,
-	neighborRootId,
-} from "../../src/lib/folder-swipe";
+import { neighborRootId } from "../../src/lib/folder-swipe";
 import {
 	getBreadcrumb,
 	getChildren,
@@ -168,11 +166,25 @@ function ThemedToaster() {
 	);
 }
 
+/** One root folder's grid data, for an offscreen pager neighbour slide. */
+interface FolderViewData {
+	folderId: string;
+	cards: Card[];
+	subfolders: Folder[];
+	previewCards: Record<string, FolderPreviewItem[]>;
+}
+
 interface HomeSurfaceProps {
 	restMode: boolean;
 	activeFolderId: string;
 	cards: Card[];
 	subfolders: Folder[];
+	/** Pager track the finger drags (transform only); neighbours slide on it. */
+	folderPagerTrackRef: RefObject<HTMLDivElement | null>;
+	pagerPreviousView: FolderViewData | null;
+	pagerNextView: FolderViewData | null;
+	showPagerPrevious: boolean;
+	showPagerNext: boolean;
 	allCards: Card[];
 	allFolders: Folder[];
 	itemOrder: ItemOrder;
@@ -241,6 +253,11 @@ const HomeSurface = memo(function HomeSurface({
 	activeFolderId,
 	cards,
 	subfolders,
+	folderPagerTrackRef,
+	pagerPreviousView,
+	pagerNextView,
+	showPagerPrevious,
+	showPagerNext,
 	allCards,
 	allFolders,
 	itemOrder,
@@ -283,6 +300,34 @@ const HomeSurface = memo(function HomeSurface({
 		},
 		[],
 	);
+	// The active grid and its pager neighbours render through one path, so
+	// a neighbour slide is pixel-identical to the grid it becomes on commit.
+	const renderGrid = (view: FolderViewData, emptyState?: ReactNode) => (
+		<DialGrid
+			folderId={view.folderId}
+			cards={view.cards}
+			subfolders={view.subfolders}
+			allCards={allCards}
+			allFolders={allFolders}
+			itemOrder={itemOrder}
+			cardCounts={cardCounts}
+			previewCards={view.previewCards}
+			onDelete={onDelete}
+			onDeleteFolder={onDeleteFolder}
+			onOpenFolder={onSelectFolder}
+			onNewSubfolder={onNewSubfolder}
+			onMoveItems={onMoveItems}
+			onLiveReorder={onLiveReorder}
+			onReorderGroup={onReorderGroup}
+			onInsertCardsAt={onInsertCardsAt}
+			onPreviewDrop={onPreviewDrop}
+			onCombineCards={onCombineCards}
+			canNestFolder={canNestFolder}
+			navigation={navigation}
+			emptyState={emptyState}
+		/>
+	);
+
 	// One element list feeds both widget zones; the placement filter decides
 	// which instance actually mounts each widget.
 	const widgetSectionItems = [
@@ -374,39 +419,62 @@ const HomeSurface = memo(function HomeSurface({
 									/>
 								)}
 							>
-								<DialGrid
-									folderId={activeFolderId}
-									cards={cards}
-									subfolders={subfolders}
-									allCards={allCards}
-									allFolders={allFolders}
-									itemOrder={itemOrder}
-									cardCounts={cardCounts}
-									previewCards={previewCards}
-									onDelete={onDelete}
-									onDeleteFolder={onDeleteFolder}
-									onOpenFolder={onSelectFolder}
-									onNewSubfolder={onNewSubfolder}
-									onMoveItems={onMoveItems}
-									onLiveReorder={onLiveReorder}
-									onReorderGroup={onReorderGroup}
-									onInsertCardsAt={onInsertCardsAt}
-									onPreviewDrop={onPreviewDrop}
-									onCombineCards={onCombineCards}
-									canNestFolder={canNestFolder}
-									navigation={navigation}
-									emptyState={
-										isEmpty ? (
-											<EmptyFolderCta
-												onAdd={() =>
-													onOpenSettings("bookmarks", {
-														type: "add-link",
-													})
-												}
-											/>
-										) : null
-									}
-								/>
+								{/* Folder pager stage: the current grid rides the track
+								    the finger drags; neighbours sit offscreen at
+								    ±100% (inert, unfocusable) until a swipe slides
+								    them in. Only the grid pages — the hero, search
+								    and quick links stay put, matching the page-motion
+								    model every other navigation uses. */}
+								<div
+									className="relative overflow-hidden"
+									data-folder-pager-stage="true"
+								>
+									<div
+										ref={folderPagerTrackRef}
+										className="relative"
+										data-folder-pager-track="true"
+									>
+										{renderGrid(
+											{
+												folderId: activeFolderId,
+												cards,
+												subfolders,
+												previewCards,
+											},
+											isEmpty ? (
+												<EmptyFolderCta
+													onAdd={() =>
+														onOpenSettings("bookmarks", {
+															type: "add-link",
+														})
+													}
+												/>
+											) : null,
+										)}
+										{showPagerPrevious && pagerPreviousView ? (
+											<div
+												aria-hidden="true"
+												inert
+												className="pointer-events-none absolute top-0 h-full w-full overflow-hidden"
+												style={{ right: "100%" }}
+												data-folder-pager-neighbor="previous"
+											>
+												{renderGrid(pagerPreviousView)}
+											</div>
+										) : null}
+										{showPagerNext && pagerNextView ? (
+											<div
+												aria-hidden="true"
+												inert
+												className="pointer-events-none absolute top-0 h-full w-full overflow-hidden"
+												style={{ left: "100%" }}
+												data-folder-pager-neighbor="next"
+											>
+												{renderGrid(pagerNextView)}
+											</div>
+										) : null}
+									</div>
+								</div>
 							</DashboardErrorBoundary>
 						</div>
 					</div>
@@ -547,7 +615,7 @@ export default function App() {
 	// unmounted by navigation never blurs, so without this a stale session
 	// could linger and pop open unexpectedly later).
 	const handleSelectFolder = useCallback(
-		(id: string) => {
+		(id: string, opts?: { instant?: boolean }) => {
 			const state = useSetupStore.getState();
 			cancelRename();
 			if (
@@ -568,9 +636,13 @@ export default function App() {
 				id,
 			);
 			commitNavigationHistory(nextHistory);
-			setNavigation(
-				getNavigationState(state.folders, state.activeFolderId, id),
-			);
+			setNavigation({
+				...getNavigationState(state.folders, state.activeFolderId, id),
+				// Pager commits already slid the pages under the finger; the
+				// grid swap itself must not replay page motion (see
+				// page-motion's instant mode).
+				instant: opts?.instant === true,
+			});
 			navigationLocationRef.current = id;
 			setActiveFolder(id);
 		},
@@ -723,24 +795,69 @@ export default function App() {
 	// Keep ten ordered cards available for Icon mode's stable 3×3 preview: the
 	// ninth slot is the folder trigger and the tenth sits visibly underneath it.
 	// Card mode still renders only its original four-card mosaic.
-	const previewCards = useMemo(() => {
-		const map: Record<string, FolderPreviewItem[]> = {};
-		const cardsById = new Map(allCards.map((card) => [card.id, card]));
-		for (const folder of subfolders) {
-			map[folder.id] = getOrderedRefs(folder.id, folders, allCards, itemOrder)
-				.filter((ref) => ref.kind === "card")
-				.map((ref) => cardsById.get(ref.id))
-				.filter((card): card is Card => card !== undefined)
-				.slice(0, 10)
-				.map((c) => ({
-					id: c.id,
-					url: c.url,
-					thumbId: c.thumbId,
-					favicon: c.favicon || faviconUrl(c.url),
-				}));
-		}
-		return map;
-	}, [allCards, folders, itemOrder, subfolders]);
+	const buildPreviewMap = useCallback(
+		(containers: Folder[]) => {
+			const map: Record<string, FolderPreviewItem[]> = {};
+			const cardsById = new Map(allCards.map((card) => [card.id, card]));
+			for (const folder of containers) {
+				map[folder.id] = getOrderedRefs(folder.id, folders, allCards, itemOrder)
+					.filter((ref) => ref.kind === "card")
+					.map((ref) => cardsById.get(ref.id))
+					.filter((card): card is Card => card !== undefined)
+					.slice(0, 10)
+					.map((c) => ({
+						id: c.id,
+						url: c.url,
+						thumbId: c.thumbId,
+						favicon: c.favicon || faviconUrl(c.url),
+					}));
+			}
+			return map;
+		},
+		[allCards, folders, itemOrder],
+	);
+	const previewCards = useMemo(
+		() => buildPreviewMap(subfolders),
+		[buildPreviewMap, subfolders],
+	);
+
+	// Full grid data for one root folder — the pager neighbours render
+	// through the same DialGrid path as the active folder.
+	const folderViewData = useCallback(
+		(folderId: string): FolderViewData => {
+			const viewSubfolders = getChildren(folders, folderId);
+			return {
+				folderId,
+				cards: allCards
+					.filter((c) => c.folderId === folderId)
+					.sort((a, b) => a.order - b.order),
+				subfolders: viewSubfolders,
+				previewCards: buildPreviewMap(viewSubfolders),
+			};
+		},
+		[allCards, folders, buildPreviewMap],
+	);
+	const orderedRootIds = useMemo(
+		() =>
+			[...rootFolders]
+				.sort((a, b) => a.order - b.order)
+				.map((folder) => folder.id),
+		[rootFolders],
+	);
+	const pagerPreviousId = neighborRootId(
+		orderedRootIds,
+		activeRootId,
+		"previous",
+	);
+	const pagerNextId = neighborRootId(orderedRootIds, activeRootId, "next");
+	const pagerPreviousView = useMemo(
+		() => (pagerPreviousId ? folderViewData(pagerPreviousId) : null),
+		[pagerPreviousId, folderViewData],
+	);
+	const pagerNextView = useMemo(
+		() => (pagerNextId ? folderViewData(pagerNextId) : null),
+		[pagerNextId, folderViewData],
+	);
 
 	// Whether the current folder is empty (no cards and no subfolders).
 	const isEmpty = cards.length === 0 && subfolders.length === 0;
@@ -1199,80 +1316,29 @@ export default function App() {
 			);
 	}, [handleSpeedDialBackgroundPointer]);
 
-	// Compact folder swipe: a sideways touch anywhere on Home pages between
-	// root folders (see lib/folder-swipe.ts for the threshold and the
-	// own-horizontal-scroll exclusion). Touch-only (mouse drags are DnD),
-	// compact viewport only, and never while Settings is open or an HTML5
-	// drag is live. The gesture is judged on pointerup; a pointercancel
-	// (the browser claiming the vertical pan) drops it silently.
-	useEffect(() => {
-		if (restMode) return;
-		const scrollContainer = speedDialScrollRef.current;
-		if (!scrollContainer) return;
-		let gesture: { id: number; startX: number; startY: number } | null = null;
-
-		function onPointerDown(event: PointerEvent) {
-			if (event.pointerType !== "touch" || !event.isPrimary) return;
-			if (settingsMotionStore.getState().phase === "open") return;
-			if (!window.matchMedia(belowBreakpointQuery("compact")).matches) return;
-			if (getActiveDrag()) return;
-			if (isFolderSwipeBlockedStart(event.target, scrollContainer)) return;
-			gesture = {
-				id: event.pointerId,
-				startX: event.clientX,
-				startY: event.clientY,
-			};
-		}
-
-		function onPointerUp(event: PointerEvent) {
-			if (!gesture || event.pointerId !== gesture.id) return;
-			const start = gesture;
-			gesture = null;
-			const direction = folderSwipeDirection(
-				event.clientX - start.startX,
-				event.clientY - start.startY,
-			);
-			if (!direction) return;
-			const orderedIds = [...rootFolders]
-				.sort((a, b) => a.order - b.order)
-				.map((folder) => folder.id);
-			const nextId = neighborRootId(orderedIds, activeRootId, direction);
-			if (!nextId) return;
-			handleSelectFolder(nextId);
-			// The swipe ended over whatever was under the finger (a card, a
-			// link): swallow the click that follows so paging never also
-			// opens the tile it started on. Self-removing, with a timeout
-			// backstop for releases that produce no click at all.
-			const suppressClick = (click: MouseEvent) => {
-				click.preventDefault();
-				click.stopPropagation();
-			};
-			window.addEventListener("click", suppressClick, {
-				capture: true,
-				once: true,
-			});
-			window.setTimeout(
-				() =>
-					window.removeEventListener("click", suppressClick, {
-						capture: true,
-					}),
-				700,
-			);
-		}
-
-		function onPointerCancel() {
-			gesture = null;
-		}
-
-		scrollContainer.addEventListener("pointerdown", onPointerDown);
-		scrollContainer.addEventListener("pointerup", onPointerUp);
-		scrollContainer.addEventListener("pointercancel", onPointerCancel);
-		return () => {
-			scrollContainer.removeEventListener("pointerdown", onPointerDown);
-			scrollContainer.removeEventListener("pointerup", onPointerUp);
-			scrollContainer.removeEventListener("pointercancel", onPointerCancel);
-		};
-	}, [restMode, rootFolders, activeRootId, handleSelectFolder]);
+	// Continuous folder pager: sideways touch drags move the grids with the
+	// finger and snap on release (see hooks/use-folder-pager). Touch-only
+	// (mouse drags are DnD), compact + tablet viewports, never while
+	// Settings is open or an HTML5 drag is live. Commits are instant page
+	// swaps — the slide already happened under the finger.
+	const folderPagerTrackRef = useRef<HTMLDivElement>(null);
+	const handlePagerCommit = useCallback(
+		(id: string) => handleSelectFolder(id, { instant: true }),
+		[handleSelectFolder],
+	);
+	const { side: pagerSide, preloaded: pagerPreloaded } = useFolderPager({
+		scrollRef: speedDialScrollRef,
+		trackRef: folderPagerTrackRef,
+		rootIds: orderedRootIds,
+		activeRootId,
+		enabled: !restMode,
+		onCommit: handlePagerCommit,
+	});
+	const showPagerPrevious =
+		pagerPreviousView !== null &&
+		(pagerPreloaded || pagerSide === "previous");
+	const showPagerNext =
+		pagerNextView !== null && (pagerPreloaded || pagerSide === "next");
 
 	useEffect(() => {
 		if (restMode) {
@@ -1480,6 +1546,11 @@ export default function App() {
 									activeFolderId={activeFolderId}
 									cards={cards}
 									subfolders={subfolders}
+									folderPagerTrackRef={folderPagerTrackRef}
+									pagerPreviousView={pagerPreviousView}
+									pagerNextView={pagerNextView}
+									showPagerPrevious={showPagerPrevious}
+									showPagerNext={showPagerNext}
 									allCards={allCards}
 									allFolders={folders}
 									itemOrder={itemOrder}

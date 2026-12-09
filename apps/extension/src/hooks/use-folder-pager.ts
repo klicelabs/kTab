@@ -1,0 +1,282 @@
+import { belowBreakpointQuery } from "@ktab/ui/lib/breakpoints";
+import { EASE_OUT_CSS } from "@ktab/ui/lib/ease";
+import { type RefObject, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { getActiveDrag } from "../lib/dnd";
+import {
+	folderSwipeDragOffset,
+	folderSwipeIntent,
+	type FolderSwipeDirection,
+	isFolderSwipeBlockedStart,
+	neighborRootId,
+	shouldCommitSwipe,
+	type SwipeSample,
+	swipeVelocityX,
+} from "../lib/folder-swipe";
+import { settingsMotionStore } from "../stores/settings-motion-store";
+
+const COMMIT_MS = 260;
+const COMMIT_SETTLE_MS = COMMIT_MS + 40;
+const BACK_MS = 200;
+const CANCEL_MS = 140;
+
+interface PagerGesture {
+	id: number;
+	startX: number;
+	startY: number;
+	locked: boolean;
+	direction: FolderSwipeDirection | null;
+	width: number;
+	samples: SwipeSample[];
+}
+
+export interface FolderPagerArgs {
+	/** Vertical Home scroller the touch starts on. */
+	scrollRef: RefObject<HTMLDivElement | null>;
+	/** Track carrying current + neighbour slides; moved by transform only. */
+	trackRef: RefObject<HTMLDivElement | null>;
+	/** Root folder ids in tab order. */
+	rootIds: readonly string[];
+	activeRootId: string;
+	/** Rest mode / unmounted Home disables the pager entirely. */
+	enabled: boolean;
+	/** Commit a settled page change (already at its final position). */
+	onCommit: (folderId: string) => void;
+}
+
+export interface FolderPagerState {
+	/** Direction locked by the live gesture (mount its neighbour now). */
+	side: FolderSwipeDirection | null;
+	/** Neighbours are mounted offscreen already, ready for the next touch. */
+	preloaded: boolean;
+}
+
+/**
+ * Continuous folder pager: horizontal touch drags move the folder pages
+ * with the finger (transform on the track, no React state per move), and
+ * release snaps by distance/velocity. Neighbour pages mount at idle (and
+ * on first touch) so the gesture never pays a mount hitch mid-flight;
+ * committing swaps the active folder in the same task that resets the
+ * track, so the settle lands invisibly. Vertical scroll, own-scroll
+ * rails, widget drags, editable fields, and an open context menu all keep
+ * ownership of their gestures — see lib/folder-swipe for the exclusions.
+ */
+export function useFolderPager({
+	scrollRef,
+	trackRef,
+	rootIds,
+	activeRootId,
+	enabled,
+	onCommit,
+}: FolderPagerArgs): FolderPagerState {
+	const [side, setSide] = useState<FolderSwipeDirection | null>(null);
+	const [preloaded, setPreloaded] = useState(false);
+	const gestureRef = useRef<PagerGesture | null>(null);
+	const settlingRef = useRef(false);
+	const settleTimerRef = useRef<number | null>(null);
+	const latestRef = useRef({ rootIds, activeRootId, onCommit });
+	latestRef.current = { rootIds, activeRootId, onCommit };
+
+	// Neighbour preload: mount both offscreen pages once Home is idle, so
+	// the first frames of a drag are pure transforms. The mount cost lands
+	// in idle time instead of inside the gesture.
+	useEffect(() => {
+		if (!enabled) {
+			setPreloaded(false);
+			setSide(null);
+			return;
+		}
+		if (!window.matchMedia(belowBreakpointQuery("tablet")).matches) return;
+		let cancelled = false;
+		const warm = () => {
+			if (!cancelled) setPreloaded(true);
+		};
+		const idle = window.requestIdleCallback?.(warm, { timeout: 2000 });
+		const fallback =
+			idle === undefined ? window.setTimeout(warm, 1200) : undefined;
+		return () => {
+			cancelled = true;
+			if (idle !== undefined) window.cancelIdleCallback?.(idle);
+			if (fallback !== undefined) window.clearTimeout(fallback);
+		};
+	}, [enabled]);
+
+	useEffect(() => {
+		if (!enabled) return;
+		const scrollerOrNull = scrollRef.current;
+		if (!scrollerOrNull) return;
+		const scroller: HTMLDivElement = scrollerOrNull;
+
+		const track = () => trackRef.current;
+		const clearSettleTimer = () => {
+			if (settleTimerRef.current !== null) {
+				window.clearTimeout(settleTimerRef.current);
+				settleTimerRef.current = null;
+			}
+		};
+		const resetTrack = () => {
+			const el = track();
+			if (!el) return;
+			el.style.transition = "none";
+			el.style.transform = "";
+			el.style.willChange = "";
+		};
+		const settleBack = (ms: number) => {
+			const el = track();
+			settlingRef.current = true;
+			if (el) {
+				el.style.transition = `transform ${ms}ms ${EASE_OUT_CSS}`;
+				el.style.transform = "translate3d(0px, 0, 0)";
+			}
+			clearSettleTimer();
+			settleTimerRef.current = window.setTimeout(() => {
+				resetTrack();
+				setSide(null);
+				settlingRef.current = false;
+				settleTimerRef.current = null;
+			}, ms + 30);
+		};
+		const settleCommit = (gesture: PagerGesture, neighborId: string) => {
+			const el = track();
+			const target =
+				gesture.direction === "next" ? -gesture.width : gesture.width;
+			settlingRef.current = true;
+			if (el) {
+				el.style.transition = `transform ${COMMIT_MS}ms ${EASE_OUT_CSS}`;
+				el.style.transform = `translate3d(${target}px, 0, 0)`;
+			}
+			clearSettleTimer();
+			settleTimerRef.current = window.setTimeout(() => {
+				// One synchronous batch: the committed folder renders into the
+				// current slide (identical content to the neighbour slide now
+				// sitting at 0) while the track resets — no frame can paint
+				// the seam.
+				flushSync(() => latestRef.current.onCommit(neighborId));
+				resetTrack();
+				setSide(null);
+				settlingRef.current = false;
+				settleTimerRef.current = null;
+			}, COMMIT_SETTLE_MS);
+		};
+		const suppressNextClick = () => {
+			const swallow = (click: MouseEvent) => {
+				click.preventDefault();
+				click.stopPropagation();
+			};
+			window.addEventListener("click", swallow, {
+				capture: true,
+				once: true,
+			});
+			window.setTimeout(
+				() =>
+					window.removeEventListener("click", swallow, {
+						capture: true,
+					}),
+				700,
+			);
+		};
+
+		function onPointerDown(event: PointerEvent) {
+			if (event.pointerType !== "touch" || !event.isPrimary) return;
+			if (settlingRef.current) return;
+			if (settingsMotionStore.getState().phase === "open") return;
+			if (!window.matchMedia(belowBreakpointQuery("tablet")).matches)
+				return;
+			if (getActiveDrag()) return;
+			if (isFolderSwipeBlockedStart(event.target, scroller)) return;
+			gestureRef.current = {
+				id: event.pointerId,
+				startX: event.clientX,
+				startY: event.clientY,
+				locked: false,
+				direction: null,
+				width: track()?.clientWidth ?? scroller.clientWidth,
+				samples: [{ x: event.clientX, t: performance.now() }],
+			};
+			// First touch warms the neighbours immediately; the mount lands
+			// during the short pre-lock travel, before anything is moving.
+			setPreloaded(true);
+		}
+
+		function onPointerMove(event: PointerEvent) {
+			const gesture = gestureRef.current;
+			if (!gesture || event.pointerId !== gesture.id) return;
+			// A long-press menu opened under this finger: the gesture is the
+			// menu's now, never a page change.
+			if (document.querySelector("[data-context-menu-portal]")) {
+				gestureRef.current = null;
+				if (gesture.locked) settleBack(CANCEL_MS);
+				return;
+			}
+			const deltaX = event.clientX - gesture.startX;
+			const deltaY = event.clientY - gesture.startY;
+			if (!gesture.locked) {
+				const intent = folderSwipeIntent(deltaX, deltaY);
+				if (!intent) return;
+				gesture.locked = true;
+				gesture.direction = intent;
+				setSide(intent);
+				const el = track();
+				if (el) el.style.willChange = "transform";
+			}
+			gesture.samples.push({ x: event.clientX, t: performance.now() });
+			if (gesture.samples.length > 8) gesture.samples.shift();
+			const { rootIds: ids, activeRootId: active } = latestRef.current;
+			const hasNeighbor =
+				neighborRootId(ids, active, gesture.direction as FolderSwipeDirection) !==
+				null;
+			const el = track();
+			if (el) {
+				el.style.transform = `translate3d(${folderSwipeDragOffset(deltaX, hasNeighbor)}px, 0, 0)`;
+			}
+		}
+
+		function onPointerUp(event: PointerEvent) {
+			const gesture = gestureRef.current;
+			if (!gesture || event.pointerId !== gesture.id) return;
+			gestureRef.current = null;
+			if (!gesture.locked || !gesture.direction) return;
+			const { rootIds: ids, activeRootId: active } = latestRef.current;
+			const neighborId = neighborRootId(ids, active, gesture.direction);
+			const now = performance.now();
+			const commit = shouldCommitSwipe({
+				deltaX: event.clientX - gesture.startX,
+				velocityX: swipeVelocityX(gesture.samples, now),
+				width: gesture.width,
+				direction: gesture.direction,
+				hasNeighbor: neighborId !== null,
+			});
+			if (commit && neighborId) {
+				suppressNextClick();
+				settleCommit(gesture, neighborId);
+			} else {
+				settleBack(BACK_MS);
+			}
+		}
+
+		function onPointerCancel(event: PointerEvent) {
+			const gesture = gestureRef.current;
+			if (!gesture || event.pointerId !== gesture.id) return;
+			gestureRef.current = null;
+			// The browser claimed the gesture (vertical pan): glide back fast.
+			if (gesture.locked) settleBack(CANCEL_MS);
+		}
+
+		scroller.addEventListener("pointerdown", onPointerDown);
+		scroller.addEventListener("pointermove", onPointerMove);
+		scroller.addEventListener("pointerup", onPointerUp);
+		scroller.addEventListener("pointercancel", onPointerCancel);
+		return () => {
+			scroller.removeEventListener("pointerdown", onPointerDown);
+			scroller.removeEventListener("pointermove", onPointerMove);
+			scroller.removeEventListener("pointerup", onPointerUp);
+			scroller.removeEventListener("pointercancel", onPointerCancel);
+			gestureRef.current = null;
+			clearSettleTimer();
+			resetTrack();
+			settlingRef.current = false;
+		};
+	}, [enabled, scrollRef, trackRef]);
+
+	return { side, preloaded };
+}
