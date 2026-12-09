@@ -225,6 +225,12 @@ test("continuous folder pager is wired with the own-scroll exclusion", () => {
 	expect(appEntry).toContain("data-folder-pager-stage");
 	expect(appEntry).toContain("touch-pan-y");
 	expect(appEntry).toContain("instant: true");
+	// Slides are keyed by folder id so a commit rotates mounted instances
+	// instead of remounting grids on the commit task; the new outer
+	// neighbour's mount is deferred off that task.
+	expect(appEntry).toContain("key={view.folderId}");
+	expect(appEntry).toContain("pagerDeferSide");
+	expect(pagerHook).toContain("setDeferSide(direction)");
 });
 
 test("compact quick links scroll free without a mandatory snap", () => {

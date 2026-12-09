@@ -62,7 +62,6 @@ import { MoveToDialog } from "../../src/components/shared/move-to-dialog";
 import { useCrossTabSync } from "../../src/hooks/use-cross-tab-sync";
 import { useFolderPager } from "../../src/hooks/use-folder-pager";
 import { usePersistenceErrorToast } from "../../src/hooks/use-persistence-error-toast";
-import { getActiveDrag } from "../../src/lib/dnd";
 import { resolveFrozenDragGroup } from "../../src/lib/drag-group";
 import { neighborRootId } from "../../src/lib/folder-swipe";
 import {
@@ -328,6 +327,29 @@ const HomeSurface = memo(function HomeSurface({
 		/>
 	);
 
+	// Keyed pager window: slides are keyed by folder id so a swipe commit
+	// ROTATES mounted instances (current → previous slot, neighbour →
+	// current) instead of remounting grids on the commit task. Only the
+	// new outer neighbour mounts, and the pager defers it off-commit.
+	const currentView: FolderViewData = {
+		folderId: activeFolderId,
+		cards,
+		subfolders,
+		previewCards,
+	};
+	const pagerSlides: Array<{
+		view: FolderViewData;
+		slot: "previous" | "current" | "next";
+	}> = [
+		...(showPagerPrevious && pagerPreviousView
+			? [{ view: pagerPreviousView, slot: "previous" as const }]
+			: []),
+		{ view: currentView, slot: "current" as const },
+		...(showPagerNext && pagerNextView
+			? [{ view: pagerNextView, slot: "next" as const }]
+			: []),
+	];
+
 	// One element list feeds both widget zones; the placement filter decides
 	// which instance actually mounts each widget.
 	const widgetSectionItems = [
@@ -434,45 +456,41 @@ const HomeSurface = memo(function HomeSurface({
 										className="relative"
 										data-folder-pager-track="true"
 									>
-										{renderGrid(
-											{
-												folderId: activeFolderId,
-												cards,
-												subfolders,
-												previewCards,
-											},
-											isEmpty ? (
-												<EmptyFolderCta
-													onAdd={() =>
-														onOpenSettings("bookmarks", {
-															type: "add-link",
-														})
-													}
-												/>
-											) : null,
-										)}
-										{showPagerPrevious && pagerPreviousView ? (
+										{pagerSlides.map(({ view, slot }) => (
 											<div
-												aria-hidden="true"
-												inert
-												className="pointer-events-none absolute top-0 h-full w-full overflow-hidden"
-												style={{ right: "100%" }}
-												data-folder-pager-neighbor="previous"
+												key={view.folderId}
+												aria-hidden={slot !== "current"}
+												inert={slot !== "current"}
+												className={
+													slot === "current"
+														? "relative"
+														: "pointer-events-none absolute top-0 h-full w-full overflow-hidden"
+												}
+												style={
+													slot === "next"
+														? { left: "100%" }
+														: slot === "previous"
+															? { right: "100%" }
+															: undefined
+												}
+												data-folder-pager-neighbor={
+													slot !== "current" ? slot : undefined
+												}
 											>
-												{renderGrid(pagerPreviousView)}
+												{renderGrid(
+													view,
+													slot === "current" && isEmpty ? (
+														<EmptyFolderCta
+															onAdd={() =>
+																onOpenSettings("bookmarks", {
+																	type: "add-link",
+																})
+															}
+														/>
+													) : undefined,
+												)}
 											</div>
-										) : null}
-										{showPagerNext && pagerNextView ? (
-											<div
-												aria-hidden="true"
-												inert
-												className="pointer-events-none absolute top-0 h-full w-full overflow-hidden"
-												style={{ left: "100%" }}
-												data-folder-pager-neighbor="next"
-											>
-												{renderGrid(pagerNextView)}
-											</div>
-										) : null}
+										))}
 									</div>
 								</div>
 							</DashboardErrorBoundary>
@@ -1326,7 +1344,11 @@ export default function App() {
 		(id: string) => handleSelectFolder(id, { instant: true }),
 		[handleSelectFolder],
 	);
-	const { side: pagerSide, preloaded: pagerPreloaded } = useFolderPager({
+	const {
+		side: pagerSide,
+		preloaded: pagerPreloaded,
+		deferSide: pagerDeferSide,
+	} = useFolderPager({
 		scrollRef: speedDialScrollRef,
 		trackRef: folderPagerTrackRef,
 		rootIds: orderedRootIds,
@@ -1335,9 +1357,13 @@ export default function App() {
 		onCommit: handlePagerCommit,
 	});
 	const showPagerPrevious =
-		pagerPreviousView !== null && (pagerPreloaded || pagerSide === "previous");
+		pagerPreviousView !== null &&
+		(pagerPreloaded || pagerSide === "previous") &&
+		pagerDeferSide !== "previous";
 	const showPagerNext =
-		pagerNextView !== null && (pagerPreloaded || pagerSide === "next");
+		pagerNextView !== null &&
+		(pagerPreloaded || pagerSide === "next") &&
+		pagerDeferSide !== "next";
 
 	useEffect(() => {
 		if (restMode) {

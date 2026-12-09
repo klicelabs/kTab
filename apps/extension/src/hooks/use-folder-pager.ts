@@ -49,6 +49,12 @@ export interface FolderPagerState {
 	side: FolderSwipeDirection | null;
 	/** Neighbours are mounted offscreen already, ready for the next touch. */
 	preloaded: boolean;
+	/**
+	 * After a commit, the NEW outer neighbour on this side has not mounted
+	 * yet (its mount cost is deferred off the commit task). Cleared at idle
+	 * or on the next touch, whichever comes first.
+	 */
+	deferSide: FolderSwipeDirection | null;
 }
 
 /**
@@ -71,9 +77,11 @@ export function useFolderPager({
 }: FolderPagerArgs): FolderPagerState {
 	const [side, setSide] = useState<FolderSwipeDirection | null>(null);
 	const [preloaded, setPreloaded] = useState(false);
+	const [deferSide, setDeferSide] = useState<FolderSwipeDirection | null>(null);
 	const gestureRef = useRef<PagerGesture | null>(null);
 	const settlingRef = useRef(false);
 	const settleTimerRef = useRef<number | null>(null);
+	const deferTimerRef = useRef<number | null>(null);
 	const latestRef = useRef({ rootIds, activeRootId, onCommit });
 	latestRef.current = { rootIds, activeRootId, onCommit };
 
@@ -84,6 +92,7 @@ export function useFolderPager({
 		if (!enabled) {
 			setPreloaded(false);
 			setSide(null);
+			setDeferSide(null);
 			return;
 		}
 		if (!window.matchMedia(belowBreakpointQuery("tablet")).matches) return;
@@ -147,15 +156,35 @@ export function useFolderPager({
 			}
 			clearSettleTimer();
 			settleTimerRef.current = window.setTimeout(() => {
-				// One synchronous batch: the committed folder renders into the
-				// current slide (identical content to the neighbour slide now
-				// sitting at 0) while the track resets — no frame can paint
-				// the seam.
-				flushSync(() => latestRef.current.onCommit(neighborId));
+				// One synchronous batch: the committed folder rotates into the
+				// current slide (keyed slides reuse the neighbour instance now
+				// sitting at 0 — no remount on the commit task) while the track
+				// resets, and the new outer neighbour stays deferred so its
+				// mount cost lands at idle instead of in this frame.
+				const direction = gesture.direction as FolderSwipeDirection;
+				flushSync(() => {
+					setDeferSide(direction);
+					latestRef.current.onCommit(neighborId);
+				});
 				resetTrack();
 				setSide(null);
 				settlingRef.current = false;
 				settleTimerRef.current = null;
+				if (deferTimerRef.current !== null) {
+					window.cancelIdleCallback?.(deferTimerRef.current);
+					window.clearTimeout(deferTimerRef.current);
+				}
+				// Idle, not a fixed delay: the mount must never land inside
+				// another gesture the user started right after swiping.
+				const warm = () => {
+					setDeferSide(null);
+					deferTimerRef.current = null;
+				};
+				const idle = window.requestIdleCallback?.(warm, {
+					timeout: 2500,
+				});
+				deferTimerRef.current =
+					idle === undefined ? window.setTimeout(warm, 800) : idle;
 			}, COMMIT_SETTLE_MS);
 		};
 		const suppressNextClick = () => {
@@ -195,6 +224,14 @@ export function useFolderPager({
 			// First touch warms the neighbours immediately; the mount lands
 			// during the short pre-lock travel, before anything is moving.
 			setPreloaded(true);
+			// A deferred outer neighbour flushes now, in the same pre-lock
+			// window, instead of surprising the gesture mid-flight.
+			if (deferTimerRef.current !== null) {
+				window.cancelIdleCallback?.(deferTimerRef.current);
+				window.clearTimeout(deferTimerRef.current);
+				deferTimerRef.current = null;
+			}
+			setDeferSide(null);
 		}
 
 		function onPointerMove(event: PointerEvent) {
@@ -275,10 +312,15 @@ export function useFolderPager({
 			scroller.removeEventListener("pointercancel", onPointerCancel);
 			gestureRef.current = null;
 			clearSettleTimer();
+			if (deferTimerRef.current !== null) {
+				window.cancelIdleCallback?.(deferTimerRef.current);
+				window.clearTimeout(deferTimerRef.current);
+				deferTimerRef.current = null;
+			}
 			resetTrack();
 			settlingRef.current = false;
 		};
 	}, [enabled, scrollRef, trackRef]);
 
-	return { side, preloaded };
+	return { side, preloaded, deferSide };
 }
