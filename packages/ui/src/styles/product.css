@@ -340,6 +340,15 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	}
 }
 
+/* The page itself never scrolls sideways: horizontal scrolling belongs to
+   the pill lane and the Quick Links rail. `clip` (not `hidden`) keeps this
+   from creating a scroll container, so sticky/absolute chrome is unaffected
+   — this is the backstop, the lane's own clamped scrolling is the fix. */
+html,
+body {
+	overflow-x: clip;
+}
+
 /* Icon layout: one measured Home Screen rhythm. Card layout stays separate.
    Gutter ≈ edge margin (launcher-grid research §5.1); hover/press scales and
    glass-tile padding scale with the icon slot. */

@@ -1,6 +1,8 @@
 /**
- * Compact folder carousel: the active pill is revealed on mount and when
- * the active root changes, without any tap/focus on the pill.
+ * Compact folder carousel: the active pill is centered on mount and when
+ * the active root changes, without any tap/focus on the pill — by scrolling
+ * the lane itself with a clamped left, never via scrollIntoView (which
+ * also scrolls ancestors and shifted the whole page near the lane's end).
  *
  * On the compact tier there is no contextual title fallback, so a lane
  * opening at scrollLeft 0 on a persisted active folder (or after
@@ -55,19 +57,39 @@ Object.defineProperty(window, "innerHeight", {
 	value: 1000,
 });
 // linkedom has no layout: give every element a finite box so measurement
-// code (Tabs indicator, glass surfaces) never divides by NaN.
-window.HTMLElement.prototype.getBoundingClientRect = () =>
-	({
-		left: 0,
+// code (Tabs indicator, glass surfaces) never divides by NaN. Pills get
+// distinct lefts (a=0, b=200, c=400, all 200 wide) so the lane-local scroll
+// math has real geometry to work on; the lane reports a 300px viewport over
+// 900px of content.
+const PILL_LEFTS: Record<string, number> = { a: 0, b: 200, c: 400 };
+window.HTMLElement.prototype.getBoundingClientRect = function (
+	this: HTMLElement,
+) {
+	const left = PILL_LEFTS[this.dataset?.tabId ?? ""] ?? 0;
+	return {
+		left,
 		top: 0,
-		right: 200,
+		right: left + 200,
 		bottom: 40,
 		width: 200,
 		height: 40,
-		x: 0,
+		x: left,
 		y: 0,
 		toJSON: () => ({}),
-	}) as DOMRect;
+	} as DOMRect;
+};
+Object.defineProperty(window.HTMLElement.prototype, "clientWidth", {
+	configurable: true,
+	get(this: HTMLElement) {
+		return this.dataset?.toolbarPillCarousel === "true" ? 300 : 200;
+	},
+});
+Object.defineProperty(window.HTMLElement.prototype, "scrollWidth", {
+	configurable: true,
+	get(this: HTMLElement) {
+		return this.dataset?.toolbarPillCarousel === "true" ? 900 : 200;
+	},
+});
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 // ---- scrollIntoView stub ---------------------------------------------------
@@ -93,6 +115,19 @@ function pillReveals(): ScrollCall[] {
 	return scrollCalls.filter((call) => call.tabId !== null);
 }
 
+// ---- Lane scrollTo capture ---------------------------------------------------
+// The carousel must scroll ITSELF (lane.scrollTo with a clamped left), never
+// scrollIntoView: the latter also scrolls ancestors, which shifted the whole
+// page when the active pill was near the end of the lane.
+let laneScrolls: Array<number | undefined> = [];
+
+window.HTMLElement.prototype.scrollTo = function (
+	this: HTMLElement,
+	options?: ScrollToOptions,
+) {
+	laneScrolls.push(typeof options === "number" ? options : options?.left);
+};
+
 // ---- Harness ---------------------------------------------------------------
 const FOLDERS: Folder[] = [
 	{ id: "a", name: "Alpha", parentId: null, order: 0 },
@@ -106,6 +141,7 @@ afterEach(() => {
 	act(() => root?.unmount());
 	root = null;
 	scrollCalls = [];
+	laneScrolls = [];
 	document.body.innerHTML = "<div id='app'></div>";
 });
 
@@ -139,23 +175,31 @@ async function renderTabs(compact: boolean, activeRootId: string) {
 	});
 }
 
-const CENTERED = { block: "nearest", inline: "center" } as const;
+// Geometry from the stubs above: lane viewport 300 over content 900
+// (max scrollLeft 600), pills 200 wide at lefts a=0, b=200, c=400, lane at
+// scrollLeft 0. Centered left = pillLeft + 100 - 150.
+const CENTERED_LEFTS = { b: 150, c: 350 } as const;
 
-test("compact mount centers the persisted active pill", async () => {
+test("compact mount centers the persisted active pill via the lane itself", async () => {
 	await renderTabs(true, "c");
-	expect(pillReveals()).toEqual([{ tabId: "c", options: CENTERED }]);
+	expect(laneScrolls).toEqual([CENTERED_LEFTS.c]);
+	// The page-shift bug: no pivot through scrollIntoView on the pill.
+	expect(pillReveals()).toEqual([]);
 });
 
 test("compact centers the new active pill when activeRootId changes", async () => {
 	await renderTabs(true, "c");
-	scrollCalls = [];
+	laneScrolls = [];
 	await renderTabs(true, "b");
-	expect(pillReveals()).toEqual([{ tabId: "b", options: CENTERED }]);
+	expect(laneScrolls).toEqual([CENTERED_LEFTS.b]);
+	expect(pillReveals()).toEqual([]);
 });
 
-test("spacious never scrolls a pill into view on mount or change", async () => {
+test("spacious never scrolls the lane on mount or change", async () => {
 	await renderTabs(false, "c");
+	expect(laneScrolls).toEqual([]);
 	expect(pillReveals()).toEqual([]);
 	await renderTabs(false, "b");
+	expect(laneScrolls).toEqual([]);
 	expect(pillReveals()).toEqual([]);
 });

@@ -24,6 +24,7 @@ import {
 } from "../components/motion/popover-morph";
 import { Tabs, TabsList, TabsTrigger } from "../components/motion/tabs";
 import { Icon } from "../icons/icon";
+import { scrollCarouselToTarget } from "../lib/carousel-scroll";
 import { flatControl } from "../lib/surface";
 import { cn } from "../lib/utils";
 import {
@@ -134,9 +135,13 @@ export function KtabToolbarPill({
 	// with the active pill off-screen, and the compact tier hides the
 	// contextual title that would otherwise name the folder. Horizontal
 	// centering is the mobile paging contract (a swipe or Back/Forward
-	// lands with the new folder in the middle of the lane); `block: nearest`
-	// keeps the page itself unmoved. Spacious never scrolls: its folders are
-	// truncated into the overflow instead.
+	// lands with the new folder in the middle of the lane).
+	//
+	// The lane scrolls ITSELF (scrollCarouselToTarget, clamped to its own
+	// range) — never scrollIntoView, which also scrolls ancestors: near
+	// the end of the lane its scrollLeft saturates and the browser kept
+	// centering against the page, shifting the whole page sideways.
+	// Spacious never scrolls: its folders are truncated into the overflow.
 	useEffect(() => {
 		if (!compact) return;
 		const lane = compactLaneRef.current;
@@ -144,7 +149,7 @@ export function KtabToolbarPill({
 		const active = Array.from(
 			lane.querySelectorAll<HTMLElement>("[data-tab-id]"),
 		).find((el) => el.dataset.tabId === activeId);
-		active?.scrollIntoView({ block: "nearest", inline: "center" });
+		if (active) scrollCarouselToTarget(lane, active, "center");
 	}, [compact, activeId]);
 	const addButton = showAddButton && (
 		<button
@@ -407,11 +412,21 @@ function KtabFolderPill({
 						onDragEnd={onDragEnd}
 						onFocus={
 							compact
-								? (event) =>
-										event.currentTarget.scrollIntoView({
-											block: "nearest",
-											inline: "nearest",
-										})
+								? (event) => {
+										// Lane-local reveal only (see the carousel
+										// effect above): focus must never scroll
+										// ancestors of the lane.
+										const lane = event.currentTarget.closest<HTMLElement>(
+											"[data-toolbar-pill-carousel]",
+										);
+										if (lane) {
+											scrollCarouselToTarget(
+												lane,
+												event.currentTarget,
+												"nearest",
+											);
+										}
+									}
 								: undefined
 						}
 					>

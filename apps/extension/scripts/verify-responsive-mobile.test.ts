@@ -62,8 +62,13 @@ test("compact folder pills are individual surfaces in a free scroller", () => {
 	expect(toolbarPill).toContain("overflow-x-auto");
 	expect(toolbarPill).toContain("scrollbar-hidden");
 	// Keyboard focus must be able to reach off-screen pills: each compact
-	// pill scrolls itself into view when focused.
-	expect(toolbarPill).toContain("scrollIntoView");
+	// pill reveals itself when focused — through the lane-local clamped
+	// scroll, never scrollIntoView (which also scrolls ancestors and
+	// shifted the whole page near the lane's end).
+	expect(toolbarPill).toContain("scrollCarouselToTarget");
+	expect(toolbarPill).not.toContain('inline: "center"');
+	// Backstop: the page itself never scrolls sideways.
+	expect(productCss).toContain("overflow-x: clip");
 	// The spacious branch is untouched — one shell surface around the tabs.
 	expect(toolbarPill).toContain('variant="toolbar"');
 	// NavigationToolbar feeds the carousel every folder (no overflow split)
