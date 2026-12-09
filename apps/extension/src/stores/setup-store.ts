@@ -28,7 +28,11 @@ import {
 	repairItemOrder,
 } from "../lib/item-order";
 import { prepareQuickLink, reorderQuickLinks } from "../lib/quick-links";
-import { readSetupSnapshot, writeSetupSnapshot } from "../lib/setup-snapshot";
+import {
+	isSetupSnapshotStale,
+	readSetupSnapshot,
+	writeSetupSnapshot,
+} from "../lib/setup-snapshot";
 import {
 	beginReset,
 	cancelPendingPersist,
@@ -1325,11 +1329,15 @@ export const useSetupStore = create<SetupStore>()(
  * paint. Best-effort: the mirrors never become the source of truth.
  */
 useSetupStore.persist.onFinishHydration((state) => {
-	// Only the first boot after an update needs the tree mirror; after that the
-	// persist path keeps it current, so skip re-serializing a large setup on
-	// every tab. The wallpaper mirror is tiny and rotations are written outside
-	// the persist path, so refresh it every boot.
-	if (!readSetupSnapshot()) writeSetupSnapshot(state);
+	// Refresh the tree mirror whenever the state that actually won differs
+	// structurally from what the mirror holds (missing, or stale after an
+	// import/sync/deletion elsewhere). The persist path keeps it current
+	// after real changes, so the common boot writes nothing. The wallpaper
+	// mirror is tiny and rotations are written outside the persist path,
+	// so refresh it every boot.
+	if (isSetupSnapshotStale(readSetupSnapshot(), state)) {
+		writeSetupSnapshot(state);
+	}
 	writeWallpaperSnapshot(state.settings.background);
 });
 

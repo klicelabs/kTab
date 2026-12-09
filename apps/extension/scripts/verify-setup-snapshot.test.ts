@@ -8,8 +8,12 @@ const mem = new Map<string, string>();
 	clear: () => mem.clear(),
 };
 
-const { SETUP_SNAPSHOT_KEY, writeSetupSnapshot, readSetupSnapshot } =
-	await import("../src/lib/setup-snapshot");
+const {
+	SETUP_SNAPSHOT_KEY,
+	isSetupSnapshotStale,
+	writeSetupSnapshot,
+	readSetupSnapshot,
+} = await import("../src/lib/setup-snapshot");
 const { normalizeState } = await import("../src/lib/storage");
 
 function setup(overrides: Record<string, unknown> = {}) {
@@ -103,4 +107,32 @@ test("hydration refreshes both mirrors for a profile that never wrote one", asyn
 	expect(snap).not.toBeNull();
 	expect(snap?.cards.map((c) => c.id)).toEqual(["c1"]);
 	expect(mem.has(WALLPAPER_SNAPSHOT_KEY)).toBe(true);
+});
+
+test("a structurally diverged mirror is stale and hydration refreshes it", () => {
+	// The mirror says the old active folder/cards; storage has moved on.
+	// Booting from the stale mirror showed the wrong folder on first paint
+	// ("bookmarks missing until I changed page"), so divergence must be
+	// detected and rewritten from the winning state at hydration.
+	const stale = setup();
+	const current = setup({
+		activeFolderId: "f2",
+		folders: [
+			{ id: "f1", name: "Home", order: 0, parentId: null },
+			{ id: "f2", name: "Work", order: 1, parentId: null },
+		],
+		cards: [
+			{ id: "c1", folderId: "f1", title: "A", url: "https://a.com", order: 0 },
+			{ id: "c2", folderId: "f2", title: "B", url: "https://b.com", order: 0 },
+		],
+	});
+	expect(isSetupSnapshotStale(null, current as never)).toBe(true);
+	expect(isSetupSnapshotStale(stale as never, current as never)).toBe(true);
+	expect(isSetupSnapshotStale(current as never, current as never)).toBe(false);
+	// Same shape, same active folder: not stale (storage still wins on
+	// paint-after-hydration for content edits, the cheap common case).
+	const renamed = setup({
+		folders: [{ id: "f1", name: "Renamed", order: 0, parentId: null }],
+	});
+	expect(isSetupSnapshotStale(renamed as never, setup() as never)).toBe(false);
 });

@@ -103,9 +103,15 @@ function initialGridMetrics(
 	maxColumns: number,
 	safePadding: number,
 ): CardGridMetrics {
+	// Fit mode has no finite cap and no measured box on the very first
+	// commit: the width would be Infinity and every cell would land
+	// off-stage. One cell wide is the honest pre-measurement answer; the
+	// layout effect re-measures before paint settles.
+	const rawWidth =
+		Math.min(gridMaxWidth, containerWidth ?? gridMaxWidth) - safePadding * 2;
 	const width = Math.max(
 		cellWidth,
-		Math.min(gridMaxWidth, containerWidth ?? gridMaxWidth) - safePadding * 2,
+		Number.isFinite(rawWidth) ? rawWidth : cellWidth,
 	);
 	const columns = fitColumnCount(width, cellWidth, columnGap, maxColumns);
 	return {
@@ -1009,14 +1015,35 @@ export function DialGrid({
 		rangeExtractor,
 	});
 	const virtualRows = virtualized ? virtualizer.getVirtualItems() : [];
+	// The virtualizer can legitimately report no rows on its first frames
+	// (scroll element not measured yet on a slow first mount). Rendering
+	// zero indexes then blanks the grid until something forces a remount —
+	// the "bookmarks only appear after changing page" failure. Until the
+	// virtualizer produces rows, mount the first windowful directly; the
+	// indexes are identical to the virtualizer's first range, so the swap
+	// is invisible.
+	const fallbackVirtualIndexes =
+		virtualized && virtualRows.length === 0 && orderedRefs.length > 0
+			? Array.from(
+					{
+						length: Math.min(
+							orderedRefs.length,
+							Math.max(1, gridMetrics.columns) *
+								(1 + VIRTUAL_OVERSCAN_ROWS),
+						),
+					},
+					(_, index) => index,
+				)
+			: null;
 	const renderedIndexes = virtualized
-		? virtualRows.flatMap((row) => {
+		? (fallbackVirtualIndexes ??
+			virtualRows.flatMap((row) => {
 				const start = row.index * gridMetrics.columns;
 				return Array.from(
 					{ length: Math.min(gridMetrics.columns, orderedRefs.length - start) },
 					(_, offset) => start + offset,
 				);
-			})
+			}))
 		: orderedRefs.map((_, index) => index);
 	const virtualGridHeight = Math.max(
 		0,

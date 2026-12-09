@@ -96,7 +96,11 @@ export function fitColumnCount(
 	columnGap: number,
 	maxColumns: number,
 ): number {
-	if (width <= 0 || cellWidth <= 0) return 1;
+	// Non-finite width (fit mode before first measurement: the stage has no
+	// finite cap and no measured box yet) resolves to one column until the
+	// real measurement lands — an infinite column count would position
+	// every first-paint cell off-stage and blank the grid.
+	if (!Number.isFinite(width) || width <= 0 || cellWidth <= 0) return 1;
 	return Math.max(
 		1,
 		Math.min(

@@ -13,6 +13,7 @@ import {
 	DEFAULT_SETUP,
 } from "../src/lib/constants";
 import {
+	fitColumnCount,
 	fitExpandedColumnGap,
 	fitRowLeftOffset,
 	fitStretchedCellWidth,
@@ -155,4 +156,28 @@ test("icon fit rows end exactly on the stage edge", () => {
 	// icon right of its slot until the row runs past the stage edge.
 	expect(dialGridSource).toContain("gridFit && !fitSingleRow");
 	expect(dialGridSource).toContain('["--icon-cell-w" as string]');
+});
+
+test("pre-measurement widths can never blank the first paint", () => {
+	// Fit mode before the first measurement has neither a finite cap nor a
+	// measured box: the raw width is Infinity. Column math must resolve to
+	// one column, and the grid's initial metrics must clamp to a finite
+	// width — otherwise every first-paint cell lands off-stage.
+	expect(fitColumnCount(Number.POSITIVE_INFINITY, CELL, GAP, 7)).toBe(1);
+	expect(
+		fitColumnCount(Number.POSITIVE_INFINITY, CELL, GAP, Number.POSITIVE_INFINITY),
+	).toBe(1);
+	expect(fitColumnCount(Number.NaN, CELL, GAP, 7)).toBe(1);
+	expect(dialGridSource).toContain("Number.isFinite(rawWidth)");
+	// Finite widths keep the ordinary math.
+	expect(fitColumnCount(1216, CELL, GAP, 7)).toBe(6);
+});
+
+test("a virtualizer with no rows yet still mounts the first windowful", () => {
+	// Slow first mounts left the virtualizer at zero rows while items
+	// existed: a blank grid until the user changed page and forced a
+	// remount. The grid now falls back to the first indexes until the
+	// virtualizer reports real rows.
+	expect(dialGridSource).toContain("fallbackVirtualIndexes");
+	expect(dialGridSource).toContain("virtualRows.length === 0");
 });

@@ -1283,11 +1283,18 @@ export default function App() {
 		if (!scrollContainer || !toolbarElement) return;
 
 		let frame = 0;
+		// The toolbar height is fixed chrome (h-14); measuring its bottom on
+		// every scroll frame forced a layout read per frame for a value that
+		// only changes on resize. Cache it and refresh on resize only.
+		let toolbarBottom = toolbarElement.getBoundingClientRect().bottom;
 		const syncScrollBoundaries = () => {
 			frame = 0;
 			const searchAnchor = searchAnchorRef.current;
-			const searchRect = searchAnchor?.getBoundingClientRect();
-			const toolbarBottom = toolbarElement.getBoundingClientRect().bottom;
+			// Disabled search has no laid-out anchor to measure; both stuck
+			// computations are false by definition without it.
+			const searchRect = searchEnabled
+				? searchAnchor?.getBoundingClientRect()
+				: undefined;
 			const nextCompactSearch = Boolean(
 				searchEnabled && searchRect && searchRect.bottom <= toolbarBottom,
 			);
@@ -1316,12 +1323,17 @@ export default function App() {
 			frame = requestAnimationFrame(syncScrollBoundaries);
 		};
 
+		const onResize = () => {
+			toolbarBottom = toolbarElement.getBoundingClientRect().bottom;
+			onScroll();
+		};
+
 		syncScrollBoundaries();
 		scrollContainer.addEventListener("scroll", onScroll, { passive: true });
-		window.addEventListener("resize", onScroll);
+		window.addEventListener("resize", onResize);
 		return () => {
 			scrollContainer.removeEventListener("scroll", onScroll);
-			window.removeEventListener("resize", onScroll);
+			window.removeEventListener("resize", onResize);
 			if (frame !== 0) cancelAnimationFrame(frame);
 		};
 	}, [restMode, searchEnabled]);

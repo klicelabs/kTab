@@ -29,6 +29,27 @@ export type SetupSnapshot = Pick<
 	"folders" | "cards" | "activeFolderId" | "settings" | "itemOrder"
 >;
 
+/**
+ * Whether the mirror no longer describes `state`. The mirror used to be
+ * written only when absent, so an install whose storage moved on (import,
+ * cross-tab sync, folder deletion elsewhere) kept booting from the stale
+ * mirror — the visible first paint could be the wrong (even empty) folder
+ * until hydration landed, and on a slow phone that read as "bookmarks
+ * missing on first load". Lengths + active folder catch every structural
+ * divergence cheaply; a same-shape rename still repaints from storage
+ * within a frame, which is the pre-existing contract.
+ */
+export function isSetupSnapshotStale(
+	snap: Partial<Setup> | null,
+	state: SetupSnapshot,
+): boolean {
+	if (!snap) return true;
+	if (snap.activeFolderId !== state.activeFolderId) return true;
+	if (snap.cards?.length !== state.cards.length) return true;
+	if (snap.folders?.length !== state.folders.length) return true;
+	return false;
+}
+
 export function snapshotFromSetup(state: Setup): SetupSnapshot {
 	return {
 		folders: state.folders,
