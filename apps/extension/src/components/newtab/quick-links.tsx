@@ -46,9 +46,9 @@ type Reorder = ReturnType<typeof useQuickLinkReorder>;
  * - Wide: the plain horizontal scroller it has always been. Trackpad wheel,
  *   shift-wheel and the scrollbar all keep working, and nothing about the row
  *   moves or animates differently.
- * - Compact: the same chips inside the shadcn/embla carousel. A sideways drag
- *   snaps one chip per step instead of half-scrolling a chip past the edge,
- *   which is what a phone needs — its only horizontal input is the finger.
+ * - Compact: the same chips inside the shadcn/embla carousel, set free
+ *   (`dragFree`, no mandatory snap): a sideways drag scrolls at the finger's
+ *   pace and stops where the finger stops, like every native rail on mobile.
  *
  * The reorder gesture is HTML5 drag, which no touch browser fires, so it can
  * never compete with the carousel's pointer drag: on a phone the chips drag
@@ -150,9 +150,10 @@ export function QuickLinks() {
 }
 
 /**
- * The compact rail: one snap per chip, dragged by the finger, and every chip
- * still reaches the keyboard. Tab lands on a chip and the rail steps to it, so
- * focus can never sit on a chip that is out of view.
+ * The compact rail: free scroll dragged by the finger (`dragFree`, no snap
+ * obligation), and every chip still reaches the keyboard. Tab lands on a chip
+ * and the rail steps to it, so focus can never sit on a chip that is out of
+ * view.
  */
 function QuickLinksCarousel({
 	chips,
@@ -178,8 +179,11 @@ function QuickLinksCarousel({
 				// A carousel in a vertical page must never join the vertical
 				// gesture: embla only ever reads the horizontal axis it owns.
 				axis: "x",
-				dragFree: false,
-				skipSnaps: false,
+				// Free scroll: the rail stops where the finger stops instead of
+				// snapping to the next chip. `containScroll: "trimSnaps"` above
+				// still only trims the end snaps' empty space.
+				dragFree: true,
+				skipSnaps: true,
 			}}
 			setApi={setApi}
 			className="min-w-0 max-w-full"

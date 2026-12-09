@@ -1,4 +1,7 @@
-import { glassForeground } from "@ktab/ui/product/glass";
+import {
+	glassForeground,
+	HERO_TEXT_SHADOW,
+} from "@ktab/ui/product/glass";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	cleanSurfaceCss,
@@ -323,24 +326,62 @@ export function BackgroundLayer({
 				) : null}
 			</div>
 			{displayedPhoto ? (
-				<GlassSurface
-					role="complementary"
-					variant="toolbar"
-					aria-label="Photo credits"
-					className={cn(
-						contained ? "absolute" : "fixed",
-						"bottom-3 left-[var(--speed-dial-lateral-gutter)] z-10 max-w-[calc(100%-2*var(--speed-dial-lateral-gutter))] px-3 py-1.5 text-xs leading-relaxed",
-					)}
-				>
-					<span
+				<>
+					{/* Desktop keeps the badge shape around the credit. */}
+					<GlassSurface
+						role="complementary"
+						variant="toolbar"
+						aria-label="Photo credits"
 						className={cn(
-							creditTextClassName,
-							"flex min-w-0 items-center gap-1",
+							contained ? "absolute" : "fixed",
+							"max-[760px]:hidden",
+							"bottom-3 left-[var(--speed-dial-lateral-gutter)] z-10 max-w-[calc(100%-2*var(--speed-dial-lateral-gutter))] px-3 py-1.5 text-xs leading-relaxed",
 						)}
 					>
-						{/* Pexels attribution keeps both required paths without
-						    nesting links: "Photo by" opens the photo page, the
-						    name opens the photographer's profile. */}
+						<span
+							className={cn(
+								creditTextClassName,
+								"flex min-w-0 items-center gap-1",
+							)}
+						>
+							{/* Pexels attribution keeps both required paths without
+							    nesting links: "Photo by" opens the photo page, the
+							    name opens the photographer's profile. */}
+							<a
+								className={cn(creditLinkClassName, "shrink-0")}
+								href={photoUrl}
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								Photo by
+							</a>
+							{photographerUrl ? (
+								<a
+									className={cn(creditLinkClassName, "min-w-0 truncate")}
+									href={photographerUrl}
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									{displayedPhoto.photographer}
+								</a>
+							) : (
+								<span className="min-w-0 truncate">
+									{displayedPhoto.photographer}
+								</span>
+							)}
+						</span>
+					</GlassSurface>
+					{/* Mobile: no badge — plain "Photo by <name>" text over the
+					    wallpaper, kept legible by the shared hero text shadow. */}
+					<aside
+						aria-label="Photo credits"
+						style={{ textShadow: HERO_TEXT_SHADOW }}
+						className={cn(
+							contained ? "absolute" : "fixed",
+							"hidden max-[760px]:flex",
+							"bottom-3 left-[var(--speed-dial-lateral-gutter)] z-10 max-w-[calc(100%-2*var(--speed-dial-lateral-gutter))] items-center gap-1 text-white text-xs leading-relaxed",
+						)}
+					>
 						<a
 							className={cn(creditLinkClassName, "shrink-0")}
 							href={photoUrl}
@@ -363,8 +404,8 @@ export function BackgroundLayer({
 								{displayedPhoto.photographer}
 							</span>
 						)}
-					</span>
-				</GlassSurface>
+					</aside>
+				</>
 			) : null}
 		</>
 	);
