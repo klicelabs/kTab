@@ -12,6 +12,10 @@
 
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import {
+	isMobileSearchStuck,
+	MOBILE_SEARCH_STUCK_TOP_PX,
+} from "../src/components/newtab/search/search-access";
 
 const read = (relative: string) =>
 	readFileSync(new URL(relative, import.meta.url), "utf8").replace(
@@ -143,6 +147,51 @@ test("compact settings scroll ends with respiro above the visible bottom", () =>
 	expect(settingsSidebar).toContain(
 		"settings-content-scroll scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-3 pt-1 pb-[max(1rem,env(safe-area-inset-bottom))]",
 	);
+});
+
+test("mobile search sticks exactly when its slot reaches the lock point", () => {
+	// Above the lock point the bar is still travelling in flow; at/below it
+	// the fixed position coincides with the natural one (no pop).
+	expect(
+		isMobileSearchStuck({
+			enabled: true,
+			anchorTop: MOBILE_SEARCH_STUCK_TOP_PX + 40,
+			anchorHeight: 56,
+		}),
+	).toBe(false);
+	expect(
+		isMobileSearchStuck({
+			enabled: true,
+			anchorTop: MOBILE_SEARCH_STUCK_TOP_PX,
+			anchorHeight: 56,
+		}),
+	).toBe(true);
+	expect(
+		isMobileSearchStuck({ enabled: true, anchorTop: -120, anchorHeight: 56 }),
+	).toBe(true);
+	// A disabled bar has no laid-out anchor and never sticks.
+	expect(
+		isMobileSearchStuck({ enabled: false, anchorTop: -120, anchorHeight: 56 }),
+	).toBe(false);
+	expect(
+		isMobileSearchStuck({ enabled: true, anchorTop: -120, anchorHeight: 0 }),
+	).toBe(false);
+});
+
+test("mobile stuck search fixes the one bar above chips, desktop untouched", () => {
+	// App drives the state from the anchor rect and flags the frame; the
+	// visual engagement (fixed bar + chips gliding below it) is compact-only
+	// CSS, so the spacious tier never moves.
+	expect(appEntry).toContain("data-search-stuck");
+	expect(appEntry).toContain("isMobileSearchStuck");
+	expect(productCss).toContain(
+		'[data-speed-dial-frame][data-search-stuck="true"]',
+	);
+	expect(productCss).toContain("translateY(68px)");
+	// No Search button beside Settings on mobile (the sticking bar is the
+	// way in); desktop keeps the offscreen-bar button. The button survives
+	// only where no bar exists to stick (bar disabled + quick access).
+	expect(appEntry).toContain("!(compactViewport && searchEnabled)");
 });
 
 test("compact folder swipe is wired in App with the own-scroll exclusion", () => {

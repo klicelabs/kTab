@@ -9,6 +9,7 @@ import {
 	useMemo,
 	useRef,
 	useState,
+	useSyncExternalStore,
 } from "react";
 import {
 	AppearanceProvider,
@@ -31,6 +32,7 @@ import { RefreshProgressToast } from "../../src/components/newtab/refresh-progre
 import { RestMode } from "../../src/components/newtab/rest-mode";
 import {
 	bindSearchShortcut,
+	isMobileSearchStuck,
 	searchAccess,
 } from "../../src/components/newtab/search/search-access";
 import {
@@ -121,6 +123,30 @@ import type {
 } from "../../src/types";
 
 import "@ktab/ui/product.css";
+
+/**
+ * Live compact-viewport flag (≤760px) for render-time branching that CSS
+ * alone cannot do honestly — currently: suppressing the compact Search
+ * button next to Settings on mobile, where the main bar itself sticks to
+ * the top instead (see isMobileSearchStuck).
+ */
+function subscribeCompactViewport(onChange: () => void): () => void {
+	const query = window.matchMedia(belowBreakpointQuery("compact"));
+	query.addEventListener("change", onChange);
+	return () => query.removeEventListener("change", onChange);
+}
+
+function compactViewportSnapshot(): boolean {
+	return window.matchMedia(belowBreakpointQuery("compact")).matches;
+}
+
+function useCompactViewport(): boolean {
+	return useSyncExternalStore(
+		subscribeCompactViewport,
+		compactViewportSnapshot,
+		() => false,
+	);
+}
 
 /**
  * Sonner toasts follow the app theme explicitly — `theme="system"` would
@@ -733,6 +759,11 @@ export default function App() {
 	// class is reserved for the one deliberate transition (Rest Mode exit).
 	const [wakeActive, setWakeActive] = useState(false);
 	const [compactSearch, setCompactSearch] = useState(false);
+	// Mobile stuck search: the ONE main bar fixes to the top above the
+	// folder chips once its slot scrolls to the lock point (CSS keys on
+	// data-search-stuck, ≤760px only — desktop never engages visually).
+	const [searchStuck, setSearchStuck] = useState(false);
+	const compactViewport = useCompactViewport();
 	const searchControls = searchAccess(
 		{ enabled: searchEnabled, quickAccessEnabled: searchQuickAccessEnabled },
 		compactSearch,
@@ -1153,6 +1184,7 @@ export default function App() {
 	const appToolbarRef = useRef<HTMLDivElement>(null);
 	const searchAnchorRef = useRef<HTMLDivElement>(null);
 	const compactSearchRef = useRef(false);
+	const searchStuckRef = useRef(false);
 	useEffect(() => {
 		const scrollContainer = speedDialScrollRef.current;
 		if (!scrollContainer) return;
@@ -1264,6 +1296,19 @@ export default function App() {
 				compactSearchRef.current = nextCompactSearch;
 				setCompactSearch(nextCompactSearch);
 			}
+
+			const nextSearchStuck = Boolean(
+				searchRect &&
+					isMobileSearchStuck({
+						enabled: searchEnabled,
+						anchorTop: searchRect.top,
+						anchorHeight: searchRect.height,
+					}),
+			);
+			if (searchStuckRef.current !== nextSearchStuck) {
+				searchStuckRef.current = nextSearchStuck;
+				setSearchStuck(nextSearchStuck);
+			}
 		};
 
 		const onScroll = () => {
@@ -1354,6 +1399,7 @@ export default function App() {
 								data-compact-search={
 									searchControls.showToolbar ? "true" : "false"
 								}
+								data-search-stuck={searchStuck ? "true" : "false"}
 								data-active-folder-id={activeFolderId}
 								data-folder-depth={breadcrumb.length}
 								data-speed-dial-frame="true"
@@ -1405,7 +1451,14 @@ export default function App() {
 											<SettingsMotionToolbarActions
 												onSettings={handleToggleSettings}
 												onSearch={handleToggleSearch}
-												compactSearch={searchControls.showToolbar}
+												// Mobile: no Search button beside Settings —
+												// the main bar itself sticks to the top.
+												// Kept only where no bar exists to stick
+												// (bar disabled, quick access on).
+												compactSearch={
+													searchControls.showToolbar &&
+													!(compactViewport && searchEnabled)
+												}
 											/>
 										</div>
 									</>

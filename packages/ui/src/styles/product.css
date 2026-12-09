@@ -2068,6 +2068,36 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	}
 }
 
+/* Mobile stuck search (Google-Maps order: search on top, chips below it).
+   The ONE existing bar — the same DOM node, never a clone — fixes to the top
+   once its in-flow slot scrolls to the lock point (data-search-stuck, set
+   from the anchor's rect in App), and the pill lane glides down beneath it.
+   The anchor slot keeps its 56px in flow, so nothing below jumps. Desktop
+   never engages: every rule here is inside the compact media query. */
+@media (max-width: 760px) {
+	[data-speed-dial-frame][data-search-stuck="true"]
+		.speed-dial-search-anchor
+		> [data-unified-search] {
+		position: fixed;
+		top: calc(8px + env(safe-area-inset-top, 0px));
+		right: var(--speed-dial-lateral-gutter);
+		left: var(--speed-dial-lateral-gutter);
+		/* The bar carries an inline width (min(420px, 100%)); the gutters
+		   above own the horizontal geometry while stuck. */
+		width: auto !important;
+	}
+
+	/* Chips lane: 56px toolbar + 12px air below the stuck bar (8 + 56). */
+	[data-speed-dial-frame][data-search-stuck="true"]
+		[data-speed-dial-app-toolbar] {
+		transform: translateY(68px);
+	}
+}
+
+[data-speed-dial-app-toolbar] {
+	transition: transform var(--search-frame-duration, 160ms) ease-out;
+}
+
 .speed-dial-hero {
 	position: relative;
 	display: flex;
