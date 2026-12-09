@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
 	applyCachedTabPreviews,
 	cacheTabPreview,
+	cardScrollTop,
 	orderTabsByRecency,
 	planSwitcherCommit,
 	registerTabSwitcherSession,
@@ -67,13 +68,74 @@ test("the new-tab card survives closing every open tab", () => {
 	expect(planSwitcherCommit(0, 0)).toBe("create-tab");
 });
 
+test("cardScrollTop reaches the first card from a deep scroll position", () => {
+	// Scrolled far down, the first card (top 10 = grid padding) must come
+	// back to scrollTop 0 — never a negative/cut-off position.
+	expect(
+		cardScrollTop({
+			scrollTop: 800,
+			clientHeight: 400,
+			cardTop: 10,
+			cardHeight: 160,
+		}),
+	).toBe(0);
+});
+
+test("cardScrollTop scrolls down just enough for a card below the fold", () => {
+	expect(
+		cardScrollTop({
+			scrollTop: 0,
+			clientHeight: 400,
+			cardTop: 600,
+			cardHeight: 160,
+		}),
+	).toBe(370); // 600 + 160 - 400 + 10 padding
+});
+
+test("cardScrollTop leaves an already visible card untouched", () => {
+	expect(
+		cardScrollTop({
+			scrollTop: 100,
+			clientHeight: 400,
+			cardTop: 200,
+			cardHeight: 160,
+		}),
+	).toBe(100);
+});
+
+test("cardScrollTop aligns the top of a card taller than the viewport", () => {
+	expect(
+		cardScrollTop({
+			scrollTop: 500,
+			clientHeight: 300,
+			cardTop: 1000,
+			cardHeight: 600,
+		}),
+	).toBe(990);
+});
+
+test("cardScrollTop is a no-op without layout (clientHeight 0)", () => {
+	expect(
+		cardScrollTop({
+			scrollTop: 42,
+			clientHeight: 0,
+			cardTop: 900,
+			cardHeight: 160,
+		}),
+	).toBe(42);
+});
+
 test("tab switcher caches only bounded image previews and attaches them by tab", () => {
 	const previews = new Map<number, string>();
-	expect(cacheTabPreview(previews, 1, "https://example.com/image.png")).toBe(false);
+	expect(cacheTabPreview(previews, 1, "https://example.com/image.png")).toBe(
+		false,
+	);
 	expect(cacheTabPreview(previews, 1, "data:image/jpeg;base64,one")).toBe(true);
 	expect(cacheTabPreview(previews, 2, "data:image/jpeg;base64,two")).toBe(true);
 	const tabs = [tab(1), tab(2), tab(3)];
-	expect(applyCachedTabPreviews(tabs, previews).map((entry) => entry.preview)).toEqual([
+	expect(
+		applyCachedTabPreviews(tabs, previews).map((entry) => entry.preview),
+	).toEqual([
 		"data:image/jpeg;base64,one",
 		"data:image/jpeg;base64,two",
 		undefined,
