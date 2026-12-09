@@ -1,25 +1,26 @@
 /**
- * Lane-local carousel scrolling (packages/ui/src/lib/carousel-scroll.ts):
- * the compact folder lane scrolls itself with clamped offsets — centering
- * the first/middle/penultimate/last pill never exceeds the lane's own
- * scroll range, so ancestors (the page) are never scrolled.
+ * Lane-local edge reveal (packages/ui/src/lib/carousel-scroll.ts): the compact
+ * folder lane scrolls itself the minimum needed to show the active pill,
+ * flush against the edge it crossed — never centered, never past the lane's
+ * own scroll range, so ancestors (the page) are never scrolled.
  *
- * Regression context: scrollIntoView({inline:"center"}) saturated the
- * lane's scrollLeft near the last pills and kept centering against the
- * page, shifting the whole page sideways (dark strip on the edge).
+ * Regression context: scrollIntoView({inline:"center"}) saturated the lane's
+ * scrollLeft near the last pills and kept centering against the page,
+ * shifting the whole page sideways (dark strip on the edge); the follow-up
+ * center reveal then dragged the lane back to middle on every swipe. The
+ * contract is now Vivaldi-style edge stickiness.
  * Run: cd apps/extension && bun test --isolate scripts/
  */
 
 import { expect, test } from "bun:test";
 import {
-	centeredCarouselScrollLeft,
 	revealCarouselScrollLeft,
 	type CarouselScrollGeometry,
 } from "../../../packages/ui/src/lib/carousel-scroll";
 
 // Lane: 300px viewport over 900px of content (max scrollLeft 600), pills
-// 120px wide. Content-relative lefts: first 0, middle 390, penultimate 660,
-// last 780.
+// 120px wide. Content-relative lefts: first 0, second 130, middle 390,
+// penultimate 660, last 780.
 const lane = { clientWidth: 300, scrollWidth: 900 } as const;
 const at = (
 	targetLeft: number,
@@ -32,46 +33,49 @@ const at = (
 	...overrides,
 });
 
-test("centering clamps at both ends of the lane", () => {
-	// First pill: 0 + 60 - 150 < 0 → 0 (as central as the lane allows).
-	expect(centeredCarouselScrollLeft(at(0))).toBe(0);
-	// Middle pill centers exactly.
-	expect(centeredCarouselScrollLeft(at(390))).toBe(300);
-	// Penultimate: real centering, still inside the range.
-	expect(centeredCarouselScrollLeft(at(660))).toBe(570);
-	// Last pill: 780 + 60 - 150 = 690 > max 600 → clamped to 600.
-	expect(centeredCarouselScrollLeft(at(780))).toBe(600);
+test("first pill at scrollLeft 0 never moves the lane", () => {
+	expect(revealCarouselScrollLeft(at(0))).toBe(0);
 });
 
-test("centering a lane whose content fits never scrolls", () => {
+test("paging right parks each newly revealed pill flush at the right edge", () => {
+	// Middle pill (390..510) crosses the right edge from 0: 510 - 300.
+	expect(revealCarouselScrollLeft(at(390))).toBe(210);
+	// Penultimate (660..780) from there: 780 - 300.
+	expect(revealCarouselScrollLeft(at(660, { scrollLeft: 210 }))).toBe(480);
+	// Last pill (780..900): 900 - 300 = the lane maximum, flush right.
+	expect(revealCarouselScrollLeft(at(780, { scrollLeft: 480 }))).toBe(600);
+});
+
+test("paging back parks the pill flush at the left edge", () => {
+	// From the far right end, the middle pill is off the left edge.
+	expect(revealCarouselScrollLeft(at(390, { scrollLeft: 600 }))).toBe(390);
+	// Second pill from the middle: flush left again.
+	expect(revealCarouselScrollLeft(at(130, { scrollLeft: 390 }))).toBe(130);
+	// First pill: flush left at the lane start (clamped, never negative).
+	expect(revealCarouselScrollLeft(at(0, { scrollLeft: 130 }))).toBe(0);
+});
+
+test("an already fully visible pill never moves the lane", () => {
+	// Middle pill already inside [200, 500].
+	expect(revealCarouselScrollLeft(at(250, { scrollLeft: 200 }))).toBe(200);
+	// Visible after a tap/swipe that stayed inside the current window.
+	expect(revealCarouselScrollLeft(at(660, { scrollLeft: 600 }))).toBe(600);
+});
+
+test("a lane whose content fits never scrolls", () => {
 	expect(
-		centeredCarouselScrollLeft(at(390, { clientWidth: 900, scrollWidth: 900 })),
+		revealCarouselScrollLeft(at(390, { clientWidth: 900, scrollWidth: 900 })),
 	).toBe(0);
 	expect(
-		centeredCarouselScrollLeft(
+		revealCarouselScrollLeft(
 			at(390, { clientWidth: 1200, scrollWidth: 900 }),
 		),
 	).toBe(0);
 });
 
-test("centering is relative to the current scrollLeft", () => {
-	// Same middle pill, lane already scrolled 300: still lands at 300
-	// (target is content-relative, so the result is scrollLeft-independent).
-	expect(centeredCarouselScrollLeft(at(390, { scrollLeft: 300 }))).toBe(300);
-});
-
-test("reveal only scrolls when the target is actually out of view", () => {
-	// Fully visible: no movement.
-	expect(revealCarouselScrollLeft(at(100, { targetWidth: 100 }))).toBe(0);
-	expect(
-		revealCarouselScrollLeft(at(250, { scrollLeft: 200, targetWidth: 100 })),
-	).toBe(200);
-	// Off the left edge: align its left edge.
-	expect(
-		revealCarouselScrollLeft(at(50, { scrollLeft: 200, targetWidth: 100 })),
-	).toBe(50);
-	// Off the right edge: just enough to show its right edge.
-	expect(revealCarouselScrollLeft(at(500, { targetWidth: 100 }))).toBe(300);
-	// At the very end: clamped to the lane maximum, never beyond.
+test("reveal is clamped to the lane range at both ends", () => {
+	// Target wider than the lane can ever show past the max: saturates at max.
 	expect(revealCarouselScrollLeft(at(850, { targetWidth: 100 }))).toBe(600);
+	// Target left of the lane start (defensive geometry): clamps to 0.
+	expect(revealCarouselScrollLeft(at(-40, { scrollLeft: 100 }))).toBe(0);
 });

@@ -8,6 +8,12 @@
  * sideways (dark strip on the opposite edge). Instead the lane scrolls
  * itself: the target offset is computed from the lane's own geometry and
  * clamped to the lane's own scroll range. Ancestors never move.
+ *
+ * Reveal is edge-sticky (the Vivaldi Speed Dial contract), never centered:
+ * the lane moves only the minimum needed to show the active pill, flush
+ * against the edge it crossed. Paging right repeatedly therefore parks the
+ * active pill at the right edge; paging back parks it at the left edge; a
+ * pill already fully visible never moves the lane at all.
  */
 
 export interface CarouselScrollGeometry {
@@ -30,22 +36,9 @@ function clampToLane(geometry: CarouselScrollGeometry, left: number): number {
 }
 
 /**
- * scrollLeft that centers the target in the lane, clamped to the lane's
- * range: first/last pills land as central as the lane allows and simply
- * stop there — the remainder is never handed to an ancestor.
- */
-export function centeredCarouselScrollLeft(
-	geometry: CarouselScrollGeometry,
-): number {
-	const centered =
-		geometry.targetLeft + geometry.targetWidth / 2 - geometry.clientWidth / 2;
-	return clampToLane(geometry, centered);
-}
-
-/**
  * Minimal scrollLeft that makes the target fully visible ("nearest"):
- * unchanged when already visible, otherwise just enough to reveal it,
- * clamped to the lane's range.
+ * unchanged when already visible, otherwise just enough to reveal it
+ * flush against the crossed edge, clamped to the lane's range.
  */
 export function revealCarouselScrollLeft(
 	geometry: CarouselScrollGeometry,
@@ -62,14 +55,13 @@ export function revealCarouselScrollLeft(
 }
 
 /**
- * Scroll `lane` itself so `target` is centered (or minimally revealed).
- * `targetLeft` is derived from both rects, so it stays correct at any
- * current scrollLeft and with lane padding. Only the lane scrolls.
+ * Scroll `lane` itself the minimum needed to reveal `target` at the edge
+ * it crossed. `targetLeft` is derived from both rects, so it stays correct
+ * at any current scrollLeft and with lane padding. Only the lane scrolls.
  */
 export function scrollCarouselToTarget(
 	lane: HTMLElement,
 	target: HTMLElement,
-	align: "center" | "nearest",
 ): void {
 	const laneRect = lane.getBoundingClientRect();
 	const targetRect = target.getBoundingClientRect();
@@ -84,9 +76,5 @@ export function scrollCarouselToTarget(
 		targetLeft: scrollLeft + (finite(targetRect.left) - finite(laneRect.left)),
 		targetWidth: finite(targetRect.width),
 	};
-	const left =
-		align === "center"
-			? centeredCarouselScrollLeft(geometry)
-			: revealCarouselScrollLeft(geometry);
-	lane.scrollTo({ left });
+	lane.scrollTo({ left: revealCarouselScrollLeft(geometry) });
 }

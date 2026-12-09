@@ -129,13 +129,16 @@ export function KtabToolbarPill({
 	const { isLiquid, resolvedDark } = appearance;
 	const compactLaneRef = useRef<HTMLDivElement | null>(null);
 
-	// Compact carousel: center the active pill when the lane mounts (a
-	// persisted active root) and whenever the active root changes without a
-	// tap on the pill — keyboard focus alone left the lane at scrollLeft 0
-	// with the active pill off-screen, and the compact tier hides the
-	// contextual title that would otherwise name the folder. Horizontal
-	// centering is the mobile paging contract (a swipe or Back/Forward
-	// lands with the new folder in the middle of the lane).
+	// Compact carousel: reveal the active pill at the lane edge when the
+	// lane mounts (a persisted active root) and whenever the active root
+	// changes without a tap on the pill — keyboard focus alone left the
+	// lane at scrollLeft 0 with the active pill off-screen, and the compact
+	// tier hides the contextual title that would otherwise name the folder.
+	// The reveal is the minimum scroll that shows the pill, flush against
+	// the edge it crossed (Vivaldi Speed Dial behavior): paging right parks
+	// the active pill at the right edge, paging back at the left edge, and
+	// an already-visible pill never moves the lane. Applies equally to
+	// swipe, tap, reload with a persisted folder, and Back/Forward.
 	//
 	// The lane scrolls ITSELF (scrollCarouselToTarget, clamped to its own
 	// range) — never scrollIntoView, which also scrolls ancestors: near
@@ -149,7 +152,7 @@ export function KtabToolbarPill({
 		const active = Array.from(
 			lane.querySelectorAll<HTMLElement>("[data-tab-id]"),
 		).find((el) => el.dataset.tabId === activeId);
-		if (active) scrollCarouselToTarget(lane, active, "center");
+		if (active) scrollCarouselToTarget(lane, active);
 	}, [compact, activeId]);
 	const addButton = showAddButton && (
 		<button
@@ -420,11 +423,7 @@ function KtabFolderPill({
 											"[data-toolbar-pill-carousel]",
 										);
 										if (lane) {
-											scrollCarouselToTarget(
-												lane,
-												event.currentTarget,
-												"nearest",
-											);
+											scrollCarouselToTarget(lane, event.currentTarget);
 										}
 									}
 								: undefined
