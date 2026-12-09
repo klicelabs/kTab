@@ -571,7 +571,10 @@ export function ContextMenuContent({
 					// The caller owns the surface material. App context menus pass the
 					// semantic dense Liquid Glass recipe; keeping a default card fill or
 					// border here would compete with that recipe and flatten the backdrop.
-					"min-w-56 overflow-hidden rounded-xl p-1.5 text-[var(--ktab-glass-foreground-primary)] shadow-[0_18px_28px_rgba(0,0,0,0.2)] outline-none",
+					// Viewport-capped: a long menu on a short landscape phone scrolls
+					// inside the panel instead of bleeding past the bottom edge
+					// (the clamp below can only position, never shrink, the menu).
+					"max-h-[calc(100dvh-16px)] max-w-[calc(100vw-16px)] min-w-56 overflow-x-hidden overflow-y-auto rounded-xl p-1.5 text-[var(--ktab-glass-foreground-primary)] shadow-[0_18px_28px_rgba(0,0,0,0.2)] outline-none",
 					className,
 				)}
 			>
@@ -989,7 +992,7 @@ export function ContextMenuSubContent({
 				onKeyDown={onKeyDown}
 				onContextMenu={(event) => event.preventDefault()}
 				className={cn(
-					"fixed z-[101] min-w-48 overflow-hidden rounded-xl p-1.5 text-[var(--ktab-glass-foreground-primary)] shadow-[0_18px_28px_rgba(0,0,0,0.2)] outline-none",
+					"fixed z-[101] max-h-[calc(100dvh-16px)] max-w-[calc(100vw-16px)] min-w-48 overflow-x-hidden overflow-y-auto rounded-xl p-1.5 text-[var(--ktab-glass-foreground-primary)] shadow-[0_18px_28px_rgba(0,0,0,0.2)] outline-none",
 					className,
 				)}
 			>

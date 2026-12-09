@@ -1178,7 +1178,10 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	color: var(--ktab-accent-foreground);
 }
 /* Visible while selected, while selection mode is active, or when keyboard
-   focus is visible. Pointer focus from opening a bookmark does not reveal it. */
+   focus is visible. Pointer focus from opening a bookmark does not reveal it.
+   Touch follows the same contract: there is deliberately no hover:none
+   reveal — selection starts from the long-press context menu ("Select"),
+   after which `data-selection-active` shows every checkbox. */
 .dial-card:focus-within:has(:focus-visible) .selection-checkbox,
 .dial-card[data-selected="true"] .selection-checkbox,
 .dial-grid-wrap[data-selection-active="true"] .selection-checkbox {
@@ -1189,10 +1192,13 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	outline: 2px solid var(--ktab-accent);
 	outline-offset: 3px;
 }
+/* Touch targets: long-press context-menu rows (bookmarks, folders, quick
+   links and their submenus) grow to the 44px mobile minimum. Desktop rows
+   keep their compact density — this is `hover: none` only, never width. */
 @media (hover: none) {
-	.dial-card .selection-checkbox {
-		opacity: 1;
-		pointer-events: auto;
+	[data-context-menu-portal] [data-context-menu-item="true"],
+	[data-context-menu-submenu] [data-context-menu-item="true"] {
+		min-height: 44px;
 	}
 }
 
@@ -1733,6 +1739,40 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	[data-settings-sidebar-slot] {
 		padding: 8px;
 	}
+}
+
+/* Compact Settings is a full page, not a floating window: edge-to-edge and
+   full-height, square corners, no elevation — the shell's own solid theme
+   surface (set in settings-sidebar.tsx) is the background, so no backdrop or
+   wallpaper shows through and no glass rim survives the `panel` shape. The
+   rise still carries the entrance; the centered scale does not, because a
+   scaled full-bleed page would briefly expose the dimmed backdrop ring. */
+[data-settings-sidebar-slot]:has([data-settings-shell="compact"]) {
+	padding: 0;
+}
+[data-settings-sidebar-slot]:has([data-settings-shell="compact"])
+	> [data-slot="sidebar"] {
+	width: 100%;
+	height: 100%;
+	max-height: none;
+	border-radius: 0;
+	box-shadow: none;
+	transform: translate3d(0, 16px, 0);
+}
+[data-settings-sidebar-slot]:has([data-settings-shell="compact"])
+	[data-settings-backdrop] {
+	opacity: 0;
+}
+[data-settings-sidebar-slot][data-settings-open="true"]:has(
+		[data-settings-shell="compact"]
+	)
+	> [data-slot="sidebar"] {
+	transform: translate3d(0, 0, 0);
+}
+.dark
+	[data-settings-sidebar-slot]:has([data-settings-shell="compact"])
+	> [data-slot="sidebar"] {
+	box-shadow: none;
 }
 
 /* A tall glass sidebar only pays for a live backdrop while it is on screen. */
@@ -2876,11 +2916,12 @@ html[data-search-receding] .ktab-search-recede-veil {
 	flex: 0 0 auto;
 }
 
-/* Compact rail: one chip per snap step, so a phone's sideways drag always
-   lands on a whole chip instead of half of one. The carousel's track owns the
-   scrolling, so the page itself never gains a horizontal scrollbar, and the
-   scrollbar stays hidden exactly like the wide rail's. Pointer-fine free
-   scrolling is untouched: they keep the plain scroller. */
+/* Compact rail: free scroll (dragFree, no snap obligation — the rail stops
+   where the finger stops). The carousel's track owns the horizontal
+   scrolling (`touch-action: pan-y` keeps the page's vertical scroll intact),
+   so the page itself never gains a horizontal scrollbar, and the scrollbar
+   stays hidden exactly like the wide rail's. Pointer-fine free scrolling is
+   untouched: they keep the plain scroller. */
 .speed-dial-quick-links [data-slot="carousel-viewport"] {
 	overscroll-behavior-x: contain;
 	touch-action: pan-y pinch-zoom;
