@@ -262,7 +262,10 @@ export function KtabToolbarPill({
 				ref={compactLaneRef}
 				data-toolbar-pill-carousel="true"
 				className={cn(
-					"scrollbar-hidden flex min-w-0 max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain px-1 py-1",
+					// padding-inline is the 12px bleed inset (product.css,
+					// [data-toolbar-pill-carousel]) — the container bleeds
+					// past the gutter, items rest 12px from the screen edge.
+					"scrollbar-hidden flex min-w-0 max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain py-1",
 					className,
 				)}
 			>

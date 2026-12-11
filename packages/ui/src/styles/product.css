@@ -1559,10 +1559,38 @@ body {
 @media (max-width: 900px) {
 	:root {
 		--grid-gap: 16px;
-		--speed-dial-lateral-gutter: 16px;
+		--speed-dial-lateral-gutter: 20px;
 		--speed-dial-space-medium: clamp(24px, 3.5vh, 32px);
 		--speed-dial-space-large: clamp(36px, 5vh, 48px);
 		--speed-dial-space-xlarge: clamp(64px, 10vh, 88px);
+	}
+}
+
+@media (max-width: 760px) {
+	:root {
+		/* Phones get a visibly larger lateral breath than the old 16/12px
+		   steps — content was crowding the screen edges. The carousels are
+		   exempt: they bleed to a 12px inset (see their rules below). */
+		--speed-dial-lateral-gutter: 24px;
+		/* Search-open recession blur is cheaper on phone GPUs (the 18px
+		   full-screen backdrop repaints through the whole 160ms entrance). */
+		--search-frame-blur: 10px;
+	}
+
+	/* Quick-links rail bleeds past the dashboard gutter to a 12px inset
+	   (block box widened by negative margins inside the scroller, whose
+	   overflow-x clip keeps the page itself from ever scrolling sideways).
+	   Higher specificity than the base rail rule below, which follows. */
+	.speed-dial-home-stack .speed-dial-quick-links {
+		width: auto;
+		margin-inline: calc(12px - var(--speed-dial-content-gutter));
+		padding-inline: 12px;
+	}
+
+	/* Pill lane: same bleed, applied at its toolbar container (see
+	   NavigationToolbar); the lane's own scroll padding is the 12px inset. */
+	[data-toolbar-pill-carousel="true"] {
+		padding-inline: 12px;
 	}
 }
 
@@ -1571,7 +1599,7 @@ body {
 		--grid-gap: 12px;
 		--tile-w: 132px;
 		--tile-h: 148px;
-		--speed-dial-lateral-gutter: 12px;
+		--speed-dial-lateral-gutter: 20px;
 		--speed-dial-space-medium: clamp(20px, 4vh, 28px);
 		--speed-dial-space-large: clamp(30px, 5vh, 40px);
 		--speed-dial-space-xlarge: clamp(52px, 9vh, 72px);

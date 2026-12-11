@@ -353,6 +353,37 @@ test("the empty-folder CTA never shows before the setup is ready", () => {
 	expect(setupStore).toContain("setupSeededFromMirror = mirror !== null");
 });
 
+test("mobile padding grows while carousels bleed to a 12px inset", () => {
+	// Dashboard gutter steps up on compact/tablet/phone (was 16/12px,
+	// crowding the edges); the pill lane + quick-links rail bleed to 12px.
+	expect(productCss).toContain("--speed-dial-lateral-gutter: 24px");
+	expect(productCss).toContain("--speed-dial-lateral-gutter: 20px");
+	expect(productCss).toContain(
+		".speed-dial-home-stack .speed-dial-quick-links",
+	);
+	expect(productCss).toContain('[data-toolbar-pill-carousel="true"]');
+	expect(productCss).toContain("padding-inline: 12px");
+	// The toolbar container bleeds by the same 12px inset on compact.
+	const navigationToolbar = read(
+		"../src/components/newtab/toolbar/navigation-toolbar.tsx",
+	);
+	expect(navigationToolbar).toContain(
+		"-mx-[calc(var(--speed-dial-lateral-gutter)_-_12px)]",
+	);
+});
+
+test("search shell paints before its results list mounts", () => {
+	const unifiedSearch = read(
+		"../src/components/newtab/search/unified-search.tsx",
+	);
+	expect(unifiedSearch).toContain("resultsReady");
+	expect(unifiedSearch).toContain(
+		"startTransition(() => setResultsReady(true))",
+	);
+	// Phone GPUs pay less for the full-screen recession blur.
+	expect(productCss).toContain("--search-frame-blur: 10px");
+});
+
 test("long-press menus fit the viewport and grow 44px touch rows", () => {
 	// A menu taller than a landscape phone must scroll inside its panel:
 	// both the menu and its submenu cap their height/width to the viewport.

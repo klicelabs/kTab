@@ -13,6 +13,7 @@ import {
 	type CSSProperties,
 	forwardRef,
 	type KeyboardEvent,
+	startTransition,
 	useCallback,
 	useEffect,
 	useImperativeHandle,
@@ -200,6 +201,28 @@ export const UnifiedSearch = forwardRef<
 		return () => window.clearTimeout(timer);
 	}, [open, reduceMotion]);
 	const beamActive = beamReady && open && !reduceMotion;
+	// The shell (field + beam + recession) must paint on the tap frame; the
+	// results list — index scan + row render over the whole library — fills
+	// in one idle step later via a transition, never blocking first paint.
+	const [resultsReady, setResultsReady] = useState(false);
+	useEffect(() => {
+		if (!open) {
+			setResultsReady(false);
+			return;
+		}
+		let cancelled = false;
+		const warm = () => {
+			if (!cancelled) startTransition(() => setResultsReady(true));
+		};
+		const idle = window.requestIdleCallback?.(warm, { timeout: 120 });
+		const fallback =
+			idle === undefined ? window.setTimeout(warm, 0) : undefined;
+		return () => {
+			cancelled = true;
+			if (idle !== undefined) window.cancelIdleCallback?.(idle);
+			if (fallback !== undefined) window.clearTimeout(fallback);
+		};
+	}, [open]);
 	const cancelFocusReturn = useCallback(() => {
 		restoreFocusRef.current = false;
 		focusVersionRef.current += 1;
@@ -377,8 +400,7 @@ export const UnifiedSearch = forwardRef<
 		if (!window.matchMedia("(pointer: coarse)").matches) return;
 		const viewport = window.visualViewport;
 		if (!viewport) return;
-		const keyboardVisible = () =>
-			viewport.height < window.innerHeight - 120;
+		const keyboardVisible = () => viewport.height < window.innerHeight - 120;
 		let wasVisible = keyboardVisible();
 		const onResize = () => {
 			const visible = keyboardVisible();
@@ -973,106 +995,110 @@ export const UnifiedSearch = forwardRef<
 									</fieldset>
 								)}
 								<div ref={listRef} className="ktab-search-results-list">
-									{/* One flat listbox: the shared-layout pill IS the selection surface,
+									{resultsReady && (
+										<>
+											{/* One flat listbox: the shared-layout pill IS the selection surface,
 								   so rows must be direct children for a single pill to slide between
 								   them — including across what used to be group boundaries. Origin
 								   stays legible through the scope tabs and each row detail line. */}
-									<SharedLayoutBg
-										id="ktab-search-results"
-										role="listbox"
-										aria-label="Search results"
-										// The pill bleeds into each row's own 12px padding, never past it:
-										// with the list's lateral step, the highlight keeps a gap from the
-										// panel edge instead of touching it.
-										inset={6}
-										activeKey={activeItem?.id ?? null}
-										pillClassName={cn(
-											ktabShape("control"),
-											"ktab-search-option-pill",
-										)}
-									>
-										{items.map((item, index) => {
-											const selected = index === activeIndex;
-											const content = describe(item);
-											return (
-												<div key={item.id}>
-													<button
-														type="button"
-														role="option"
-														aria-selected={selected}
-														tabIndex={-1}
-														id={`ktab-search-option-${index}`}
-														data-search-index={index}
-														className={cn(
-															"ktab-search-option",
-															ktabShape("control"),
-														)}
-														onMouseEnter={() => setActiveId(item.id)}
-														onPointerDown={(event) => {
-															if (event.pointerType === "mouse")
-																event.preventDefault();
-														}}
-														onClick={() => selectItem(item)}
-													>
-														<SearchResultIcon
-															url={content.url}
-															favicon={content.favicon}
-															icon={content.icon}
-														/>
-														<span className="ktab-search-result-copy">
-															<span>{content.title}</span>
-															<small>{content.detail}</small>
-														</span>
-														<Icon
-															name={
-																item.type === "folder"
-																	? "chevron-right"
-																	: "external-link"
-															}
-															size={15}
-															aria-hidden="true"
-															className="ktab-search-row-action"
-														/>
-													</button>
+											<SharedLayoutBg
+												id="ktab-search-results"
+												role="listbox"
+												aria-label="Search results"
+												// The pill bleeds into each row's own 12px padding, never past it:
+												// with the list's lateral step, the highlight keeps a gap from the
+												// panel edge instead of touching it.
+												inset={6}
+												activeKey={activeItem?.id ?? null}
+												pillClassName={cn(
+													ktabShape("control"),
+													"ktab-search-option-pill",
+												)}
+											>
+												{items.map((item, index) => {
+													const selected = index === activeIndex;
+													const content = describe(item);
+													return (
+														<div key={item.id}>
+															<button
+																type="button"
+																role="option"
+																aria-selected={selected}
+																tabIndex={-1}
+																id={`ktab-search-option-${index}`}
+																data-search-index={index}
+																className={cn(
+																	"ktab-search-option",
+																	ktabShape("control"),
+																)}
+																onMouseEnter={() => setActiveId(item.id)}
+																onPointerDown={(event) => {
+																	if (event.pointerType === "mouse")
+																		event.preventDefault();
+																}}
+																onClick={() => selectItem(item)}
+															>
+																<SearchResultIcon
+																	url={content.url}
+																	favicon={content.favicon}
+																	icon={content.icon}
+																/>
+																<span className="ktab-search-result-copy">
+																	<span>{content.title}</span>
+																	<small>{content.detail}</small>
+																</span>
+																<Icon
+																	name={
+																		item.type === "folder"
+																			? "chevron-right"
+																			: "external-link"
+																	}
+																	size={15}
+																	aria-hidden="true"
+																	className="ktab-search-row-action"
+																/>
+															</button>
+														</div>
+													);
+												})}
+											</SharedLayoutBg>
+											{!items.length && (
+												<div className="ktab-search-empty">
+													<Icon name="search" size={22} aria-hidden="true" />
+													<p role="status">
+														{activeTemplate
+															? `Search on ${activeTemplate.label}`
+															: query.trim()
+																? `No ${scope === "folders" ? "folders" : "saved pages"} found`
+																: scope === "web"
+																	? `Search with ${engine.label}`
+																	: "Your library starts here"}
+													</p>
+													<span id="ktab-search-empty-help">
+														{activeTemplate
+															? "Type a query and press Enter to search this site."
+															: query.trim()
+																? "Try a shorter name, a website, or search the web."
+																: scope === "web"
+																	? "Type a question, a search, or a website address."
+																	: "Save a page or add a folder to find it here."}
+													</span>
+													{query.trim() && (
+														<button
+															type="button"
+															onClick={() => {
+																setScope("web");
+																setActiveId(null);
+																inputRef.current?.focus();
+															}}
+														>
+															Search the web instead
+															<Icon name="external-link" size={14} />
+														</button>
+													)}
 												</div>
-											);
-										})}
-									</SharedLayoutBg>
-									{!items.length && (
-										<div className="ktab-search-empty">
-											<Icon name="search" size={22} aria-hidden="true" />
-											<p role="status">
-												{activeTemplate
-													? `Search on ${activeTemplate.label}`
-													: query.trim()
-														? `No ${scope === "folders" ? "folders" : "saved pages"} found`
-														: scope === "web"
-															? `Search with ${engine.label}`
-															: "Your library starts here"}
-											</p>
-											<span id="ktab-search-empty-help">
-												{activeTemplate
-													? "Type a query and press Enter to search this site."
-													: query.trim()
-														? "Try a shorter name, a website, or search the web."
-														: scope === "web"
-															? "Type a question, a search, or a website address."
-															: "Save a page or add a folder to find it here."}
-											</span>
-											{query.trim() && (
-												<button
-													type="button"
-													onClick={() => {
-														setScope("web");
-														setActiveId(null);
-														inputRef.current?.focus();
-													}}
-												>
-													Search the web instead
-													<Icon name="external-link" size={14} />
-												</button>
 											)}
-										</div>
+										</>
 									)}
 								</div>
 								{/* No footer copy: the send button already names the action, and a

@@ -259,7 +259,15 @@ export function NavigationToolbar({
 
 				<div
 					ref={containerRef}
-					className="pointer-events-auto relative col-start-2 mx-auto flex w-full min-w-0 max-w-[880px] items-center justify-center"
+					className={cn(
+						"pointer-events-auto relative col-start-2 flex w-full min-w-0 max-w-[880px] items-center justify-center",
+						// Compact: the pill lane bleeds past the dashboard gutter
+						// to a 12px screen inset (lane padding lives in
+						// product.css); spacious keeps the centered box.
+						layout.compact
+							? "-mx-[calc(var(--speed-dial-lateral-gutter)_-_12px)]"
+							: "mx-auto",
+					)}
 				>
 					<div className="relative flex min-w-0 max-w-full items-center">
 						<FolderTabs
