@@ -1,4 +1,7 @@
-import { gridGapOverride } from "@ktab/ui/lib/breakpoints";
+import {
+	gridGapOverride,
+	isBelowBreakpoint,
+} from "@ktab/ui/lib/breakpoints";
 import { REORDER_TWEEN } from "@ktab/ui/lib/ease";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -19,6 +22,7 @@ import { useMeasuredWidth } from "../../hooks/use-measured-width";
 import {
 	CARD_ASPECT_RATIO,
 	CARD_WIDTH_FACTOR,
+	COMPACT_CARD_TILE_WIDTH_CAP,
 	GRID_GAP_PX,
 	TILE_SIZE_DIMENSIONS,
 } from "../../lib/constants";
@@ -210,10 +214,22 @@ function DialGridImpl({
 }: DialGridProps) {
 	const tileSize = useSetupStore((s) => s.settings.tileSize);
 	const maxColumns = useSetupStore((s) => s.settings.maxColumns);
-	const gridFit = useSetupStore((s) => s.settings.gridFit);
+	const settingsGridFit = useSetupStore((s) => s.settings.gridFit);
 	const dialLayout = useSetupStore((s) => s.settings.dialLayout);
 	const cardAspect = useSetupStore((s) => s.settings.cardAspect);
-	const iconGrid = iconGridConfig(tileSize);
+	// The grid's own box is the only width that decides its columns: a phone
+	// window with a wide stage and a desktop window with a squeezed stage must
+	// resolve different counts, and the CSS gutter is already baked into the
+	// measured box. Measured first so every derivation below (compact tier,
+	// effective fit, icon geometry) reads the same width.
+	const [gridRef, containerWidth] = useMeasuredWidth<HTMLDivElement>();
+	const compactStage =
+		containerWidth !== null && isBelowBreakpoint("compact", containerWidth);
+	// Compact stages always fit-stretch: cards fill the width (no dead
+	// lateral space beside a centered capped column) and icon columns come
+	// from the compact geometry. Desktop keeps the user's fit preference.
+	const gridFit = settingsGridFit || compactStage;
+	const iconGrid = iconGridConfig(tileSize, compactStage);
 	// Fit mode releases the column cap: the stage spans the full content
 	// width (the toolbar's own box) and every column that fits is used.
 	const columnCap = gridFit ? Number.POSITIVE_INFINITY : maxColumns;
@@ -279,17 +295,18 @@ function DialGridImpl({
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [clearSelection]);
 
-	// The grid's own box is the only width that decides its columns: a phone
-	// window with a wide stage and a desktop window with a squeezed stage must
-	// resolve different counts, and the CSS gutter is already baked into the
-	// measured box.
-	const [gridRef, containerWidth] = useMeasuredWidth<HTMLDivElement>();
 	const cardHeightRatio =
 		CARD_ASPECT_RATIO[cardAspect] ?? CARD_ASPECT_RATIO.vertical;
 	const initialCellWidth =
-		(dialLayout === "icon"
+		dialLayout === "icon"
 			? iconGrid.cellWidth
-			: (TILE_SIZE_DIMENSIONS[tileSize]?.width ?? 160)) * cardWidthFactor;
+			: compactStage
+				? Math.min(
+						(TILE_SIZE_DIMENSIONS[tileSize]?.width ?? 160) *
+							cardWidthFactor,
+						COMPACT_CARD_TILE_WIDTH_CAP[tileSize] ?? 168,
+					)
+				: (TILE_SIZE_DIMENSIONS[tileSize]?.width ?? 160) * cardWidthFactor;
 	const initialColumnGap =
 		dialLayout === "icon"
 			? iconGrid.columnGap
@@ -331,6 +348,14 @@ function DialGridImpl({
 					// against --tile-w, so the cell keeps following the Tile size
 					// setting without waiting for a measurement.
 					["--card-width-factor" as string]: String(cardWidthFactor),
+					// Compact stages count columns from the capped width (see
+					// COMPACT_CARD_TILE_WIDTH_CAP) — the flow-grid path taken
+					// during drags must resolve the same columns as fit.
+					...(compactStage
+						? {
+								["--tile-w" as string]: `${COMPACT_CARD_TILE_WIDTH_CAP[tileSize] ?? 168}px`,
+							}
+						: {}),
 				}
 			: {};
 
@@ -345,12 +370,21 @@ function DialGridImpl({
 			const rect = grid.getBoundingClientRect();
 			if (rect.width <= 0) return;
 			const styles = getComputedStyle(grid);
-			const tileWidth =
+			const naturalTileWidth =
 				dialLayout === "icon"
 					? iconGrid.cellWidth
 					: (Number.parseFloat(styles.getPropertyValue("--tile-w")) ||
 							TILE_SIZE_DIMENSIONS[tileSize]?.width ||
 							160) * cardWidthFactor;
+			// Compact stages column-count from the capped width (see
+			// COMPACT_CARD_TILE_WIDTH_CAP); fit-stretch then fills the stage.
+			const tileWidth =
+				dialLayout === "card" && isBelowBreakpoint("compact", rect.width)
+					? Math.min(
+							naturalTileWidth,
+							COMPACT_CARD_TILE_WIDTH_CAP[tileSize] ?? 168,
+						)
+					: naturalTileWidth;
 			const responsiveGap =
 				dialLayout === "icon"
 					? iconGrid.columnGap

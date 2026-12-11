@@ -10,8 +10,11 @@ import { readFileSync } from "node:fs";
 import {
 	CARD_ASPECT_RATIO,
 	CARD_WIDTH_FACTOR,
+	COMPACT_CARD_TILE_WIDTH_CAP,
 	DEFAULT_SETUP,
+	TILE_SIZE_DIMENSIONS,
 } from "../src/lib/constants";
+import { ICON_GRID_COMPACT, iconGridConfig } from "../src/lib/icon-layout";
 import {
 	fitColumnCount,
 	fitExpandedColumnGap,
@@ -175,6 +178,35 @@ test("pre-measurement widths can never blank the first paint", () => {
 	expect(dialGridSource).toContain("Number.isFinite(rawWidth)");
 	// Finite widths keep the ordinary math.
 	expect(fitColumnCount(1216, CELL, GAP, 7)).toBe(6);
+});
+
+test("compact geometry resolves the promised mobile column counts", () => {
+	// Phone stage: 412px viewport minus the lateral gutters ≈ 372px.
+	// Icon mode: small/medium reach 4 columns (desktop geometry got 3/2).
+	const stage = 372;
+	expect(
+		fitColumnCount(stage, ICON_GRID_COMPACT.small.cellWidth, ICON_GRID_COMPACT.small.columnGap, Number.POSITIVE_INFINITY),
+	).toBe(4);
+	expect(
+		fitColumnCount(stage, ICON_GRID_COMPACT.medium.cellWidth, ICON_GRID_COMPACT.medium.columnGap, Number.POSITIVE_INFINITY),
+	).toBe(4);
+	expect(
+		fitColumnCount(stage, ICON_GRID_COMPACT.large.cellWidth, ICON_GRID_COMPACT.large.columnGap, Number.POSITIVE_INFINITY),
+	).toBe(3);
+	// Cards at the compact caps (phone gap override is 12px): small→3,
+	// medium→2 (stretched wide), large→2 wide instead of 1 centered.
+	const phoneGap = 12;
+	const capped = (size: string) =>
+		Math.min(TILE_SIZE_DIMENSIONS[size].width, COMPACT_CARD_TILE_WIDTH_CAP[size]);
+	expect(fitColumnCount(stage, capped("small"), phoneGap, Number.POSITIVE_INFINITY)).toBe(3);
+	expect(fitColumnCount(stage, capped("medium"), phoneGap, Number.POSITIVE_INFINITY)).toBe(2);
+	expect(fitColumnCount(stage, capped("large"), phoneGap, Number.POSITIVE_INFINITY)).toBe(2);
+	// Desktop geometry is untouched by the compact tier.
+	expect(iconGridConfig("medium").cellWidth).toBe(104);
+	expect(iconGridConfig("medium", true).cellWidth).toBe(
+		ICON_GRID_COMPACT.medium.cellWidth,
+	);
+	expect(TILE_SIZE_DIMENSIONS.large.width).toBe(196);
 });
 
 test("a virtualizer with no rows yet still mounts the first windowful", () => {
