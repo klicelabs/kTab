@@ -56,14 +56,18 @@ const touch = (type, x, y) =>
 		touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }],
 	});
 
-// A) long-press with jitter drift
+// A) long-press with jitter drift (sample track transform along the way)
 const a = await chipBox(1);
 const aBefore = await chipState();
 await touch("touchStart", a.x, a.y);
+const aTimeline = [];
 for (let i = 1; i <= 14; i++) {
-	await touch("touchMove", a.x + (i % 2 === 0 ? 3 : -2), a.y + (i % 3));
+	// Realistic hold: near-stationary finger, one 4px drift at ~300ms.
+	if (i === 5) await touch("touchMove", a.x - 4, a.y + 1);
 	await page.waitForTimeout(60);
+	aTimeline.push((await chipState()).transform);
 }
+console.log("longpress transform timeline:", JSON.stringify(aTimeline));
 await page.waitForTimeout(400);
 const aMid = await chipState();
 await page.screenshot({ path: path.join(OUT, `quicklinks-${label}-longpress.png`) }).catch(() => {});
@@ -71,19 +75,26 @@ await touch("touchEnd");
 await page.waitForTimeout(600);
 const aAfter = await chipState();
 
+// Close scenario A's menu the way a user would (tap outside), then B.
+await touch("touchStart", 30, 300);
+await page.waitForTimeout(80);
+await touch("touchEnd");
+await page.waitForTimeout(500);
+
 // B) lift + drag chip 2 rightward across chip 4
 const b = await chipBox(1);
 const bBefore = await chipState();
 await touch("touchStart", b.x, b.y);
 await page.waitForTimeout(450);
-for (let i = 1; i <= 16; i++) {
-	await touch("touchMove", b.x + i * 11, b.y);
+for (let i = 1; i <= 26; i++) {
+	await touch("touchMove", b.x + i * 12, b.y);
 	await page.waitForTimeout(40);
 }
 await page.screenshot({ path: path.join(OUT, `quicklinks-${label}-drag.png`) }).catch(() => {});
 await touch("touchEnd");
 await page.waitForTimeout(700);
 const bAfter = await chipState();
+console.log("chipDebug:", JSON.stringify(await page.evaluate(() => window.__chipDebug ?? []).catch(() => [])));
 
 const result = {
 	label,
