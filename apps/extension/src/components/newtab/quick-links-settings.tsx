@@ -1,7 +1,8 @@
+import { DragDropProvider } from "@dnd-kit/react";
+import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import { Switch } from "@ktab/ui/components/switch";
 import { Icon } from "@ktab/ui/icons/icon";
 import { useState } from "react";
-import { useQuickLinkReorder } from "../../hooks/use-quick-link-reorder";
 import { cn } from "../../lib/utils";
 import { useSetupStore } from "../../stores/setup-store";
 import type { QuickLink } from "../../types";
@@ -29,7 +30,7 @@ export function QuickLinksSettings() {
 	const move = useSetupStore((s) => s.moveQuickLink);
 	const [expanded, setExpanded] = useState(false);
 	const [editor, setEditor] = useState<{ link: QuickLink | null } | null>(null);
-	const reorder = useQuickLinkReorder("vertical");
+	const [announcement, setAnnouncement] = useState("");
 	return (
 		<SectionCard className="quick-links-settings">
 			<SettingRow
@@ -56,89 +57,48 @@ export function QuickLinksSettings() {
 					<p className="px-1 pb-2 text-muted-foreground text-xs">
 						Drag the handle or use the arrows to change the order.
 					</p>
-					<ol
-						className="m-0 flex list-none flex-col gap-1 p-0"
-						aria-label="Quick link order"
+					<DragDropProvider
+						onDragEnd={(event) => {
+							if (event.canceled) return;
+							const { source } = event.operation;
+							if (!isSortable(source)) return;
+							if (source.initialIndex === source.index) return;
+							const from = items[source.initialIndex];
+							const to = items[source.index];
+							if (!from || !to) return;
+							move(
+								from.id,
+								to.id,
+								source.index > source.initialIndex ? "after" : "before",
+							);
+							setAnnouncement("Quick link order updated.");
+						}}
 					>
-						{items.map((link, index) => (
-							<li
-								key={link.id}
-								{...reorder.dropProps(link.id)}
-								data-quick-link-id={link.id}
-								data-quick-link-drop={
-									reorder.dropTarget?.id === link.id
-										? reorder.dropTarget.position
-										: undefined
-								}
-								className={cn(
-									"quick-link-reorder-vertical relative flex min-w-0 flex-wrap items-center gap-1 rounded-lg px-1 py-2",
-									reorder.draggingId === link.id && "opacity-40",
-								)}
-							>
-								<button
-									type="button"
-									{...reorder.dragProps(link.id)}
-									aria-label={`Drag ${link.label} to reorder`}
-									title="Drag to reorder"
-									className={cn(
-										"inline-flex size-8 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground active:cursor-grabbing",
-										SETTINGS_FOCUS_RING,
-									)}
-								>
-									<Icon name="grip" size={14} aria-hidden="true" />
-								</button>
-								<button
-									type="button"
-									className={cn(
-										"min-w-0 flex-1 rounded-md px-1 text-left",
-										SETTINGS_FOCUS_RING,
-									)}
-									aria-label={`Edit ${link.label}`}
-									onClick={() => setEditor({ link })}
-								>
-									<span className="block truncate font-medium text-xs">
-										{link.label}
-									</span>
-									<span className="block truncate text-[11px] text-muted-foreground">
-										{link.url}
-									</span>
-								</button>
-								<div className="ml-auto flex items-center">
-									<SettingsIconButton
-										icon="chevron-up"
-										label={`Move ${link.label} up`}
-										disabled={index === 0}
-										onClick={() => {
-											const target = items[index - 1];
-											if (target) move(link.id, target.id, "before");
-										}}
-										className="disabled:opacity-30"
-									/>
-									<SettingsIconButton
-										icon="chevron-down"
-										label={`Move ${link.label} down`}
-										disabled={index === items.length - 1}
-										onClick={() => {
-											const target = items[index + 1];
-											if (target) move(link.id, target.id, "after");
-										}}
-										className="disabled:opacity-30"
-									/>
-									<SettingsIconButton
-										icon="pencil"
-										label={`Edit ${link.label}`}
-										onClick={() => setEditor({ link })}
-									/>
-									<SettingsIconButton
-										icon="trash"
-										tone="danger"
-										label={`Remove ${link.label}`}
-										onClick={() => remove(link.id)}
-									/>
-								</div>
-							</li>
-						))}
-					</ol>
+						<ol
+							className="m-0 flex list-none flex-col gap-1 p-0"
+							aria-label="Quick link order"
+						>
+							{items.map((link, index) => (
+								<QuickLinkSortableRow
+									key={link.id}
+									link={link}
+									index={index}
+									isFirst={index === 0}
+									isLast={index === items.length - 1}
+									onEdit={() => setEditor({ link })}
+									onRemove={() => remove(link.id)}
+									onMoveUp={() => {
+										const target = items[index - 1];
+										if (target) move(link.id, target.id, "before");
+									}}
+									onMoveDown={() => {
+										const target = items[index + 1];
+										if (target) move(link.id, target.id, "after");
+									}}
+								/>
+							))}
+						</ol>
+					</DragDropProvider>
 					{items.length === 0 && (
 						<p className="px-1 py-3 text-muted-foreground text-xs">
 							No quick links yet. Add your first destination.
@@ -152,7 +112,7 @@ export function QuickLinksSettings() {
 						Add link
 					</SettingsAction>
 					<span className="sr-only" aria-live="polite">
-						{reorder.announcement}
+						{announcement}
 					</span>
 				</div>
 			</SettingsExpandable>
@@ -169,5 +129,96 @@ export function QuickLinksSettings() {
 				}}
 			/>
 		</SectionCard>
+	);
+}
+
+/**
+ * One sortable row (dnd-kit v2): the grip handle owns the drag; the
+ * optimistic sorting plugin displaces siblings natively while dragging.
+ * The arrow buttons stay as the keyboard/reduced-motion path.
+ */
+function QuickLinkSortableRow({
+	link,
+	index,
+	isFirst,
+	isLast,
+	onEdit,
+	onRemove,
+	onMoveUp,
+	onMoveDown,
+}: {
+	link: QuickLink;
+	index: number;
+	isFirst: boolean;
+	isLast: boolean;
+	onEdit: () => void;
+	onRemove: () => void;
+	onMoveUp: () => void;
+	onMoveDown: () => void;
+}) {
+	const { ref, handleRef, isDragging } = useSortable({ id: link.id, index });
+	return (
+		<li
+			ref={ref}
+			data-quick-link-id={link.id}
+			className={cn(
+				"relative flex min-w-0 flex-wrap items-center gap-1 rounded-lg px-1 py-2",
+				isDragging && "opacity-40",
+			)}
+		>
+			<button
+				type="button"
+				ref={handleRef}
+				aria-label={`Drag ${link.label} to reorder`}
+				title="Drag to reorder"
+				className={cn(
+					"inline-flex size-8 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground active:cursor-grabbing",
+					SETTINGS_FOCUS_RING,
+				)}
+			>
+				<Icon name="grip" size={14} aria-hidden="true" />
+			</button>
+			<button
+				type="button"
+				className={cn(
+					"min-w-0 flex-1 rounded-md px-1 text-left",
+					SETTINGS_FOCUS_RING,
+				)}
+				aria-label={`Edit ${link.label}`}
+				onClick={onEdit}
+			>
+				<span className="block truncate font-medium text-xs">{link.label}</span>
+				<span className="block truncate text-[11px] text-muted-foreground">
+					{link.url}
+				</span>
+			</button>
+			<div className="ml-auto flex items-center">
+				<SettingsIconButton
+					icon="chevron-up"
+					label={`Move ${link.label} up`}
+					disabled={isFirst}
+					onClick={onMoveUp}
+					className="disabled:opacity-30"
+				/>
+				<SettingsIconButton
+					icon="chevron-down"
+					label={`Move ${link.label} down`}
+					disabled={isLast}
+					onClick={onMoveDown}
+					className="disabled:opacity-30"
+				/>
+				<SettingsIconButton
+					icon="pencil"
+					label={`Edit ${link.label}`}
+					onClick={onEdit}
+				/>
+				<SettingsIconButton
+					icon="trash"
+					tone="danger"
+					label={`Remove ${link.label}`}
+					onClick={onRemove}
+				/>
+			</div>
+		</li>
 	);
 }

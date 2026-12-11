@@ -267,6 +267,12 @@ export function useFolderPager({
 		function onPointerMove(event: PointerEvent) {
 			const gesture = gestureRef.current;
 			if (!gesture || event.pointerId !== gesture.id) return;
+			// A grid item lifted for touch-drag owns this finger now.
+			if (scroller.dataset.ktabTouchDrag) {
+				gestureRef.current = null;
+				if (gesture.locked) settleBack(gesture, CANCEL_MS);
+				return;
+			}
 			// A long-press menu opened under this finger: the gesture is the
 			// menu's now, never a page change.
 			if (document.querySelector("[data-context-menu-portal]")) {
@@ -314,6 +320,7 @@ export function useFolderPager({
 			const gesture = gestureRef.current;
 			if (!gesture || event.pointerId !== gesture.id) return;
 			gestureRef.current = null;
+			if (scroller.dataset.ktabTouchDrag) return;
 			if (!gesture.locked || !gesture.direction) return;
 			const { rootIds: ids, activeRootId: active } = latestRef.current;
 			const neighborId = neighborRootId(ids, active, gesture.direction);

@@ -133,7 +133,17 @@ function isValidItemDrop(
 }
 
 /**
- * Grid drag-and-drop coordinator.
+ * Grid drag-and-drop coordinator (mouse/pen, HTML5).
+ *
+ * Audit note (2026-12): this engine stays custom on purpose. Its drop
+ * semantics — edge reorder, card combine, folder nest + spring-load,
+ * preview inserts, frozen multi-item groups, foreign/cross-surface drops
+ * (tab bar gaps), Escape restore — exceed what a sortable list provides;
+ * a dnd-kit core migration would need custom droppables for every one of
+ * those intents and is a dedicated follow-up, not a drop-in swap. Touch
+ * uses use-touch-item-drag (lift → live reorder + FLIP, long-hold →
+ * selection) over the same store operations. Simple lists (Settings
+ * quick links) already run on dnd-kit.
  *
  * One hook owns the whole interaction so drop intent is unambiguous:
  *

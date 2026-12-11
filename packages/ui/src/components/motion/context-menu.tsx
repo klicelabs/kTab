@@ -5,6 +5,7 @@
 import { EASE_OUT, SPRING_LAYOUT, SPRING_PANEL } from "@ktab/ui/lib/ease";
 import { KtabShape } from "@ktab/ui/lib/shapes";
 import {
+	hapticTick,
 	holdSelection,
 	LONG_PRESS_DELAY_MS,
 	LONG_PRESS_TOLERANCE_PX,
@@ -277,6 +278,7 @@ export function ContextMenuTrigger({
 		const origin = { x: event.clientX, y: event.clientY };
 		touchOrigin.current = origin;
 		longPressTimer.current = setTimeout(() => {
+			hapticTick(10);
 			context.openAt(origin, "touch");
 			longPressTimer.current = null;
 			touchOrigin.current = null;

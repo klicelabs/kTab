@@ -1,7 +1,4 @@
-import {
-	gridGapOverride,
-	isBelowBreakpoint,
-} from "@ktab/ui/lib/breakpoints";
+import { gridGapOverride, isBelowBreakpoint } from "@ktab/ui/lib/breakpoints";
 import { REORDER_TWEEN } from "@ktab/ui/lib/ease";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -19,6 +16,7 @@ import { toast } from "sonner";
 import { useGridDnd } from "../../hooks/use-grid-dnd";
 import { useMarqueeSelection } from "../../hooks/use-marquee-selection";
 import { useMeasuredWidth } from "../../hooks/use-measured-width";
+import { useTouchItemDrag } from "../../hooks/use-touch-item-drag";
 import {
 	CARD_ASPECT_RATIO,
 	CARD_WIDTH_FACTOR,
@@ -302,8 +300,7 @@ function DialGridImpl({
 			? iconGrid.cellWidth
 			: compactStage
 				? Math.min(
-						(TILE_SIZE_DIMENSIONS[tileSize]?.width ?? 160) *
-							cardWidthFactor,
+						(TILE_SIZE_DIMENSIONS[tileSize]?.width ?? 160) * cardWidthFactor,
 						COMPACT_CARD_TILE_WIDTH_CAP[tileSize] ?? 168,
 					)
 				: (TILE_SIZE_DIMENSIONS[tileSize]?.width ?? 160) * cardWidthFactor;
@@ -932,6 +929,69 @@ function DialGridImpl({
 		}, []),
 	} as Parameters<typeof useGridDnd>[0]);
 
+	// Touch drag (single item): lift → drag with live reorder (siblings
+	// FLIP via the same layout animation as mouse DnD) or long-hold →
+	// selection. Mouse/pen keep the HTML5 coordinator above untouched.
+	const touchItemDrag = useTouchItemDrag({
+		resolveRef: (id) =>
+			cardById.has(id)
+				? { kind: "card", id }
+				: folderById.has(id)
+					? { kind: "folder", id }
+					: null,
+		isDragExcluded: (id) => selectedIds.length > 1 && selectedIds.includes(id),
+		onDragStart: (ref) => {
+			beginGestureCapture(allCards, allFolders, itemOrder);
+			const selection = useSelectionStore.getState();
+			if (!selection.selectedIds.includes(ref.id)) {
+				selection.clear();
+				freezeDragGroup([
+					{
+						...ref,
+						sourceId:
+							ref.kind === "card"
+								? (allCards.find((c) => c.id === ref.id)?.folderId ?? folderId)
+								: folderId,
+					},
+				]);
+			} else {
+				freezeDragGroup(
+					resolveDragGroup(
+						ref,
+						selection.items,
+						allCards,
+						allFolders,
+						itemOrder,
+					),
+				);
+			}
+		},
+		onLiveReorder: (dragged, target, position) => {
+			onLiveReorder(folderId, dragged, target, position);
+		},
+		onSettle: (ref) => {
+			const group = resolveFrozenDragGroup(
+				ref,
+				useSelectionStore.getState().items,
+				allCards,
+				allFolders,
+				itemOrder,
+			);
+			clearFrozenDragGroup();
+			const local = group.filter((member) => member.sourceId === folderId);
+			commitGestureHistory({
+				kind: "reorder",
+				total: local.length > 0 ? local.length : 1,
+				cardCount: local.filter((m) => m.kind === "card").length,
+				folderCount: local.filter((m) => m.kind === "folder").length,
+				container: containerName(folderId),
+			});
+		},
+		onToggleSelect: (ref) => {
+			toggle({ id: ref.id, kind: ref.kind, sourceId: folderId });
+		},
+	});
+
 	// The coordinator outlives container swaps (same hook instance): when the
 	// folder changes mid-gesture (spring-load navigation), clear only visuals
 	// tied to the previous container. The native payload must remain available
@@ -1175,6 +1235,7 @@ function DialGridImpl({
 			data-drag-active={dnd.drag ? "true" : undefined}
 			{...dnd.backgroundProps}
 			{...marquee.marqueeProps}
+			{...touchItemDrag.sectionProps}
 		>
 			{marquee.marqueeActive && (
 				<div
@@ -1319,7 +1380,7 @@ function DialGridImpl({
 										return (
 											<motion.div
 												key={folder.id}
-												layout={Boolean(dnd.drag)}
+												layout={Boolean(dnd.drag) || touchItemDrag.dragging}
 												transition={reorderTransition}
 												// The wrapper is the grid item: in icon mode it
 												// must also carry the 2×2 folder span, or the
@@ -1401,7 +1462,7 @@ function DialGridImpl({
 									return (
 										<motion.div
 											key={card.id}
-											layout={Boolean(dnd.drag)}
+											layout={Boolean(dnd.drag) || touchItemDrag.dragging}
 											transition={reorderTransition}
 											className="dial-cell"
 											data-marquee-id={card.id}

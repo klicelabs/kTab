@@ -255,13 +255,14 @@ test("no in-rail HTML5 reorder fights the carousel; the menu locks its drag", ()
 	expect(quickLinksSource).toContain("rootNode()");
 	expect(quickLinksSource).toContain('root.style.pointerEvents = "none"');
 	expect(quickLinksSource).toContain("onOpenChange={setMenuOpen}");
-	const reorderHook = readFileSync(
-		new URL("../src/hooks/use-quick-link-reorder.ts", import.meta.url),
-		"utf8",
-	);
-	expect(reorderHook).toContain("onDragStart");
-	expect(reorderHook).not.toContain("onPointerDown");
-	// The Settings list still reorders vertically through the same hook.
+	// The old HTML5 reorder hook is gone entirely: the Settings list runs
+	// on dnd-kit sortable (handle-only drag, optimistic displacement).
+	expect(() =>
+		readFileSync(
+			new URL("../src/hooks/use-quick-link-reorder.ts", import.meta.url),
+			"utf8",
+		),
+	).toThrow();
 	const settingsSource = readFileSync(
 		new URL(
 			"../src/components/newtab/quick-links-settings.tsx",
@@ -269,7 +270,10 @@ test("no in-rail HTML5 reorder fights the carousel; the menu locks its drag", ()
 		),
 		"utf8",
 	);
-	expect(settingsSource).toContain('useQuickLinkReorder("vertical")');
+	expect(settingsSource).toContain('from "@dnd-kit/react"');
+	expect(settingsSource).toContain("useSortable");
+	expect(settingsSource).toContain("DragDropProvider");
+	expect(packageJson).toContain("@dnd-kit/react");
 });
 
 test("the carousel is the shared component, not a copy in the app", () => {

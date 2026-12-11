@@ -57,6 +57,24 @@ test("widgets drag on the shared intent threshold, not a private one", () => {
 	);
 });
 
+test("grid touch drag lifts, drags, then selects — pager yields to the lift", () => {
+	const touchDrag = read("../src/hooks/use-touch-item-drag.ts");
+	expect(touchDrag).toContain("TOUCH_LIFT_MS = 300");
+	expect(touchDrag).toContain("TOUCH_SELECT_MS = 1400");
+	expect(touchDrag).toContain("data-marquee-id");
+	expect(touchDrag).toContain("ktabTouchDrag");
+	expect(touchDrag).toContain("onLiveReorder");
+	// The folder pager aborts its gesture once an item has lifted.
+	const pager = read("../src/hooks/use-folder-pager.ts");
+	expect(pager).toContain("ktabTouchDrag");
+	// Haptics: long-press open ticks; the helper is guarded.
+	const contextMenu = read(
+		"../../../packages/ui/src/components/motion/context-menu.tsx",
+	);
+	expect(contextMenu).toContain("hapticTick(10)");
+	expect(touchDrag).toContain("hapticTick(8)");
+});
+
 test("the context-menu trigger runs on the shared long-press constants", () => {
 	const contextMenu = read(
 		"../../../packages/ui/src/components/motion/context-menu.tsx",

@@ -3067,24 +3067,12 @@ html[data-search-receding] .ktab-search-recede-veil {
 	line-height: 13px;
 }
 
-/* Vertical drop indicator for the Settings quick-links list. The Home rail
-   is an Embla carousel at every width now (no in-rail HTML5 reorder), so
-   the horizontal variant is gone with it. */
-.quick-link-reorder-vertical[data-quick-link-drop]::after {
-	position: absolute;
-	right: 0;
-	left: 0;
-	height: 2px;
-	border-radius: 2px;
-	background: var(--ktab-accent);
-	content: "";
-	pointer-events: none;
-}
-.quick-link-reorder-vertical[data-quick-link-drop="before"]::after {
-	top: 0;
-}
-.quick-link-reorder-vertical[data-quick-link-drop="after"]::after {
-	bottom: 0;
+/* The Home rail is an Embla carousel at every width and the Settings list
+   reorders with dnd-kit — no HTML5 drop indicators remain. The rail track
+   is layer-promoted so Embla transforms composite instead of repainting
+   every chip per frame. */
+.speed-dial-quick-links [data-slot="carousel-content"] {
+	will-change: transform;
 }
 
 /* The wrap is the full-bleed interaction surface: it owns the vertical

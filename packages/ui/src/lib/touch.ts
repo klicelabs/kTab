@@ -20,6 +20,20 @@ export const ITEM_DRAG_INTENT_PX = 12;
 
 export type TouchItemIntent = "tap" | "long-press" | "drag" | "scroll";
 
+/**
+ * Short vibration affordance for touch gestures (Android Vibration API;
+ * no-op where unsupported, e.g. iOS Safari). Best-effort only.
+ */
+export function hapticTick(ms = 10): void {
+	try {
+		if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+			navigator.vibrate(ms);
+		}
+	} catch {
+		// Haptics are decoration — never let them break a gesture.
+	}
+}
+
 /** Classify a live touch press from its travel + still-down duration. */
 export function touchItemIntent(input: {
 	deltaX: number;
