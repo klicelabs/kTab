@@ -1,4 +1,8 @@
-import { gridGapOverride, isBelowBreakpoint } from "@ktab/ui/lib/breakpoints";
+import {
+	belowBreakpointQuery,
+	gridGapOverride,
+	isBelowBreakpoint,
+} from "@ktab/ui/lib/breakpoints";
 import { REORDER_TWEEN } from "@ktab/ui/lib/ease";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -105,6 +109,7 @@ function initialGridMetrics(
 	rowGap: number,
 	maxColumns: number,
 	safePadding: number,
+	forcedColumns?: number,
 ): CardGridMetrics {
 	// Fit mode has no finite cap and no measured box on the very first
 	// commit: the width would be Infinity and every cell would land
@@ -116,7 +121,9 @@ function initialGridMetrics(
 		cellWidth,
 		Number.isFinite(rawWidth) ? rawWidth : cellWidth,
 	);
-	const columns = fitColumnCount(width, cellWidth, columnGap, maxColumns);
+	const columns =
+		forcedColumns ??
+		fitColumnCount(width, cellWidth, columnGap, maxColumns);
 	return {
 		width,
 		tileWidth: cellWidth,
@@ -221,8 +228,21 @@ function DialGridImpl({
 	// measured box. Measured first so every derivation below (compact tier,
 	// effective fit, icon geometry) reads the same width.
 	const [gridRef, containerWidth] = useMeasuredWidth<HTMLDivElement>();
+	// Unmeasured first frame: guess the tier synchronously so the initial
+	// metrics already use compact geometry (a desktop guess on a phone
+	// painted wrong columns/height first, then jumped — or stayed broken).
 	const compactStage =
-		containerWidth !== null && isBelowBreakpoint("compact", containerWidth);
+		containerWidth !== null
+			? isBelowBreakpoint("compact", containerWidth)
+			: typeof window !== "undefined" &&
+				typeof window.matchMedia === "function" &&
+				window.matchMedia(belowBreakpointQuery("compact")).matches;
+	// Prescribed mobile column map (product spec): card large fills the
+	// width in ONE column, medium is 2, small is 3 with spacing; icon
+	// mode is always 4. Cell widths derive from the measured stage via
+	// fit-stretch, never from a fixed tile width.
+	const compactPresetColumns =
+		dialLayout === "icon" ? 4 : tileSize === "small" ? 3 : tileSize === "large" ? 1 : 2;
 	// Compact stages always fit-stretch: cards fill the width (no dead
 	// lateral space beside a centered capped column) and icon columns come
 	// from the compact geometry. Desktop keeps the user's fit preference.
@@ -324,6 +344,7 @@ function DialGridImpl({
 				// Fit mode mirrors the safe padding with a negative stage margin,
 				// so the stage's content width never loses the padding.
 				gridFit ? 0 : initialSafePadding,
+				compactStage ? compactPresetColumns : undefined,
 			),
 		[
 			containerWidth,
@@ -345,12 +366,23 @@ function DialGridImpl({
 					// against --tile-w, so the cell keeps following the Tile size
 					// setting without waiting for a measurement.
 					["--card-width-factor" as string]: String(cardWidthFactor),
-					// Compact stages count columns from the capped width (see
-					// COMPACT_CARD_TILE_WIDTH_CAP) — the flow-grid path taken
-					// during drags must resolve the same columns as fit.
+					// Compact stages use the prescribed column map: the flow-grid
+					// path taken during drags must resolve the same tracks as
+					// fit-stretch. --tile-w is the BASE width the stylesheet
+					// multiplies by --card-width-factor, so divide it back out
+					// (setting the capped product here double-applied the
+					// factor and overlapped landscape cards).
 					...(compactStage
 						? {
-								["--tile-w" as string]: `${COMPACT_CARD_TILE_WIDTH_CAP[tileSize] ?? 168}px`,
+								["--tile-w" as string]: `${
+									containerWidth !== null
+										? (containerWidth -
+												(compactPresetColumns - 1) * initialColumnGap) /
+											compactPresetColumns /
+											cardWidthFactor
+										: (COMPACT_CARD_TILE_WIDTH_CAP[tileSize] ?? 168) /
+											cardWidthFactor
+								}px`,
 							}
 						: {}),
 				}
@@ -396,12 +428,9 @@ function DialGridImpl({
 					? Number.parseFloat(styles.rowGap)
 					: Number.NaN) ||
 				(dialLayout === "icon" ? iconGrid.rowGap : responsiveGap);
-			const columns = fitColumnCount(
-				rect.width,
-				tileWidth,
-				columnGap,
-				columnCap,
-			);
+			const columns = isBelowBreakpoint("compact", rect.width)
+				? compactPresetColumns
+				: fitColumnCount(rect.width, tileWidth, columnGap, columnCap);
 			const scrollElement = grid.closest<HTMLElement>(
 				"[data-speed-dial-scroll]",
 			);
@@ -476,6 +505,7 @@ function DialGridImpl({
 		iconGrid.rowGap,
 		cardWidthFactor,
 		columnCap,
+		compactPresetColumns,
 		gridFit,
 		tileSize,
 	]);
