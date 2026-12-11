@@ -325,6 +325,23 @@ test("search closes with the keyboard; settings never autofocuses on touch", () 
 	expect(settingsSidebar).toContain('ktabShape("toolbarGroup")');
 });
 
+test("preview-less cards use the design-system surface and a title-only center", () => {
+	// No per-url decorative gradient anywhere in the fallback path.
+	expect(dialCardSrc).not.toContain("softGradientFromString");
+	expect(folderPreviewCardSrc).not.toContain("softGradientFromString");
+	expect(productCss).toContain(".dial-card .thumb");
+	expect(productCss).toContain("background-color: var(--card)");
+	// Center carries the title alone (Vivaldi-style); the favicon lives in
+	// the footer, so no giant center favicon/letter render remains.
+	expect(dialCardSrc).toContain("dial-card-fallback-title");
+	expect(dialCardSrc).not.toContain("icon-letter-mark");
+	expect(productCss).toContain(".dial-card-fallback-title");
+	// The pager stage keeps the top breathing room the grid stage's
+	// negative safe-padding margin needs (hover/focus rings never clip).
+	expect(appEntry).toContain('data-folder-pager-stage="true"');
+	expect(appEntry).toContain("pt-3");
+});
+
 test("long-press menus fit the viewport and grow 44px touch rows", () => {
 	// A menu taller than a landscape phone must scroll inside its panel:
 	// both the menu and its submenu cap their height/width to the viewport.

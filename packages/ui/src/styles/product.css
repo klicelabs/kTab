@@ -1233,6 +1233,31 @@ body {
 	transform: scale(0.97);
 }
 
+/* Preview-less cards sit on the design-system card surface (dark/light
+   aware), never a per-url decorative gradient. */
+.dial-card .thumb {
+	background-color: var(--card);
+}
+
+/* Center of a preview-less card: the title alone, Vivaldi-style. The
+   favicon lives in the footer. */
+.dial-card-fallback-title {
+	display: -webkit-box;
+	max-width: 100%;
+	padding-inline: 16px;
+	overflow: hidden;
+	color: var(--foreground);
+	font-size: 17px;
+	font-weight: 600;
+	line-height: 1.35;
+	letter-spacing: -0.01em;
+	text-align: center;
+	text-wrap: balance;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
+}
+
 .dial-grid-stage {
 	display: grid;
 	min-width: 0;

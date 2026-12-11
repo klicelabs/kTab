@@ -17,7 +17,7 @@ import { useEffect, useState } from "react";
 import type { GridItemDragProps } from "../../../lib/dnd";
 import { buildRenameEntry } from "../../../lib/history-capture";
 import { iconFolderPreviewSlots } from "../../../lib/icon-layout";
-import { cn, softGradientFromString } from "../../../lib/utils";
+import { cn } from "../../../lib/utils";
 import { useHistoryStore } from "../../../stores/history-store";
 import { useImageStore } from "../../../stores/image-store";
 import { useMoveDialogStore } from "../../../stores/move-dialog-store";
@@ -431,17 +431,14 @@ function FolderMiniTile({
 		};
 	}, [card.thumbId, getThumbnail, mediaDeferred]);
 
-	// Missing screenshots reuse the bookmark gradient fallback so the tile
-	// belongs to the same family instead of rendering as a flat empty box.
-	const fallback = softGradientFromString(card.url || card.id);
-
+	// Missing screenshots sit on the design-system card surface (bg-card
+	// token, dark/light aware) instead of a per-url decorative gradient.
 	return (
 		<div
 			className={cn(
-				"relative flex size-full items-center justify-center overflow-hidden",
+				"relative flex size-full items-center justify-center overflow-hidden bg-card",
 				ktabShape("thumbnail"),
 			)}
-			style={{ background: fallback }}
 		>
 			{thumbUrl ? (
 				<img

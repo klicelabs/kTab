@@ -454,7 +454,11 @@ const HomeSurface = memo(function HomeSurface({
 								    and quick links stay put, matching the page-motion
 								    model every other navigation uses. */}
 								<div
-									className="relative overflow-hidden"
+									// pt-3 restores the breathing room the grid stage's
+									// negative safe-padding margin needs: without it the
+									// overflow-hidden pager stage clips the first row's
+									// hover/focus ring at the top edge.
+									className="relative overflow-hidden pt-3"
 									data-folder-pager-stage="true"
 								>
 									<div
