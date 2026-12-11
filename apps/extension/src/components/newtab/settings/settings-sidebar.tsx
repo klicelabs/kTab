@@ -1,7 +1,17 @@
+import { Button } from "@ktab/ui/components/button";
+import { ButtonGroup } from "@ktab/ui/components/button-group";
+import { GlassButtonGroup } from "@ktab/ui/components/glass-button-group";
 import { Sidebar } from "@ktab/ui/components/sidebar";
 import { Icon } from "@ktab/ui/icons/icon";
 import { isBelowBreakpoint } from "@ktab/ui/lib/breakpoints";
-import { glassShape } from "@ktab/ui/product/glass";
+import { ktabShape } from "@ktab/ui/lib/shapes";
+import { flatSurface } from "@ktab/ui/lib/surface";
+import {
+	glassForeground,
+	glassLensVeil,
+	glassLiquidProps,
+	glassShape,
+} from "@ktab/ui/product/glass";
 import { AnimatePresence, motion } from "motion/react";
 import {
 	startTransition,
@@ -20,6 +30,7 @@ import {
 } from "../../../lib/page-motion";
 import { cn } from "../../../lib/utils";
 import { useHistoryStore } from "../../../stores/history-store";
+import { useAppearance, useGlassAppearance } from "../appearance-provider";
 import { GlassSurface } from "../toolbar/glass-surface";
 import { AdvancedPane } from "./panes/advanced-pane";
 import { AppearancePane } from "./panes/appearance-pane";
@@ -98,6 +109,9 @@ export function SettingsSidebar({
 	initialPane,
 	initialAction,
 }: SettingsSidebarProps) {
+	const { isLiquid, resolvedDark } = useAppearance();
+	const { glassParams } = useGlassAppearance();
+	const backOptics = glassLiquidProps(glassParams, "clear");
 	const [navigation, setNavigation] = useState<SettingsNavigationState>(() =>
 		createSettingsNavigation(initialPane),
 	);
@@ -212,14 +226,20 @@ export function SettingsSidebar({
 			slotRef.current?.removeAttribute("inert");
 			if (focusAfterEnterRef.current) {
 				focusAfterEnterRef.current = false;
-				const target =
-					slotRef.current?.querySelector<HTMLButtonElement>(
-						'[data-settings-category][aria-current="page"]',
-					) ??
-					slotRef.current?.querySelector<HTMLInputElement>(
-						"[data-settings-search-input]",
-					);
-				target?.focus({ preventScroll: true });
+				// Mobile never autofocuses into Settings: the compact shell's
+				// category buttons don't exist, so the old fallback landed on
+				// the search input and raised the keyboard on every entry.
+				// Fine pointers (desktop) keep the keyboard-first landing.
+				if (window.matchMedia("(pointer: fine)").matches) {
+					const target =
+						slotRef.current?.querySelector<HTMLButtonElement>(
+							'[data-settings-category][aria-current="page"]',
+						) ??
+						slotRef.current?.querySelector<HTMLInputElement>(
+							"[data-settings-search-input]",
+						);
+					target?.focus({ preventScroll: true });
+				}
 			}
 			onOpenComplete?.();
 			return;
@@ -522,34 +542,99 @@ export function SettingsSidebar({
 							    page title. At the root list Back closes Settings; in a
 							    pane it walks one history level, exactly like the
 							    browser/OS Back gesture above. */}
-							<header className="flex min-h-11 shrink-0 items-center gap-1 px-2 pt-[env(safe-area-inset-top)]">
-								<button
-									type="button"
-									onClick={
-										mobileRoute === "pane" ? stepMobileBack : handleClose
-									}
-									data-settings-mobile-back="true"
-									data-settings-close={
-										mobileRoute === "list" ? "true" : undefined
-									}
-									aria-label={
-										mobileRoute === "pane" ? "Back to Settings" : "Back to Home"
-									}
-									title={
-										mobileRoute === "pane" ? "Back to Settings" : "Back to Home"
-									}
-									className={cn(
-										"flex size-11 shrink-0 items-center justify-center rounded-full text-[var(--ktab-accent)]",
-										SETTINGS_FOCUS_RING,
-									)}
-								>
-									<Icon
-										name="chevron-left"
-										size={20}
-										strokeWidth={2.25}
-										aria-hidden="true"
-									/>
-								</button>
+							<header className="flex min-h-11 shrink-0 items-center gap-2 px-2 pt-[env(safe-area-inset-top)]">
+								{/* Same material + shape as the floating gear group on
+								    Home (glass when liquid, flat surface when flat),
+								    standard ink instead of the accent, 44px tall. */}
+								{isLiquid ? (
+									<GlassButtonGroup
+										aria-label={
+											mobileRoute === "pane" ? "Back to Settings" : "Back to Home"
+										}
+										glassVariant="liquid-refract"
+										surfaceClassName={glassLensVeil("toolbar", resolvedDark)}
+										liquidProps={{
+											blur: backOptics.blur,
+											refraction: backOptics.refraction,
+											saturation: backOptics.saturation,
+											brightness: backOptics.brightness,
+											bezel: backOptics.bezel,
+										}}
+										className="h-11 shrink-0"
+									>
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon"
+											onClick={
+												mobileRoute === "pane" ? stepMobileBack : handleClose
+											}
+											data-settings-mobile-back="true"
+											data-settings-close={
+												mobileRoute === "list" ? "true" : undefined
+											}
+											aria-label={
+												mobileRoute === "pane" ? "Back to Settings" : "Back to Home"
+											}
+											title={
+												mobileRoute === "pane" ? "Back to Settings" : "Back to Home"
+											}
+											className={cn(
+												"relative h-full w-11 hover:bg-transparent active:bg-transparent",
+												glassForeground(),
+												SETTINGS_FOCUS_RING,
+											)}
+										>
+											<Icon
+												name="chevron-left"
+												size={20}
+												strokeWidth={2.25}
+												aria-hidden="true"
+											/>
+										</Button>
+									</GlassButtonGroup>
+								) : (
+									<ButtonGroup
+										aria-label={
+											mobileRoute === "pane" ? "Back to Settings" : "Back to Home"
+										}
+										className={cn(
+											"h-11 shrink-0 shadow-none",
+											ktabShape("toolbarGroup"),
+											flatSurface("floating"),
+										)}
+									>
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon"
+											onClick={
+												mobileRoute === "pane" ? stepMobileBack : handleClose
+											}
+											data-settings-mobile-back="true"
+											data-settings-close={
+												mobileRoute === "list" ? "true" : undefined
+											}
+											aria-label={
+												mobileRoute === "pane" ? "Back to Settings" : "Back to Home"
+											}
+											title={
+												mobileRoute === "pane" ? "Back to Settings" : "Back to Home"
+											}
+											className={cn(
+												"relative h-full w-11 text-flat-ink hover:bg-transparent active:bg-transparent",
+												SETTINGS_FOCUS_RING,
+											)}
+										>
+											<Icon
+												name="chevron-left"
+												size={20}
+												strokeWidth={2.25}
+												aria-hidden="true"
+											/>
+										</Button>
+									</ButtonGroup>
+								)}
 								<h2
 									id="settings-panel-title"
 									aria-live="polite"

@@ -367,6 +367,27 @@ export const UnifiedSearch = forwardRef<
 		},
 		[hide, cancelFocusReturn],
 	);
+
+	// Dismissing the on-screen keyboard (Android Back / swipe-down) does NOT
+	// blur the input on mobile Chrome/Vivaldi, so without this the expanded
+	// search is orphaned open over Home. iOS-style: keyboard dismissal is a
+	// cancel — close fully (the presence cleanup clears the query).
+	useEffect(() => {
+		if (!open) return;
+		if (!window.matchMedia("(pointer: coarse)").matches) return;
+		const viewport = window.visualViewport;
+		if (!viewport) return;
+		const keyboardVisible = () =>
+			viewport.height < window.innerHeight - 120;
+		let wasVisible = keyboardVisible();
+		const onResize = () => {
+			const visible = keyboardVisible();
+			if (wasVisible && !visible) close(true);
+			wasVisible = visible;
+		};
+		viewport.addEventListener("resize", onResize);
+		return () => viewport.removeEventListener("resize", onResize);
+	}, [open, close]);
 	useImperativeHandle(
 		ref,
 		() => ({

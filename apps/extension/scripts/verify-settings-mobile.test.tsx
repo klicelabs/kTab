@@ -246,9 +246,11 @@ test("the compact shell is a solid full page: no traffic lights, no glass", asyn
 	expect(document.querySelectorAll('[class*="ff5f57"]')).toHaveLength(0);
 	expect(document.querySelectorAll('[class*="febc2e"]')).toHaveLength(0);
 	expect(document.querySelectorAll('[class*="28c840"]')).toHaveLength(0);
-	// Back is a ≥44px touch target beside the title, Home-toolbar style.
+	// Back is a ≥44px touch target beside the title, wearing the gear
+	// group's material + shape (44px group height, standard ink).
 	const back = document.querySelector("[data-settings-mobile-back]");
-	expect(back?.className).toContain("size-11");
+	expect(back?.className).toContain("w-11");
+	expect(back?.parentElement?.className ?? "").toContain("h-11");
 	expect(back?.getAttribute("aria-label")).toBe("Back to Home");
 	expect(title()).toBe("Settings");
 	// Edge-to-edge geometry lives in product.css, keyed on the compact shell.

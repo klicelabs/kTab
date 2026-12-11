@@ -302,6 +302,29 @@ test("cold start paints the dark canvas first and commits the photo early", () =
 	expect(pagerHook).toContain("const delay = window.setTimeout");
 });
 
+test("search closes with the keyboard; settings never autofocuses on touch", () => {
+	// Android keyboard dismissal does not blur the input: the visual
+	// viewport regaining height while search is open is the cancel signal.
+	const unifiedSearch = read(
+		"../src/components/newtab/search/unified-search.tsx",
+	);
+	expect(unifiedSearch).toContain("visualViewport");
+	expect(unifiedSearch).toContain('matchMedia("(pointer: coarse)")');
+	expect(unifiedSearch).toContain("keyboardVisible");
+	// Settings entry focus is fine-pointer only: on touch the compact
+	// shell has no category button, so the old fallback focused the
+	// search input and raised the keyboard on every entry.
+	const settingsSidebar = read(
+		"../src/components/newtab/settings/settings-sidebar.tsx",
+	);
+	expect(settingsSidebar).toContain('matchMedia("(pointer: fine)")');
+	// The mobile back button wears the gear group's material + shape in
+	// both appearances (glass when liquid, flat surface when flat).
+	expect(settingsSidebar).toContain("GlassButtonGroup");
+	expect(settingsSidebar).toContain('flatSurface("floating")');
+	expect(settingsSidebar).toContain('ktabShape("toolbarGroup")');
+});
+
 test("long-press menus fit the viewport and grow 44px touch rows", () => {
 	// A menu taller than a landscape phone must scroll inside its panel:
 	// both the menu and its submenu cap their height/width to the viewport.
