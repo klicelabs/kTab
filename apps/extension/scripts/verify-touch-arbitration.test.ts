@@ -75,6 +75,25 @@ test("grid touch drag lifts, drags, then selects — pager yields to the lift", 
 	expect(touchDrag).toContain("hapticTick(8)");
 });
 
+test("touch drag floats a ghost clone and never hit-tests itself", () => {
+	const touchDrag = read("../src/hooks/use-touch-item-drag.ts");
+	// DragOverlay pattern: the ghost is pointer-events-none so
+	// elementFromPoint always sees the cells beneath (the old transform-
+	// the-source approach hit-tested the dragged cell itself and live
+	// reorder never fired); the source dims in place.
+	expect(touchDrag).toContain('ghost.style.pointerEvents = "none"');
+	expect(touchDrag).toContain("cloneNode(true)");
+	expect(touchDrag).toContain("applyHitTest");
+	// Edge auto-scroll while dragging, with the browser as vertical arbiter.
+	expect(touchDrag).toContain("EDGE_ZONE_PX");
+	expect(touchDrag).toContain("autoscrollTick");
+	// Cancel restores the exact pre-drag order via the snapshot.
+	expect(touchDrag).toContain("onRestore");
+	expect(touchDrag).toContain('finishPress("cancel")');
+	// Starting the drag closes any long-press menu instead of fighting it.
+	expect(touchDrag).toContain("closeOpenContextMenu");
+});
+
 test("the context-menu trigger runs on the shared long-press constants", () => {
 	const contextMenu = read(
 		"../../../packages/ui/src/components/motion/context-menu.tsx",

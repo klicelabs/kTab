@@ -47,6 +47,7 @@ import {
 	beginGestureCapture,
 	buildHistoryEntry,
 	clearFrozenDragGroup,
+	clearGestureCapture,
 	freezeDragGroup,
 	takeGestureCapture,
 } from "../../lib/history-capture";
@@ -122,8 +123,7 @@ function initialGridMetrics(
 		Number.isFinite(rawWidth) ? rawWidth : cellWidth,
 	);
 	const columns =
-		forcedColumns ??
-		fitColumnCount(width, cellWidth, columnGap, maxColumns);
+		forcedColumns ?? fitColumnCount(width, cellWidth, columnGap, maxColumns);
 	return {
 		width,
 		tileWidth: cellWidth,
@@ -242,7 +242,13 @@ function DialGridImpl({
 	// mode is always 4. Cell widths derive from the measured stage via
 	// fit-stretch, never from a fixed tile width.
 	const compactPresetColumns =
-		dialLayout === "icon" ? 4 : tileSize === "small" ? 3 : tileSize === "large" ? 1 : 2;
+		dialLayout === "icon"
+			? 4
+			: tileSize === "small"
+				? 3
+				: tileSize === "large"
+					? 1
+					: 2;
 	// Compact stages always fit-stretch: cards fill the width (no dead
 	// lateral space beside a centered capped column) and icon columns come
 	// from the compact geometry. Desktop keeps the user's fit preference.
@@ -971,6 +977,10 @@ function DialGridImpl({
 					: null,
 		isDragExcluded: (id) => selectedIds.length > 1 && selectedIds.includes(id),
 		onDragStart: (ref) => {
+			const base = useSetupStore.getState().itemOrder;
+			const snapshot: ItemOrder | null = base
+				? Object.fromEntries(Object.entries(base).map(([k, v]) => [k, [...v]]))
+				: null;
 			beginGestureCapture(allCards, allFolders, itemOrder);
 			const selection = useSelectionStore.getState();
 			if (!selection.selectedIds.includes(ref.id)) {
@@ -995,6 +1005,14 @@ function DialGridImpl({
 					),
 				);
 			}
+			return snapshot;
+		},
+		onRestore: (snapshot) => {
+			useSetupStore.getState().restoreItemOrder(snapshot);
+		},
+		onSettleCancelled: () => {
+			clearGestureCapture();
+			clearFrozenDragGroup();
 		},
 		onLiveReorder: (dragged, target, position) => {
 			onLiveReorder(folderId, dragged, target, position);
