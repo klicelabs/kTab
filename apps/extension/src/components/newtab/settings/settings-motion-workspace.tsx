@@ -92,13 +92,32 @@ export function SettingsMotionSidebar() {
 		}
 		// Do not add Settings to Home's initial render. Prepare it at idle and
 		// retain its controls/geometry so opening never has to rebuild them.
+		// A press on the gear prepares immediately (intent beats the idle
+		// timer): the mount lands during the press, not inside the opening
+		// animation's first frames.
 		const prepare = () => startTransition(() => setPrepared(true));
+		const onIntent = (event: PointerEvent) => {
+			const target = event.target;
+			if (
+				target instanceof Element &&
+				target.closest("#settings-trigger")
+			) {
+				prepare();
+			}
+		};
+		document.addEventListener("pointerdown", onIntent, true);
 		if (typeof window.requestIdleCallback === "function") {
 			const idle = window.requestIdleCallback(prepare);
-			return () => window.cancelIdleCallback(idle);
+			return () => {
+				document.removeEventListener("pointerdown", onIntent, true);
+				window.cancelIdleCallback(idle);
+			};
 		}
 		const timeout = window.setTimeout(prepare, 1000);
-		return () => window.clearTimeout(timeout);
+		return () => {
+			document.removeEventListener("pointerdown", onIntent, true);
+			window.clearTimeout(timeout);
+		};
 	}, [phase, prepared]);
 	const finishOpen = useCallback(
 		() => settingsMotionStore.getState().finishOpen(),

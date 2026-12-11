@@ -56,6 +56,7 @@ export function useSearchPosition(
 		const frame = anchor?.closest<HTMLElement>("[data-speed-dial-frame]");
 		if (!anchor || !overlay || !frame) return;
 		let raf = 0;
+		let lastWritten = "";
 		const sync = () => {
 			raf = 0;
 			const visual = window.visualViewport;
@@ -70,6 +71,11 @@ export function useSearchPosition(
 					height: visual?.height ?? window.innerHeight,
 				},
 			});
+			// Keyboard slide fires resize in a storm; identical placements
+			// must not rewrite styles (each write forces style recalc).
+			const writeKey = `${position.left}|${position.top}|${position.width}|${position.resultsHeight}|${position.floating}`;
+			if (writeKey === lastWritten) return;
+			lastWritten = writeKey;
 			overlay.style.width = `${position.width}px`;
 			overlay.style.transform = `translate3d(${position.left}px, ${position.top}px, 0)`;
 			overlay.style.setProperty(

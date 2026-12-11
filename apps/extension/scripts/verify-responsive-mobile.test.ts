@@ -384,6 +384,18 @@ test("search shell paints before its results list mounts", () => {
 	expect(productCss).toContain("--search-frame-blur: 10px");
 });
 
+test("search position writes are deduped; settings prepares on gear intent", () => {
+	const searchPosition = read(
+		"../src/components/newtab/search/use-search-position.ts",
+	);
+	expect(searchPosition).toContain("lastWritten");
+	expect(searchPosition).toContain("writeKey");
+	const motionWorkspace = read(
+		"../src/components/newtab/settings/settings-motion-workspace.tsx",
+	);
+	expect(motionWorkspace).toContain('closest("#settings-trigger")');
+});
+
 test("long-press menus fit the viewport and grow 44px touch rows", () => {
 	// A menu taller than a landscape phone must scroll inside its panel:
 	// both the menu and its submenu cap their height/width to the viewport.
