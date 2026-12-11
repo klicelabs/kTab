@@ -253,12 +253,23 @@ function applyNestedSettingsUpdate<K extends NestedSettingsKey>(
  * defaults over stored data on slow boots (data loss). Storage still wins
  * once it resolves.
  */
+/**
+ * Whether the store's initial state came from the localStorage mirror.
+ * The empty-folder CTA is gated on (hydrated || seededFromMirror): with no
+ * mirror the first render is store defaults (an empty folder), and showing
+ * "Add a link" before hydration lands was the deterministic first-load
+ * empty state on devices whose mirror is absent or oversized.
+ */
+export let setupSeededFromMirror = false;
+
 function preHydratedInitialState(): Setup {
 	// polish/newtab-entry: start from the last persisted setup so the first
 	// render already carries the user's folders, cards and active view.
 	// normalizeState validates the mirror exactly like storage; storage still
 	// wins once it resolves.
-	const base = normalizeState(readSetupSnapshot());
+	const mirror = readSetupSnapshot();
+	setupSeededFromMirror = mirror !== null;
+	const base = normalizeState(mirror);
 	const snap = readFirstPaintSnapshot();
 	const displayPatch =
 		snap && Object.keys(snap).length > 0 ? snapshotPatch(base, snap) : null;

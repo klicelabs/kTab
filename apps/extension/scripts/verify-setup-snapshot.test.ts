@@ -57,7 +57,7 @@ test("oversized state keeps no mirror instead of risking quota errors", () => {
 				{
 					id: "c1",
 					folderId: "f1",
-					title: "x".repeat(2_100_000),
+					title: "x".repeat(4_200_000),
 					url: "https://example.com",
 					order: 0,
 				},
@@ -66,6 +66,30 @@ test("oversized state keeps no mirror instead of risking quota errors", () => {
 	);
 	expect(mem.has(SETUP_SNAPSHOT_KEY)).toBe(false);
 	expect(readSetupSnapshot()).toBeNull();
+});
+
+test("oversized data: favicons retry light instead of losing the mirror", () => {
+	// Browser-captured favicons can balloon the setup past the cap; the
+	// mirror then strips them (re-resolvable after hydration) instead of
+	// dropping entirely — no mirror meant every boot started from empty
+	// defaults and flashed the empty-folder CTA before hydration.
+	mem.clear();
+	const big = "data:image/png;base64," + "A".repeat(30_000);
+	const cards = Array.from({ length: 200 }, (_, i) => ({
+		id: `c${i}`,
+		folderId: "f1",
+		title: `Card ${i}`,
+		url: "https://example.com",
+		favicon: big,
+		thumbId: null,
+		order: i,
+	}));
+	writeSetupSnapshot(setup({ cards }));
+	const snap = readSetupSnapshot();
+	expect(snap).not.toBeNull();
+	expect(snap?.cards).toHaveLength(200);
+	expect(snap?.cards?.[0]?.favicon).toBeNull();
+	expect(snap?.activeFolderId).toBe("f1");
 });
 
 test("malformed mirror reads null", () => {

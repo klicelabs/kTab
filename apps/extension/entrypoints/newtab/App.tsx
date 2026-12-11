@@ -112,7 +112,10 @@ import {
 	settingsMotionStore,
 	useSettingsMotionStore,
 } from "../../src/stores/settings-motion-store";
-import { useSetupStore } from "../../src/stores/setup-store";
+import {
+	setupSeededFromMirror,
+	useSetupStore,
+} from "../../src/stores/setup-store";
 import type {
 	Card,
 	DashboardWidgetId,
@@ -176,6 +179,8 @@ interface FolderViewData {
 
 interface HomeSurfaceProps {
 	restMode: boolean;
+	/** Setup finished loading (or was mirror-seeded): empty state may show. */
+	setupReady: boolean;
 	activeFolderId: string;
 	cards: Card[];
 	subfolders: Folder[];
@@ -250,6 +255,7 @@ interface HomeSurfaceProps {
  */
 const HomeSurface = memo(function HomeSurface({
 	restMode,
+	setupReady,
 	activeFolderId,
 	cards,
 	subfolders,
@@ -489,7 +495,7 @@ const HomeSurface = memo(function HomeSurface({
 											>
 												{renderGrid(
 													view,
-													slot === "current" && isEmpty ? (
+													slot === "current" && isEmpty && setupReady ? (
 														<EmptyFolderCta
 															onAdd={() =>
 																onOpenSettings("bookmarks", {
@@ -902,6 +908,18 @@ export default function App() {
 
 	// UI state.
 	const [historyOpen, setHistoryOpen] = useState(false);
+	// Empty-state gate: until the setup is ready (hydrated, or seeded from
+	// the mirror with real data) the grid must never claim the folder is
+	// empty — that was the deterministic "Add a link instead of bookmarks"
+	// first load on profiles without a usable mirror.
+	const [setupHydrated, setSetupHydrated] = useState(() =>
+		useSetupStore.persist.hasHydrated(),
+	);
+	useEffect(
+		() => useSetupStore.persist.onFinishHydration(() => setSetupHydrated(true)),
+		[],
+	);
+	const setupReady = setupHydrated || setupSeededFromMirror;
 	const unifiedSearchRef = useRef<UnifiedSearchHandle>(null);
 	const [restMode, setRestMode] = useState(false);
 	// New tabs are opened many times a day: no entrance animation. The wake
@@ -1626,6 +1644,7 @@ export default function App() {
 								)}
 								<HomeSurface
 									restMode={restMode}
+									setupReady={setupReady}
 									activeFolderId={activeFolderId}
 									cards={cards}
 									subfolders={subfolders}

@@ -342,6 +342,17 @@ test("preview-less cards use the design-system surface and a title-only center",
 	expect(appEntry).toContain("pt-3");
 });
 
+test("the empty-folder CTA never shows before the setup is ready", () => {
+	// Without a usable mirror the first render is empty defaults; the CTA
+	// is gated on hydration-or-mirror-seed so a folder with bookmarks can
+	// never flash "Add a link" on open (deterministic device report).
+	expect(appEntry).toContain("setupReady");
+	expect(appEntry).toContain("setupSeededFromMirror");
+	expect(appEntry).toContain("isEmpty && setupReady");
+	const setupStore = read("../src/stores/setup-store.ts");
+	expect(setupStore).toContain("setupSeededFromMirror = mirror !== null");
+});
+
 test("long-press menus fit the viewport and grow 44px touch rows", () => {
 	// A menu taller than a landscape phone must scroll inside its panel:
 	// both the menu and its submenu cap their height/width to the viewport.
