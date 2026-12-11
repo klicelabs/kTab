@@ -62,6 +62,11 @@ export interface KtabFolderPillItem {
 	onClick?: (event: MouseEvent<HTMLButtonElement>) => void;
 	onDragStart?: (event: DragEvent<HTMLButtonElement>) => void;
 	onDragEnd?: (event: DragEvent<HTMLButtonElement>) => void;
+	/** Host-owned touch drag handlers (lift → reorder), spread on the button. */
+	touchDragProps?: Pick<
+		HTMLAttributes<HTMLButtonElement>,
+		"onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel"
+	>;
 	/** Host-owned context menu / Base UI trigger wrapper. */
 	wrap?: (node: ReactElement) => ReactElement;
 }
@@ -337,6 +342,7 @@ function KtabFolderPill({
 		renameControl,
 		onDragStart,
 		onDragEnd,
+		touchDragProps,
 		wrap,
 	} = folder;
 
@@ -416,6 +422,7 @@ function KtabFolderPill({
 						}}
 						onDragStart={onDragStart}
 						onDragEnd={onDragEnd}
+						{...touchDragProps}
 						onFocus={
 							compact
 								? (event) => {

@@ -1,5 +1,12 @@
+import { hapticTick } from "@ktab/ui/lib/touch";
 import { KtabToolbarPill } from "@ktab/ui/product/toolbar-pill";
-import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+	type DragEvent,
+	type ReactNode,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import {
 	type ActiveDrag,
 	resolveDragRef,
@@ -14,6 +21,7 @@ import {
 	beginGestureCapture,
 	buildRenameEntry,
 	clearFrozenDragGroup,
+	clearGestureCapture,
 	freezeDragGroup,
 } from "../../../lib/history-capture";
 import type { ItemOrder } from "../../../lib/item-order";
@@ -148,12 +156,8 @@ export function FolderTabs({
 	isRootFolder,
 	canNestFolder,
 }: FolderTabsProps) {
-	const {
-		isLiquid,
-		resolvedDark,
-		prefersContrastMore,
-		cornerScale,
-	} = useAppearance();
+	const { isLiquid, resolvedDark, prefersContrastMore, cornerScale } =
+		useAppearance();
 	const { glassParams } = useGlassAppearance();
 	const sorted = [...folders].sort((a, b) => a.order - b.order);
 	const barRef = useRef<HTMLDivElement | null>(null);
@@ -186,6 +190,255 @@ export function FolderTabs({
 		lastPreview.current = null;
 		setIntent((prev) => (prev === null ? prev : null));
 	}
+
+	// Touch reorder for pills: hold-lift (300ms) then drag — preview writes
+	// the order live (same ops as the mouse gap drag), drop commits once.
+	// The native lane keeps pre-lift swipes; after the lift a non-passive
+	// touchmove owns the gesture (see onPillPointerDown). Lane auto-scrolls
+	// near its edges while dragging.
+	interface PillPress {
+		pointerId: number;
+		id: string;
+		startX: number;
+		button: HTMLElement;
+		surface: HTMLElement;
+		lane: HTMLElement | null;
+		liftTimer: number | null;
+		scrollFrame: number | null;
+		lifted: boolean;
+		dragging: boolean;
+		origNextId: string | null;
+		origPrevId: string | null;
+		restores: Array<[HTMLElement, string, string]>;
+		lastTargetId: string | null;
+		lastPosition: "before" | "after";
+		lastStamp: string;
+		lastX: number;
+		lastY: number;
+		onTouchMove: ((event: TouchEvent) => void) | null;
+	}
+	const pillPressRef = useRef<PillPress | null>(null);
+
+	const finishPillPress = (mode: "commit" | "cancel" | "abort") => {
+		const press = pillPressRef.current;
+		pillPressRef.current = null;
+		if (!press) return;
+		if (press.liftTimer !== null) window.clearTimeout(press.liftTimer);
+		if (press.scrollFrame !== null) cancelAnimationFrame(press.scrollFrame);
+		if (press.onTouchMove) {
+			window.removeEventListener("touchmove", press.onTouchMove);
+		}
+		for (const [el, prop, value] of press.restores) {
+			el.style.setProperty(prop, value);
+		}
+		press.surface.style.transform = "";
+		press.surface.style.zIndex = "";
+		press.surface.style.position = "";
+		press.surface.style.pointerEvents = "";
+		lastPreview.current = null;
+		if (mode === "commit" && press.dragging && press.lastTargetId) {
+			onCommitReorderFolders?.(
+				press.id,
+				press.lastTargetId,
+				press.lastPosition,
+			);
+			// The commit took the gesture capture; the frozen group ends here
+			// too (touch has no dragend to clear it like the mouse path).
+			clearFrozenDragGroup();
+		} else if (mode === "cancel" && press.dragging) {
+			// Preview wrote live order changes; walk it back to the origin.
+			if (press.origNextId) {
+				onPreviewReorderFolders?.(press.id, press.origNextId, "before");
+			} else if (press.origPrevId) {
+				onPreviewReorderFolders?.(press.id, press.origPrevId, "after");
+			}
+			clearGestureCapture();
+			clearFrozenDragGroup();
+		} else if (press.lifted) {
+			clearGestureCapture();
+			clearFrozenDragGroup();
+		}
+	};
+
+	const pillHitTest = (press: PillPress, x: number, y: number) => {
+		const hit = document
+			.elementFromPoint(x, y)
+			?.closest<HTMLElement>("[data-tab-id]");
+		const targetId = hit?.dataset.tabId;
+		if (!hit || !targetId || targetId === press.id) return;
+		const rect = hit.getBoundingClientRect();
+		const position = x < rect.left + rect.width / 2 ? "before" : "after";
+		const stamp = `${press.id}|${targetId}|${position}`;
+		if (stamp === press.lastStamp) return;
+		press.lastStamp = stamp;
+		press.lastTargetId = targetId;
+		press.lastPosition = position;
+		onPreviewReorderFolders?.(press.id, targetId, position);
+	};
+
+	const pillAutoscrollTick = () => {
+		const press = pillPressRef.current;
+		if (!press?.dragging) return;
+		press.scrollFrame = null;
+		const lane = press.lane;
+		if (lane) {
+			const rect = lane.getBoundingClientRect();
+			const EDGE = 56;
+			let dx = 0;
+			if (press.lastX > rect.right - EDGE) {
+				dx = Math.min(1, (press.lastX - (rect.right - EDGE)) / EDGE) * 12;
+			} else if (press.lastX < rect.left + EDGE) {
+				dx = -Math.min(1, (rect.left + EDGE - press.lastX) / EDGE) * 12;
+			}
+			if (dx !== 0) {
+				lane.scrollLeft += dx;
+				pillHitTest(press, press.lastX, press.lastY);
+			}
+		}
+		press.scrollFrame = requestAnimationFrame(pillAutoscrollTick);
+	};
+
+	function onPillPointerDown(
+		event: React.PointerEvent<HTMLButtonElement>,
+		id: string,
+	) {
+		if (event.pointerType !== "touch" || !event.isPrimary) return;
+		if (pillPressRef.current) return;
+		const button = event.currentTarget;
+		const surface =
+			button.closest<HTMLElement>("[data-compact-pill-surface]") ?? button;
+		const lane = button.closest<HTMLElement>("[data-toolbar-pill-carousel]");
+		const press: PillPress = {
+			pointerId: event.pointerId,
+			id,
+			startX: event.clientX,
+			button,
+			surface,
+			lane,
+			liftTimer: null,
+			scrollFrame: null,
+			lifted: false,
+			dragging: false,
+			origNextId: sorted[sorted.findIndex((f) => f.id === id) + 1]?.id ?? null,
+			origPrevId: sorted[sorted.findIndex((f) => f.id === id) - 1]?.id ?? null,
+			restores: [],
+			lastTargetId: null,
+			lastPosition: "before",
+			lastStamp: "",
+			lastX: event.clientX,
+			lastY: event.clientY,
+			onTouchMove: null,
+		};
+		pillPressRef.current = press;
+		const onMove = (moveEvent: PointerEvent) => {
+			if (moveEvent.pointerId !== press.pointerId) return;
+			press.lastX = moveEvent.clientX;
+			press.lastY = moveEvent.clientY;
+			const deltaX = moveEvent.clientX - press.startX;
+			if (!press.lifted) {
+				if (Math.abs(deltaX) > 12) finishPillPress("abort");
+				return;
+			}
+			if (Math.abs(deltaX) <= 12) return;
+			if (!press.dragging) {
+				press.dragging = true;
+				document
+					.querySelector<HTMLElement>(
+						"[data-context-menu-portal] [data-context-menu-item]",
+					)
+					?.dispatchEvent(
+						new KeyboardEvent("keydown", {
+							key: "Escape",
+							bubbles: true,
+							cancelable: true,
+						}),
+					);
+				if (press.scrollFrame === null) {
+					press.scrollFrame = requestAnimationFrame(pillAutoscrollTick);
+				}
+			}
+			press.surface.style.transform = `translateX(${deltaX}px) scale(1.06)`;
+			pillHitTest(press, moveEvent.clientX, moveEvent.clientY);
+		};
+		const onUp = (moveEvent: PointerEvent) => {
+			if (moveEvent.pointerId !== press.pointerId) return;
+			window.removeEventListener("pointermove", onMove);
+			window.removeEventListener("pointerup", onUp);
+			window.removeEventListener("pointercancel", onCancel);
+			const wasLifted = press.lifted;
+			finishPillPress(press.dragging ? "commit" : "abort");
+			if (wasLifted) {
+				const swallow = (click: MouseEvent) => {
+					click.preventDefault();
+					click.stopPropagation();
+				};
+				window.addEventListener("click", swallow, {
+					capture: true,
+					once: true,
+				});
+				window.setTimeout(
+					() => window.removeEventListener("click", swallow, { capture: true }),
+					700,
+				);
+			}
+		};
+		const onCancel = (moveEvent: PointerEvent) => {
+			if (moveEvent.pointerId !== press.pointerId) return;
+			window.removeEventListener("pointermove", onMove);
+			window.removeEventListener("pointerup", onUp);
+			window.removeEventListener("pointercancel", onCancel);
+			finishPillPress("cancel");
+		};
+		window.addEventListener("pointermove", onMove);
+		window.addEventListener("pointerup", onUp);
+		window.addEventListener("pointercancel", onCancel);
+		// The lane is a native scroller: touch-action is judged at gesture
+		// start, so setting it at lift (300ms in) is too late — the browser
+		// still takes the gesture over and fires pointercancel. A
+		// non-passive touchmove that preventDefaults only once lifted keeps
+		// the pre-lift lane scroll (the browser owns those moves and cancels
+		// us) while stopping takeover after the lift.
+		press.onTouchMove = (touchEvent: TouchEvent) => {
+			if (press.lifted) touchEvent.preventDefault();
+		};
+		window.addEventListener("touchmove", press.onTouchMove, {
+			passive: false,
+		});
+		press.liftTimer = window.setTimeout(() => {
+			press.liftTimer = null;
+			if (pillPressRef.current !== press) return;
+			press.lifted = true;
+			hapticTick(8);
+			const setup = useSetupStore.getState();
+			beginGestureCapture(setup.cards, setup.folders, setup.itemOrder);
+			freezeDragGroup(
+				resolveDragGroup(
+					{ kind: "folder", id: press.id },
+					useSelectionStore.getState().items,
+					setup.cards,
+					setup.folders,
+					setup.itemOrder,
+				),
+			);
+			for (const el of [press.button, press.surface]) {
+				press.restores.push([el, "touch-action", el.style.touchAction]);
+				el.style.touchAction = "none";
+			}
+			press.surface.style.position = "relative";
+			press.surface.style.zIndex = "5";
+			press.surface.style.pointerEvents = "none";
+			press.surface.style.transform = "scale(1.06)";
+		}, 300);
+	}
+
+	// An unmount mid-touch-drag must not leave the lift styles, the frozen
+	// group or the gesture capture behind.
+	useEffect(() => {
+		return () => {
+			finishPillPress("abort");
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
 
 	// Backstop for a drag that ends outside the bar (window-level dragend, or
 	// the source tab unmounting mid-gesture): the cue must never outlive it.
@@ -385,6 +638,10 @@ export function FolderTabs({
 			setActiveDrag(null);
 			clearFrozenDragGroup();
 		},
+		touchDragProps: {
+			onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) =>
+				onPillPointerDown(e, folder.id),
+		},
 		wrap: (node: React.ReactElement) => (
 			<FolderContextMenu
 				folder={folder}
@@ -407,7 +664,9 @@ export function FolderTabs({
 		onSelectFolder,
 		onAddFolder,
 		rowMenu: (folderId: string, node: React.ReactElement) => {
-			const folder = hiddenFolders.find((candidate) => candidate.id === folderId);
+			const folder = hiddenFolders.find(
+				(candidate) => candidate.id === folderId,
+			);
 			if (!folder) return node;
 			return (
 				<FolderContextMenu
