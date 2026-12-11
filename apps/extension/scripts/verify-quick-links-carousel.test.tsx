@@ -234,9 +234,13 @@ test("the compact rail snaps one chip per step and never shows a bar", () => {
 test("keyboard reaches every chip: focus steps the rail to it", () => {
 	// Tab lands on a chip; the rail scrolls to that chip so focus can never sit
 	// on something out of view. Reduced motion jumps instead of sliding.
+	// Touch focus (tap/long-press) must NOT scroll: the reveal is gated on a
+	// recent Tab press, and Embla's own focus scrolling is off.
 	expect(quickLinksSource).toContain("onFocusCapture");
 	expect(quickLinksSource).toContain("api?.scrollTo(index");
 	expect(quickLinksSource).toContain("Boolean(reduceMotion)");
+	expect(quickLinksSource).toContain("lastTabAtRef");
+	expect(quickLinksSource).toContain("watchFocus: false");
 	// No autoplay: nothing in the rail (or the component) advances on a timer.
 	expect(quickLinksSource).not.toContain("autoplay");
 	expect(carouselSource).not.toMatch(/autoplay\s*[:=]\s*true/i);
@@ -255,6 +259,13 @@ test("no in-rail HTML5 reorder fights the carousel; the menu locks its drag", ()
 	expect(quickLinksSource).toContain("rootNode()");
 	expect(quickLinksSource).toContain('root.style.pointerEvents = "none"');
 	expect(quickLinksSource).toContain("onOpenChange={setMenuOpen}");
+	// Touch DnD on chips: hold locks Embla (synthetic non-cancelable
+	// touchmove ends its drag in place), lift arms the drag, live reorder
+	// through the store with edge auto-scroll.
+	expect(quickLinksSource).toContain("cancelEmblaDrag");
+	expect(quickLinksSource).toContain("CHIP_LIFT_MS");
+	expect(quickLinksSource).toContain("scrollNext");
+	expect(quickLinksSource).toContain("onReorder");
 	// The old HTML5 reorder hook is gone entirely: the Settings list runs
 	// on dnd-kit sortable (handle-only drag, optimistic displacement).
 	expect(() =>
