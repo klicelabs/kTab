@@ -8,13 +8,6 @@ import {
 } from "@ktab/ui/components/dropdown-menu";
 import { Icon } from "@ktab/ui/icons/icon";
 import { DURATION, EASE } from "@ktab/ui/lib/motion";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useMemo, useState } from "react";
-import { toast } from "sonner";
-import { clearActiveDrag, setDragData } from "../../lib/dnd";
-import { showGroupDragGhost } from "../../lib/drag-ghost";
-import { orderGroupBySource } from "../../lib/drag-group";
-import { wouldCreateCycle } from "../../lib/folder-tree";
 import {
 	glassDropdownItem,
 	glassForeground,
@@ -22,6 +15,13 @@ import {
 	glassMenu,
 	glassShape,
 } from "@ktab/ui/product/glass";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { memo, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { clearActiveDrag, setDragData } from "../../lib/dnd";
+import { showGroupDragGhost } from "../../lib/drag-ghost";
+import { orderGroupBySource } from "../../lib/drag-group";
+import { wouldCreateCycle } from "../../lib/folder-tree";
 import {
 	beginGestureCapture,
 	buildHistoryEntry,
@@ -79,7 +79,7 @@ const EMPTY_PAGE_IDS: string[] = [];
  * with a centered preview stack, a count summary and quiet overflow actions,
  * in the same Glass/Flat material as the context menus.
  */
-export function SelectionTray({
+function SelectionTrayImpl({
 	onNavigateFolder,
 	pageIds = EMPTY_PAGE_IDS,
 	onSelectAll,
@@ -767,3 +767,6 @@ function TrayMini({
 		</motion.span>
 	);
 }
+
+/** Memoized: pager commits must not re-render the tray subtree. */
+export const SelectionTray = memo(SelectionTrayImpl);

@@ -24,6 +24,7 @@ import {
 import { motion, useReducedMotion } from "motion/react";
 import {
 	type KeyboardEvent,
+	memo,
 	type PointerEvent,
 	type ReactNode,
 	useEffect,
@@ -125,7 +126,7 @@ interface WidgetPointerDrag {
 }
 
 /** A responsive widget shelf with whole-surface drag and saved keyboard order. */
-export function WidgetSection({
+function WidgetSectionImpl({
 	items,
 	placement,
 	onPlacementChange,
@@ -835,3 +836,6 @@ export function WidgetSection({
 		</section>
 	);
 }
+
+/** Memoized: pager commits must not re-render the widget shelves. */
+export const WidgetSection = memo(WidgetSectionImpl);

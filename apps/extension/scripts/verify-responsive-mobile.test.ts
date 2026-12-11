@@ -261,7 +261,8 @@ test("the photo credit drops its badge on mobile, plain text only", () => {
 test("flat-mode hot paths stay off the per-frame paths", () => {
 	// The grid is memoized: a pager commit must not re-render mounted
 	// neighbour instances whose props did not change.
-	expect(dialGridSrc).toContain("export const DialGrid = memo(DialGridImpl)");
+	expect(dialGridSrc).toContain("export const DialGrid = memo(DialGridImpl,");
+	expect(dialGridSrc).toContain("prev.navigation.direction !== next.navigation.direction");
 	// Offscreen neighbours defer thumbnail IDB reads/decodes until dragged
 	// in — three mounted grids must not triple the decode work up front.
 	expect(dialGridSrc).toContain("mediaDeferred");
@@ -394,6 +395,15 @@ test("search position writes are deduped; settings prepares on gear intent", () 
 		"../src/components/newtab/settings/settings-motion-workspace.tsx",
 	);
 	expect(motionWorkspace).toContain('closest("#settings-trigger")');
+});
+
+test("pager neighbours undefer media at lock and memo-skip the commit", () => {
+	// The locked neighbour's thumbnails decode during the drag (not in the
+	// commit frame), and neighbours carry a stable navigation identity so
+	// the memoized grid skips them when the commit renders.
+	expect(appEntry).toContain("pagerSide !== slot");
+	expect(appEntry).toContain("pagerStableNavigation");
+	expect(appEntry).toContain("slideNavigation ?? navigation");
 });
 
 test("long-press menus fit the viewport and grow 44px touch rows", () => {

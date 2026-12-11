@@ -1,9 +1,10 @@
-import { useClock } from "../../hooks/use-clock";
 import { HERO_TEXT_SHADOW, wallpaperText } from "@ktab/ui/product/glass";
+import { memo } from "react";
+import { useClock } from "../../hooks/use-clock";
 import { cn } from "../../lib/utils";
 import { useSetupStore } from "../../stores/setup-store";
 
-export function ClockWidget() {
+function ClockWidgetImpl() {
 	const {
 		time,
 		date,
@@ -68,3 +69,7 @@ export function ClockWidget() {
 		</div>
 	);
 }
+
+/** Memoized: the clock ticks via its own hook; parent rerenders (pager
+ * commits, folder changes) must not re-render the hero readout. */
+export const ClockWidget = memo(ClockWidgetImpl);

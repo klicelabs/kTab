@@ -277,6 +277,7 @@ async function main() {
 				...fps,
 				longTasks: lt.length,
 				longTaskMs: lt.map((t) => t.duration),
+				longTaskTimes: lt.map((t) => t.t),
 				pillMarks: window.__pillMarks,
 			};
 		})),

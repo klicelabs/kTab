@@ -1555,6 +1555,22 @@ function DialGridImpl({
  * and a folder change must not re-render mounted neighbour instances
  * whose props are unchanged — their internal store subscriptions still
  * update them independently. The pager commit rotation relies on this
- * staying cheap.
+ * staying cheap: at commit the neighbour instance rotates into the
+ * current slot with identical data props (shared view cache), so the
+ * only prop that changes identity is `navigation` — compared by value.
  */
-export const DialGrid = memo(DialGridImpl);
+export const DialGrid = memo(DialGridImpl, (prev, next) => {
+	if (
+		prev.navigation.direction !== next.navigation.direction ||
+		prev.navigation.kind !== next.navigation.kind ||
+		prev.navigation.instant !== next.navigation.instant
+	) {
+		return false;
+	}
+	const keys = Object.keys(next) as Array<keyof DialGridProps>;
+	for (const key of keys) {
+		if (key === "navigation") continue;
+		if (!Object.is(prev[key], next[key])) return false;
+	}
+	return true;
+});

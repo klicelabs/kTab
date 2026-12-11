@@ -19,7 +19,7 @@ import {
 	glassMenu,
 } from "@ktab/ui/product/glass";
 import { useReducedMotion } from "motion/react";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useState } from "react";
 import { hoverEffectParts } from "../../lib/hover-effect";
 import { faviconUrl } from "../../lib/url";
 import { cn } from "../../lib/utils";
@@ -47,7 +47,7 @@ import { QuickLinkEditorDialog } from "./quick-link-editor-dialog";
  * A chip's long-press menu disables Embla dragging while open, so the
  * finger that opened the menu never scrolls the rail underneath it.
  */
-export function QuickLinks() {
+function QuickLinksImpl() {
 	const { isLiquid, resolvedDark } = useAppearance();
 	const quickLinks = useSetupStore((state) => state.settings.quickLinks);
 	const openInNewTab = useSetupStore((state) => state.settings.openInNewTab);
@@ -117,6 +117,9 @@ export function QuickLinks() {
 		</>
 	);
 }
+
+/** Memoized: pager commits and folder changes must not re-render the rail. */
+export const QuickLinks = memo(QuickLinksImpl);
 
 /**
  * The rail at every width: free scroll dragged by the finger (`dragFree`,

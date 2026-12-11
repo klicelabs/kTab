@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import { toast } from "sonner";
 import {
 	describeHistoryAction,
@@ -49,7 +49,7 @@ function focusConfirmButton(title: string, label: string): void {
  * calls toast/confirm for history, so confirmations can never stack and
  * copy stays centralized.
  */
-export function HistoryManager() {
+function HistoryManagerImpl() {
 	const notices = useHistoryStore((s) => s.notices);
 	const pending = useHistoryStore((s) => s.pending);
 	const deadIdNotice = useHistoryStore((s) => s.deadIdNotice);
@@ -221,3 +221,6 @@ function announceExecuted(
 		},
 	});
 }
+
+/** Memoized: it subscribes to the history store itself. */
+export const HistoryManager = memo(HistoryManagerImpl);

@@ -181,6 +181,12 @@ interface HomeSurfaceProps {
 	restMode: boolean;
 	/** Setup finished loading (or was mirror-seeded): empty state may show. */
 	setupReady: boolean;
+	/** Locked pager direction (media undefer for that neighbour). */
+	pagerSide: "previous" | "next" | null;
+	/** Constant navigation for neighbour slides (memo-stable at commit). */
+	pagerStableNavigation: NavigationState;
+	/** Folders whose media already decoded once (never re-defer). */
+	mediaUndeferredIds: Set<string>;
 	activeFolderId: string;
 	cards: Card[];
 	subfolders: Folder[];
@@ -256,6 +262,9 @@ interface HomeSurfaceProps {
 const HomeSurface = memo(function HomeSurface({
 	restMode,
 	setupReady,
+	pagerSide,
+	pagerStableNavigation,
+	mediaUndeferredIds,
 	activeFolderId,
 	cards,
 	subfolders,
@@ -312,6 +321,7 @@ const HomeSurface = memo(function HomeSurface({
 		view: FolderViewData,
 		emptyState?: ReactNode,
 		mediaDeferred = false,
+		slideNavigation?: NavigationState,
 	) => (
 		<DialGrid
 			mediaDeferred={mediaDeferred}
@@ -334,7 +344,7 @@ const HomeSurface = memo(function HomeSurface({
 			onPreviewDrop={onPreviewDrop}
 			onCombineCards={onCombineCards}
 			canNestFolder={canNestFolder}
-			navigation={navigation}
+			navigation={slideNavigation ?? navigation}
 			emptyState={emptyState}
 		/>
 	);
@@ -363,13 +373,17 @@ const HomeSurface = memo(function HomeSurface({
 	];
 
 	// One element list feeds both widget zones; the placement filter decides
-	// which instance actually mounts each widget.
-	const widgetSectionItems = [
-		{ id: "weather" as const, content: <WeatherWidget /> },
-		{ id: "music" as const, content: <MusicWidget /> },
-		{ id: "market" as const, content: <MarketWidget /> },
-		{ id: "github" as const, content: <GitHubWidget /> },
-	];
+	// which instance actually mounts each widget. Memoized so the memoized
+	// WidgetSection can skip HomeSurface rerenders (pager commits).
+	const widgetSectionItems = useMemo(
+		() => [
+			{ id: "weather" as const, content: <WeatherWidget /> },
+			{ id: "music" as const, content: <MusicWidget /> },
+			{ id: "market" as const, content: <MarketWidget /> },
+			{ id: "github" as const, content: <GitHubWidget /> },
+		],
+		[],
+	);
 
 	return (
 		<>
@@ -505,9 +519,19 @@ const HomeSurface = memo(function HomeSurface({
 														/>
 													) : undefined,
 													// Neighbour slides defer thumbnail
-													// decode until dragged in; the
-													// current slide never defers.
-													slot !== "current",
+													// decode until the gesture locks
+													// toward them (decodes then run
+													// during the drag, not at commit);
+													// the current slide never defers.
+													// Neighbours also get a stable
+													// navigation object so the memo
+													// skips them on the commit render.
+													slot !== "current" &&
+														pagerSide !== slot &&
+														!mediaUndeferredIds.has(view.folderId),
+													slot === "current"
+														? undefined
+														: pagerStableNavigation,
 												)}
 											</div>
 										))}
@@ -703,18 +727,63 @@ export default function App() {
 			? s.cards.filter((c) => !c.thumbId).length
 			: 0,
 	);
-	const cards = useMemo(
-		() =>
-			allCards
-				.filter((c) => c.folderId === activeFolderId)
-				.sort((a, b) => a.order - b.order),
-		[allCards, activeFolderId],
+	// Keep ten ordered cards available for Icon mode's stable 3×3 preview: the
+	// ninth slot is the folder trigger and the tenth sits visibly underneath it.
+	// Card mode still renders only its original four-card mosaic.
+	const buildPreviewMap = useCallback(
+		(containers: Folder[]) => {
+			const map: Record<string, FolderPreviewItem[]> = {};
+			const cardsById = new Map(allCards.map((card) => [card.id, card]));
+			for (const folder of containers) {
+				map[folder.id] = getOrderedRefs(folder.id, folders, allCards, itemOrder)
+					.filter((ref) => ref.kind === "card")
+					.map((ref) => cardsById.get(ref.id))
+					.filter((card): card is Card => card !== undefined)
+					.slice(0, 10)
+					.map((c) => ({
+						id: c.id,
+						url: c.url,
+						thumbId: c.thumbId,
+						favicon: c.favicon || faviconUrl(c.url),
+					}));
+			}
+			return map;
+		},
+		[allCards, folders, itemOrder],
 	);
 
-	const subfolders = useMemo(
-		() => getChildren(folders, activeFolderId),
-		[folders, activeFolderId],
+	// Full grid data per folder, cached by identity: the active view and
+	// the pager neighbours share the SAME object, so a swipe commit rotates
+	// the already-rendered neighbour into the current slide with identical
+	// props (memoized DialGrid skips it instead of re-rendering 40 cards).
+	const folderViewCache = useMemo(
+		() => new Map<string, FolderViewData>(),
+		[allCards, folders, itemOrder],
 	);
+	const folderViewData = useCallback(
+		(folderId: string): FolderViewData => {
+			const hit = folderViewCache.get(folderId);
+			if (hit) return hit;
+			const viewSubfolders = getChildren(folders, folderId);
+			const view: FolderViewData = {
+				folderId,
+				cards: allCards
+					.filter((c) => c.folderId === folderId)
+					.sort((a, b) => a.order - b.order),
+				subfolders: viewSubfolders,
+				previewCards: buildPreviewMap(viewSubfolders),
+			};
+			folderViewCache.set(folderId, view);
+			return view;
+		},
+		[folderViewCache, allCards, folders, buildPreviewMap],
+	);
+	const activeView = useMemo(
+		() => folderViewData(activeFolderId),
+		[folderViewData, activeFolderId],
+	);
+	const cards = activeView.cards;
+	const subfolders = activeView.subfolders;
 	const orderedRefs = useMemo(
 		() => getOrderedRefs(activeFolderId, subfolders, cards, itemOrder),
 		[activeFolderId, subfolders, cards, itemOrder],
@@ -830,51 +899,7 @@ export default function App() {
 		return counts;
 	}, [allCards]);
 
-	// Keep ten ordered cards available for Icon mode's stable 3×3 preview: the
-	// ninth slot is the folder trigger and the tenth sits visibly underneath it.
-	// Card mode still renders only its original four-card mosaic.
-	const buildPreviewMap = useCallback(
-		(containers: Folder[]) => {
-			const map: Record<string, FolderPreviewItem[]> = {};
-			const cardsById = new Map(allCards.map((card) => [card.id, card]));
-			for (const folder of containers) {
-				map[folder.id] = getOrderedRefs(folder.id, folders, allCards, itemOrder)
-					.filter((ref) => ref.kind === "card")
-					.map((ref) => cardsById.get(ref.id))
-					.filter((card): card is Card => card !== undefined)
-					.slice(0, 10)
-					.map((c) => ({
-						id: c.id,
-						url: c.url,
-						thumbId: c.thumbId,
-						favicon: c.favicon || faviconUrl(c.url),
-					}));
-			}
-			return map;
-		},
-		[allCards, folders, itemOrder],
-	);
-	const previewCards = useMemo(
-		() => buildPreviewMap(subfolders),
-		[buildPreviewMap, subfolders],
-	);
-
-	// Full grid data for one root folder — the pager neighbours render
-	// through the same DialGrid path as the active folder.
-	const folderViewData = useCallback(
-		(folderId: string): FolderViewData => {
-			const viewSubfolders = getChildren(folders, folderId);
-			return {
-				folderId,
-				cards: allCards
-					.filter((c) => c.folderId === folderId)
-					.sort((a, b) => a.order - b.order),
-				subfolders: viewSubfolders,
-				previewCards: buildPreviewMap(viewSubfolders),
-			};
-		},
-		[allCards, folders, buildPreviewMap],
-	);
+	const previewCards = activeView.previewCards;
 	const orderedRootIds = useMemo(
 		() =>
 			[...rootFolders]
@@ -1395,6 +1420,19 @@ export default function App() {
 	// During a pager drag the pill lane already names the incoming folder
 	// once the page crosses the snap threshold; the store commits at settle.
 	const pillActiveRootId = pagerDisplayRootId ?? activeRootId;
+	// Constant navigation identity for neighbour slides: commits change
+	// the real navigation object, and neighbours must memo-skip that render.
+	const pagerStableNavigation = useMemo<NavigationState>(
+		() => ({ direction: "forward", kind: "root", instant: true }),
+		[],
+	);
+	// Folders that have been current once keep their media undeferred
+	// forever: re-deferring the old current slide at commit re-rendered
+	// its whole card subtree for no benefit (decodes already done).
+	const mediaUndeferredRef = useRef<Set<string>>(new Set());
+	useEffect(() => {
+		mediaUndeferredRef.current.add(activeFolderId);
+	}, [activeFolderId]);
 	const showPagerPrevious =
 		pagerPreviousView !== null &&
 		(pagerPreloaded || pagerSide === "previous") &&
@@ -1645,6 +1683,9 @@ export default function App() {
 								<HomeSurface
 									restMode={restMode}
 									setupReady={setupReady}
+									pagerSide={pagerSide}
+									pagerStableNavigation={pagerStableNavigation}
+									mediaUndeferredIds={mediaUndeferredRef.current}
 									activeFolderId={activeFolderId}
 									cards={cards}
 									subfolders={subfolders}
