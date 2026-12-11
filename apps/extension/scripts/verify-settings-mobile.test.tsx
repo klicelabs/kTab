@@ -255,10 +255,7 @@ test("the compact shell is a solid full page: no traffic lights, no glass", asyn
 	expect(title()).toBe("Settings");
 	// Edge-to-edge geometry lives in product.css, keyed on the compact shell.
 	const productCss = readFileSync(
-		new URL(
-			"../../../packages/ui/src/styles/product.css",
-			import.meta.url,
-		),
+		new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
 		"utf8",
 	).replace(/\r\n/g, "\n");
 	expect(productCss).toContain(
@@ -328,6 +325,37 @@ test("desktop is untouched: the same sheet keeps its sidebar and columns", async
 		document.querySelector("[data-settings-content-column]"),
 	).not.toBeNull();
 	expect(title()).toBe("General");
+});
+
+test("desktop-only controls render on desktop but not in the compact shell", async () => {
+	const bodyText = () => document.body.textContent ?? "";
+
+	// Mobile: General subpage has no fit/columns, hover effect, or keyboard group.
+	await mountPanel(390);
+	await click('[data-settings-mobile-row="general"]');
+	expect(title()).toBe("General");
+	expect(bodyText()).not.toContain("Fit content");
+	expect(bodyText()).not.toContain("Hover effect");
+	expect(bodyText()).not.toContain("Tab switcher");
+	expect(bodyText()).toContain("Tile size");
+	// Settings search must not surface the hidden controls either.
+	await click('[data-settings-mobile-back="true"]');
+	await typeSearch("columns");
+	expect(rows()).toEqual([]);
+	await click('[aria-label="Clear search"]');
+	// "hotkey" only ever matched the desktop-only tab-switcher shortcut.
+	await typeSearch("hotkey");
+	expect(rows()).toEqual([]);
+
+	act(() => root?.unmount());
+	root = null;
+	document.body.innerHTML = "<div id=app></div>";
+
+	// Desktop: the same controls are all present in the General pane.
+	await mountPanel(1280);
+	expect(bodyText()).toContain("Fit content");
+	expect(bodyText()).toContain("Hover effect");
+	expect(bodyText()).toContain("Tab switcher");
 });
 
 test("Back walks one level: subpage, then list, then closed", () => {

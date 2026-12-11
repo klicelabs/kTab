@@ -51,6 +51,7 @@ import {
 } from "./settings-mobile-route";
 import {
 	filterSettingsPaneGroups,
+	SETTINGS_SEARCH_ENTRIES,
 	searchSettingsEntries,
 } from "./settings-search";
 import {
@@ -65,6 +66,7 @@ import {
 } from "./settings-types";
 import { SettingsEmpty } from "./shared/settings-feedback";
 import { SettingsSearchField } from "./shared/settings-search-field";
+import { SettingsShellProvider } from "./shared/settings-shell-context";
 import {
 	SETTINGS_CONTENT_COLUMN,
 	SETTINGS_CONTENT_PADDING,
@@ -264,8 +266,21 @@ export function SettingsSidebar({
 	const activePaneLabel = SETTINGS_PANE_LABELS[activePane];
 	const queryText = query.trim();
 	const isSearching = queryText.length > 0;
-	const searchGroups = useMemo(() => filterSettingsPaneGroups(query), [query]);
-	const searchHits = useMemo(() => searchSettingsEntries(query), [query]);
+	const visibleSearchEntries = useMemo(
+		() =>
+			compact
+				? SETTINGS_SEARCH_ENTRIES.filter((entry) => !entry.desktopOnly)
+				: SETTINGS_SEARCH_ENTRIES,
+		[compact],
+	);
+	const searchGroups = useMemo(
+		() => filterSettingsPaneGroups(query, undefined, visibleSearchEntries),
+		[query, visibleSearchEntries],
+	);
+	const searchHits = useMemo(
+		() => searchSettingsEntries(query, visibleSearchEntries),
+		[query, visibleSearchEntries],
+	);
 	const canGoBack = canStepSettingsNavigation(navigation, "back");
 	const canGoForward = canStepSettingsNavigation(navigation, "forward");
 
@@ -449,39 +464,43 @@ export function SettingsSidebar({
 
 	// One pane body for both shells: the desktop content column and the compact
 	// subpage render the identical pane, so a row can never exist in one layout
-	// and not the other.
+	// and not the other. The shell context lets panes hide desktop-only
+	// controls (keyboard shortcuts, manual grid density, hover) on compact —
+	// presentation only; stored values are untouched.
 	const paneContent = (
-		<AnimatePresence
-			initial={false}
-			mode="popLayout"
-			custom={paneMotionContext}
-		>
-			{!contentReady ? null : (
-				<motion.div
-					key={activePane}
-					initial="initial"
-					animate="animate"
-					exit="exit"
-					variants={PAGE_VARIANTS}
-					custom={paneMotionContext}
-					className="w-full [grid-area:1/1]"
-				>
-					{activePane === "general" && <GeneralPane />}
-					{activePane === "appearance" && (
-						<AppearancePane onOpenWallpaper={() => navigateTo("wallpaper")} />
-					)}
-					{activePane === "wallpaper" && <WallpaperPane />}
-					{activePane === "widgets" && <WidgetsPane />}
-					{activePane === "search" && <SearchPane />}
-					{activePane === "bookmarks" && (
-						<BookmarksPane initialAction={initialAction} />
-					)}
-					{activePane === "advanced" && (
-						<AdvancedPane onCloseParent={onClose} />
-					)}
-				</motion.div>
-			)}
-		</AnimatePresence>
+		<SettingsShellProvider value={compact}>
+			<AnimatePresence
+				initial={false}
+				mode="popLayout"
+				custom={paneMotionContext}
+			>
+				{!contentReady ? null : (
+					<motion.div
+						key={activePane}
+						initial="initial"
+						animate="animate"
+						exit="exit"
+						variants={PAGE_VARIANTS}
+						custom={paneMotionContext}
+						className="w-full [grid-area:1/1]"
+					>
+						{activePane === "general" && <GeneralPane />}
+						{activePane === "appearance" && (
+							<AppearancePane onOpenWallpaper={() => navigateTo("wallpaper")} />
+						)}
+						{activePane === "wallpaper" && <WallpaperPane />}
+						{activePane === "widgets" && <WidgetsPane />}
+						{activePane === "search" && <SearchPane />}
+						{activePane === "bookmarks" && (
+							<BookmarksPane initialAction={initialAction} />
+						)}
+						{activePane === "advanced" && (
+							<AdvancedPane onCloseParent={onClose} />
+						)}
+					</motion.div>
+				)}
+			</AnimatePresence>
+		</SettingsShellProvider>
 	);
 
 	return (
@@ -549,7 +568,9 @@ export function SettingsSidebar({
 								{isLiquid ? (
 									<GlassButtonGroup
 										aria-label={
-											mobileRoute === "pane" ? "Back to Settings" : "Back to Home"
+											mobileRoute === "pane"
+												? "Back to Settings"
+												: "Back to Home"
 										}
 										glassVariant="liquid-refract"
 										surfaceClassName={glassLensVeil("toolbar", resolvedDark)}
@@ -574,10 +595,14 @@ export function SettingsSidebar({
 												mobileRoute === "list" ? "true" : undefined
 											}
 											aria-label={
-												mobileRoute === "pane" ? "Back to Settings" : "Back to Home"
+												mobileRoute === "pane"
+													? "Back to Settings"
+													: "Back to Home"
 											}
 											title={
-												mobileRoute === "pane" ? "Back to Settings" : "Back to Home"
+												mobileRoute === "pane"
+													? "Back to Settings"
+													: "Back to Home"
 											}
 											className={cn(
 												"relative h-full w-11 hover:bg-transparent active:bg-transparent",
@@ -596,7 +621,9 @@ export function SettingsSidebar({
 								) : (
 									<ButtonGroup
 										aria-label={
-											mobileRoute === "pane" ? "Back to Settings" : "Back to Home"
+											mobileRoute === "pane"
+												? "Back to Settings"
+												: "Back to Home"
 										}
 										className={cn(
 											"h-11 shrink-0 shadow-none",
@@ -616,10 +643,14 @@ export function SettingsSidebar({
 												mobileRoute === "list" ? "true" : undefined
 											}
 											aria-label={
-												mobileRoute === "pane" ? "Back to Settings" : "Back to Home"
+												mobileRoute === "pane"
+													? "Back to Settings"
+													: "Back to Home"
 											}
 											title={
-												mobileRoute === "pane" ? "Back to Settings" : "Back to Home"
+												mobileRoute === "pane"
+													? "Back to Settings"
+													: "Back to Home"
 											}
 											className={cn(
 												"relative h-full w-11 text-flat-ink hover:bg-transparent active:bg-transparent",
