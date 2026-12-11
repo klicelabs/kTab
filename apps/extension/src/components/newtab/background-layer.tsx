@@ -1,7 +1,4 @@
-import {
-	glassForeground,
-	HERO_TEXT_SHADOW,
-} from "@ktab/ui/product/glass";
+import { glassForeground, HERO_TEXT_SHADOW } from "@ktab/ui/product/glass";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	cleanSurfaceCss,
@@ -133,7 +130,20 @@ export function BackgroundLayer({
 			try {
 				const dataUrl = await getBackgroundImage(imgId);
 				if (dataUrl) {
-					if (!(await decodeWallpaper(dataUrl))) return null;
+					// Awaiting a full decode kept the neutral frame up for the
+					// whole decode (hundreds of ms on a phone) — the visible
+					// "flash" on every new tab. Race it: a fast decode still
+					// proves the bytes are good; a slow one commits anyway
+					// after 80ms and keeps decoding in the background, so the
+					// photo paints as soon as the renderer has it. A decode
+					// that FAILS fast still refuses the commit.
+					const verdict = await Promise.race([
+						decodeWallpaper(dataUrl).then((ok) => (ok ? "ok" : "bad")),
+						new Promise<"slow">((resolve) =>
+							window.setTimeout(() => resolve("slow"), 80),
+						),
+					]);
+					if (verdict === "bad") return null;
 					return `${cssUrl(dataUrl)} center / cover no-repeat`;
 				}
 			} catch {
@@ -312,7 +322,14 @@ export function BackgroundLayer({
 									: bgCss,
 						position,
 					),
-					filter: `blur(${blur || 0}px) brightness(${brightness || 100}%)`,
+					// An identity filter (blur 0 / brightness 100, the defaults)
+					// still forces a full-screen filter layer on some engines —
+					// the layer every scroll frame under the content belongs to.
+					// Only pay for the filter when it changes pixels.
+					filter:
+						(blur ?? 0) > 0 || (brightness ?? 100) !== 100
+							? `blur(${blur}px) brightness(${brightness}%)`
+							: undefined,
 					opacity: (opacity ?? 100) / 100,
 				}}
 			>

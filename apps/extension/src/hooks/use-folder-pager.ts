@@ -4,6 +4,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { getActiveDrag } from "../lib/dnd";
 import {
+	FOLDER_SWIPE_COMMIT_FRACTION,
 	type FolderSwipeDirection,
 	folderSwipeDragOffset,
 	folderSwipeIntent,
@@ -28,6 +29,8 @@ interface PagerGesture {
 	direction: FolderSwipeDirection | null;
 	width: number;
 	samples: SwipeSample[];
+	/** Neighbour currently shown as the pill lane's active folder. */
+	displayId: string | null;
 }
 
 export interface FolderPagerArgs {
@@ -42,6 +45,12 @@ export interface FolderPagerArgs {
 	enabled: boolean;
 	/** Commit a settled page change (already at its final position). */
 	onCommit: (folderId: string) => void;
+	/**
+	 * The pill lane's displayed active folder during a drag: the neighbour
+	 * once the dragged page crosses the commit threshold, null otherwise
+	 * (fall back to the store's active root). Lane-local reveal follows.
+	 */
+	onDisplayChange?: (folderId: string | null) => void;
 }
 
 export interface FolderPagerState {
@@ -74,6 +83,7 @@ export function useFolderPager({
 	activeRootId,
 	enabled,
 	onCommit,
+	onDisplayChange,
 }: FolderPagerArgs): FolderPagerState {
 	const [side, setSide] = useState<FolderSwipeDirection | null>(null);
 	const [preloaded, setPreloaded] = useState(false);
@@ -82,8 +92,13 @@ export function useFolderPager({
 	const settlingRef = useRef(false);
 	const settleTimerRef = useRef<number | null>(null);
 	const deferTimerRef = useRef<number | null>(null);
-	const latestRef = useRef({ rootIds, activeRootId, onCommit });
-	latestRef.current = { rootIds, activeRootId, onCommit };
+	const latestRef = useRef({
+		rootIds,
+		activeRootId,
+		onCommit,
+		onDisplayChange,
+	});
+	latestRef.current = { rootIds, activeRootId, onCommit, onDisplayChange };
 
 	// Neighbour preload: mount both offscreen pages once Home is idle, so
 	// the first frames of a drag are pure transforms. The mount cost lands
@@ -100,13 +115,19 @@ export function useFolderPager({
 		const warm = () => {
 			if (!cancelled) setPreloaded(true);
 		};
-		const idle = window.requestIdleCallback?.(warm, { timeout: 2000 });
-		const fallback =
-			idle === undefined ? window.setTimeout(warm, 1200) : undefined;
+		// Delayed start: mounting neighbours in the first idle gap right
+		// after open read as startup jank (a long task ~0.5s after first
+		// cells). Two seconds in, the tab has settled; an earlier swipe
+		// still mounts on pointerdown during the pre-lock travel.
+		let idle: number | undefined;
+		const delay = window.setTimeout(() => {
+			idle = window.requestIdleCallback?.(warm, { timeout: 2000 });
+			if (idle === undefined) warm();
+		}, 2000);
 		return () => {
 			cancelled = true;
+			window.clearTimeout(delay);
 			if (idle !== undefined) window.cancelIdleCallback?.(idle);
-			if (fallback !== undefined) window.clearTimeout(fallback);
 		};
 	}, [enabled]);
 
@@ -130,7 +151,13 @@ export function useFolderPager({
 			el.style.transform = "";
 			el.style.willChange = "";
 		};
-		const settleBack = (ms: number) => {
+		const clearDisplay = (gesture: PagerGesture) => {
+			if (gesture.displayId !== null) {
+				gesture.displayId = null;
+				latestRef.current.onDisplayChange?.(null);
+			}
+		};
+		const settleBack = (gesture: PagerGesture, ms: number) => {
 			const el = track();
 			settlingRef.current = true;
 			if (el) {
@@ -141,6 +168,7 @@ export function useFolderPager({
 			settleTimerRef.current = window.setTimeout(() => {
 				resetTrack();
 				setSide(null);
+				clearDisplay(gesture);
 				settlingRef.current = false;
 				settleTimerRef.current = null;
 			}, ms + 30);
@@ -168,6 +196,7 @@ export function useFolderPager({
 				});
 				resetTrack();
 				setSide(null);
+				clearDisplay(gesture);
 				settlingRef.current = false;
 				settleTimerRef.current = null;
 				if (deferTimerRef.current !== null) {
@@ -220,6 +249,7 @@ export function useFolderPager({
 				direction: null,
 				width: track()?.clientWidth ?? scroller.clientWidth,
 				samples: [{ x: event.clientX, t: performance.now() }],
+				displayId: null,
 			};
 			// First touch warms the neighbours immediately; the mount lands
 			// during the short pre-lock travel, before anything is moving.
@@ -241,7 +271,7 @@ export function useFolderPager({
 			// menu's now, never a page change.
 			if (document.querySelector("[data-context-menu-portal]")) {
 				gestureRef.current = null;
-				if (gesture.locked) settleBack(CANCEL_MS);
+				if (gesture.locked) settleBack(gesture, CANCEL_MS);
 				return;
 			}
 			const deltaX = event.clientX - gesture.startX;
@@ -258,15 +288,25 @@ export function useFolderPager({
 			gesture.samples.push({ x: event.clientX, t: performance.now() });
 			if (gesture.samples.length > 8) gesture.samples.shift();
 			const { rootIds: ids, activeRootId: active } = latestRef.current;
-			const hasNeighbor =
-				neighborRootId(
-					ids,
-					active,
-					gesture.direction as FolderSwipeDirection,
-				) !== null;
+			const direction = gesture.direction as FolderSwipeDirection;
+			const neighborId = neighborRootId(ids, active, direction);
 			const el = track();
 			if (el) {
-				el.style.transform = `translate3d(${folderSwipeDragOffset(deltaX, hasNeighbor)}px, 0, 0)`;
+				el.style.transform = `translate3d(${folderSwipeDragOffset(deltaX, neighborId !== null)}px, 0, 0)`;
+			}
+			// Badge follows the page mid-gesture (Vivaldi-style): once the
+			// dragged page crosses the snap threshold the pill lane shows
+			// the incoming folder; dragging back under it reverts. Fires
+			// only on crossings, so the lane reveal stays a rare event.
+			const progress = direction === "next" ? -deltaX : deltaX;
+			const desired =
+				neighborId !== null &&
+				progress > gesture.width * FOLDER_SWIPE_COMMIT_FRACTION
+					? neighborId
+					: null;
+			if (desired !== gesture.displayId) {
+				gesture.displayId = desired;
+				latestRef.current.onDisplayChange?.(desired);
 			}
 		}
 
@@ -289,7 +329,7 @@ export function useFolderPager({
 				suppressNextClick();
 				settleCommit(gesture, neighborId);
 			} else {
-				settleBack(BACK_MS);
+				settleBack(gesture, BACK_MS);
 			}
 		}
 
@@ -298,7 +338,7 @@ export function useFolderPager({
 			if (!gesture || event.pointerId !== gesture.id) return;
 			gestureRef.current = null;
 			// The browser claimed the gesture (vertical pan): glide back fast.
-			if (gesture.locked) settleBack(CANCEL_MS);
+			if (gesture.locked) settleBack(gesture, CANCEL_MS);
 		}
 
 		scroller.addEventListener("pointerdown", onPointerDown);
@@ -310,6 +350,7 @@ export function useFolderPager({
 			scroller.removeEventListener("pointermove", onPointerMove);
 			scroller.removeEventListener("pointerup", onPointerUp);
 			scroller.removeEventListener("pointercancel", onPointerCancel);
+			if (gestureRef.current) clearDisplay(gestureRef.current);
 			gestureRef.current = null;
 			clearSettleTimer();
 			if (deferTimerRef.current !== null) {

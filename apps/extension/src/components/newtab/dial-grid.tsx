@@ -4,6 +4,7 @@ import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
 	type CSSProperties,
+	memo,
 	type ReactNode,
 	useCallback,
 	useEffect,
@@ -175,9 +176,15 @@ interface DialGridProps {
 	canNestFolder: (folderId: string, targetFolderId: string) => boolean;
 	navigation: NavigationState;
 	emptyState?: ReactNode;
+	/**
+	 * Offscreen pager neighbour: skip thumbnail IDB reads/decodes until the
+	 * slide is dragged in. Icon verdicts stay (idle-scheduled + cached);
+	 * the expensive per-card work is image decode, multiplied ×3 grids.
+	 */
+	mediaDeferred?: boolean;
 }
 
-export function DialGrid({
+function DialGridImpl({
 	folderId,
 	cards,
 	subfolders,
@@ -199,6 +206,7 @@ export function DialGrid({
 	canNestFolder,
 	navigation,
 	emptyState,
+	mediaDeferred = false,
 }: DialGridProps) {
 	const tileSize = useSetupStore((s) => s.settings.tileSize);
 	const maxColumns = useSetupStore((s) => s.settings.maxColumns);
@@ -1303,6 +1311,7 @@ export function DialGrid({
 												)}
 											>
 												<FolderPreviewCard
+													mediaDeferred={mediaDeferred}
 													id={folder.id}
 													name={folder.name}
 													itemCount={cardCounts[folder.id] ?? 0}
@@ -1371,6 +1380,7 @@ export function DialGrid({
 										>
 											<DialCard
 												card={card}
+												mediaDeferred={mediaDeferred}
 												onDelete={onDelete}
 												isSelected={isSelected}
 												onClick={(e) => handleCardClick(e, card.id)}
@@ -1396,3 +1406,12 @@ export function DialGrid({
 		</section>
 	);
 }
+
+/**
+ * Memoized: Home renders up to three grids (current + pager neighbours)
+ * and a folder change must not re-render mounted neighbour instances
+ * whose props are unchanged — their internal store subscriptions still
+ * update them independently. The pager commit rotation relies on this
+ * staying cheap.
+ */
+export const DialGrid = memo(DialGridImpl);

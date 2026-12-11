@@ -40,6 +40,8 @@ import { ThumbnailFeedback } from "./thumbnail-feedback";
 
 interface DialCardProps {
 	card: Card;
+	/** Offscreen pager neighbour: no thumbnail IDB read/decode yet. */
+	mediaDeferred?: boolean;
 	onDelete: (id: string) => void;
 	isSelected?: boolean;
 
@@ -56,6 +58,7 @@ interface DialCardProps {
 
 export function DialCard({
 	card,
+	mediaDeferred = false,
 	onDelete,
 	isSelected = false,
 	onClick,
@@ -122,6 +125,9 @@ export function DialCard({
 	}
 
 	useEffect(() => {
+		// Deferred neighbour slide: keep any already-decoded preview, but
+		// start no IDB read/decode until the slide is dragged in.
+		if (mediaDeferred) return;
 		let cancelled = false;
 		const id = card.thumbId;
 		if (!id) {
@@ -154,7 +160,7 @@ export function DialCard({
 		return () => {
 			cancelled = true;
 		};
-	}, [card.thumbId, getThumbnail]);
+	}, [card.thumbId, getThumbnail, mediaDeferred]);
 
 	const fallbackColor = softGradientFromString(card.url);
 	const faviconSrc = card.favicon || faviconUrl(card.url);
@@ -255,8 +261,7 @@ export function DialCard({
 							alt=""
 							className="favicon relative z-10 size-10 shrink-0"
 						/>
-					) : resolvedFavicon.status === "image" &&
-						resolvedFavicon.imageSrc ? (
+					) : resolvedFavicon.status === "image" && resolvedFavicon.imageSrc ? (
 						<img
 							src={resolvedFavicon.imageSrc}
 							alt=""

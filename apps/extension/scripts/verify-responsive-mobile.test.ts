@@ -41,6 +41,11 @@ const motionWorkspace = read(
 const settingsSidebar = read(
 	"../src/components/newtab/settings/settings-sidebar.tsx",
 );
+const dialGridSrc = read("../src/components/newtab/dial-grid.tsx");
+const dialCardSrc = read("../src/components/newtab/dial-card.tsx");
+const folderPreviewCardSrc = read(
+	"../src/components/newtab/folders/folder-preview-card.tsx",
+);
 
 test("touch reveals the selection checkbox only once selection exists", () => {
 	// The old `@media (hover: none)` block forced every checkbox on at all
@@ -251,6 +256,50 @@ test("the photo credit drops its badge on mobile, plain text only", () => {
 	// Legibility without a surface comes from the shared hero text shadow.
 	expect(backgroundLayer).toContain("HERO_TEXT_SHADOW");
 	expect(backgroundLayer).toContain("Photo by");
+});
+
+test("flat-mode hot paths stay off the per-frame paths", () => {
+	// The grid is memoized: a pager commit must not re-render mounted
+	// neighbour instances whose props did not change.
+	expect(dialGridSrc).toContain("export const DialGrid = memo(DialGridImpl)");
+	// Offscreen neighbours defer thumbnail IDB reads/decodes until dragged
+	// in — three mounted grids must not triple the decode work up front.
+	expect(dialGridSrc).toContain("mediaDeferred");
+	expect(dialCardSrc).toContain("if (mediaDeferred) return");
+	expect(folderPreviewCardSrc).toContain("if (mediaDeferred) return");
+	// An identity background filter (blur 0 / brightness 100) still forces a
+	// full-screen filter layer on some engines; only apply real filters.
+	expect(backgroundLayer).toContain("(blur ?? 0) > 0");
+	// Stuck-search sync measures layout only inside the lock band; far
+	// from it, scrollTop alone decides (both conditions are monotone).
+	expect(appEntry).toContain("BOUNDARY_BAND_PX");
+	expect(appEntry).toContain("stuckScrollTop");
+});
+
+test("the pill badge switches mid-gesture at the snap threshold", () => {
+	// The pager reports the incoming folder once the dragged page crosses
+	// the commit fraction; App feeds it to the toolbar as the displayed
+	// active root (lane-local reveal follows), reverting on snap-back.
+	const pagerHook = read("../src/hooks/use-folder-pager.ts");
+	expect(pagerHook).toContain("onDisplayChange");
+	expect(pagerHook).toContain("FOLDER_SWIPE_COMMIT_FRACTION");
+	expect(pagerHook).toContain("clearDisplay");
+	expect(appEntry).toContain("pillActiveRootId");
+	expect(appEntry).toContain("onDisplayChange: setPagerDisplayRootId");
+});
+
+test("cold start paints the dark canvas first and commits the photo early", () => {
+	// No white browser-default frame before the stylesheet: the document
+	// starts class="dark", so the inline first-frame surface is dark too.
+	const indexHtml = read("../entrypoints/newtab/index.html");
+	expect(indexHtml).toContain("html{background:#171717}");
+	// The wallpaper decode race: a slow full decode must not hold the
+	// neutral frame hostage on every new tab.
+	expect(backgroundLayer).toContain("Promise.race");
+	expect(backgroundLayer).toContain('"slow"');
+	// Neighbour preload starts delayed, out of the startup window.
+	const pagerHook = read("../src/hooks/use-folder-pager.ts");
+	expect(pagerHook).toContain("const delay = window.setTimeout");
 });
 
 test("long-press menus fit the viewport and grow 44px touch rows", () => {

@@ -34,6 +34,7 @@ import { RestMode } from "../../src/components/newtab/rest-mode";
 import {
 	bindSearchShortcut,
 	isMobileSearchStuck,
+	MOBILE_SEARCH_STUCK_TOP_PX,
 	searchAccess,
 } from "../../src/components/newtab/search/search-access";
 import {
@@ -301,8 +302,13 @@ const HomeSurface = memo(function HomeSurface({
 	);
 	// The active grid and its pager neighbours render through one path, so
 	// a neighbour slide is pixel-identical to the grid it becomes on commit.
-	const renderGrid = (view: FolderViewData, emptyState?: ReactNode) => (
+	const renderGrid = (
+		view: FolderViewData,
+		emptyState?: ReactNode,
+		mediaDeferred = false,
+	) => (
 		<DialGrid
+			mediaDeferred={mediaDeferred}
 			folderId={view.folderId}
 			cards={view.cards}
 			subfolders={view.subfolders}
@@ -488,6 +494,10 @@ const HomeSurface = memo(function HomeSurface({
 															}
 														/>
 													) : undefined,
+													// Neighbour slides defer thumbnail
+													// decode until dragged in; the
+													// current slide never defers.
+													slot !== "current",
 												)}
 											</div>
 										))}
@@ -1344,6 +1354,9 @@ export default function App() {
 		(id: string) => handleSelectFolder(id, { instant: true }),
 		[handleSelectFolder],
 	);
+	const [pagerDisplayRootId, setPagerDisplayRootId] = useState<string | null>(
+		null,
+	);
 	const {
 		side: pagerSide,
 		preloaded: pagerPreloaded,
@@ -1355,7 +1368,11 @@ export default function App() {
 		activeRootId,
 		enabled: !restMode,
 		onCommit: handlePagerCommit,
+		onDisplayChange: setPagerDisplayRootId,
 	});
+	// During a pager drag the pill lane already names the incoming folder
+	// once the page crosses the snap threshold; the store commits at settle.
+	const pillActiveRootId = pagerDisplayRootId ?? activeRootId;
 	const showPagerPrevious =
 		pagerPreviousView !== null &&
 		(pagerPreloaded || pagerSide === "previous") &&
@@ -1378,35 +1395,70 @@ export default function App() {
 		// every scroll frame forced a layout read per frame for a value that
 		// only changes on resize. Cache it and refresh on resize only.
 		let toolbarBottom = toolbarElement.getBoundingClientRect().bottom;
-		const syncScrollBoundaries = () => {
-			frame = 0;
-			const searchAnchor = searchAnchorRef.current;
-			// Disabled search has no laid-out anchor to measure; both stuck
-			// computations are false by definition without it.
-			const searchRect = searchEnabled
-				? searchAnchor?.getBoundingClientRect()
-				: undefined;
-			const nextCompactSearch = Boolean(
-				searchEnabled && searchRect && searchRect.bottom <= toolbarBottom,
-			);
-
+		// Both boundary conditions are monotone in scrollTop, so outside a
+		// band around the lock point the state is known from scrollTop
+		// alone — no layout read per scroll frame (the read itself forces
+		// layout on slower engines and was part of scroll jank). Inside
+		// the band we measure for real and refresh the thresholds.
+		const BOUNDARY_BAND_PX = 160;
+		let stuckScrollTop: number | null = null;
+		let compactScrollTop: number | null = null;
+		const applyBoundaries = (
+			nextCompactSearch: boolean,
+			nextSearchStuck: boolean,
+		) => {
 			if (compactSearchRef.current !== nextCompactSearch) {
 				compactSearchRef.current = nextCompactSearch;
 				setCompactSearch(nextCompactSearch);
 			}
-
-			const nextSearchStuck = Boolean(
-				searchRect &&
-					isMobileSearchStuck({
-						enabled: searchEnabled,
-						anchorTop: searchRect.top,
-						anchorHeight: searchRect.height,
-					}),
-			);
 			if (searchStuckRef.current !== nextSearchStuck) {
 				searchStuckRef.current = nextSearchStuck;
 				setSearchStuck(nextSearchStuck);
 			}
+		};
+		const syncScrollBoundaries = () => {
+			frame = 0;
+			// Disabled search has no laid-out anchor to measure; both stuck
+			// computations are false by definition without it.
+			if (!searchEnabled) {
+				applyBoundaries(false, false);
+				return;
+			}
+			const y = scrollContainer.scrollTop;
+			const nearBoundary =
+				stuckScrollTop === null ||
+				compactScrollTop === null ||
+				Math.abs(y - stuckScrollTop) <= BOUNDARY_BAND_PX ||
+				Math.abs(y - compactScrollTop) <= BOUNDARY_BAND_PX;
+			if (
+				!nearBoundary &&
+				stuckScrollTop !== null &&
+				compactScrollTop !== null
+			) {
+				applyBoundaries(y >= compactScrollTop, y >= stuckScrollTop);
+				return;
+			}
+			const searchAnchor = searchAnchorRef.current;
+			const searchRect = searchAnchor?.getBoundingClientRect();
+			if (!searchRect || searchRect.height === 0) {
+				stuckScrollTop = null;
+				compactScrollTop = null;
+				applyBoundaries(
+					Boolean(searchRect && searchRect.bottom <= toolbarBottom),
+					false,
+				);
+				return;
+			}
+			stuckScrollTop = y + searchRect.top - MOBILE_SEARCH_STUCK_TOP_PX;
+			compactScrollTop = y + searchRect.bottom - toolbarBottom;
+			applyBoundaries(
+				searchRect.bottom <= toolbarBottom,
+				isMobileSearchStuck({
+					enabled: true,
+					anchorTop: searchRect.top,
+					anchorHeight: searchRect.height,
+				}),
+			);
 		};
 
 		const onScroll = () => {
@@ -1416,6 +1468,8 @@ export default function App() {
 
 		const onResize = () => {
 			toolbarBottom = toolbarElement.getBoundingClientRect().bottom;
+			stuckScrollTop = null;
+			compactScrollTop = null;
 			onScroll();
 		};
 
@@ -1519,7 +1573,7 @@ export default function App() {
 										>
 											<NavigationToolbar
 												rootFolders={rootFolders}
-												activeRootId={activeRootId}
+												activeRootId={pillActiveRootId}
 												navigationDirection={navigation.direction}
 												breadcrumb={breadcrumb}
 												canGoBack={navigationHistory.back.length > 0}
