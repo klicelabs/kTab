@@ -6,12 +6,12 @@
  * scroll fps, folder-swipe latency/fps, quick-links drag fps, long tasks.
  * Run: cd apps/extension && bun run build && node scripts/bench-mobile-perf.mjs [label]
  * (Node, not Bun: Playwright's CDP pipe hangs under Bun on Windows.)
+ * Env: KTAB_APPEARANCE=flat|liquid (default liquid), KTAB_BG_BLUR=px (default 0).
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
 import {
 	buildInteractionSeed,
 	countBackdropNodes,
@@ -58,6 +58,12 @@ function buildMobileSeed() {
 	seed.state.cards = cards;
 	seed.state.itemOrder = itemOrder;
 	seed.state.activeFolderId = "folder-1";
+	if (process.env.KTAB_APPEARANCE) {
+		seed.state.settings.appearanceMode = process.env.KTAB_APPEARANCE;
+	}
+	if (process.env.KTAB_BG_BLUR) {
+		seed.state.settings.background.blur = Number(process.env.KTAB_BG_BLUR);
+	}
 	seed.state.settings.quickLinks = {
 		enabled: true,
 		items: Array.from({ length: 9 }, (_, i) => ({
@@ -111,7 +117,12 @@ async function main() {
 	await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
 	await page.waitForTimeout(600);
 
-	const result = { label, viewport: "412x915@2.6 cpu4x" };
+	const result = {
+		label,
+		viewport: "412x915@2.6 cpu4x",
+		appearance: process.env.KTAB_APPEARANCE ?? "liquid",
+		bgBlur: Number(process.env.KTAB_BG_BLUR ?? 0),
+	};
 
 	// Cold load: cards-on-first-paint timing (snapshot present after seed reload).
 	result.coldLoad = await page.evaluate(async () => {
@@ -145,7 +156,18 @@ async function main() {
 				tick();
 			}),
 	);
-	await page.waitForTimeout(800);
+	// Preload timeline: neighbour mounts land at idle — when, and at what
+	// main-thread cost, shows up as cell-count jumps + long tasks.
+	result.preloadTimeline = [];
+	for (const waitMs of [400, 800, 1300]) {
+		await page.waitForTimeout(waitMs);
+		result.preloadTimeline.push(
+			await page.evaluate(() => ({
+				cells: document.querySelectorAll("[data-marquee-id]").length,
+				longTasks: (window.__ktabBench?.longTasks ?? []).map((t) => t.duration),
+			})),
+		);
+	}
 
 	result.backdrop = await countBackdropNodes(page);
 	result.domNodes = await page.evaluate(
@@ -192,14 +214,31 @@ async function main() {
 	});
 	await page.waitForTimeout(400);
 
-	// Folder swipe (discrete paging today): horizontal drag left on the grid.
+	// Folder swipe: horizontal drag left on the grid. Also records when the
+	// active pill flips relative to touch-down/up (mid-gesture badge).
 	const beforeFolder = await activeFolder();
 	await page.evaluate(() => {
 		window.__ktabBench.reset();
 		window.__ktabBench.enabled = true;
 		window.__ktabBench.startFps();
+		window.__pillMarks = [];
+		window.__pillObs = new MutationObserver(() => {
+			const el = document.querySelector('[data-tab-id][aria-selected="true"]');
+			window.__pillMarks.push({
+				t: Math.round(performance.now()),
+				id: el?.getAttribute("data-tab-id") ?? null,
+			});
+		});
+		window.__pillObs.observe(document.body, {
+			subtree: true,
+			attributes: true,
+			attributeFilter: ["aria-selected"],
+		});
 	});
 	const swipeT0 = Date.now();
+	await page.evaluate(() => {
+		window.__pillMarks.push({ t: Math.round(performance.now()), id: "DOWN" });
+	});
 	await touchDrag(page, session, {
 		fromX: 350,
 		fromY: 640,
@@ -207,6 +246,9 @@ async function main() {
 		toY: 640,
 		steps: 18,
 		stepMs: 30,
+	});
+	await page.evaluate(() => {
+		window.__pillMarks.push({ t: Math.round(performance.now()), id: "UP" });
 	});
 	await page
 		.waitForFunction(
@@ -230,10 +272,12 @@ async function main() {
 			const fps = window.__ktabBench.stopFps();
 			const lt = window.__ktabBench.longTasks;
 			window.__ktabBench.enabled = false;
+			window.__pillObs?.disconnect();
 			return {
 				...fps,
 				longTasks: lt.length,
 				longTaskMs: lt.map((t) => t.duration),
+				pillMarks: window.__pillMarks,
 			};
 		})),
 	};
