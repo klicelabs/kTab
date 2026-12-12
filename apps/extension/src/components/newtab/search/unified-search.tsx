@@ -1,11 +1,27 @@
 "use client";
 
+import {
+	ContextMenu,
+	ContextMenuCheckboxItem,
+	ContextMenuContent,
+	ContextMenuRadioGroup,
+	ContextMenuRadioItem,
+	ContextMenuSeparator,
+	ContextMenuSub,
+	ContextMenuSubContent,
+	ContextMenuSubTrigger,
+	ContextMenuTrigger,
+} from "@ktab/ui/components/motion/context-menu";
 import { SharedLayoutBg } from "@ktab/ui/components/motion/shared-layout-bg";
 import { Icon } from "@ktab/ui/icons/icon";
 import { EASE_OUT_CSS } from "@ktab/ui/lib/ease";
 import { DURATION, EASE } from "@ktab/ui/lib/motion";
 import { ktabShape } from "@ktab/ui/lib/shapes";
-import { glassForeground } from "@ktab/ui/product/glass";
+import {
+	glassDropdownItem,
+	glassForeground,
+	glassMenu,
+} from "@ktab/ui/product/glass";
 import { KtabSearchField } from "@ktab/ui/product/search-field";
 import { BorderBeam } from "border-beam";
 import { motion, useReducedMotion } from "motion/react";
@@ -137,6 +153,8 @@ export const UnifiedSearch = memo(
 		};
 		const reduceMotion = useReducedMotion() ?? false;
 		const search = useSetupStore((s) => s.settings.search);
+		const updateSearch = useSetupStore((s) => s.updateSearch);
+		const updateSettings = useSetupStore((s) => s.updateSettings);
 		const { available } = searchAccess(search);
 		const openInNewTab = useSetupStore((s) => s.settings.openInNewTab);
 		const quickLinks = useSetupStore((s) => s.settings.quickLinks.items);
@@ -170,6 +188,42 @@ export const UnifiedSearch = memo(
 		// bar the user actually clicked.
 		const seedWidthRef = useRef(0);
 		const restoreFrameRef = useRef<number | null>(null);
+		// The long-press that opens the bar's context menu ends in a click on
+		// the launcher, which would open Search and focus the input (mobile
+		// keyboard) right under the menu. While the menu gesture is settling,
+		// the anchor swallows that one click; a short tap that never opened a
+		// menu clears the flag on pointerup/close instead.
+		const suppressLaunchRef = useRef(false);
+		const suppressTimerRef = useRef<number | null>(null);
+		const clearSuppressLater = useCallback(() => {
+			if (suppressTimerRef.current !== null)
+				window.clearTimeout(suppressTimerRef.current);
+			suppressTimerRef.current = window.setTimeout(() => {
+				suppressTimerRef.current = null;
+				suppressLaunchRef.current = false;
+			}, 350);
+		}, []);
+		const onSearchMenuOpenChange = useCallback(
+			(next: boolean) => {
+				if (next) {
+					suppressLaunchRef.current = true;
+					if (suppressTimerRef.current !== null) {
+						window.clearTimeout(suppressTimerRef.current);
+						suppressTimerRef.current = null;
+					}
+				} else {
+					clearSuppressLater();
+				}
+			},
+			[clearSuppressLater],
+		);
+		useEffect(
+			() => () => {
+				if (suppressTimerRef.current !== null)
+					window.clearTimeout(suppressTimerRef.current);
+			},
+			[],
+		);
 		const focusVersionRef = useRef(0);
 		const phaseRef = useRef(phase);
 		phaseRef.current = phase;
@@ -746,6 +800,9 @@ export const UnifiedSearch = memo(
 					};
 			}
 		};
+		const menuItemClass = glassDropdownItem(isLiquid, resolvedDark, {
+			pillOwned: true,
+		});
 		return (
 			<div
 				ref={anchorRef}
@@ -760,382 +817,507 @@ export const UnifiedSearch = memo(
 					} as CSSProperties
 				}
 			>
-				<KtabSearchField
-					{...fieldAppearance}
-					mode="collapsed"
-					hidden={present}
-					placeholder={placeholder}
-					icon={icon}
-					expanded={open}
-					launcherRef={launcherRef}
-					onLauncherClick={openSearch}
-					// The resting bar shows the same send action the expanded row does.
-					// With no query there is nothing to submit yet, so it opens the field —
-					// one glyph, one promise: this bar sends you somewhere.
-					send={
-						<button
-							type="button"
-							className="ktab-search-send"
-							// Nothing typed yet: the bar shows the action but keeps the idle
-							// face, so the accent mark means "there is something to send".
-							data-idle="true"
-							aria-label="Open search"
-							onClick={openSearch}
-						>
-							<Icon name="send" size={15} aria-hidden="true" />
-						</button>
-					}
-				/>
-				{present &&
-					createPortal(
-						<search
-							ref={overlayRef}
-							aria-label="Search"
-							className={cn("ktab-search-overlay", ink)}
-							data-search-overlay
-							data-search-state={phase}
-							style={
-								{
-									"--search-motion-duration": `${SEARCH_TRANSITION_MS}ms`,
-									// Seed for the entrance only: @starting-style reads it, so the
-									// field and its beam unfold from the launcher's width.
-									"--search-seed-width": seedWidthRef.current
-										? `${Math.round(seedWidthRef.current)}px`
-										: "100%",
-								} as CSSProperties
-							}
-							aria-hidden={!open}
-							inert={!open}
+				{/* The menu wraps the collapsed field INSIDE the anchor: the
+				    anchor must stay a direct child of .speed-dial-search-anchor,
+				    whose CSS keys layout/hiding off that exact relationship. */}
+				<ContextMenu onOpenChange={onSearchMenuOpenChange}>
+					<ContextMenuTrigger>
+						<div
 							data-local-context-menu
-							onKeyDown={(event) => {
-								if (event.nativeEvent.isComposing) return;
-								if (event.key === "Escape") {
-									event.preventDefault();
-									event.stopPropagation();
-									close(true);
+							onClickCapture={(event) => {
+								if (!suppressLaunchRef.current) return;
+								event.preventDefault();
+								event.stopPropagation();
+								suppressLaunchRef.current = false;
+								if (suppressTimerRef.current !== null) {
+									window.clearTimeout(suppressTimerRef.current);
+									suppressTimerRef.current = null;
 								}
 							}}
-							onBlurCapture={(event) => {
-								if (
-									event.relatedTarget instanceof Node &&
-									!event.currentTarget.contains(event.relatedTarget) &&
-									!(
-										event.relatedTarget instanceof Element &&
-										event.relatedTarget.closest("[data-compact-search-control]")
-									)
-								)
-									close();
-							}}
+							onPointerUp={clearSuppressLater}
 						>
 							<KtabSearchField
 								{...fieldAppearance}
-								mode="expanded"
-								value={query}
-								onChange={(next) => {
-									setQuery(next);
-									setActiveId(null);
-								}}
-								placeholder={
-									activeTemplate
-										? `Search ${activeTemplate.label}`
-										: placeholder
-								}
+								mode="collapsed"
+								hidden={present}
+								placeholder={placeholder}
 								icon={icon}
-								inputRef={inputRef}
-								inputProps={{
-									"aria-label": activeTemplate
-										? `Search ${activeTemplate.label}`
-										: "Search saved pages or the web",
-									"aria-expanded": open,
-									"aria-controls": "ktab-search-results",
-									"aria-activedescendant": activeItem
-										? `ktab-search-option-${activeIndex}`
-										: undefined,
-									"aria-autocomplete": "list",
-									"aria-describedby": !items.length
-										? "ktab-search-empty-help"
-										: undefined,
-								}}
-								onInputKeyDown={handleKeyDown}
-								onSubmit={(event) => {
-									event.preventDefault();
-									submitActive();
-								}}
-								badge={
-									activeTemplate ? (
-										<button
-											type="button"
-											className={cn(
-												"ktab-search-template-badge",
-												ktabShape("pill"),
-											)}
-											aria-label={`Remove ${activeTemplate.label} search`}
-											title={`Remove ${activeTemplate.label} search`}
-											onClick={() => {
-												setActiveTemplate(null);
-												setQuery("");
-												setScope("all");
-												setActiveId(null);
-												setResponse(null);
-												inputRef.current?.focus({ preventScroll: true });
-											}}
-										>
-											<span>{activeTemplate.label}</span>
-											<Icon name="x" size={12} aria-hidden="true" />
-										</button>
-									) : undefined
-								}
-								// The trailing edge holds one action: clear, then the paper-plane
-								// send. No close button — Escape, the resting bar behind the
-								// overlay and a pointer press outside all already dismiss the
-								// search, and an X beside an empty field only competed with them.
-								dismiss={
-									query ? (
-										<button
-											type="button"
-											aria-label="Clear search"
-											className="ktab-search-dismiss"
-											onClick={() => {
-												setQuery("");
-												setActiveId(null);
-												inputRef.current?.focus({ preventScroll: true });
-											}}
-										>
-											<Icon name="x" size={16} />
-										</button>
-									) : undefined
-								}
+								expanded={open}
+								launcherRef={launcherRef}
+								onLauncherClick={openSearch}
+								// The resting bar shows the same send action the expanded row does.
+								// With no query there is nothing to submit yet, so it opens the field —
+								// one glyph, one promise: this bar sends you somewhere.
 								send={
 									<button
 										type="button"
 										className="ktab-search-send"
-										aria-label={
-											activeTemplate
-												? `Search ${activeTemplate.label}`
-												: "Search"
-										}
-										title={
-											activeTemplate
-												? `Search ${activeTemplate.label}`
-												: "Search"
-										}
-										disabled={!activeItem}
-										onClick={submitActive}
+										// Nothing typed yet: the bar shows the action but keeps the idle
+										// face, so the accent mark means "there is something to send".
+										data-idle="true"
+										aria-label="Open search"
+										onClick={openSearch}
 									>
 										<Icon name="send" size={15} aria-hidden="true" />
 									</button>
 								}
-								fieldWrapper={(node) => (
-									<BorderBeam
-										size="md"
-										colorVariant="colorful"
-										theme={resolvedDark ? "dark" : "light"}
-										strength={resolvedDark ? 1 : 1.25}
-										brightness={resolvedDark ? 1.6 : 1.75}
-										glowSize={1.1}
-										duration={6}
-										active={beamActive}
-										// The beam wrapper IS the field's contour: it carries the same
-										// corner role as the surface inside, in all three tiers, so its
-										// overflow cut can never disagree with the field (a radius-less
-										// wrapper squared the ring off at the sides and let the round
-										// field cut the beam's ends).
-										className={cn(
-											"ktab-search-beam",
-											ktabShape("searchCollapsed"),
-										)}
-										// The package clips every light layer with
-										// `inset(0 round R)`, whose corner is ALWAYS a circle,
-										// and paints the ring with its own radius. kTab's field
-										// is a squircle (or a capsule in Rounded), so a circular
-										// clip draws a second, rounder outline right beside the
-										// field's edge — the "two inputs" the bar showed in Soft
-										// and Discreet. Its own rules outrank plain overrides, so
-										// the clip goes away with !important, and the layers take
-										// the wrapper's geometry instead: now the ring, the halo
-										// and the bloom all trace the field's contour.
-										css={`[data-beam="{id}"]::after, [data-beam="{id}"]::before, [data-beam="{id}"] [data-beam-bloom] { clip-path: none !important; border-radius: inherit !important; corner-shape: inherit; }`}
-									>
-										{node}
-									</BorderBeam>
-								)}
 							/>
-							{/* beUI morphing-search: the panel is a sheet that tucks back into the
+						</div>
+					</ContextMenuTrigger>
+					{present &&
+						createPortal(
+							<search
+								ref={overlayRef}
+								aria-label="Search"
+								className={cn("ktab-search-overlay", ink)}
+								data-search-overlay
+								data-search-state={phase}
+								style={
+									{
+										"--search-motion-duration": `${SEARCH_TRANSITION_MS}ms`,
+										// Seed for the entrance only: @starting-style reads it, so the
+										// field and its beam unfold from the launcher's width.
+										"--search-seed-width": seedWidthRef.current
+											? `${Math.round(seedWidthRef.current)}px`
+											: "100%",
+									} as CSSProperties
+								}
+								aria-hidden={!open}
+								inert={!open}
+								data-local-context-menu
+								onKeyDown={(event) => {
+									if (event.nativeEvent.isComposing) return;
+									if (event.key === "Escape") {
+										event.preventDefault();
+										event.stopPropagation();
+										close(true);
+									}
+								}}
+								onBlurCapture={(event) => {
+									if (
+										event.relatedTarget instanceof Node &&
+										!event.currentTarget.contains(event.relatedTarget) &&
+										!(
+											event.relatedTarget instanceof Element &&
+											event.relatedTarget.closest(
+												"[data-compact-search-control]",
+											)
+										)
+									)
+										close();
+								}}
+							>
+								<KtabSearchField
+									{...fieldAppearance}
+									mode="expanded"
+									value={query}
+									onChange={(next) => {
+										setQuery(next);
+										setActiveId(null);
+									}}
+									placeholder={
+										activeTemplate
+											? `Search ${activeTemplate.label}`
+											: placeholder
+									}
+									icon={icon}
+									inputRef={inputRef}
+									inputProps={{
+										"aria-label": activeTemplate
+											? `Search ${activeTemplate.label}`
+											: "Search saved pages or the web",
+										"aria-expanded": open,
+										"aria-controls": "ktab-search-results",
+										"aria-activedescendant": activeItem
+											? `ktab-search-option-${activeIndex}`
+											: undefined,
+										"aria-autocomplete": "list",
+										"aria-describedby": !items.length
+											? "ktab-search-empty-help"
+											: undefined,
+									}}
+									onInputKeyDown={handleKeyDown}
+									onSubmit={(event) => {
+										event.preventDefault();
+										submitActive();
+									}}
+									badge={
+										activeTemplate ? (
+											<button
+												type="button"
+												className={cn(
+													"ktab-search-template-badge",
+													ktabShape("pill"),
+												)}
+												aria-label={`Remove ${activeTemplate.label} search`}
+												title={`Remove ${activeTemplate.label} search`}
+												onClick={() => {
+													setActiveTemplate(null);
+													setQuery("");
+													setScope("all");
+													setActiveId(null);
+													setResponse(null);
+													inputRef.current?.focus({ preventScroll: true });
+												}}
+											>
+												<span>{activeTemplate.label}</span>
+												<Icon name="x" size={12} aria-hidden="true" />
+											</button>
+										) : undefined
+									}
+									// The trailing edge holds one action: clear, then the paper-plane
+									// send. No close button — Escape, the resting bar behind the
+									// overlay and a pointer press outside all already dismiss the
+									// search, and an X beside an empty field only competed with them.
+									dismiss={
+										query ? (
+											<button
+												type="button"
+												aria-label="Clear search"
+												className="ktab-search-dismiss"
+												onClick={() => {
+													setQuery("");
+													setActiveId(null);
+													inputRef.current?.focus({ preventScroll: true });
+												}}
+											>
+												<Icon name="x" size={16} />
+											</button>
+										) : undefined
+									}
+									send={
+										<button
+											type="button"
+											className="ktab-search-send"
+											aria-label={
+												activeTemplate
+													? `Search ${activeTemplate.label}`
+													: "Search"
+											}
+											title={
+												activeTemplate
+													? `Search ${activeTemplate.label}`
+													: "Search"
+											}
+											disabled={!activeItem}
+											onClick={submitActive}
+										>
+											<Icon name="send" size={15} aria-hidden="true" />
+										</button>
+									}
+									fieldWrapper={(node) => (
+										<BorderBeam
+											size="md"
+											colorVariant="colorful"
+											theme={resolvedDark ? "dark" : "light"}
+											strength={resolvedDark ? 1 : 1.25}
+											brightness={resolvedDark ? 1.6 : 1.75}
+											glowSize={1.1}
+											duration={6}
+											active={beamActive}
+											// The beam wrapper IS the field's contour: it carries the same
+											// corner role as the surface inside, in all three tiers, so its
+											// overflow cut can never disagree with the field (a radius-less
+											// wrapper squared the ring off at the sides and let the round
+											// field cut the beam's ends).
+											className={cn(
+												"ktab-search-beam",
+												ktabShape("searchCollapsed"),
+											)}
+											// The package clips every light layer with
+											// `inset(0 round R)`, whose corner is ALWAYS a circle,
+											// and paints the ring with its own radius. kTab's field
+											// is a squircle (or a capsule in Rounded), so a circular
+											// clip draws a second, rounder outline right beside the
+											// field's edge — the "two inputs" the bar showed in Soft
+											// and Discreet. Its own rules outrank plain overrides, so
+											// the clip goes away with !important, and the layers take
+											// the wrapper's geometry instead: now the ring, the halo
+											// and the bloom all trace the field's contour.
+											css={`[data-beam="{id}"]::after, [data-beam="{id}"]::before, [data-beam="{id}"] [data-beam-bloom] { clip-path: none !important; border-radius: inherit !important; corner-shape: inherit; }`}
+										>
+											{node}
+										</BorderBeam>
+									)}
+								/>
+								{/* beUI morphing-search: the panel is a sheet that tucks back into the
 							field. The entrance is the glass settling on one shared clock
 							with the exit (160ms ease-out, no mask, so the blur is live
 							from the first frame); the exit adds the fold, which lives in
 							the WAAPI effect above. The overlay stays mounted for
 							SEARCH_EXIT_MS, so the fold finishes in place instead of being
 							cut off mid-flight. */}
-							<motion.div
-								ref={revealRef}
-								className="ktab-search-results-reveal"
-								initial="closed"
-								animate={open ? "open" : "closed"}
-								variants={{
-									open: { y: 0 },
-									closed: { y: -6 },
-								}}
-								transition={
-									// One clock, one curve: an entrance that settles on a spring
-									// reached its shape faster than the exit, which read as "opens
-									// quickly, closes smoothly". Both directions now share the
-									// field's own 160ms ease-out.
-									reduceMotion
-										? { duration: 0 }
-										: { duration: DURATION.control, ease: EASE.out }
-								}
-								style={{ transformOrigin: "top center" }}
-							>
-								<GlassSurface
-									variant="search"
-									shape="searchResults"
-									className="ktab-search-results-panel"
+								<motion.div
+									ref={revealRef}
+									className="ktab-search-results-reveal"
+									initial="closed"
+									animate={open ? "open" : "closed"}
+									variants={{
+										open: { y: 0 },
+										closed: { y: -6 },
+									}}
+									transition={
+										// One clock, one curve: an entrance that settles on a spring
+										// reached its shape faster than the exit, which read as "opens
+										// quickly, closes smoothly". Both directions now share the
+										// field's own 160ms ease-out.
+										reduceMotion
+											? { duration: 0 }
+											: { duration: DURATION.control, ease: EASE.out }
+									}
+									style={{ transformOrigin: "top center" }}
 								>
-									{!activeTemplate && (
-										<fieldset
-											className="ktab-search-scopes"
-											aria-label="Search in"
-										>
-											{SCOPES.map((filter) => (
-												<button
-													type="button"
-													key={filter.id}
-													aria-pressed={scope === filter.id}
-													className={cn("ktab-search-scope", ktabShape("pill"))}
-													onClick={() => {
-														setScope(filter.id);
-														setActiveId(null);
-														inputRef.current?.focus({ preventScroll: true });
-													}}
-												>
-													{filter.label}
-												</button>
-											))}
-										</fieldset>
-									)}
-									<div ref={listRef} className="ktab-search-results-list">
-										{resultsReady && (
-											<>
-												{/* One flat listbox: the shared-layout pill IS the selection surface,
+									<GlassSurface
+										variant="search"
+										shape="searchResults"
+										className="ktab-search-results-panel"
+									>
+										{!activeTemplate && (
+											<fieldset
+												className="ktab-search-scopes"
+												aria-label="Search in"
+											>
+												{SCOPES.map((filter) => (
+													<button
+														type="button"
+														key={filter.id}
+														aria-pressed={scope === filter.id}
+														className={cn(
+															"ktab-search-scope",
+															ktabShape("pill"),
+														)}
+														onClick={() => {
+															setScope(filter.id);
+															setActiveId(null);
+															inputRef.current?.focus({ preventScroll: true });
+														}}
+													>
+														{filter.label}
+													</button>
+												))}
+											</fieldset>
+										)}
+										<div ref={listRef} className="ktab-search-results-list">
+											{resultsReady && (
+												<>
+													{/* One flat listbox: the shared-layout pill IS the selection surface,
 								   so rows must be direct children for a single pill to slide between
 								   them — including across what used to be group boundaries. Origin
 								   stays legible through the scope tabs and each row detail line. */}
-												<SharedLayoutBg
-													id="ktab-search-results"
-													role="listbox"
-													aria-label="Search results"
-													// The pill bleeds into each row's own 12px padding, never past it:
-													// with the list's lateral step, the highlight keeps a gap from the
-													// panel edge instead of touching it.
-													inset={6}
-													activeKey={activeItem?.id ?? null}
-													pillClassName={cn(
-														ktabShape("control"),
-														"ktab-search-option-pill",
-													)}
-												>
-													{items.map((item, index) => {
-														const selected = index === activeIndex;
-														const content = describe(item);
-														return (
-															<div key={item.id}>
+													<SharedLayoutBg
+														id="ktab-search-results"
+														role="listbox"
+														aria-label="Search results"
+														// The pill bleeds into each row's own 12px padding, never past it:
+														// with the list's lateral step, the highlight keeps a gap from the
+														// panel edge instead of touching it.
+														inset={6}
+														activeKey={activeItem?.id ?? null}
+														pillClassName={cn(
+															ktabShape("control"),
+															"ktab-search-option-pill",
+														)}
+													>
+														{items.map((item, index) => {
+															const selected = index === activeIndex;
+															const content = describe(item);
+															return (
+																<div key={item.id}>
+																	<button
+																		type="button"
+																		role="option"
+																		aria-selected={selected}
+																		tabIndex={-1}
+																		id={`ktab-search-option-${index}`}
+																		data-search-index={index}
+																		className={cn(
+																			"ktab-search-option",
+																			ktabShape("control"),
+																		)}
+																		onMouseEnter={() => setActiveId(item.id)}
+																		onPointerDown={(event) => {
+																			if (event.pointerType === "mouse")
+																				event.preventDefault();
+																		}}
+																		onClick={() => selectItem(item)}
+																	>
+																		<SearchResultIcon
+																			url={content.url}
+																			favicon={content.favicon}
+																			icon={content.icon}
+																		/>
+																		<span className="ktab-search-result-copy">
+																			<span>{content.title}</span>
+																			<small>{content.detail}</small>
+																		</span>
+																		<Icon
+																			name={
+																				item.type === "folder"
+																					? "chevron-right"
+																					: "external-link"
+																			}
+																			size={15}
+																			aria-hidden="true"
+																			className="ktab-search-row-action"
+																		/>
+																	</button>
+																</div>
+															);
+														})}
+													</SharedLayoutBg>
+													{!items.length && (
+														<div className="ktab-search-empty">
+															<Icon
+																name="search"
+																size={22}
+																aria-hidden="true"
+															/>
+															<p role="status">
+																{activeTemplate
+																	? `Search on ${activeTemplate.label}`
+																	: query.trim()
+																		? `No ${scope === "folders" ? "folders" : "saved pages"} found`
+																		: scope === "web"
+																			? `Search with ${engine.label}`
+																			: "Your library starts here"}
+															</p>
+															<span id="ktab-search-empty-help">
+																{activeTemplate
+																	? "Type a query and press Enter to search this site."
+																	: query.trim()
+																		? "Try a shorter name, a website, or search the web."
+																		: scope === "web"
+																			? "Type a question, a search, or a website address."
+																			: "Save a page or add a folder to find it here."}
+															</span>
+															{query.trim() && (
 																<button
 																	type="button"
-																	role="option"
-																	aria-selected={selected}
-																	tabIndex={-1}
-																	id={`ktab-search-option-${index}`}
-																	data-search-index={index}
-																	className={cn(
-																		"ktab-search-option",
-																		ktabShape("control"),
-																	)}
-																	onMouseEnter={() => setActiveId(item.id)}
-																	onPointerDown={(event) => {
-																		if (event.pointerType === "mouse")
-																			event.preventDefault();
+																	onClick={() => {
+																		setScope("web");
+																		setActiveId(null);
+																		inputRef.current?.focus();
 																	}}
-																	onClick={() => selectItem(item)}
 																>
-																	<SearchResultIcon
-																		url={content.url}
-																		favicon={content.favicon}
-																		icon={content.icon}
-																	/>
-																	<span className="ktab-search-result-copy">
-																		<span>{content.title}</span>
-																		<small>{content.detail}</small>
-																	</span>
-																	<Icon
-																		name={
-																			item.type === "folder"
-																				? "chevron-right"
-																				: "external-link"
-																		}
-																		size={15}
-																		aria-hidden="true"
-																		className="ktab-search-row-action"
-																	/>
+																	Search the web instead
+																	<Icon name="external-link" size={14} />
 																</button>
-															</div>
-														);
-													})}
-												</SharedLayoutBg>
-												{!items.length && (
-													<div className="ktab-search-empty">
-														<Icon name="search" size={22} aria-hidden="true" />
-														<p role="status">
-															{activeTemplate
-																? `Search on ${activeTemplate.label}`
-																: query.trim()
-																	? `No ${scope === "folders" ? "folders" : "saved pages"} found`
-																	: scope === "web"
-																		? `Search with ${engine.label}`
-																		: "Your library starts here"}
-														</p>
-														<span id="ktab-search-empty-help">
-															{activeTemplate
-																? "Type a query and press Enter to search this site."
-																: query.trim()
-																	? "Try a shorter name, a website, or search the web."
-																	: scope === "web"
-																		? "Type a question, a search, or a website address."
-																		: "Save a page or add a folder to find it here."}
-														</span>
-														{query.trim() && (
-															<button
-																type="button"
-																onClick={() => {
-																	setScope("web");
-																	setActiveId(null);
-																	inputRef.current?.focus();
-																}}
-															>
-																Search the web instead
-																<Icon name="external-link" size={14} />
-															</button>
-														)}
-													</div>
-												)}
-											</>
-										)}
-									</div>
-									{/* No footer copy: the send button already names the action, and a
+															)}
+														</div>
+													)}
+												</>
+											)}
+										</div>
+										{/* No footer copy: the send button already names the action, and a
 							    visible "Open ↵" was a second, competing submit. The result
 							    count stays for assistive tech as a polite live region. */}
-									<span role="status" aria-live="polite" className="sr-only">
-										{activeTemplate
-											? `Search ${activeTemplate.label}`
-											: query.trim()
-												? `${items.length} ${items.length === 1 ? "result" : "results"}`
-												: ""}
-									</span>
-								</GlassSurface>
-							</motion.div>
-						</search>,
-						document.body,
-					)}
+										<span role="status" aria-live="polite" className="sr-only">
+											{activeTemplate
+												? `Search ${activeTemplate.label}`
+												: query.trim()
+													? `${items.length} ${items.length === 1 ? "result" : "results"}`
+													: ""}
+										</span>
+									</GlassSurface>
+								</motion.div>
+							</search>,
+							document.body,
+						)}
+					{/* Quick settings for the bar itself, on the collapsed/stuck bar
+				    only: the expanded overlay keeps its own typing/selection
+				    gestures, and menu taps there would read as outside presses
+				    that close Search. Every item writes a setting the Settings
+				    search pane already owns; placeholder text stays there (it
+				    needs a text field, not a menu row). */}
+					<ContextMenuContent
+						ariaLabel="Search options"
+						className={cn(glassMenu(isLiquid, resolvedDark), "squircle")}
+					>
+						<ContextMenuSub>
+							<ContextMenuSubTrigger className={menuItemClass}>
+								<Icon name="compass" size={14} aria-hidden="true" />
+								Search engine
+							</ContextMenuSubTrigger>
+							<ContextMenuSubContent
+								ariaLabel="Search engine"
+								className={cn(glassMenu(isLiquid, resolvedDark), "squircle")}
+							>
+								<ContextMenuRadioGroup
+									value={search.engine}
+									onValueChange={(value) => updateSearch({ engine: value })}
+								>
+									{SEARCH_ENGINES.map((item) => (
+										<ContextMenuRadioItem
+											key={item.id}
+											value={item.id}
+											className={menuItemClass}
+										>
+											{item.label}
+										</ContextMenuRadioItem>
+									))}
+								</ContextMenuRadioGroup>
+							</ContextMenuSubContent>
+						</ContextMenuSub>
+						<ContextMenuSub>
+							<ContextMenuSubTrigger className={menuItemClass}>
+								<Icon name="sparkles" size={14} aria-hidden="true" />
+								Icon
+							</ContextMenuSubTrigger>
+							<ContextMenuSubContent
+								ariaLabel="Icon"
+								className={cn(glassMenu(isLiquid, resolvedDark), "squircle")}
+							>
+								<ContextMenuRadioGroup
+									value={search.iconMode}
+									onValueChange={(value) =>
+										updateSearch({
+											iconMode: value as typeof search.iconMode,
+										})
+									}
+								>
+									<ContextMenuRadioItem
+										value="search"
+										className={menuItemClass}
+									>
+										Magnifier
+									</ContextMenuRadioItem>
+									<ContextMenuRadioItem
+										value="engine"
+										className={menuItemClass}
+									>
+										Engine logo
+									</ContextMenuRadioItem>
+								</ContextMenuRadioGroup>
+							</ContextMenuSubContent>
+						</ContextMenuSub>
+						<ContextMenuSeparator />
+						<ContextMenuCheckboxItem
+							className={menuItemClass}
+							checked={search.enabled}
+							onCheckedChange={(checked) => updateSearch({ enabled: checked })}
+						>
+							Search bar
+						</ContextMenuCheckboxItem>
+						<ContextMenuCheckboxItem
+							className={menuItemClass}
+							checked={search.quickAccessEnabled}
+							onCheckedChange={(checked) =>
+								updateSearch({ quickAccessEnabled: checked })
+							}
+						>
+							Toolbar &amp; shortcut
+						</ContextMenuCheckboxItem>
+						<ContextMenuCheckboxItem
+							className={menuItemClass}
+							checked={openInNewTab}
+							onCheckedChange={(checked) =>
+								updateSettings({ openInNewTab: checked })
+							}
+						>
+							Open in new tab
+						</ContextMenuCheckboxItem>
+					</ContextMenuContent>
+				</ContextMenu>
 			</div>
 		);
 	}),
