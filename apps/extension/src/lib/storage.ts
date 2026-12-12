@@ -24,6 +24,7 @@ import {
 import { extApi } from "./extension-api";
 import { writeFirstPaintSnapshot } from "./first-paint-snapshot";
 import { getDescendantIds } from "./folder-tree";
+import { normalizeHoverEffect } from "./hover-effect";
 import {
 	type BookmarkTreeSnapshot,
 	getBookmarkTree,
@@ -31,7 +32,6 @@ import {
 	putBookmarkTree,
 	STORE_BG,
 } from "./idb";
-import { normalizeHoverEffect } from "./hover-effect";
 import { buildItemOrder, repairItemOrder } from "./item-order";
 import { PEXELS_MAX_QUERY_LENGTH } from "./pexels";
 import { writeSetupSnapshot } from "./setup-snapshot";
@@ -455,8 +455,7 @@ function normalizeSettings(
 		widgets: {
 			order: normalizeWidgetOrder(widgets.order, defaults.widgets.order),
 			placement: {
-				weather:
-					rawPlacement.weather === "clock" ? "clock" : "shelf",
+				weather: rawPlacement.weather === "clock" ? "clock" : "shelf",
 				music: rawPlacement.music === "clock" ? "clock" : "shelf",
 				market: rawPlacement.market === "clock" ? "clock" : "shelf",
 				github: rawPlacement.github === "clock" ? "clock" : "shelf",
@@ -706,10 +705,9 @@ function normalizeBackground(
 		blur: finiteOrDefault(raw.blur, defaults.blur, 0, 20),
 		brightness: finiteOrDefault(raw.brightness, defaults.brightness, 40, 140),
 		opacity: finiteOrDefault(raw.opacity, defaults.opacity, 20, 100),
-		pexelsQuery:
-			migratedPexelsQuery.trim()
-				? migratedPexelsQuery.slice(0, PEXELS_MAX_QUERY_LENGTH)
-				: defaults.pexelsQuery,
+		pexelsQuery: migratedPexelsQuery.trim()
+			? migratedPexelsQuery.slice(0, PEXELS_MAX_QUERY_LENGTH)
+			: defaults.pexelsQuery,
 		pexelsFrequency: frequency,
 		pexelsPreviousFrequency: previousFrequency,
 		pexelsLastFetched:
@@ -1220,8 +1218,23 @@ async function hydrateBookmarkTree(
 		}
 	}
 
+	// The compacted envelope carries no folders by design, so the normalize
+	// above re-targeted activeFolderId to a default folder before the tree
+	// arrived. Restore the persisted selection and let this normalize
+	// validate it against the real folders: with a real folder literally
+	// named "default" in the library, the clobbered value survived the
+	// second pass and every cold start landed on that empty folder.
+	const rawActiveFolderId = isRecord(rawState)
+		? rawState.activeFolderId
+		: undefined;
 	const hydrated = tree
-		? normalizeState({ ...normalized, ...tree })
+		? normalizeState({
+				...normalized,
+				...tree,
+				...(typeof rawActiveFolderId === "string" && rawActiveFolderId
+					? { activeFolderId: rawActiveFolderId }
+					: {}),
+			})
 		: normalized;
 	const shouldCompact = hadLegacyTree || hadLegacyWallpaper;
 	if (shouldCompact && tree) {
