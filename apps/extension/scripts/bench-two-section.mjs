@@ -37,7 +37,9 @@ function buildSeed() {
 		folders.push({ id, name: `Folder ${f + 1}`, order: f, parentId: null });
 		itemOrder[id] = [];
 		itemOrder.__root__.push(`folder:${id}`);
-		const count = f === 0 ? 40 : 20;
+		// Folder 8 is the near-one-row folder: its max scroll sits inside
+		// the old corridor (landing+~190), the parked-content repro.
+		const count = f === 0 ? 40 : f === 7 ? 12 : 20;
 		for (let c = 0; c < count; c += 1) {
 			seq += 1;
 			const cid = `card-${seq}`;
@@ -693,6 +695,62 @@ async function main() {
 			before: before.scrollTop,
 			after: after.scrollTop,
 			jumpSamples,
+		};
+	}
+
+	// One-row folder parked content: max scroll sits just past the landing.
+	// Wheel down from the rest must ADVANCE and stay parked (quiet ×3),
+	// a small drag release past the landing must stay, and max scroll
+	// must hold indefinitely — no snap-back to the grid rest ever.
+	{
+		await scrollToHero(page);
+		await wheelBurst(page, session, 120);
+		await waitForSection(page, AT_GRID_TOP, 3000);
+		const pill = page.locator('[data-tab-id="folder-8"]').first();
+		if ((await pill.count()) > 0) await pill.click({ timeout: 3000 }).catch(() => undefined);
+		await page.waitForTimeout(1200);
+		const landing = await page.evaluate(() => {
+			const el = document.querySelector("[data-speed-dial-scroll]");
+			const frame = document.querySelector("[data-speed-dial-frame]");
+			return {
+				top: Math.round(el?.scrollTop ?? -1),
+				max: el ? el.scrollHeight - el.clientHeight : -1,
+				gs: frame?.getAttribute("data-grid-section"),
+				active: document
+					.querySelector('[data-tab-id][aria-selected="true"]')
+					?.getAttribute("data-tab-id"),
+			};
+		});
+		// One wheel notch down from the rest.
+		await wheelBurst(page, session, 120, 1);
+		await page.waitForTimeout(350);
+		const parked1 = (await sectionState(page)).scrollTop;
+		await page.waitForTimeout(450);
+		const parked2 = (await sectionState(page)).scrollTop;
+		// Small drag down, released past the landing.
+		await touchDrag(page, session, {
+			fromX: 206,
+			fromY: 720,
+			toX: 206,
+			toY: 600,
+			steps: 8,
+			stepMs: 40,
+		});
+		await page.waitForTimeout(1000);
+		const afterDrag = (await sectionState(page)).scrollTop;
+		// To max scroll, hold.
+		await page.evaluate(() => {
+			const el = document.querySelector("[data-speed-dial-scroll]");
+			if (el) el.scrollTop = el.scrollHeight;
+		});
+		await page.waitForTimeout(1000);
+		const atMax = await sectionState(page);
+		result.oneRowParked = {
+			landing,
+			parked1,
+			parked2,
+			afterDrag,
+			atMax: { top: atMax.scrollTop, gs: atMax.gridSection },
 		};
 	}
 

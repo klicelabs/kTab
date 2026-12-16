@@ -250,12 +250,17 @@ export function decideSnapRest(input: {
 	gestureOrigin?: GestureOrigin;
 }): SectionFlightTarget {
 	const { scrollTop, gridThreshold, gestureOrigin } = input;
-	if (scrollTop <= 4) return "native";
-	// Outside the corridor the scroll is native — a dead gesture deep in
-	// the grid simply stays where its physics stopped.
-	if (scrollTop > gridThreshold + SECTION_CORRIDOR_DEPTH_PX) return "native";
+	if (scrollTop <= SECTION_REST_TOLERANCE_PX) return "native";
+	// Content zone: parked past the landing rest is the user's position —
+	// release, quietude, and momentum decay NEVER pull it back. (With a
+	// one-row folder the max scroll sits ~100–200px past the landing:
+	// everything is content, and it must stay parked there indefinitely.)
+	// Capture-on-arrival is the momentum decision's job, not settle's.
+	if (scrollTop > gridThreshold + SECTION_REST_TOLERANCE_PX) return "native";
 	if (Math.abs(scrollTop - gridThreshold) <= SECTION_REST_TOLERANCE_PX)
 		return "native";
+	// Transit zone only (between the rests): snap to the nearest rest,
+	// with deep-born gestures capturing at the grid rest.
 	if (gestureOrigin === "deep") return "capture-grid";
 	return scrollTop < gridThreshold / 2 ? "hero" : "grid";
 }

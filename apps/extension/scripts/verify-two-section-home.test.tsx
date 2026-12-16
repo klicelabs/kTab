@@ -335,13 +335,23 @@ test("snap-to-rest: a dead gesture between sections never parks mid-hero", () =>
 	// Corridor: dead deep gesture inside landing+240 captures; beyond it
 	// the scroll simply stays mid-list where its physics stopped.
 	expect(SECTION_CORRIDOR_DEPTH_PX).toBe(240);
+	// Content zone (past landing+tolerance): parked is parked — settle
+	// never pulls back, even for a deep-born gesture or a 1-row folder
+	// whose max scroll lives entirely inside the old corridor.
 	expect(
 		decideSnapRest({
 			scrollTop: 900,
 			gridThreshold: 800,
 			gestureOrigin: "deep",
 		}),
-	).toBe("capture-grid");
+	).toBe("native");
+	expect(
+		decideSnapRest({
+			scrollTop: 830,
+			gridThreshold: 800,
+			gestureOrigin: "hero",
+		}),
+	).toBe("native");
 	expect(
 		decideSnapRest({
 			scrollTop: 1200,
