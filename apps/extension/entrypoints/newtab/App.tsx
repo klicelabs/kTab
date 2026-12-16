@@ -114,6 +114,7 @@ import {
 	decideBoundaryFlight,
 	decideSnapRest,
 	gridSectionScrollTop,
+	isFlickVelocity,
 	hasReachedGridSection,
 	nextWheelAccumulation,
 	SECTION_REVERSE_ZONE_PX,
@@ -441,12 +442,24 @@ const HomeSurface = memo(function HomeSurface({
 						    shelf widgets. In two-section home it owns the first
 						    viewport; off, this wrapper reproduces the stack
 						    rhythm byte-for-byte (see product.css). */}
-						<section
+						{/* Hero push-back: while the grid section owns the screen
+						    the hero dims a step (opacity only — no transform, so
+						    no containing-block side effects; the search overlay
+						    is portaled anyway). Retraces on the way home. */}
+						<motion.section
 							data-home-section="hero"
 							className={cn(
 								"speed-dial-home-hero-section",
 								twoSectionLayout && "speed-dial-two-section-hero",
 							)}
+							initial={false}
+							animate={{
+								opacity: twoSectionLayout && gridEngaged ? 0.55 : 1,
+								transition:
+									twoSectionLayout && gridEngaged
+										? { duration: 0.18, ease: EASE.out }
+										: { duration: 0.12, ease: EASE.out },
+							}}
 						>
 						<main className="speed-dial-hero hero">
 							<div className="ktab-ambient-hero" data-ambient-hero="true">
@@ -504,7 +517,7 @@ const HomeSurface = memo(function HomeSurface({
 								onOpenSettings={onOpenSettings}
 							/>
 						</DashboardErrorBoundary>
-						</section>
+						</motion.section>
 
 						{/* Grid section entrance: starts at flight takeoff (gridEngaged),
 						    overlapping the spring travel — 20ms stagger after the
@@ -1561,7 +1574,11 @@ export default function App() {
 			// Takeoff: entrances/exits start with the travel, not the landing.
 			setSectionFlightDirection(target > 0 ? "to-grid" : "to-hero");
 			const controls = animate(mv, target, {
-				...SPRING.section,
+				// Flicked gestures earn the underdamped settle; calm
+				// transitions (wheel notch, pill click) park critically damped.
+				...(isFlickVelocity(carriedVelocity)
+					? SPRING.sectionFlick
+					: SPRING.section),
 				...(carriedVelocity !== undefined
 					? { velocity: carriedVelocity }
 					: {}),
@@ -1595,6 +1612,8 @@ export default function App() {
 		[gridLayoutOffsetTop, startSectionFlight],
 	);
 	const appToolbarRef = useRef<HTMLDivElement>(null);
+	/** Toolbar inner layer: scroll-linked hint writes land here (refs only). */
+	const toolbarInnerRef = useRef<HTMLDivElement>(null);
 	const searchAnchorRef = useRef<HTMLDivElement>(null);
 	const compactSearchRef = useRef(false);
 	const searchStuckRef = useRef(false);
@@ -1840,6 +1859,26 @@ export default function App() {
 				flightActive: sectionFlightRef.current !== null,
 			});
 			if (direction) rideToSection(direction, velocityPxS);
+			// Continuous hint during the gesture (second half of the hero
+			// travel only): the toolbar starts materializing toward the
+			// finger before takeoff. Direct style write on the inner ref —
+			// no state — and the flight's entrance springs take over from
+			// this exact presentation value at takeoff.
+			if (
+				sectionFlightRef.current === null &&
+				!gridSectionActiveRef.current &&
+				(sectionPointerDownRef.current ||
+					recentModality === "touch" ||
+					recentModality === "wheel")
+			) {
+				const hintEl = toolbarInnerRef.current;
+				if (hintEl) {
+					const mid = gridThreshold / 2;
+					const span = Math.max(1, gridThreshold - mid);
+					const progress = Math.min(1, Math.max(0, (y - mid) / span));
+					hintEl.style.opacity = String(progress * 0.5);
+				}
+			}
 			// Weak gesture that died between sections: never strand the
 			// page mid-hero. Once pointer/wheel motion has been still for
 			// a beat, spring to the nearest rest (hero top or grid landing).
@@ -2187,7 +2226,9 @@ export default function App() {
 											    <14.2 shorthands stay on the main thread
 											    while the page is scrolling). */}
 											<motion.div
+												ref={toolbarInnerRef}
 												className="absolute inset-0 flex items-center justify-end"
+												style={{ transformOrigin: "50% 0%" }}
 												initial={false}
 												animate={
 													reduceMotion
@@ -2199,9 +2240,11 @@ export default function App() {
 																},
 															}
 														: {
+																// Materialize, don't just fade: scale from the top
+																// chrome edge rides along with the slide.
 																transform: navbarVisible
-																	? "translateY(0%)"
-																	: "translateY(-110%)",
+																	? "translateY(0%) scale(1)"
+																	: "translateY(-110%) scale(0.97)",
 																opacity: navbarVisible ? 1 : 0,
 																// Entrance overlaps the flight travel (takeoff, not
 																// landing): transform on the panel spring, opacity

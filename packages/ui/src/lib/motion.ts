@@ -10,6 +10,7 @@ import {
 	SPRING_PANEL,
 	SPRING_PRESS,
 	SPRING_SECTION,
+	SPRING_SECTION_FLICK,
 	SPRING_SEGMENT,
 	SPRING_WAKE,
 } from "./ease";
@@ -98,6 +99,8 @@ export const SPRING = {
 	depth: SPRING_DEPTH,
 	/** Section travel on scrollTop (two-section home) — parks, no overshoot. */
 	section: SPRING_SECTION,
+	/** Flick variant (ζ≈0.8) — only when the gesture carried momentum. */
+	sectionFlick: SPRING_SECTION_FLICK,
 	/** App wake. Calm, no overshoot. */
 	wake: SPRING_WAKE,
 } as const satisfies Record<string, Transition>;

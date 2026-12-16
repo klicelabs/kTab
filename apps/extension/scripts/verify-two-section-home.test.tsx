@@ -21,6 +21,8 @@ import {
 import { normalizeState } from "../src/lib/storage";
 import {
 	decideBoundaryFlight,
+	isFlickVelocity,
+	projectMomentum,
 	decideSnapRest,
 	gridSectionScrollTop,
 	hasReachedGridSection,
@@ -116,26 +118,37 @@ test("grid section boundary: top parks right below the toolbar", () => {
 	);
 });
 
-test("flight decision: intent crosses the midpoint, weak momentum still flies", () => {
+test("flight decision: momentum projection picks the nearest rest", () => {
 	const base = {
 		gridThreshold: 800,
 		pointerDown: false,
 		modality: "touch" as const,
 		flightActive: false,
 	};
-	// Forward: crosses the midpoint decision line (threshold / 2) at the
-	// modest intent velocity — a weak fling changes page too.
+	// Apple's exponential decay: 1000px/s projects ~499px.
+	expect(projectMomentum(1000)).toBeGreaterThan(490);
+	expect(projectMomentum(1000)).toBeLessThan(510);
+	expect(SECTION_FLING_VELOCITY_PX_S).toBe(300);
+	// Weak fling whose projection crosses the midpoint (800/2=400) flies:
+	// y=300 at 600px/s projects to ~600.
 	expect(
 		decideBoundaryFlight({
 			...base,
-			prevScrollTop: 390,
-			scrollTop: 410,
-			velocityPxS: SECTION_FLING_VELOCITY_PX_S,
+			prevScrollTop: 290,
+			scrollTop: 300,
+			velocityPxS: 600,
 		}),
 	).toBe("to-grid");
-	expect(SECTION_FLING_VELOCITY_PX_S).toBe(300);
-	// Below intent velocity the momentum decision stays native (the
-	// settle-to-rest rule below still prevents parking mid-hero)…
+	// Projection short of the midpoint: no flight (settle-to-rest decides).
+	expect(
+		decideBoundaryFlight({
+			...base,
+			prevScrollTop: 90,
+			scrollTop: 100,
+			velocityPxS: 350,
+		}),
+	).toBeNull();
+	// Below intent velocity: native (settle still prevents mid-parking).
 	expect(
 		decideBoundaryFlight({
 			...base,
@@ -144,65 +157,71 @@ test("flight decision: intent crosses the midpoint, weak momentum still flies", 
 			velocityPxS: 200,
 		}),
 	).toBeNull();
-	// …nor does a held finger (the drag is the user's, not momentum's)…
+	// Held finger, keyboard modality, and mid-flight never trigger…
 	expect(
 		decideBoundaryFlight({
 			...base,
 			pointerDown: true,
-			prevScrollTop: 390,
-			scrollTop: 410,
+			prevScrollTop: 290,
+			scrollTop: 300,
 			velocityPxS: 1500,
 		}),
 	).toBeNull();
-	// …nor a keyboard jump / focus scroll…
 	expect(
 		decideBoundaryFlight({
 			...base,
 			modality: "keyboard",
-			prevScrollTop: 390,
-			scrollTop: 410,
+			prevScrollTop: 290,
+			scrollTop: 300,
 			velocityPxS: 1500,
 		}),
 	).toBeNull();
-	// …nor an already-flying spring, and a hard fling that wants depth
-	// keeps its overshoot (no yank-back park assist past tolerance).
 	expect(
 		decideBoundaryFlight({
 			...base,
 			flightActive: true,
-			prevScrollTop: 390,
-			scrollTop: 410,
+			prevScrollTop: 290,
+			scrollTop: 300,
 			velocityPxS: 1500,
 		}),
 	).toBeNull();
+	// …and a projection deep past the landing keeps its depth (no yank-back).
 	expect(
 		decideBoundaryFlight({
 			...base,
-			prevScrollTop: 300,
-			scrollTop: 1200,
-			velocityPxS: 1500,
+			prevScrollTop: 590,
+			scrollTop: 600,
+			velocityPxS: 2000,
 		}),
 	).toBeNull();
-	// Reverse: upward momentum crossing back over the reverse line
-	// completes the trip home; slow up-scrolls in the grid stay native.
+	// Reverse: projection past the midpoint toward hero flies home…
 	expect(
 		decideBoundaryFlight({
 			...base,
-			prevScrollTop: 1010,
-			scrollTop: 990,
-			velocityPxS: -SECTION_FLING_VELOCITY_PX_S,
+			prevScrollTop: 910,
+			scrollTop: 900,
+			velocityPxS: -1200,
 		}),
 	).toBe("to-hero");
+	// …while a projection that dies inside the grid stays (settle parks it).
 	expect(
 		decideBoundaryFlight({
 			...base,
-			prevScrollTop: 1010,
-			scrollTop: 990,
-			velocityPxS: -200,
+			prevScrollTop: 910,
+			scrollTop: 900,
+			velocityPxS: -400,
 		}),
 	).toBeNull();
 	expect(sectionFlightTarget("to-grid", 800)).toBe(800);
 	expect(sectionFlightTarget("to-hero", 800)).toBe(0);
+});
+
+test("flick spring: only momentum-carrying gestures earn the underdamp", () => {
+	expect(isFlickVelocity(950)).toBe(true);
+	expect(isFlickVelocity(-950)).toBe(true);
+	expect(isFlickVelocity(480)).toBe(false);
+	expect(isFlickVelocity(undefined)).toBe(false);
+	expect(appSource).toContain("SPRING.sectionFlick");
 });
 
 test("snap-to-rest: a dead gesture between sections never parks mid-hero", () => {
@@ -246,9 +265,21 @@ test("wheel intent: one notch flies, micro-jitter stays native", () => {
 	);
 });
 
+test("premium layering: hero push-back dim, toolbar materialize scale, drag hint", () => {
+	// Hero dims a step while the grid owns the screen (opacity only).
+	expect(appSource).toContain("twoSectionLayout && gridEngaged ? 0.55 : 1");
+	// Toolbar materializes with scale from the top chrome edge.
+	expect(appSource).toContain('"translateY(-110%) scale(0.97)"');
+	expect(appSource).toContain('transformOrigin: "50% 0%"');
+	// Continuous hint during the gesture: direct ref write, second half
+	// of the hero travel only, capped at half opacity.
+	expect(appSource).toContain("toolbarInnerRef");
+	expect(appSource).toContain("progress * 0.5");
+});
+
 test("flight wiring: spring owns scrollTop, gestures interrupt, reduced lands instant", () => {
 	// Named travel token, shared spring machinery outside React state.
-	expect(appSource).toContain("...SPRING.section");
+	expect(appSource).toContain("SPRING.section");
 	expect(appSource).toContain("scroller.scrollTop = value");
 	// Fresh pointer grab cancels in place; reverse wheel burst retargets.
 	expect(appSource).toContain("headingToGrid");
@@ -302,7 +333,7 @@ test("motion: springs on transform/opacity, no entrance on boot, reduced = opaci
 	// Boot never animates the sections in (new tabs open many times a day).
 	expect(appSource).toContain("initial={false}");
 	// Full transform strings (WAAPI-capable), exit retraces entrance path.
-	expect(appSource).toContain('"translateY(-110%)"');
+	expect(appSource).toContain('"translateY(-110%) scale(0.97)"');
 	expect(appSource).toContain('"translateY(12px)"');
 	// Reduced motion branch: opacity-only with the feedback duration token.
 	expect(appSource).toContain("duration: DURATION.feedback");
@@ -310,11 +341,21 @@ test("motion: springs on transform/opacity, no entrance on boot, reduced = opaci
 });
 
 test("travel spring token: overdamped so the flight parks without overshoot", async () => {
-	const { SPRING_SECTION } = await import("../../../packages/ui/src/lib/ease");
+	const { SPRING_SECTION, SPRING_SECTION_FLICK } = await import(
+		"../../../packages/ui/src/lib/ease"
+	);
 	const dampingRatio =
 		SPRING_SECTION.damping /
 		(2 * Math.sqrt(SPRING_SECTION.stiffness * SPRING_SECTION.mass));
 	expect(dampingRatio).toBeGreaterThan(1);
+	// Flick variant: same body, ζ≈0.8 — slight settle overshoot, only
+	// earned by momentum-carrying gestures (isFlickVelocity gate).
+	const flickRatio =
+		SPRING_SECTION_FLICK.damping /
+		(2 *
+			Math.sqrt(SPRING_SECTION_FLICK.stiffness * SPRING_SECTION_FLICK.mass));
+	expect(flickRatio).toBeGreaterThan(0.7);
+	expect(flickRatio).toBeLessThan(0.9);
 	expect(appSource).toContain("SPRING.section");
 });
 

@@ -49,6 +49,20 @@ export const SPRING_SECTION = {
 	mass: 0.9,
 } as const;
 
+/**
+ * Flick variant of the section travel spring (ζ≈0.8): picked only when
+ * the gesture itself carried real momentum (seeded velocity ≥900px/s),
+ * so the slight overshoot past the landing reads as the throw settling,
+ * never as decoration on a calm transition. Same stiffness/mass as
+ * SPRING_SECTION — damping is the only difference.
+ */
+export const SPRING_SECTION_FLICK = {
+	type: "spring",
+	stiffness: 320,
+	damping: 27,
+	mass: 0.9,
+} as const;
+
 /** App wake / Rest Mode exit — calm and critically damped, never overshoots. */
 export const SPRING_WAKE = {
 	type: "spring",

@@ -112,11 +112,31 @@ export function wheelDeltaPx(input: {
 }
 
 /**
- * Momentum decision at the section boundary. Fires only for pointer/wheel
+ * Exponential-decay momentum projection (Apple's, from Designing Fluid
+ * Interfaces): where a free scroll would come to rest from this velocity.
+ * v=1000px/s projects ~499px at the normal-scroll rate.
+ */
+export const SECTION_MOMENTUM_DECELERATION = 0.998;
+
+export function projectMomentum(velocityPxS: number): number {
+	const d = SECTION_MOMENTUM_DECELERATION;
+	return (velocityPxS / 1000) * (d / (1 - d));
+}
+
+/** Seeded velocity at/above which the flight earns the flick spring (ζ≈0.8). */
+export const SECTION_FLICK_VELOCITY_PX_S = 900;
+
+export function isFlickVelocity(velocityPxS: number | undefined): boolean {
+	return velocityPxS !== undefined && Math.abs(velocityPxS) >= SECTION_FLICK_VELOCITY_PX_S;
+}
+
+/**
+ * Momentum decision: project where the gesture is GOING, then fly to the
+ * rest nearest the projected endpoint. Fires only for pointer/wheel
  * momentum (never keyboard jumps or programmatic focus scrolls), only
- * after the finger is up (a held drag is never hijacked), and only when
- * the fling would park near the landing — a hard fling that wants depth
- * in the grid keeps its overshoot.
+ * after the finger is up (a held drag is never hijacked), and a fling
+ * whose projection lands deep past the landing keeps its depth (no
+ * yank-back park). Weak projections fall through to decideSnapRest.
  */
 export function decideBoundaryFlight(input: {
 	prevScrollTop: number;
@@ -129,25 +149,21 @@ export function decideBoundaryFlight(input: {
 }): SectionFlightDirection | null {
 	if (input.flightActive || input.pointerDown) return null;
 	if (input.modality !== "touch" && input.modality !== "wheel") return null;
-	// Decision line = the midpoint between the two rests (hero top and
-	// grid landing): momentum past it is past the point of return.
-	const forwardLine = input.gridThreshold / 2;
-	// Reverse line sits a zone past the landing, symmetric to the launch zone.
-	const reverseLine = input.gridThreshold + SECTION_REVERSE_ZONE_PX;
-	if (
-		input.prevScrollTop < forwardLine &&
-		input.scrollTop >= forwardLine &&
-		input.velocityPxS >= SECTION_FLING_VELOCITY_PX_S &&
-		input.scrollTop <= input.gridThreshold + SECTION_PARK_TOLERANCE_PX
-	) {
-		return "to-grid";
+	const mid = input.gridThreshold / 2;
+	const projected = input.scrollTop + projectMomentum(input.velocityPxS);
+	if (input.velocityPxS >= SECTION_FLING_VELOCITY_PX_S) {
+		if (
+			input.scrollTop < input.gridThreshold &&
+			projected >= mid &&
+			projected <= input.gridThreshold + SECTION_PARK_TOLERANCE_PX
+		) {
+			return "to-grid";
+		}
+		return null;
 	}
-	if (
-		input.prevScrollTop > reverseLine &&
-		input.scrollTop <= reverseLine &&
-		input.velocityPxS <= -SECTION_FLING_VELOCITY_PX_S
-	) {
-		return "to-hero";
+	if (input.velocityPxS <= -SECTION_FLING_VELOCITY_PX_S) {
+		if (projected < mid && input.scrollTop > 0) return "to-hero";
+		return null;
 	}
 	return null;
 }

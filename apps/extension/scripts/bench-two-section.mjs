@@ -522,6 +522,27 @@ async function main() {
 		final: await sectionState(page),
 	};
 
+	// Slow-motion stills of the flight (judge seam/strobing/origin):
+	// hero→grid via wheel burst, frames at 120/300/550ms.
+	{
+		const dir = path.join(__dirname, "results", `shots-flight-${label}`);
+		fs.mkdirSync(dir, { recursive: true });
+		await scrollToHero(page);
+		await setFlightTarget(page);
+		await wheelBurst(page, session, 120);
+		for (const ms of [120, 300, 550]) {
+			await page.waitForTimeout(ms === 120 ? 120 : ms === 300 ? 180 : 250);
+			await page.screenshot({ path: path.join(dir, `mobile-down-${ms}ms.png`) });
+		}
+		await scrollToGridTop(page);
+		await wheelBurst(page, session, -120);
+		for (const ms of [120, 300, 550]) {
+			await page.waitForTimeout(ms === 120 ? 120 : ms === 300 ? 180 : 250);
+			await page.screenshot({ path: path.join(dir, `mobile-up-${ms}ms.png`) });
+		}
+		result.flightStillsDir = dir;
+	}
+
 	// Weak drag (~30% of the trip, slow release): must spring BACK to the
 	// hero rest, never strand mid-hero.
 	await scrollToHero(page);
@@ -579,6 +600,25 @@ async function main() {
 			marks: await desktopMarks,
 			final: await sectionState(page),
 		};
+		// Desktop slow-motion stills of the same flight.
+		{
+			const dir = path.join(__dirname, "results", `shots-flight-${label}`);
+			fs.mkdirSync(dir, { recursive: true });
+			await scrollToHero(page);
+			await session.send("Input.dispatchMouseEvent", {
+				type: "mouseWheel",
+				x: 720,
+				y: 450,
+				deltaX: 0,
+				deltaY: 120,
+			});
+			for (const ms of [120, 300, 550]) {
+				await page.waitForTimeout(ms === 120 ? 120 : ms === 300 ? 180 : 250);
+				await page.screenshot({
+					path: path.join(dir, `desktop-down-${ms}ms.png`),
+				});
+			}
+		}
 	}
 
 	result.final = await sectionState(page);
