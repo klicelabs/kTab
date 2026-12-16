@@ -299,3 +299,227 @@ export function sectionFlightTarget(
 ): number {
 	return direction === "to-grid" ? Math.max(0, gridThreshold) : 0;
 }
+
+// ── Gesture gate ────────────────────────────────────────────────────────
+//
+// A section crossing CONSUMES its gesture. The spring only owns the travel
+// up to the landing; a phone's momentum keeps streaming scroll deltas of
+// its own after the finger lifts, and those deltas are the same gesture —
+// left alone they carry the grid's own offset past the landing, so one
+// flick both changes section and scrolls the items. João's contract is
+// "the first scroll only changes section, never the items; a second
+// scroll is what moves them".
+//
+// So the gate shuts when a crossing flight launches and stays shut while
+// the spring travels and after it lands: every delta in between is pinned
+// back to the landing. The pin is only OWED by a gesture born in the hero
+// (decideGateCrossing) — a gesture born at the grid rest is the SECOND
+// gesture and scrolls the items natively. The gate reopens on the next
+// contact (pointerdown / touchstart), which is by definition a NEW gesture
+// — or, with no contact at all (wheel) / once the spent gesture's momentum
+// has gone quiet, through shouldOpenGateAfterDecay / shouldOpenGateForWheel.
+// Contact release alone does not reopen it: momentum outlives the finger
+// and belongs to the gesture that already spent itself.
+
+/** Drift below this is sub-pixel noise, not a swallowed delta. */
+export const SECTION_GATE_TOLERANCE_PX = 0.5;
+/**
+ * Quiet after contact release + landing before the gate opens on its own.
+ * The spent gesture's inertia is swallowed for at least this long; a new
+ * contact opens the gate sooner, because it is a different gesture.
+ */
+export const SECTION_GATE_DECAY_MS = 240;
+
+export interface SectionGestureGate {
+	/** The current gesture already spent itself on a section crossing. */
+	shut: boolean;
+	/** Where the pin holds the scroller while the gate is shut. */
+	landing: number;
+	/** Which way the crossing travels (overshoot is past `landing` that way). */
+	direction: SectionFlightDirection;
+	/** The crossing spring is still writing scrollTop toward the landing. */
+	flying: boolean;
+	/** The gesture that closed the gate still has a finger down. */
+	contactActive: boolean;
+}
+
+export const SECTION_GATE_OPEN: SectionGestureGate = {
+	shut: false,
+	landing: 0,
+	direction: "to-grid",
+	flying: false,
+	contactActive: false,
+};
+
+/** A crossing to `landing` closes the gate for the rest of this gesture. */
+export function closeSectionGate(input: {
+	landing: number;
+	direction: SectionFlightDirection;
+	flying?: boolean;
+	contactActive?: boolean;
+}): SectionGestureGate {
+	return {
+		shut: true,
+		landing: input.landing,
+		direction: input.direction,
+		flying: input.flying ?? true,
+		contactActive: input.contactActive ?? false,
+	};
+}
+
+/** The spring finished: the pin takes over from the flight. Still shut. */
+export function landSectionGate(gate: SectionGestureGate): SectionGestureGate {
+	if (!gate.shut || !gate.flying) return gate;
+	return { ...gate, flying: false };
+}
+
+/** The finger lifted/cancelled: the gesture ended, its momentum may not. */
+export function releaseSectionGateContact(
+	gate: SectionGestureGate,
+): SectionGestureGate {
+	if (!gate.contactActive) return gate;
+	return { ...gate, contactActive: false };
+}
+
+/** A new contact owns scroll again (also cancels a crossing mid-air). */
+export function openSectionGate(): SectionGestureGate {
+	return SECTION_GATE_OPEN;
+}
+
+/**
+ * What the pin must write this frame, or null when nothing is being
+ * swallowed.
+ *
+ * While the spring flies the pin only stops an overshoot PAST the landing
+ * along the crossing direction — the spring itself owns the travel toward
+ * it. Once landed, the gesture is spent: any offset away from the landing
+ * (both directions) is that gesture's leftover delta or momentum and is
+ * written back, so the grid's own offset stays at exactly 0 until a new
+ * gesture opens the gate. Once the gate is open this returns null and the
+ * next gesture's deltas pass untouched.
+ */
+export function gateScrollPin(
+	gate: SectionGestureGate,
+	scrollTop: number,
+): number | null {
+	if (!gate.shut) return null;
+	if (gate.flying) {
+		const past =
+			gate.direction === "to-grid"
+				? scrollTop - gate.landing
+				: gate.landing - scrollTop;
+		return past > SECTION_GATE_TOLERANCE_PX ? gate.landing : null;
+	}
+	return Math.abs(scrollTop - gate.landing) > SECTION_GATE_TOLERANCE_PX
+		? gate.landing
+		: null;
+}
+
+/**
+ * Quiet decay for touch/drag crossings: the gate opens on its own only
+ * after the consuming gesture ended (contact released), the spring landed
+ * and the stream has been quiet for the decay window. Momentum from the
+ * boundary gesture is swallowed for that whole span.
+ */
+export function shouldOpenGateAfterDecay(input: {
+	gate: SectionGestureGate;
+	quietMs: number;
+}): boolean {
+	const { gate } = input;
+	if (!gate.shut || gate.flying || gate.contactActive) return false;
+	return input.quietMs >= SECTION_GATE_DECAY_MS;
+}
+
+/**
+ * A wheel stream that arrives after the crossing is over is a NEW gesture
+ * (there is no contact to announce it): the gate reopens once the previous
+ * stream has gone quiet for a full intent window.
+ */
+export function shouldOpenGateForWheel(input: {
+	gate: SectionGestureGate;
+	quietMs: number;
+}): boolean {
+	if (!input.gate.shut || input.gate.flying || input.gate.contactActive)
+		return false;
+	return input.quietMs > SECTION_WHEEL_WINDOW_MS;
+}
+
+/**
+ * The crossing the gate owes this frame, if any.
+ *
+ * decideBoundaryFlight/decideSnapRest decide between rests, and by design
+ * let a hard flick keep its depth. A spent gesture may not: once a gesture
+ * born in the hero crosses INTO the grid section, no delta of that gesture
+ * scrolls the items — the landing is the only place it can stop.
+ *
+ * So one frame decides the whole crossing, at the first moment the page is
+ * inside the grid: a hard flick is caught while it is still short of the
+ * landing (the flight launches from the hero side), and a drag that was
+ * already carrying too much speed to stop is folded back onto the rest.
+ * Nothing is left for a later frame to "continue", which is what let the
+ * momentum outrun the spring before.
+ *
+ * Only a gesture born in the hero owes a crossing. A gesture born at the
+ * rest or inside the grid (grid-rest / top-zone / deep) is the SECOND
+ * gesture — it scrolls the items natively and must never be swallowed into
+ * another landing flight.
+ */
+export function decideGateCrossing(input: {
+	gate: SectionGestureGate;
+	scrollTop: number;
+	gridThreshold: number;
+	gestureOrigin: GestureOrigin;
+}): SectionFlightTarget {
+	if (input.gate.shut) return "native";
+	if (input.gestureOrigin !== "hero") return "native";
+	const { scrollTop, gridThreshold } = input;
+	// Unblocked speed covers more than the client height: the flight could
+	// only chase it and land behind the items. Fold it back to the rest.
+	if (scrollTop > gridThreshold + SECTION_CORRIDOR_DEPTH_PX)
+		return "capture-grid";
+	if (scrollTop >= gridThreshold) return "grid";
+	return "native";
+}
+
+// ── Section entrance poses ──────────────────────────────────────────────
+
+/**
+ * Grid-section entrance pose. Compact two-section is the exception: the
+ * grid lands with the section travel and must appear in its final pose on
+ * the very frame the section swaps — no translate, scale, stagger or
+ * spring. Desktop two-section and every classic layout keep the existing
+ * rise-in / exit retrace.
+ */
+export function sectionGridEntrance(input: {
+	twoSectionLayout: boolean;
+	compactViewport: boolean;
+	gridEngaged: boolean;
+}): {
+	transform: string;
+	opacity: number;
+	transition: "none" | "enter" | "exit";
+} {
+	if (input.twoSectionLayout && input.compactViewport) {
+		return { transform: "translateY(0%)", opacity: 1, transition: "none" };
+	}
+	return input.gridEngaged
+		? { transform: "none", opacity: 1, transition: "enter" }
+		: { transform: "translateY(12px)", opacity: 0.7, transition: "exit" };
+}
+
+/**
+ * Compact two-section toolbar/badges pose: final position and full opacity
+ * the frame it becomes visible. No opacity tween either — the lane mounts
+ * with the sticky search and an in-place fade reads as a late arrival.
+ */
+export function compactToolbarEntrance(visible: boolean): {
+	transform: string;
+	opacity: number;
+	transition: { duration: number };
+} {
+	return {
+		transform: "translateY(0%) scale(1)",
+		opacity: visible ? 1 : 0,
+		transition: { duration: 0 },
+	};
+}

@@ -21,11 +21,21 @@ import {
 import { normalizeState } from "../src/lib/storage";
 import {
 	classifyGestureOrigin,
+	closeSectionGate,
+	compactToolbarEntrance,
 	decideBoundaryFlight,
+	decideGateCrossing,
 	isFlickVelocity,
+	landSectionGate,
+	openSectionGate,
 	projectMomentum,
+	releaseSectionGateContact,
 	SECTION_CORRIDOR_DEPTH_PX,
+	SECTION_GATE_DECAY_MS,
+	SECTION_GATE_TOLERANCE_PX,
+	SECTION_WHEEL_WINDOW_MS,
 	decideSnapRest,
+	gateScrollPin,
 	gridSectionScrollTop,
 	hasReachedGridSection,
 	isTwoSectionNavbarVisible,
@@ -34,6 +44,9 @@ import {
 	SECTION_FLING_VELOCITY_PX_S,
 	SECTION_WHEEL_INTENT_PX,
 	sectionFlightTarget,
+	sectionGridEntrance,
+	shouldOpenGateAfterDecay,
+	shouldOpenGateForWheel,
 	TWO_SECTION_TOOLBAR_HEIGHT_PX,
 	wheelDeltaPx,
 } from "../src/lib/two-section";
@@ -592,7 +605,13 @@ test("motion: springs on transform/opacity, no entrance on boot, reduced = opaci
 	expect(appSource).toContain("initial={false}");
 	// Full transform strings (WAAPI-capable), exit retraces entrance path.
 	expect(appSource).toContain('"translateY(-110%) scale(0.97)"');
-	expect(appSource).toContain('"translateY(12px)"');
+	expect(
+		sectionGridEntrance({
+			twoSectionLayout: false,
+			compactViewport: true,
+			gridEngaged: false,
+		}).transform,
+	).toBe("translateY(12px)");
 	// Reduced motion branch: opacity-only with the feedback duration token.
 	expect(appSource).toContain("duration: DURATION.feedback");
 	expect(cssSource).toContain("@media (prefers-reduced-motion: reduce)");
@@ -755,6 +774,159 @@ test("layout CSS: hero is one viewport minus the grid peek, focus clears toolbar
 	// Mobile stuck search survives untouched (its chrome offset composes
 	// under the navbar on the grid section).
 	expect(cssSource).toContain('[data-search-stuck="true"]');
+});
+
+test("mobile two-section entrance: grid and toolbar land on the identity pose, no tween", () => {
+	// Compact two-section: the grid is already at its final transform/opacity
+	// whether the section is engaged or not — it travels with the scroller and
+	// never animates in after the swap.
+	const compactIdle = sectionGridEntrance({
+		twoSectionLayout: true,
+		compactViewport: true,
+		gridEngaged: false,
+	});
+	const compactEntered = sectionGridEntrance({
+		twoSectionLayout: true,
+		compactViewport: true,
+		gridEngaged: true,
+	});
+	expect(compactIdle).toEqual({
+		transform: "translateY(0%)",
+		opacity: 1,
+		transition: "none",
+	});
+	expect(compactEntered).toEqual(compactIdle);
+	// Badges/pills: final position and full opacity the frame they mount.
+	expect(compactToolbarEntrance(false)).toEqual({
+		transform: "translateY(0%) scale(1)",
+		opacity: 0,
+		transition: { duration: 0 },
+	});
+	expect(compactToolbarEntrance(true)).toEqual({
+		transform: "translateY(0%) scale(1)",
+		opacity: 1,
+		transition: { duration: 0 },
+	});
+	// Desktop two-section and classic layouts keep the existing entrance.
+	expect(
+		sectionGridEntrance({
+			twoSectionLayout: true,
+			compactViewport: false,
+			gridEngaged: true,
+		}),
+	).toEqual({ transform: "none", opacity: 1, transition: "enter" });
+	expect(
+		sectionGridEntrance({
+			twoSectionLayout: false,
+			compactViewport: true,
+			gridEngaged: false,
+		}),
+	).toEqual({ transform: "translateY(12px)", opacity: 0.7, transition: "exit" });
+	expect(appSource).toContain("sectionGridEntrance({");
+	expect(appSource).toContain("compactToolbarEntrance(navbarVisible)");
+});
+
+test("gesture gate: spent gesture deltas and post-release momentum stay pinned at the rest", () => {
+	const landing = 787;
+	let gate = closeSectionGate({
+		landing,
+		direction: "to-grid",
+		flying: true,
+		contactActive: true,
+	});
+	expect(gate.shut).toBe(true);
+	// During the spring travel the landing is the far edge: an overshoot past
+	// it is pinned, while the travel toward it is left to the spring.
+	expect(gateScrollPin(gate, landing - 400)).toBeNull();
+	expect(gateScrollPin(gate, landing + 15)).toBe(landing);
+	// Landed while the finger is still down: any drift of the SAME gesture,
+	// either direction, is clamped back to the rest.
+	gate = landSectionGate(gate);
+	expect(gate.flying).toBe(false);
+	expect(gateScrollPin(gate, landing + 30)).toBe(landing);
+	expect(gateScrollPin(gate, landing - 12)).toBe(landing);
+	expect(gateScrollPin(gate, landing + SECTION_GATE_TOLERANCE_PX / 2)).toBeNull();
+	// The finger lifts: contact release alone does not open the gate — the
+	// boundary gesture's momentum is still swallowed during the decay window.
+	gate = releaseSectionGateContact(gate);
+	expect(gate.contactActive).toBe(false);
+	expect(shouldOpenGateAfterDecay({ gate, quietMs: 16 })).toBe(false);
+	expect(gateScrollPin(gate, landing + 30)).toBe(landing);
+	// After the quiet window the gate opens and the NEXT gesture passes.
+	expect(
+		shouldOpenGateAfterDecay({ gate, quietMs: SECTION_GATE_DECAY_MS }),
+	).toBe(true);
+	const open = openSectionGate();
+	expect(open.shut).toBe(false);
+	expect(gateScrollPin(open, landing + 30)).toBeNull();
+	// While a finger is still down, decay can never open the gate early.
+	const held = landSectionGate(
+		closeSectionGate({
+			landing,
+			direction: "to-grid",
+			flying: true,
+			contactActive: true,
+		}),
+	);
+	expect(
+		shouldOpenGateAfterDecay({ gate: held, quietMs: Number.MAX_SAFE_INTEGER }),
+	).toBe(false);
+	// Reverse crossing pins at the top too.
+	const toHero = landSectionGate(
+		closeSectionGate({
+			landing: 0,
+			direction: "to-hero",
+			contactActive: false,
+		}),
+	);
+	expect(gateScrollPin(toHero, 10)).toBe(0);
+	expect(gateScrollPin(toHero, 0)).toBeNull();
+});
+
+test("gesture gate: only hero-born gestures owe a crossing; rest-born gestures pass", () => {
+	const open = openSectionGate();
+	const base = { gate: open, scrollTop: 820, gridThreshold: 800 };
+	// Second gesture born at the rest or inside the grid scrolls the items —
+	// it must never be swallowed into another landing flight.
+	for (const origin of ["grid-rest", "top-zone", "deep"] as const) {
+		expect(decideGateCrossing({ ...base, gestureOrigin: origin })).toBe(
+			"native",
+		);
+	}
+	// Hero-born gesture: crossing into the grid lands on the rest.
+	expect(
+		decideGateCrossing({ ...base, scrollTop: 700, gestureOrigin: "hero" }),
+	).toBe("native");
+	expect(
+		decideGateCrossing({ ...base, scrollTop: 800, gestureOrigin: "hero" }),
+	).toBe("grid");
+	expect(
+		decideGateCrossing({
+			...base,
+			scrollTop: 800 + SECTION_CORRIDOR_DEPTH_PX + 1,
+			gestureOrigin: "hero",
+		}),
+	).toBe("capture-grid");
+	// Shut gate never owes a second crossing.
+	const shut = closeSectionGate({
+		landing: 800,
+		direction: "to-grid",
+		contactActive: false,
+	});
+	expect(
+		decideGateCrossing({ ...base, gate: shut, gestureOrigin: "hero" }),
+	).toBe("native");
+	// Wheel stream tail stays shut until the quiet window reopens it.
+	const landed = landSectionGate(shut);
+	expect(
+		shouldOpenGateForWheel({ gate: landed, quietMs: SECTION_WHEEL_WINDOW_MS }),
+	).toBe(false);
+	expect(
+		shouldOpenGateForWheel({
+			gate: landed,
+			quietMs: SECTION_WHEEL_WINDOW_MS + 1,
+		}),
+	).toBe(true);
 });
 
 test("settings pane exposes the switch in the product vocabulary", () => {

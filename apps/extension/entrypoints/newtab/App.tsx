@@ -113,22 +113,35 @@ import {
 import { requestMissingRefresh } from "../../src/lib/thumbnail-refresh-client";
 import {
 	classifyGestureOrigin,
+	closeSectionGate,
+	compactToolbarEntrance,
 	decideBoundaryFlight,
+	decideGateCrossing,
 	decideSnapRest,
 	type GestureOrigin,
+	gateScrollPin,
 	gridSectionScrollTop,
 	isFlickVelocity,
 	hasReachedGridSection,
+	landSectionGate,
 	navbarEntranceVisible,
 	nextWheelAccumulation,
+	openSectionGate,
+	releaseSectionGateContact,
+	SECTION_GATE_DECAY_MS,
+	SECTION_GATE_OPEN,
 	SECTION_CORRIDOR_DEPTH_PX,
 	SECTION_REVERSE_ZONE_PX,
 	SECTION_WHEEL_INTENT_PX,
 	SECTION_WHEEL_WINDOW_MS,
 	sectionFlightTarget,
+	sectionGridEntrance,
+	shouldOpenGateAfterDecay,
+	shouldOpenGateForWheel,
 	TWO_SECTION_TOOLBAR_HEIGHT_PX,
 	type SectionFlightDirection,
 	type SectionFlightTarget,
+	type SectionGestureGate,
 	type WheelAccumulation,
 	wheelDeltaPx,
 } from "../../src/lib/two-section";
@@ -346,6 +359,13 @@ const HomeSurface = memo(function HomeSurface({
 	onHistoryOpenChange,
 }: HomeSurfaceProps) {
 	const homeReduceMotion = useReducedMotion() ?? false;
+	/** Compact two-section drops the grid entrance entirely (see below). */
+	const homeCompactViewport = useCompactViewport();
+	const gridEntrancePose = sectionGridEntrance({
+		twoSectionLayout,
+		compactViewport: homeCompactViewport,
+		gridEngaged,
+	});
 	/** Dragging a widget into (or out of) the clock row writes its placement. */
 	const handleWidgetPlacementChange = useCallback(
 		(id: DashboardWidgetId, target: WidgetPlacement) => {
@@ -559,19 +579,32 @@ const HomeSurface = memo(function HomeSurface({
 												ease: EASE.out,
 											},
 										}
-									: {
-											transform: gridEngaged ? "none" : "translateY(12px)",
-											opacity: gridEngaged ? 1 : 0.7,
-											transition: gridEngaged
-												? {
-														transform: { ...SPRING.panel, delay: 0.028 },
-														opacity: {
-															duration: 0.22,
-															ease: EASE.out,
-															delay: 0.028,
-														},
-													}
-												: { duration: 0.16, ease: EASE.out },
+									: // Compact two-section: no entrance at all
+										// (sectionGridEntrance returns the identity
+										// pose with transition "none"). The grid lands
+										// with the section flight; everything (grid,
+										// badges, search) settles on that same frame.
+										{
+											transform: gridEntrancePose.transform,
+											opacity: gridEntrancePose.opacity,
+											...(gridEntrancePose.transition === "none"
+												? {}
+												: {
+														transition:
+															gridEntrancePose.transition === "enter"
+																? {
+																		transform: {
+																			...SPRING.panel,
+																			delay: 0.028,
+																		},
+																		opacity: {
+																			duration: 0.22,
+																			ease: EASE.out,
+																			delay: 0.028,
+																		},
+																	}
+																: { duration: 0.16, ease: EASE.out },
+													}),
 										}
 							}
 						>
@@ -1583,22 +1616,139 @@ export default function App() {
 		});
 	}, [gridLayoutOffsetTop]);
 
-	const cancelSectionFlight = useCallback(() => {
+	/**
+	 * Gesture gate (see lib/two-section): a crossing consumes its gesture.
+	 * On compact two-section the scroller is also locked (overflow-y hidden
+	 * while shut), which cancels the phone's compositor momentum outright;
+	 * the pin remains as a second line so the grid's own offset stays at
+	 * exactly 0 for the rest of the spent gesture. The gate reopens on a new
+	 * contact, or after landing + release + the decay quiet window.
+	 */
+	const sectionGateRef = useRef<SectionGestureGate>(SECTION_GATE_OPEN);
+	const gateEnabledRef = useRef(false);
+	gateEnabledRef.current = twoSectionLayout && compactViewport;
+	const gateMotionAtRef = useRef(0);
+	const gateDecayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+	/** Locks/unlocks native scrolling while compact two-section gate is shut. */
+	const syncGateLock = useCallback(() => {
+		const scroller = speedDialScrollRef.current;
+		if (!scroller) return;
+		const locked = gateEnabledRef.current && sectionGateRef.current.shut;
+		if (locked) {
+			if (scroller.style.overflowY !== "hidden")
+				scroller.style.overflowY = "hidden";
+		} else if (scroller.style.overflowY === "hidden") {
+			scroller.style.overflowY = "";
+		}
+	}, []);
+
+	const clearGateDecay = useCallback(() => {
+		if (gateDecayTimerRef.current !== null) {
+			clearTimeout(gateDecayTimerRef.current);
+			gateDecayTimerRef.current = null;
+		}
+	}, []);
+
+	/** Opens the gate once the spent gesture's momentum has decayed. */
+	const scheduleGateDecay = useCallback(() => {
+		if (!gateEnabledRef.current) return;
+		if (gateDecayTimerRef.current !== null)
+			clearTimeout(gateDecayTimerRef.current);
+		gateMotionAtRef.current = performance.now();
+		const tick = () => {
+			gateDecayTimerRef.current = null;
+			if (!gateEnabledRef.current) return;
+			const gate = sectionGateRef.current;
+			if (!gate.shut) return;
+			const quietMs = performance.now() - gateMotionAtRef.current;
+			if (
+				!shouldOpenGateAfterDecay({
+					gate,
+					quietMs,
+				})
+			) {
+				gateDecayTimerRef.current = setTimeout(
+					tick,
+					Math.max(20, SECTION_GATE_DECAY_MS - quietMs),
+				);
+				return;
+			}
+			sectionGateRef.current = openSectionGate();
+			syncGateLock();
+		};
+		gateDecayTimerRef.current = setTimeout(tick, SECTION_GATE_DECAY_MS);
+	}, [syncGateLock]);
+
+	/** Clamps scrollTop back to the gate landing when the spent gesture drifts. */
+	const pinGatedScroll = useCallback(() => {
+		const scroller = speedDialScrollRef.current;
+		if (!scroller) return;
+		const pin = gateScrollPin(sectionGateRef.current, scroller.scrollTop);
+		if (pin !== null) {
+			scroller.scrollTop = pin;
+			gateMotionAtRef.current = performance.now();
+		}
+	}, []);
+
+	const stopSectionFlight = useCallback(() => {
 		sectionFlightRef.current?.stop();
 		sectionFlightRef.current = null;
 		sectionFlightTargetRef.current = null;
 		setSectionFlightDirection(null);
 	}, []);
 
+	const cancelSectionFlight = useCallback(() => {
+		stopSectionFlight();
+		// An interrupted flight hands the section back to the user: the
+		// pin/lock must never fight the hand that grabbed it.
+		sectionGateRef.current = openSectionGate();
+		clearGateDecay();
+		syncGateLock();
+	}, [clearGateDecay, stopSectionFlight, syncGateLock]);
+
 	const startSectionFlight = useCallback(
-		(target: number, initialVelocityPxS?: number) => {
+		(
+			target: number,
+			initialVelocityPxS?: number,
+			options?: { crossing?: boolean },
+		) => {
 			const scroller = speedDialScrollRef.current;
 			if (!scroller) return;
 			if (!useSetupStore.getState().settings.twoSectionLayout) return;
+			// A crossing spends the gesture: shut the gate before the spring
+			// takes over, so the deltas still streaming from this gesture are
+			// pinned at the landing instead of scrolling the grid's items.
+			// Navbar landings (folder choice, back) are not gestures.
+			const crossingGate = Boolean(options?.crossing) && gateEnabledRef.current;
+			if (crossingGate) {
+				sectionGateRef.current = closeSectionGate({
+					landing: target,
+					direction: target > 0 ? "to-grid" : "to-hero",
+					flying: true,
+					contactActive: sectionPointerDownRef.current,
+				});
+				gateMotionAtRef.current = performance.now();
+				clearGateDecay();
+				syncGateLock();
+				// The scrollTop that tripped the crossing may already sit past
+				// the landing (a fast drag clears the last px in one frame).
+				// Fold it back BEFORE the spring starts so no paint shows the
+				// grid's items scrolled even one pixel.
+				const overshoot =
+					target > 0
+						? scroller.scrollTop - target
+						: target - scroller.scrollTop;
+				if (overshoot > 0) scroller.scrollTop = target;
+			}
 			if (reduceMotion) {
 				// Still one gesture, zero travel: land instantly.
-				cancelSectionFlight();
+				stopSectionFlight();
 				scroller.scrollTo({ top: target, behavior: "auto" });
+				if (crossingGate) {
+					sectionGateRef.current = landSectionGate(sectionGateRef.current);
+					if (!sectionPointerDownRef.current) scheduleGateDecay();
+				}
 				return;
 			}
 			const retargeting = sectionFlightRef.current !== null;
@@ -1608,9 +1758,9 @@ export default function App() {
 			if (!retargeting) {
 				// Fresh flight: sync to where native scroll actually is (the
 				// user may have scrolled since the last flight ended), and
-				// kill any in-flight native momentum at this exact offset —
-				// otherwise the compositor momentum outlives the spring and
-				// resumes scrolling after the landing (the deep-fling tell).
+				// kill any in-flight native momentum at this exact offset. The
+				// overflow lock already cancels the compositor fling on compact
+				// two-section; this write covers the other layouts.
 				scroller.scrollTo({ top: scroller.scrollTop, behavior: "instant" });
 				mv.set(scroller.scrollTop);
 			}
@@ -1654,6 +1804,16 @@ export default function App() {
 						sectionFlightRef.current = null;
 						sectionFlightTargetRef.current = null;
 						setSectionFlightDirection(null);
+						// The crossing landed: the spring stops writing, the
+						// gate's pin takes over so this gesture's leftover
+						// momentum can never move the grid's items.
+						sectionGateRef.current = landSectionGate(sectionGateRef.current);
+						pinGatedScroll();
+						if (
+							sectionGateRef.current.shut &&
+							!sectionPointerDownRef.current
+						)
+							scheduleGateDecay();
 						// Landing closes the gesture: leftover inertia must
 						// not cancel the next gesture's intent count.
 						wheelIntentRef.current = { sum: 0, startedAt: performance.now() };
@@ -1662,7 +1822,14 @@ export default function App() {
 			});
 			sectionFlightRef.current = controls;
 		},
-		[cancelSectionFlight, reduceMotion],
+		[
+			clearGateDecay,
+			pinGatedScroll,
+			reduceMotion,
+			scheduleGateDecay,
+			stopSectionFlight,
+			syncGateLock,
+		],
 	);
 
 	const rideToSection = useCallback(
@@ -1673,9 +1840,30 @@ export default function App() {
 			const threshold = gridSectionScrollTop({ gridOffsetTop: offset });
 			const direction: SectionFlightDirection =
 				target === "hero" ? "to-hero" : "to-grid";
-			startSectionFlight(sectionFlightTarget(direction, threshold), velocityPxS);
+			startSectionFlight(sectionFlightTarget(direction, threshold), velocityPxS, {
+				crossing: true,
+			});
 		},
 		[gridLayoutOffsetTop, startSectionFlight],
+	);
+	// Compact two-section only: the gate lock is a no-op elsewhere. If the
+	// layout or breakpoint turns the gate off mid-crossing, release it so
+	// the scroller can never stay locked.
+	useEffect(() => {
+		if (twoSectionLayout && compactViewport) return;
+		sectionGateRef.current = openSectionGate();
+		clearGateDecay();
+		syncGateLock();
+	}, [twoSectionLayout, compactViewport, clearGateDecay, syncGateLock]);
+	useEffect(
+		() => () => {
+			clearGateDecay();
+			const scroller = speedDialScrollRef.current;
+			if (scroller && scroller.style.overflowY === "hidden") {
+				scroller.style.overflowY = "";
+			}
+		},
+		[clearGateDecay],
 	);
 	const appToolbarRef = useRef<HTMLDivElement>(null);
 	/** Toolbar inner layer: scroll-linked hint writes land here (refs only). */
@@ -1934,6 +2122,22 @@ export default function App() {
 		const onContactRelease = () => scheduleSettleCheck();
 		const syncGridSection = () => {
 			frame = 0;
+			// Gesture gate: while shut (the crossing that landed), this
+			// gesture's remaining deltas are pinned at the landing, so the
+			// grid's own offset stays exactly 0 until a new gesture. Write
+			// first and continue: the boundary below must read the pinned
+			// position, or the pin would look like reversed momentum.
+			const gatePin = gateScrollPin(sectionGateRef.current, scroller.scrollTop);
+			if (gatePin !== null) {
+				scroller.scrollTop = gatePin;
+				lastY = gatePin;
+				gateMotionAtRef.current = performance.now();
+				if (
+					!sectionGateRef.current.flying &&
+					!sectionPointerDownRef.current
+				)
+					scheduleGateDecay();
+			}
 			const y = scroller.scrollTop;
 			const now = performance.now();
 			const dtMs = now - lastAt;
@@ -1982,6 +2186,22 @@ export default function App() {
 				gestureOrigin: gestureOriginRef.current,
 			});
 			if (direction !== "native") rideToSection(direction, velocityPxS);
+			else {
+				// No flight chosen: the gate still owes this gesture the
+				// crossing if it carried the page into the grid. Past the
+				// corridor that is a fold-back, so its inertia is dropped
+				// instead of being seeded into the landing.
+				const crossing = gateEnabledRef.current
+					? decideGateCrossing({
+							gate: sectionGateRef.current,
+							scrollTop: y,
+							gridThreshold,
+							gestureOrigin: gestureOriginRef.current,
+						})
+					: "native";
+				if (crossing === "capture-grid") rideToSection(crossing);
+				else if (crossing !== "native") rideToSection(crossing, velocityPxS);
+			}
 			// Continuous hint during the gesture (second half of the hero
 			// travel only): the toolbar starts materializing toward the
 			// finger before takeoff. Direct style write on the inner ref —
@@ -1996,6 +2216,7 @@ export default function App() {
 			// below clears the inline value it inherits.
 			if (
 				sectionFlightRef.current === null &&
+				!gateEnabledRef.current &&
 				!gridSectionActiveRef.current &&
 				(sectionPointerDownRef.current ||
 					recentModality === "touch" ||
@@ -2023,6 +2244,23 @@ export default function App() {
 			}
 		};
 		const onScroll = () => {
+			// Synchronous gate guard (compact two-section): the scroll event runs
+			// before paint, so a hero-born gesture that just crossed the landing
+			// is folded back and handed to the spring HERE — no painted frame
+			// ever shows the grid's items scrolled, not even one pixel.
+			if (gateEnabledRef.current) {
+				if (sectionGateRef.current.shut) {
+					// Spent gesture still streaming: pin any drift (including the spring
+					// flight's overshoot) synchronously before the next frame paints.
+					pinGatedScroll();
+				} else if (gestureOriginRef.current === "hero") {
+					const limit = measureThreshold();
+					if (Number.isFinite(limit) && scroller.scrollTop >= limit) {
+						if (scroller.scrollTop > limit) scroller.scrollTop = limit;
+						rideToSection("grid", 0);
+					}
+				}
+			}
 			if (frame !== 0) return;
 			frame = requestAnimationFrame(syncGridSection);
 		};
@@ -2094,7 +2332,22 @@ export default function App() {
 			// origin — no refire until the stream actually goes quiet.
 			const restarting =
 				now - lastMotionAtRef.current > SECTION_WHEEL_WINDOW_MS;
-			if (restarting) classifyGestureNow();
+			if (restarting) {
+				classifyGestureNow();
+				// Wheel has no contact to announce a new gesture, so the
+				// gate reopens on the first event of a genuinely fresh
+				// stream — never mid-flight, never mid-tell of the last one.
+				if (
+					shouldOpenGateForWheel({
+						gate: sectionGateRef.current,
+						quietMs: now - lastMotionAtRef.current,
+					})
+				) {
+					sectionGateRef.current = openSectionGate();
+					clearGateDecay();
+					syncGateLock();
+				}
+			}
 			lastMotionAtRef.current = now;
 			const deltaPx = wheelDeltaPx({
 				deltaY: event.deltaY,
@@ -2130,6 +2383,14 @@ export default function App() {
 				}
 				return;
 			}
+			// Same wheel stream, after the crossing landed: its remaining
+			// deltas belong to the spent gesture and are swallowed until the
+			// stream goes quiet and shouldOpenGateForWheel reopens it.
+			if (gateEnabledRef.current && sectionGateRef.current.shut) {
+				event.preventDefault();
+				gateMotionAtRef.current = now;
+				return;
+			}
 			const acc = nextWheelAccumulation(wheelIntentRef.current, deltaPx, now);
 			wheelIntentRef.current = acc;
 			const threshold = thresholdNow();
@@ -2162,25 +2423,50 @@ export default function App() {
 			sectionPointerDownRef.current = true;
 			const now = performance.now();
 			inputModalityRef.current = { kind: "touch", at: now };
-			// A grab is a new gesture by definition: classify its origin
-			// from where the finger landed (deep vs at-the-top zone).
+			// A grab is a new gesture by definition: pin any leftover
+			// overshoot back to the landing FIRST so the origin is
+			// classified from the rest (top-zone / grid-rest), never from
+			// a transient pixel below it (which would make this second
+			// gesture "hero-born" and owe another crossing).
+			pinGatedScroll();
 			classifyGestureNow();
 			lastMotionAtRef.current = now;
 			// Fresh grab wins instantly, from wherever the spring had
-			// reached — the handoff is the current offset, no jump.
+			// reached — the handoff is the current offset, no jump. It also
+			// reopens the gate and releases the overflow lock.
 			cancelSectionFlight();
+		};
+		const releaseGateContact = () => {
+			sectionGateRef.current = releaseSectionGateContact(
+				sectionGateRef.current,
+			);
+			if (
+				sectionGateRef.current.shut &&
+				!sectionGateRef.current.flying
+			)
+				scheduleGateDecay();
 		};
 		// Contact tracking: touchstart/touchend are authoritative for
 		// touch — a pointercancel just means the browser claimed the
 		// scroll mid-drag (finger still down), so it must not read as a
 		// release or the settle/boundary logic would fire under the finger.
 		const onPointerUp = (event: PointerEvent) => {
-			if (event.pointerType !== "touch") sectionPointerDownRef.current = false;
+			if (event.pointerType !== "touch") {
+				sectionPointerDownRef.current = false;
+				releaseGateContact();
+			}
 		};
 		const onTouchStart = () => {
 			sectionPointerDownRef.current = true;
 			inputModalityRef.current = { kind: "touch", at: performance.now() };
+			pinGatedScroll();
+			classifyGestureNow();
 			lastMotionAtRef.current = performance.now();
+			// Same new-gesture rule as pointerdown, for engines that do not
+			// deliver it (the gate would otherwise stay shut under the finger).
+			sectionGateRef.current = openSectionGate();
+			clearGateDecay();
+			syncGateLock();
 		};
 		const onPointerMove = (event: PointerEvent) => {
 			// Keep the modality fresh while contact is active: a long
@@ -2204,6 +2490,7 @@ export default function App() {
 		};
 		const onTouchEnd = () => {
 			sectionPointerDownRef.current = false;
+			releaseGateContact();
 		};
 		const onKeyDown = () => {
 			inputModalityRef.current = {
@@ -2244,6 +2531,10 @@ export default function App() {
 		rideToSection,
 		cancelSectionFlight,
 		classifyGestureNow,
+		clearGateDecay,
+		syncGateLock,
+		pinGatedScroll,
+		scheduleGateDecay,
 	]);
 
 	const handleToolbarSelectFolder = useCallback(
@@ -2387,26 +2678,10 @@ export default function App() {
 																},
 															}
 														: twoSectionLayout && compactViewport
-															? {
-																	// Compact: the lane fades in place, with the
-																	// bar it sits under — a slide here reads as a
-																	// late arrival, because the search has already
-																	// stuck to the top by the time the pills land.
-																	// Identity must be the same numeric form the other
-																	// branch uses: "none" has no keyframe pair to
-																	// interpolate from a scale/translate, and a
-																	// viewport crossing the breakpoint froze the lane
-																	// at scale(0).
-																	transform:
-																		"translateY(0%) scale(1)",
-																	opacity: navbarVisible ? 1 : 0,
-																	transition: {
-																		opacity: {
-																			duration: DURATION.feedback,
-																			ease: EASE.out,
-																		},
-																	},
-																}
+															? // Compact two-section: identity pose, no
+																// tween — badges appear with the stuck search
+																// already at their final position.
+																compactToolbarEntrance(navbarVisible)
 															: {
 																	// Materialize, don't just fade: scale from the top
 																	// chrome edge rides along with the slide.
