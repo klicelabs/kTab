@@ -1244,15 +1244,23 @@ function DialGridImpl({
 	}
 
 	function handleCardClick(e: React.MouseEvent, id: string) {
-		// Enter is navigation, and an ordinary click always follows the link.
-		// Selection is explicit: modifier-click, Space, or the sibling checkbox.
+		// Enter is navigation (keyboard click, detail 0), even in selection
+		// mode — Space and the checkbox toggle there. A pointer click toggles
+		// whenever selection is already active (whole-item target, same rule
+		// as folder tiles below; the checkbox stays as the visual indicator),
+		// and modifier-click enters selection from normal mode. Otherwise the
+		// link navigates normally.
 		if (e.detail === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) return;
-		if (e.metaKey || e.ctrlKey || e.shiftKey) {
+		if (
+			e.metaKey ||
+			e.ctrlKey ||
+			e.shiftKey ||
+			useSelectionStore.getState().scope !== null
+		) {
 			e.preventDefault();
 			e.stopPropagation();
 			handleSelect(e, id);
 		}
-		// Otherwise the link navigates normally (mode not entered).
 	}
 
 	function handleFolderClick(
