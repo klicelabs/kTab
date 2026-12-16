@@ -390,7 +390,7 @@ test("mirrored toolbar exit: same spring path back, inert only on completion", (
 	expect(appSource).toContain("launcher.focus({ preventScroll: true })");
 });
 
-test("search segment: pose-first mount, live-pose exit, no flash", () => {
+test("search segment: persistent morph node, never mounts/unmounts", () => {
 	const actionsSource = readFileSync(
 		new URL(
 			"../src/components/newtab/toolbar/toolbar-actions.tsx",
@@ -398,13 +398,24 @@ test("search segment: pose-first mount, live-pose exit, no flash", () => {
 		),
 		"utf8",
 	);
-	// Entering pose is held inline from the mount frame (no natural-state
-	// flash before the WAAPI animation starts).
-	expect(actionsSource).toContain('searchPose === "entering"');
-	expect(actionsSource).toContain('transformOrigin: "100% 0%"');
-	// Exit animates from the live computed pose to the inverse target.
-	expect(actionsSource).toContain("computed.transform");
-	expect(actionsSource).toContain('translateY(-4px) scale(0.95)');
+	const morphSource = readFileSync(
+		new URL(
+			"../../../packages/ui/src/components/motion/expandable-control.tsx",
+			import.meta.url,
+		),
+		"utf8",
+	);
+	// One persistent node driven by the expanded target — no WAAPI pose
+	// machine, no mount/unmount cycle to flash.
+	expect(actionsSource).toContain("MorphSegment");
+	expect(actionsSource).not.toContain("searchRendered");
+	expect(actionsSource).not.toContain("getAnimations");
+	// Footprint via grid track (sanctioned width exception), contents via
+	// transform/opacity/clip only; segment geometry preserved via data-slot.
+	expect(morphSource).toContain("gridTemplateColumns");
+	expect(morphSource).toContain('data-slot="button"');
+	expect(morphSource).toContain('transformOrigin: "100% 0%"');
+	expect(morphSource).toContain("clipPath");
 });
 
 test("slower flight tokens: section springs lengthened ~15% at same damping", async () => {

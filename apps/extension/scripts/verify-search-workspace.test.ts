@@ -90,15 +90,22 @@ test("compact Search shares one accessible group with Settings and keeps their o
 			const group = document.querySelector('[data-toolbar-actions="true"]');
 			if (!group) throw new Error("Expected the app actions group");
 			expect(group?.getAttribute("role")).toBe("group");
+			// Persistent morph segment: the Search button is always mounted
+			// (never mounts/unmounts mid-flight); collapsed = disabled and
+			// clipped to zero footprint, expanded = the plain icon button.
 			expect(
 				[...group.querySelectorAll("button")].map((button) =>
 					button.getAttribute("aria-label"),
 				),
-			).toEqual(compactSearch ? ["Search", "Settings"] : ["Settings"]);
+			).toEqual(["Search", "Settings"]);
 			expect(document.querySelectorAll("#settings-trigger")).toHaveLength(1);
 			expect(
 				group.querySelectorAll("[data-toolbar-action-divider]"),
-			).toHaveLength(compactSearch ? 1 : 0);
+			).toHaveLength(1);
+			const searchButton = group.querySelector(
+				'[aria-label="Search"]',
+			) as unknown as { disabled?: boolean } | null;
+			expect(searchButton?.disabled).toBe(!compactSearch);
 		}
 	} finally {
 		if (owner) {

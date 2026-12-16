@@ -151,13 +151,21 @@ await setTarget(page);
 const upSampler = startSampler(page);
 await notch(page, session, -120);
 result.up = await upSampler;
-result.final = await page.evaluate(() => ({
-	top: document.querySelector("[data-speed-dial-scroll]")?.scrollTop,
-	gs: document
-		.querySelector("[data-speed-dial-frame]")
-		?.getAttribute("data-grid-section"),
-	searchPresent: Boolean(document.querySelector("[data-compact-search-control]")),
-}));
+result.final = await page.evaluate(() => {
+	const btn = document.querySelector("[data-compact-search-control]");
+	const gear = document.querySelector("#settings-trigger");
+	const r = (el) =>
+		el instanceof HTMLElement ? el.getBoundingClientRect().toJSON() : null;
+	return {
+		top: document.querySelector("[data-speed-dial-scroll]")?.scrollTop,
+		gs: document
+			.querySelector("[data-speed-dial-frame]")
+			?.getAttribute("data-grid-section"),
+		searchPresent: Boolean(btn),
+		searchRect: r(btn),
+		gearRect: r(gear),
+	};
+});
 
 const outDir = path.join(__dirname, "results");
 fs.mkdirSync(outDir, { recursive: true });
