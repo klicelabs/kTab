@@ -58,6 +58,7 @@ Object.assign(globalThis, { DOMParser });
 const {
 	assetFamilyKey,
 	extractSiteIconCandidates,
+	findSvgRoute,
 	interpretTreatment,
 	manifestCandidates,
 	iconBrandName,
@@ -69,10 +70,9 @@ const {
 	simpleIconsUrl,
 } = await import("../src/lib/icon-resolver");
 const { useIconCacheStore } = await import("../src/stores/icon-cache-store");
-const {
-	saveMacOSiconsSettings,
-	searchMacOSicons,
-} = await import("../src/services/macosicons");
+const { saveMacOSiconsSettings, searchMacOSicons } = await import(
+	"../src/services/macosicons"
+);
 
 const OPAQUE_FULL: DecodedAsset = {
 	naturalWidth: 180,
@@ -497,6 +497,16 @@ describe("icon resolution ladder (end-to-end records)", () => {
 	test("online provider URLs normalize common brand names", () => {
 		expect(iconBrandName("github.com")).toBe("GitHub");
 		expect(iconBrandName("chatgpt.com")).toBe("ChatGPT");
+		// Subdomain services keep their own brand — music.youtube.com must
+		// never collapse onto the YouTube root brand.
+		expect(iconBrandName("music.youtube.com")).toBe("YouTube Music");
+		expect(iconBrandName("mail.google.com")).toBe("Gmail");
+		expect(simpleIconsUrl("music.youtube.com")).toBe(
+			"https://cdn.simpleicons.org/youtubemusic",
+		);
+		expect(simpleIconsUrl("mail.google.com")).toBe(
+			"https://cdn.simpleicons.org/gmail",
+		);
 		expect(simpleIconsUrl("github.com")).toBe(
 			"https://cdn.simpleicons.org/github",
 		);
@@ -509,28 +519,27 @@ describe("icon resolution ladder (end-to-end records)", () => {
 
 	test("macOSicons searches use the personal key and reject unsafe asset URLs", async () => {
 		const requests: Array<{ url: string; init?: RequestInit }> = [];
-		const hit = await searchMacOSicons(
-			"GitHub",
-			"personal-key",
-			(async (input, init) => {
-				requests.push({ url: String(input), init });
-				return new Response(
-					JSON.stringify({
-						hits: [
-							{ lowResPngUrl: "http://insecure.example/icon.png" },
-							{
-								appName: "GitHub",
-								lowResPngUrl: "https://cdn.example/icon.png",
-								credit: "Example Artist",
-								creditUrl: "javascript:alert(1)",
-								uploadedBy: "uploader",
-							},
-						],
-					}),
-					{ status: 200, headers: { "content-type": "application/json" } },
-				);
-			}) as typeof fetch,
-		);
+		const hit = await searchMacOSicons("GitHub", "personal-key", (async (
+			input,
+			init,
+		) => {
+			requests.push({ url: String(input), init });
+			return new Response(
+				JSON.stringify({
+					hits: [
+						{ lowResPngUrl: "http://insecure.example/icon.png" },
+						{
+							appName: "GitHub",
+							lowResPngUrl: "https://cdn.example/icon.png",
+							credit: "Example Artist",
+							creditUrl: "javascript:alert(1)",
+							uploadedBy: "uploader",
+						},
+					],
+				}),
+				{ status: 200, headers: { "content-type": "application/json" } },
+			);
+		}) as typeof fetch);
 
 		expect(requests).toHaveLength(1);
 		expect(requests[0]?.url).toBe("https://api.macosicons.com/api/v1/search");
@@ -547,6 +556,140 @@ describe("icon resolution ladder (end-to-end records)", () => {
 		});
 	});
 
+	test("macOSicons picks the best name match, never a blind first hit", async () => {
+		const fetcher = (hits: unknown[]) =>
+			(async () =>
+				new Response(JSON.stringify({ hits }), {
+					status: 200,
+					headers: { "content-type": "application/json" },
+				})) as unknown as typeof fetch;
+
+		// Fuzzy first hit (generic Google) must not win over an exact Gmail hit.
+		const gmail = await searchMacOSicons(
+			"Gmail",
+			"personal-key",
+			fetcher([
+				{ appName: "Google", lowResPngUrl: "https://cdn.example/google.png" },
+				{ appName: "Gmail", lowResPngUrl: "https://cdn.example/gmail.png" },
+			]),
+		);
+		expect(gmail?.appName).toBe("Gmail");
+		expect(gmail?.lowResPngUrl).toBe("https://cdn.example/gmail.png");
+
+		// Containment counts when there is no exact hit.
+		const music = await searchMacOSicons(
+			"YouTube Music",
+			"personal-key",
+			fetcher([
+				{ appName: "YouTube", lowResPngUrl: "https://cdn.example/yt.png" },
+				{
+					appName: "YouTube Music",
+					lowResPngUrl: "https://cdn.example/ytmusic.png",
+				},
+			]),
+		);
+		expect(music?.appName).toBe("YouTube Music");
+
+		// No name match at all -> no verdict (ladder continues instead of
+		// caching a wrong app under this domain for the TTL).
+		const miss = await searchMacOSicons(
+			"Gmail",
+			"personal-key",
+			fetcher([
+				{
+					appName: "Google Maps",
+					lowResPngUrl: "https://cdn.example/maps.png",
+				},
+			]),
+		);
+		expect(miss).toBeNull();
+	});
+
+	test("SVGL lookup prefers exact host, then curated brand, then parent host", async () => {
+		const FALLBACK = globalThis.fetch;
+		globalThis.fetch = (async (input: unknown) => {
+			const url = String(input);
+			if (url.includes("api.svgl.app")) {
+				return new Response(
+					JSON.stringify([
+						{
+							title: "Google",
+							url: "https://www.google.com/",
+							route: {
+								dark: "https://svgl.app/google-dark.svg",
+								light: "https://svgl.app/google-light.svg",
+							},
+						},
+						{
+							title: "Gmail",
+							url: "https://www.gmail.com/",
+							route: {
+								dark: "https://svgl.app/gmail-dark.svg",
+								light: "https://svgl.app/gmail-light.svg",
+							},
+						},
+						{
+							title: "YouTube",
+							url: "https://www.youtube.com/",
+							route: "https://svgl.app/youtube.svg",
+						},
+						{
+							title: "YouTube Music",
+							url: "https://music.youtube.com/",
+							route: "https://svgl.app/ytmusic.svg",
+						},
+					]),
+					{ status: 200, headers: { "content-type": "application/json" } },
+				);
+			}
+			return new Response("", { status: 404 });
+		}) as unknown as typeof globalThis.fetch;
+		try {
+			// Curated brand beats the google.com parent suffix (no generic "G").
+			expect(await findSvgRoute("https://mail.google.com/mail/u/0/")).toBe(
+				"https://svgl.app/gmail-dark.svg",
+			);
+			// Exact hostname beats the youtube.com parent item.
+			expect(await findSvgRoute("https://music.youtube.com/")).toBe(
+				"https://svgl.app/ytmusic.svg",
+			);
+			expect(await findSvgRoute("https://www.youtube.com/watch?v=x")).toBe(
+				"https://svgl.app/youtube.svg",
+			);
+			expect(await findSvgRoute("https://www.google.com/search")).toBe(
+				"https://svgl.app/google-dark.svg",
+			);
+		} finally {
+			globalThis.fetch = FALLBACK;
+		}
+	});
+
+	test("cache generation stamps new records and drops pre-generation ones", async () => {
+		const { readIconCacheSnapshot } = await import(
+			"../src/stores/icon-cache-store"
+		);
+		const entry = {
+			kind: "image",
+			source: "simple-icons",
+			src: "https://cdn.simpleicons.org/github",
+			treatment: "glyph",
+			width: 24,
+			height: 24,
+			fetchedAt: Date.now(),
+		};
+		useIconCacheStore.getState().model("gen.example", entry as never);
+		const stamped = records()["gen.example"] as { v?: number } | undefined;
+		expect(stamped?.v).toBe(2);
+
+		// A persisted pre-generation record (no v) is dropped on read.
+		mem.set(
+			"ktab-icon-cache-snapshot",
+			JSON.stringify({ "old.example": entry }),
+		);
+		expect(readIconCacheSnapshot()).toEqual({});
+		mem.delete("ktab-icon-cache-snapshot");
+	});
+
 	test("macOSicons is skipped without opt-in and Simple Icons only runs after opt-in", async () => {
 		const measured: string[] = [];
 		await saveMacOSiconsSettings({ enabled: false, apiKey: "" });
@@ -555,15 +698,20 @@ describe("icon resolution ladder (end-to-end records)", () => {
 			if (url === "https://github.com/")
 				return new Response("<html><head></head><body></body></html>");
 			if (url === "https://api.svgl.app") return new Response("[]");
-			if (url.includes("duckduckgo.com")) return new Response("", { status: 404 });
+			if (url.includes("duckduckgo.com"))
+				return new Response("", { status: 404 });
 			return new Response("", { status: 404 });
 		}) as typeof fetch;
-		await resolveIconForDomain("github.com", "https://github.com/", async (src) => {
-			measured.push(src);
-			return src.includes("simpleicons")
-				? { naturalWidth: 256, naturalHeight: 256, opaqueEdgeRatio: 0.1 }
-				: null;
-		});
+		await resolveIconForDomain(
+			"github.com",
+			"https://github.com/",
+			async (src) => {
+				measured.push(src);
+				return src.includes("simpleicons")
+					? { naturalWidth: 256, naturalHeight: 256, opaqueEdgeRatio: 0.1 }
+					: null;
+			},
+		);
 		expect(measured).not.toContain("https://cdn.simpleicons.org/github");
 		expect(records()["github.com"]).toMatchObject({
 			kind: "none",
@@ -572,12 +720,16 @@ describe("icon resolution ladder (end-to-end records)", () => {
 
 		measured.length = 0;
 		await saveMacOSiconsSettings({ enabled: true, apiKey: "" });
-		await resolveIconForDomain("github.com", "https://github.com/", async (src) => {
-			measured.push(src);
-			return src.includes("simpleicons")
-				? { naturalWidth: 256, naturalHeight: 256, opaqueEdgeRatio: 0.1 }
-				: null;
-		});
+		await resolveIconForDomain(
+			"github.com",
+			"https://github.com/",
+			async (src) => {
+				measured.push(src);
+				return src.includes("simpleicons")
+					? { naturalWidth: 256, naturalHeight: 256, opaqueEdgeRatio: 0.1 }
+					: null;
+			},
+		);
 		expect(measured).toContain("https://cdn.simpleicons.org/github");
 		expect(records()["github.com"]).toMatchObject({
 			kind: "image",
@@ -606,10 +758,13 @@ describe("icon resolution ladder (end-to-end records)", () => {
 				{ status: 200, headers: { "content-type": "application/json" } },
 			);
 		}) as typeof fetch;
-		await resolveIconForDomain("github.com", "https://github.com/", async (src) =>
-			src === "https://cdn.example/github.png"
-				? { naturalWidth: 512, naturalHeight: 512, opaqueEdgeRatio: 1 }
-				: null,
+		await resolveIconForDomain(
+			"github.com",
+			"https://github.com/",
+			async (src) =>
+				src === "https://cdn.example/github.png"
+					? { naturalWidth: 512, naturalHeight: 512, opaqueEdgeRatio: 1 }
+					: null,
 		);
 		expect(calls).toEqual(["https://api.macosicons.com/api/v1/search"]);
 		expect(records()["github.com"]).toMatchObject({
@@ -624,14 +779,20 @@ describe("icon resolution ladder (end-to-end records)", () => {
 	test("Google S2 is used after Simple Icons misses", async () => {
 		await saveMacOSiconsSettings({ enabled: true, apiKey: "" });
 		const measured: string[] = [];
-		await resolveIconForDomain("unknown.example", "https://unknown.example/", async (src) => {
-			measured.push(src);
-			return src.includes("google.com/s2/favicons")
-				? { naturalWidth: 128, naturalHeight: 128, opaqueEdgeRatio: 0.6 }
-				: null;
-		});
+		await resolveIconForDomain(
+			"unknown.example",
+			"https://unknown.example/",
+			async (src) => {
+				measured.push(src);
+				return src.includes("google.com/s2/favicons")
+					? { naturalWidth: 128, naturalHeight: 128, opaqueEdgeRatio: 0.6 }
+					: null;
+			},
+		);
 		expect(measured[0]).toBe("https://cdn.simpleicons.org/unknown");
-		expect(measured[1]).toContain("https://www.google.com/s2/favicons?domain=unknown.example&sz=128");
+		expect(measured[1]).toContain(
+			"https://www.google.com/s2/favicons?domain=unknown.example&sz=128",
+		);
 		expect(records()["unknown.example"]).toMatchObject({
 			kind: "image",
 			source: "google-favicon",

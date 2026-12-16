@@ -129,18 +129,42 @@ export async function searchMacOSicons(
 		const payload = (await response.json()) as {
 			hits?: Array<Record<string, unknown>>;
 		};
+		// Best name match wins — never the blind first hit. Search is fuzzy:
+		// "Gmail" can return a generic Google-suite icon first, and caching
+		// that under mail.google.com pins the wrong app for the TTL. Exact
+		// normalized name beats containment either way; no name match at all
+		// means no verdict (the ladder continues to site/SVGL art).
+		const normalizeName = (value: string) =>
+			value.toLowerCase().replace(/[^a-z0-9]/g, "");
+		const wanted = normalizeName(term);
+		let best: MacOSiconsHit | null = null;
+		let bestScore = 0;
 		for (const hit of payload.hits ?? []) {
 			const lowResPngUrl = httpsUrl(hit.lowResPngUrl);
 			if (!lowResPngUrl) continue;
-			return {
-				appName: typeof hit.appName === "string" ? hit.appName : term,
-				lowResPngUrl,
-				credit: typeof hit.credit === "string" ? hit.credit : "",
-				creditUrl: httpsUrl(hit.creditUrl) ?? "",
-				uploadedBy: typeof hit.uploadedBy === "string" ? hit.uploadedBy : "",
-			};
+			const appName = typeof hit.appName === "string" ? hit.appName : "";
+			const candidate = normalizeName(appName);
+			const score =
+				!candidate || !wanted
+					? 0
+					: candidate === wanted
+						? 2
+						: candidate.includes(wanted) || wanted.includes(candidate)
+							? 1
+							: 0;
+			if (score > bestScore) {
+				bestScore = score;
+				best = {
+					appName: appName || term,
+					lowResPngUrl,
+					credit: typeof hit.credit === "string" ? hit.credit : "",
+					creditUrl: httpsUrl(hit.creditUrl) ?? "",
+					uploadedBy: typeof hit.uploadedBy === "string" ? hit.uploadedBy : "",
+				};
+				if (score === 2) break;
+			}
 		}
-		return null;
+		return bestScore > 0 ? best : null;
 	} catch {
 		return null;
 	} finally {

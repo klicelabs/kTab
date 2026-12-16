@@ -56,6 +56,7 @@ const {
 	useIconCacheStore,
 	writeIconCacheSnapshot,
 	readIconCacheSnapshot,
+	ICON_CACHE_GENERATION,
 	ICON_CACHE_SNAPSHOT_KEY,
 } = await import("../src/stores/icon-cache-store");
 const { isOversizedThumbnail, shrinkThumbnail, THUMBNAIL_MAX_WIDTH } =
@@ -74,6 +75,7 @@ function iconRecord(overrides: Partial<IconCacheEntry> = {}): IconCacheEntry {
 		width: 180,
 		height: 180,
 		fetchedAt: Date.now(),
+		v: ICON_CACHE_GENERATION,
 		...overrides,
 	};
 }

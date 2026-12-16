@@ -171,6 +171,7 @@ const DOMAIN_BRAND_NAMES: Record<string, string> = {
 	"github.com": "GitHub",
 	"linear.app": "Linear",
 	"mail.google.com": "Gmail",
+	"music.youtube.com": "YouTube Music",
 	"m.youtube.com": "YouTube",
 	"notion.so": "Notion",
 	"reddit.com": "Reddit",
@@ -191,6 +192,7 @@ const SIMPLE_ICON_SLUGS: Record<string, string> = {
 	"github.com": "github",
 	"linear.app": "linear",
 	"mail.google.com": "gmail",
+	"music.youtube.com": "youtubemusic",
 	"m.youtube.com": "youtube",
 	"notion.so": "notion",
 	"reddit.com": "reddit",
@@ -215,7 +217,10 @@ const MULTIPART_PUBLIC_SUFFIXES = new Set([
 ]);
 
 function rootDomainLabel(domainKey: string): string {
-	const labels = domainKey.toLowerCase().replace(/^www\./, "").split(".");
+	const labels = domainKey
+		.toLowerCase()
+		.replace(/^www\./, "")
+		.split(".");
 	if (labels.length < 2) return labels[0] ?? "";
 	const suffix = labels.slice(-2).join(".");
 	const index = labels.length - (MULTIPART_PUBLIC_SUFFIXES.has(suffix) ? 3 : 2);
@@ -244,7 +249,10 @@ export function simpleIconsUrl(domainKey: string): string | null {
 }
 
 /** Google S2's high-resolution favicon endpoint used as the final fallback. */
-export function googleHQFaviconUrl(domainKey: string, size = 128): string | null {
+export function googleHQFaviconUrl(
+	domainKey: string,
+	size = 128,
+): string | null {
 	const domain = domainKey.toLowerCase().replace(/^www\./, "");
 	if (!domain || /[^a-z0-9.-]/.test(domain)) return null;
 	const url = new URL("https://www.google.com/s2/favicons");
@@ -257,7 +265,9 @@ export function googleHQFaviconUrl(domainKey: string, size = 128): string | null
 export async function probeMacOSicons(
 	domainKey: string,
 	measure: (assetUrl: string) => Promise<DecodedAsset | null> = measureAsset,
-): Promise<(Extract<ProbeOutcome, { kind: "resolved" }> & { hit: MacOSiconsHit }) | null> {
+): Promise<
+	(Extract<ProbeOutcome, { kind: "resolved" }> & { hit: MacOSiconsHit }) | null
+> {
 	const settings = await getMacOSiconsSettings();
 	if (!settings.enabled || !settings.apiKey || !domainKey) return null;
 	const hit = await searchMacOSicons(iconBrandName(domainKey), settings.apiKey);
@@ -304,9 +314,7 @@ export async function probeProviderGoogle(
 	if (!href) return { kind: "missed" };
 	const decoded = await measure(href);
 	if (!decoded) return { kind: "missed" };
-	if (
-		Math.min(decoded.naturalWidth, decoded.naturalHeight) < MIN_PROVIDER_SIZE
-	)
+	if (Math.min(decoded.naturalWidth, decoded.naturalHeight) < MIN_PROVIDER_SIZE)
 		return { kind: "missed" };
 	return {
 		kind: "resolved",
@@ -708,9 +716,14 @@ export async function findSvgRoute(url: string): Promise<string | null> {
 		if (!items.length) return null;
 		const domain = getDomain(url);
 		if (!domain) return null;
+		// Precedence: exact hostname > curated brand title > parent-host
+		// suffix. Without the middle step, mail.google.com lands on the
+		// google.com root item (the generic "G") even though the curated map
+		// knows Gmail by name.
 		const item =
-			findItemByHostname(items, domain) ??
-			itemIdByTitle(items, SITE_URL_TO_SVGL[domain]);
+			findItemByHostname(items, domain, true) ??
+			itemIdByTitle(items, SITE_URL_TO_SVGL[domain]) ??
+			findItemByHostname(items, domain, false);
 		if (!item) return null;
 		return pickRoute(item);
 	} catch {
@@ -721,7 +734,12 @@ export async function findSvgRoute(url: string): Promise<string | null> {
 function findItemByHostname(
 	items: SVGLItem[],
 	domain: string,
+	exactOnly: boolean,
 ): SVGLItem | null {
+	// Exact hostname beats a parent-host match: music.youtube.com must
+	// resolve its own YouTube Music entry, never the youtube.com root item
+	// that happens to be listed first. Callers run exact first, then the
+	// curated-title lookup, then this suffix pass.
 	for (const item of items) {
 		const url = item.url;
 		if (!url) continue;
@@ -734,7 +752,10 @@ function findItemByHostname(
 		} catch {
 			continue;
 		}
-		if (hostname !== domain && !domain.endsWith(`.${hostname}`)) continue;
+		const matches = exactOnly
+			? hostname === domain
+			: hostname !== domain && domain.endsWith(`.${hostname}`);
+		if (!matches) continue;
 		// Only the brand's ROOT page identifies the brand itself. Without
 		// this, google.com/drive or google.com/maps would hijack google.com
 		// (the SVGL index lists every product under the same hostname).

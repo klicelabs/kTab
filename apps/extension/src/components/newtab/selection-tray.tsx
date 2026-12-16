@@ -46,6 +46,7 @@ import type { Card, Folder } from "../../types";
 import type { SelectionCreateMode } from "../shared/create-folder-from-selection-dialog";
 import { CreateFolderFromSelectionDialog } from "../shared/create-folder-from-selection-dialog";
 import { useAppearance } from "./appearance-provider";
+import { IconAppTile } from "./icon-app-tile";
 
 interface SelectionTrayProps {
 	/** Navigate to a folder after a successful create-and-move operation. */
@@ -146,14 +147,19 @@ function SelectionTrayImpl({
 			{ card: Card | null; folder: Folder | null }
 		>();
 		for (const c of selCards) byId.set(c.id, { card: c, folder: null });
-		for (const f of selFolders) byId.set(f.id, { card: null, folder: f });
+		for (const f of selFolders) {
+			// A selected folder previews with its first card's real app icon,
+			// the same resolution the grid's folder tile uses.
+			const firstCard = cards.find((c) => c.folderId === f.id) ?? null;
+			byId.set(f.id, { card: firstCard, folder: f });
+		}
 		return selectedIds
 			.map((id) => byId.get(id))
 			.filter((p): p is { card: Card | null; folder: Folder | null } =>
 				Boolean(p),
 			)
 			.slice(0, 3);
-	}, [selectedIds, selCards, selFolders]);
+	}, [selectedIds, selCards, selFolders, cards]);
 
 	const move = useMemo(() => {
 		// Transport order is source order, never click order: the group lands
@@ -731,30 +737,10 @@ function TrayMini({
 			)}
 		>
 			{card ? (
-				<>
-					<Icon
-						name="globe"
-						size={40}
-						className={
-							isLiquid ? glassForeground("secondary") : "text-flat-ink-muted/70"
-						}
-						aria-hidden="true"
-					/>
-					{card.favicon ? (
-						<img
-							src={card.favicon}
-							alt=""
-							draggable={false}
-							className={cn(
-								"absolute size-10 object-contain",
-								glassShape("thumbnail"),
-							)}
-							onError={(e) => {
-								e.currentTarget.style.display = "none";
-							}}
-						/>
-					) : null}
-				</>
+				// Same resolved app icon as the grid (IconAppTile owns the
+				// ladder: macOSicons/site/SVGL/provider) — never a generic
+				// globe + raw favicon derivation.
+				<IconAppTile url={card.url} favicon={card.favicon ?? ""} mini />
 			) : folder ? (
 				<Icon
 					name="folder"

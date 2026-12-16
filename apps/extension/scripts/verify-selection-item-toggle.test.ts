@@ -54,3 +54,22 @@ test("checkbox remains the selection indicator for cards in both layouts", () =>
 	expect(card).toContain("checked={isSelected}");
 	expect(card).toContain("onSelect={onSelect}");
 });
+
+const tray = readFileSync(
+	new URL("../src/components/newtab/selection-tray.tsx", import.meta.url),
+	"utf8",
+).replace(/\r\n/g, "\n");
+
+test("selection tray previews use the grid's resolved app icon", () => {
+	// Same IconAppTile resolution as grid tiles (macOSicons/site/SVGL ladder),
+	// never a generic globe + raw favicon derivation.
+	expect(tray).toContain("<IconAppTile");
+	expect(tray).toContain("url={card.url}");
+	expect(tray).not.toContain('name="globe"');
+});
+
+test("bookmark card footer keeps its favicon treatment (untouched)", () => {
+	expect(card).toContain(
+		"const faviconSrc = card.favicon || faviconUrl(card.url);",
+	);
+});

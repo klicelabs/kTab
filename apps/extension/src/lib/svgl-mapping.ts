@@ -16,7 +16,9 @@ export const SEARCH_ENGINE_TO_SVGL: Record<string, string> = {
  */
 export const SITE_URL_TO_SVGL: Record<string, string> = {
 	"google.com": "Google",
+	"mail.google.com": "Gmail",
 	"youtube.com": "YouTube",
+	"music.youtube.com": "YouTube Music",
 	"github.com": "GitHub",
 	"chatgpt.com": "ChatGPT",
 	"reddit.com": "Reddit",

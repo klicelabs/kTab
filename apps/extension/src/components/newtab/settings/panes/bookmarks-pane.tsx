@@ -58,6 +58,7 @@ import { useSetupStore } from "../../../../stores/setup-store";
 import type { Card, TitleSource } from "../../../../types";
 import { FolderTreePicker } from "../../../shared/folder-tree-picker";
 import { useAppearance } from "../../appearance-provider";
+import { IconAppTile } from "../../icon-app-tile";
 import { SectionCard } from "../shared/section-card";
 import { SelectRow } from "../shared/select-row";
 import { SettingRow } from "../shared/setting-row";
@@ -1014,14 +1015,14 @@ export function BookmarksPane({ initialAction }: BookmarksPaneProps) {
 								)}
 								label={
 									<span className="flex min-w-0 items-center gap-2.5">
-										<img
-											src={card.favicon || faviconUrl(card.url)}
-											alt=""
-											className="size-4 shrink-0 rounded-xs"
-											onError={(e) => {
-												e.currentTarget.style.display = "none";
-											}}
-										/>
+										{/* Same resolved app icon as the grid (mini tile). */}
+										<span className="size-4 shrink-0">
+											<IconAppTile
+												url={card.url}
+												favicon={card.favicon ?? ""}
+												mini
+											/>
+										</span>
 										<span className="min-w-0 truncate">
 											{card.title || card.url}
 										</span>
