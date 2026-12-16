@@ -34,7 +34,7 @@ export const ICON_CACHE_NEGATIVE_TTL_MS = 3 * 24 * 60 * 60 * 1000;
  * for the whole TTL. Bumping this re-probes every domain once, lazily,
  * behind the baseline favicon. Stamp is written by `model` on every write.
  */
-export const ICON_CACHE_GENERATION = 3;
+export const ICON_CACHE_GENERATION = 4;
 
 /** Hard ceiling: at ~250 bytes/entry this stays well under 160 KB. */
 export const ICON_CACHE_MAX_ENTRIES = 600;

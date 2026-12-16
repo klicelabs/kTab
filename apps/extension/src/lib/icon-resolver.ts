@@ -438,6 +438,121 @@ export function interpretTreatment(decoded: DecodedAsset): IconTreatment {
 }
 
 /**
+ * Paint safety of an SVG glyph on the tile face, which is ALWAYS the light
+ * neutral gradient (see .icon-app-tile) in both themes. An SVG that paints
+ * near-white under `prefers-color-scheme: dark` (chatgpt.com's favicon.svg:
+ * `:root{fill:#000}` + dark-media `#fff`) flips to a white mark on a white
+ * plate when Chromium evaluates the embedded `<img>` against a dark scheme —
+ * invisible except for the drop-shadow. A plain all-near-white fill is the
+ * same defect without the media query. Such paint must not win the glyph
+ * rung over a decoded raster mark of the same site. Pure text analysis of
+ * the fetched SVG (favicon CSS is declaration-simple; brace matching here
+ * intentionally ignores strings).
+ */
+export function isUnsafeSvgGlyphPaint(svgText: string): boolean {
+	const { dark, base } = splitDarkSchemeBlocks(svgText);
+	if (fillTokens(dark).some(isNearWhiteFill)) return true;
+	const baseFills = fillTokens(base);
+	return baseFills.length > 0 && baseFills.every(isNearWhiteFill);
+}
+
+function splitDarkSchemeBlocks(text: string): { dark: string; base: string } {
+	const darkParts: string[] = [];
+	let base = "";
+	let cursor = 0;
+	const marker = /@media[^{]*prefers-color-scheme\s*:\s*dark[^{]*\{/g;
+	let match: RegExpExecArray | null;
+	// biome-ignore lint/suspicious/noAssignInExpressions: exec-loop idiom
+	while ((match = marker.exec(text)) !== null) {
+		const open = match.index + match[0].length - 1;
+		let depth = 0;
+		let end = open;
+		for (; end < text.length; end += 1) {
+			if (text[end] === "{") depth += 1;
+			else if (text[end] === "}") {
+				depth -= 1;
+				if (depth === 0) break;
+			}
+		}
+		base += text.slice(cursor, match.index);
+		darkParts.push(text.slice(open + 1, end));
+		cursor = end + 1;
+		marker.lastIndex = cursor;
+	}
+	base += text.slice(cursor);
+	return { dark: darkParts.join("\n"), base };
+}
+
+/** Opaque fill colour tokens declared in SVG text (attrs + CSS), root `none` excluded. */
+function fillTokens(text: string): string[] {
+	const tokens: string[] = [];
+	const re =
+		/fill\s*[:=]\s*"?\s*(#[0-9a-fA-F]{3,8}|rgba?\([^)]*\)|white|black)\b/g;
+	let match: RegExpExecArray | null;
+	// biome-ignore lint/suspicious/noAssignInExpressions: exec-loop idiom
+	while ((match = re.exec(text)) !== null) {
+		const token = match[1];
+		if (token && !isTransparentFill(token)) tokens.push(token);
+	}
+	return tokens;
+}
+
+function isTransparentFill(token: string): boolean {
+	if (token.length === 5 && token.startsWith("#")) {
+		// #rgba — a 0 alpha nibble paints nothing.
+		return token[4] === "0";
+	}
+	if (token.length === 9 && token.startsWith("#")) {
+		return Number.parseInt(token.slice(7, 9), 16) < 26;
+	}
+	if (token.startsWith("rgba")) {
+		const alpha = Number.parseFloat(
+			token.match(/,\s*([\d.]+)\s*\)$/)?.[1] ?? "1",
+		);
+		return alpha < 0.1;
+	}
+	return false;
+}
+
+function isNearWhiteFill(token: string): boolean {
+	if (token === "white") return true;
+	if (token === "black") return false;
+	if (token.startsWith("#")) {
+		const hex = token.slice(1);
+		const full =
+			hex.length <= 4
+				? hex
+						.slice(0, 3)
+						.split("")
+						.map((c) => c + c)
+						.join("")
+				: hex.slice(0, 6);
+		const r = Number.parseInt(full.slice(0, 2), 16);
+		const g = Number.parseInt(full.slice(2, 4), 16);
+		const b = Number.parseInt(full.slice(4, 6), 16);
+		return r >= 235 && g >= 235 && b >= 235;
+	}
+	const parts =
+		token
+			.match(/\d+(?:\.\d+)?/g)
+			?.slice(0, 3)
+			.map(Number) ?? [];
+	return parts.length === 3 && parts.every((n) => n >= 235);
+}
+
+/** Fetch + paint-check one SVG candidate. Unverifiable paint keeps the old verdict. */
+async function svgGlyphPaintIsUnsafe(href: string): Promise<boolean> {
+	const page = await fetchTextCapped(
+		href,
+		64 * 1024,
+		ASSET_TIMEOUT_MS,
+		"image/svg+xml",
+	);
+	if (page.state !== "ok") return false;
+	return isUnsafeSvgGlyphPaint(page.text);
+}
+
+/**
  * Extraction from an already-parsed HTML document. Pure apart from reading
  * the document tree: the fetch, parser and manifest call live outside.
  */
@@ -896,8 +1011,21 @@ export async function probeSiteIcons(
 			};
 		}
 
-		// Vector marks: crisp at any size, never an app tile.
-		const svgHit = usable.find((c) => c.isSvg);
+		// Vector marks: crisp at any size, never an app tile. When a decoded
+		// raster glyph already exists, the vector only wins with paint that
+		// stays legible on the always-light tile face: an adaptive SVG that
+		// paints near-white in the dark scheme (chatgpt.com's favicon.svg)
+		// renders as a white mark on the light plate whenever the embedding
+		// scheme is dark, so the site's own raster mark is the verdict then.
+		// With no raster alternative the SVG stays — it is still the only mark.
+		let svgHit: ProbeCandidate | null = null;
+		for (const candidate of usable.filter((c) => c.isSvg)) {
+			if (glyphHit && (await svgGlyphPaintIsUnsafe(candidate.href))) {
+				continue;
+			}
+			svgHit = candidate;
+			break;
+		}
 		if (svgHit) {
 			return {
 				kind: "resolved",

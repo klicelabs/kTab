@@ -62,6 +62,7 @@ const {
 	extractSiteIconCandidates,
 	findSvgRoute,
 	interpretTreatment,
+	isUnsafeSvgGlyphPaint,
 	manifestCandidates,
 	iconBrandName,
 	googleHQFaviconUrl,
@@ -223,6 +224,47 @@ describe("icon resolution ladder (parsers)", () => {
 				opaqueEdgeRatio: 0.99,
 			}),
 		).toBe("glyph");
+	});
+
+	test("svg glyph paint: adaptive-to-white and plain near-white are unsafe on the light plate", () => {
+		// chatgpt.com's favicon.svg shape: black in the light scheme, white
+		// under prefers-color-scheme: dark. As an <img> glyph on the always-
+		// light tile face it flips invisible whenever the embedding scheme
+		// is dark — the white-knot-on-white-plate defect.
+		expect(
+			isUnsafeSvgGlyphPaint(
+				`<svg xmlns="http://www.w3.org/2000/svg"><style>:root{fill:#000}@media (prefers-color-scheme: dark){:root{fill:#fff}}</style><path d="M0 0"/></svg>`,
+			),
+		).toBe(true);
+		// Plain monochrome near-white paint, no media query involved.
+		expect(
+			isUnsafeSvgGlyphPaint(`<svg><path fill="white" d="M0 0"/></svg>`),
+		).toBe(true);
+		expect(
+			isUnsafeSvgGlyphPaint(
+				`<svg fill="none"><path fill="#ffffff" d="M0 0"/></svg>`,
+			),
+		).toBe(true);
+		// Dark paint stays safe.
+		expect(
+			isUnsafeSvgGlyphPaint(`<svg><path fill="#000" d="M0 0"/></svg>`),
+		).toBe(false);
+		// A dark variant that paints dark is a dark-on-dark design, not a
+		// light-plate hazard: the light scheme still paints the brand mark.
+		expect(
+			isUnsafeSvgGlyphPaint(
+				"<svg><style>:root{fill:#123456}@media (prefers-color-scheme: dark){:root{fill:#000}}</style></svg>",
+			),
+		).toBe(false);
+		// Coloured marks with a white interior detail are not monochrome
+		// near-white paint (the YC "y18" shape: orange field, white glyph).
+		expect(
+			isUnsafeSvgGlyphPaint(
+				`<svg><rect fill="#f60"/><path fill="#fff"/></svg>`,
+			),
+		).toBe(false);
+		// No declared fills: default painting is black, stays safe.
+		expect(isUnsafeSvgGlyphPaint(`<svg><path d="M0 0"/></svg>`)).toBe(false);
 	});
 
 	test("extraction resolves hrefs and orders nothing (scoring stays pure)", () => {
@@ -612,6 +654,94 @@ describe("icon resolution ladder (end-to-end records)", () => {
 		expect(miss).toBeNull();
 	});
 
+	test("macOSicons prefers official app icons, falling back to non-official matches", async () => {
+		const fetcher = (hits: unknown[]) =>
+			(async () =>
+				new Response(JSON.stringify({ hits }), {
+					status: 200,
+					headers: { "content-type": "application/json" },
+				})) as unknown as typeof fetch;
+
+		// Directory order is upload time: the community Threads upload comes
+		// first, but the official Threads icon must win.
+		const threads = await searchMacOSicons(
+			"Threads",
+			"personal-key",
+			fetcher([
+				{
+					appName: "Threads",
+					isOfficial: false,
+					lowResPngUrl: "https://cdn.example/threads-community.png",
+				},
+				{
+					appName: "Threads",
+					isOfficial: true,
+					lowResPngUrl: "https://cdn.example/threads-official.png",
+				},
+			]),
+		);
+		expect(threads?.lowResPngUrl).toBe(
+			"https://cdn.example/threads-official.png",
+		);
+		expect(threads?.isOfficial).toBe(true);
+
+		// Official artwork outranks a non-official exact match even when its
+		// name is only a containment match.
+		const drive = await searchMacOSicons(
+			"Google Drive",
+			"personal-key",
+			fetcher([
+				{
+					appName: "Google Drive",
+					isOfficial: false,
+					lowResPngUrl: "https://cdn.example/drive-custom.png",
+				},
+				{
+					appName: "Google Drive (Official)",
+					isOfficial: true,
+					lowResPngUrl: "https://cdn.example/drive-official.png",
+				},
+			]),
+		);
+		expect(drive?.lowResPngUrl).toBe("https://cdn.example/drive-official.png");
+
+		// No official icon exists for ChatGPT/Vercel: fall back to the best
+		// name-matching community icon instead of dropping the provider.
+		const chatgpt = await searchMacOSicons(
+			"ChatGPT",
+			"personal-key",
+			fetcher([
+				{
+					appName: "ChatGPT",
+					isOfficial: false,
+					lowResPngUrl: "https://cdn.example/chatgpt.png",
+				},
+			]),
+		);
+		expect(chatgpt?.lowResPngUrl).toBe("https://cdn.example/chatgpt.png");
+		expect(chatgpt?.isOfficial).toBe(false);
+
+		// An official icon for an unrelated app never beats a name match.
+		const gmail = await searchMacOSicons(
+			"Gmail",
+			"personal-key",
+			fetcher([
+				{
+					appName: "Google Maps",
+					isOfficial: true,
+					lowResPngUrl: "https://cdn.example/maps-official.png",
+				},
+				{
+					appName: "Gmail",
+					isOfficial: false,
+					lowResPngUrl: "https://cdn.example/gmail.png",
+				},
+			]),
+		);
+		expect(gmail?.lowResPngUrl).toBe("https://cdn.example/gmail.png");
+		expect(gmail?.isOfficial).toBe(false);
+	});
+
 	test("SVGL lookup prefers exact host, then curated brand, then parent host", async () => {
 		const FALLBACK = globalThis.fetch;
 		globalThis.fetch = (async (input: unknown) => {
@@ -693,11 +823,13 @@ describe("icon resolution ladder (end-to-end records)", () => {
 		const { ICON_CACHE_GENERATION, readIconCacheSnapshot } = await import(
 			"../src/stores/icon-cache-store"
 		);
-		// Generation 3 exists to drop generation-2 verdicts at read time —
-		// concretely the drive.google.com record cached as the parent
-		// brand's "G" (see svgl-mapping) — so they re-probe lazily on
-		// next sight instead of pinning the wrong icon for the whole TTL.
-		expect(ICON_CACHE_GENERATION).toBe(3);
+		// Generation 4 exists to drop generation-3 verdicts at read time —
+		// concretely the chatgpt.com record cached as the adaptive
+		// favicon.svg white glyph (see isUnsafeSvgGlyphPaint) — so it
+		// re-probes lazily on next sight instead of pinning the wrong icon
+		// for the whole TTL. (Generation 3 dropped the analogous
+		// drive.google.com parent-brand "G" verdicts.)
+		expect(ICON_CACHE_GENERATION).toBe(4);
 		const entry = {
 			kind: "image",
 			source: "simple-icons",
@@ -718,17 +850,20 @@ describe("icon resolution ladder (end-to-end records)", () => {
 		);
 		expect(readIconCacheSnapshot()).toEqual({});
 
-		// A generation-2 record (written before the bump) is dropped too,
-		// while a current-generation record survives the same read path.
+		// Generation-2 and generation-3 records (written before the bump)
+		// are dropped too, while a current-generation record survives the
+		// same read path.
 		mem.set(
 			"ktab-icon-cache-snapshot",
 			JSON.stringify({
 				"drive.google.com": { ...entry, v: 2 },
+				"chatgpt.com": { ...entry, v: 3 },
 				"gen.example": { ...entry, v: ICON_CACHE_GENERATION },
 			}),
 		);
 		const snapshot = readIconCacheSnapshot();
 		expect(snapshot["drive.google.com"]).toBeUndefined();
+		expect(snapshot["chatgpt.com"]).toBeUndefined();
 		expect(snapshot["gen.example"]).toBeDefined();
 		mem.delete("ktab-icon-cache-snapshot");
 	});
@@ -817,6 +952,136 @@ describe("icon resolution ladder (end-to-end records)", () => {
 			creditUrl: "https://creator.example/",
 			uploadedBy: "Uploader",
 		});
+	});
+
+	test("an adaptive-to-white SVG favicon loses to the site's raster glyph", async () => {
+		// The chatgpt.com shape that produced the white-knot verdict: the
+		// site ships a transparent app-scale raster (black knot) plus an
+		// adaptive favicon.svg (black in light scheme, white in dark). The
+		// vector used to win sight-unseen and painted white on the light
+		// tile face in dark embeddings; the raster mark is the verdict now.
+		const adaptiveSvg =
+			'<svg xmlns="http://www.w3.org/2000/svg"><style>:root{fill:#000}@media (prefers-color-scheme: dark){:root{fill:#fff}}</style><path d="M0 0"/></svg>';
+		stubFetch((url) => {
+			if (url === "https://chatlike.example/")
+				return {
+					ok: true,
+					status: 200,
+					text: '<html><head><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="icon" type="image/svg+xml" href="/favicon.svg"></head><body></body></html>',
+				};
+			if (url === "https://chatlike.example/favicon.svg")
+				return { ok: true, status: 200, text: adaptiveSvg };
+			return { ok: true, status: 200, text: "" };
+		});
+		await resolveIconForDomain(
+			"chatlike.example",
+			"https://chatlike.example/",
+			async (src) =>
+				src.includes("apple-touch-icon")
+					? { naturalWidth: 180, naturalHeight: 180, opaqueEdgeRatio: 0.2 }
+					: null,
+		);
+		const record = records()["chatlike.example"] as
+			| { kind: string; source: string; treatment: string; src: string }
+			| undefined;
+		expect(record?.kind).toBe("image");
+		expect(record?.source).toBe("shadow-touch");
+		expect(record?.treatment).toBe("glyph");
+		expect(record?.src).toBe("https://chatlike.example/apple-touch-icon.png");
+	});
+
+	test("a light-safe SVG favicon still wins over the raster glyph", async () => {
+		// Same site shape, but the vector paints dark in every scheme: the
+		// crisp vector keeps its precedence over the raster mark.
+		stubFetch((url) => {
+			if (url === "https://chatlike.example/")
+				return {
+					ok: true,
+					status: 200,
+					text: '<html><head><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="icon" type="image/svg+xml" href="/favicon.svg"></head><body></body></html>',
+				};
+			if (url === "https://chatlike.example/favicon.svg")
+				return {
+					ok: true,
+					status: 200,
+					text: '<svg xmlns="http://www.w3.org/2000/svg"><path fill="#000" d="M0 0"/></svg>',
+				};
+			return { ok: true, status: 200, text: "" };
+		});
+		await resolveIconForDomain(
+			"chatlike.example",
+			"https://chatlike.example/",
+			async (src) =>
+				src.includes("apple-touch-icon")
+					? { naturalWidth: 180, naturalHeight: 180, opaqueEdgeRatio: 0.2 }
+					: null,
+		);
+		const record = records()["chatlike.example"] as
+			| { kind: string; source: string; treatment: string; src: string }
+			| undefined;
+		expect(record?.source).toBe("rel-icon");
+		expect(record?.treatment).toBe("glyph");
+		expect(record?.src).toBe("https://chatlike.example/favicon.svg");
+	});
+
+	test("an adaptive SVG with no raster alternative still records (only mark)", async () => {
+		// Conservative floor: with nothing else decoded, the vector stays
+		// the verdict instead of degrading to a letter-mark.
+		stubFetch((url) => {
+			if (url === "https://onlysvg.example/")
+				return {
+					ok: true,
+					status: 200,
+					text: '<html><head><link rel="icon" type="image/svg+xml" href="/favicon.svg"></head><body></body></html>',
+				};
+			if (url === "https://onlysvg.example/favicon.svg")
+				return {
+					ok: true,
+					status: 200,
+					text: '<svg xmlns="http://www.w3.org/2000/svg"><style>:root{fill:#000}@media (prefers-color-scheme: dark){:root{fill:#fff}}</style><path d="M0 0"/></svg>',
+				};
+			return { ok: true, status: 200, text: "" };
+		});
+		await resolveIconForDomain(
+			"onlysvg.example",
+			"https://onlysvg.example/",
+			NONE_MEASURE,
+		);
+		const record = records()["onlysvg.example"] as
+			| { kind: string; source: string; src: string }
+			| undefined;
+		expect(record?.source).toBe("rel-icon");
+		expect(record?.src).toBe("https://onlysvg.example/favicon.svg");
+	});
+
+	test("macOSicons exact ChatGPT match wins for chatgpt.com when keyed", async () => {
+		// With a personal key configured, rung 1 must resolve the original
+		// ChatGPT artwork for chatgpt.com — the exact normalised name beats
+		// fuzzy neighbours instead of caching the wrong app for the TTL.
+		const fetcher = (async () =>
+			new Response(
+				JSON.stringify({
+					hits: [
+						{
+							appName: "OpenAI",
+							lowResPngUrl: "https://cdn.example/openai.png",
+						},
+						{
+							appName: "ChatGPT",
+							lowResPngUrl: "https://cdn.example/chatgpt.png",
+						},
+					],
+				}),
+				{ status: 200, headers: { "content-type": "application/json" } },
+			)) as unknown as typeof fetch;
+		const hit = await searchMacOSicons(
+			iconBrandName("chatgpt.com"),
+			"personal-key",
+			fetcher,
+		);
+		expect(iconBrandName("chatgpt.com")).toBe("ChatGPT");
+		expect(hit?.appName).toBe("ChatGPT");
+		expect(hit?.lowResPngUrl).toBe("https://cdn.example/chatgpt.png");
 	});
 
 	test("Google S2 is used after Simple Icons misses", async () => {
