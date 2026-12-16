@@ -119,6 +119,7 @@ import {
 	gridSectionScrollTop,
 	isFlickVelocity,
 	hasReachedGridSection,
+	navbarEntranceVisible,
 	nextWheelAccumulation,
 	SECTION_CORRIDOR_DEPTH_PX,
 	SECTION_REVERSE_ZONE_PX,
@@ -1092,13 +1093,20 @@ export default function App() {
 		compactSearch,
 	);
 	// Two-section navbar: visible only on the grid section (always visible
-	// in the classic layout). The spring carries velocity through a scroll
-	// reversal mid-flight, and the exit retraces the entrance path upward.
-	const navbarVisible =
-		!twoSectionLayout ||
-		(sectionFlightDirection
-			? sectionFlightDirection === "to-grid"
-			: gridSectionActive);
+	// in the classic layout). The entrance rule — and why compact keys off
+	// the sticky flip rather than the flight — lives in navbarEntranceVisible
+	// so it stays testable without parsing this file.
+	const navbarVisible = navbarEntranceVisible({
+		enabled: twoSectionLayout,
+		compactViewport,
+		searchStuck,
+		gridSectionActive,
+		flightDirection: sectionFlightDirection === "to-grid"
+			? "to-grid"
+			: sectionFlightDirection === "to-hero"
+				? "to-hero"
+				: null,
+	});
 
 	const triggerWake = useCallback(() => {
 		setWakeActive(true);
@@ -1625,6 +1633,19 @@ export default function App() {
 					? { velocity: carriedVelocity }
 					: {}),
 				onUpdate: (value: number) => {
+					// A phone's momentum keeps producing scroll events while the
+					// spring drives (compositor momentum is not interruptible from
+					// script). Left alone it re-applies itself on top of our writes
+					// and floats the landing a few px past the grid rest, which
+					// reads as the row hopping. Clamp: the landing is the far edge
+					// of the travel, so a frame past it is momentum, not the spring
+					// — write the landing and let the spring finish into it. Never
+					// stop() here: an interrupted flight would leave the gate shut
+					// and swallow the next gesture entirely.
+					if ((target > 0 && value > target) || (target === 0 && value < 0)) {
+						scroller.scrollTop = target;
+						return;
+					}
 					scroller.scrollTop = value;
 				},
 				onComplete: () => {
@@ -1965,36 +1986,27 @@ export default function App() {
 			// travel only): the toolbar starts materializing toward the
 			// finger before takeoff. Direct style write on the inner ref —
 			// no state — and the flight's entrance springs take over from
-			// this exact presentation value at takeoff. The way back
-			// mirrors it: dragging up out of the grid top fades the
-			// toolbar from full toward half across the reverse zone,
-			// meeting the hero-side hint at the same presentation value.
+			// this exact presentation value at takeoff.
+			//
+			// Hero side only. The old grid-side branch wrote a competing
+			// opacity while the entrance spring was already animating the
+			// same element, so the badges were pulled two ways mid-handoff
+			// (a real phone showed a ~130px lane swing). Once the grid owns
+			// the section the spring is the only writer, and the takeover
+			// below clears the inline value it inherits.
 			if (
 				sectionFlightRef.current === null &&
+				!gridSectionActiveRef.current &&
 				(sectionPointerDownRef.current ||
 					recentModality === "touch" ||
 					recentModality === "wheel")
 			) {
 				const hintEl = toolbarInnerRef.current;
 				if (hintEl) {
-					if (!gridSectionActiveRef.current) {
-						const mid = gridThreshold / 2;
-						const span = Math.max(1, gridThreshold - mid);
-						const progress = Math.min(1, Math.max(0, (y - mid) / span));
-						hintEl.style.opacity = String(progress * 0.5);
-					} else {
-						const zoneTop = gridThreshold + SECTION_REVERSE_ZONE_PX;
-						if (y <= zoneTop) {
-							const progress = Math.min(
-								1,
-								Math.max(
-									0,
-									(zoneTop - y) / SECTION_REVERSE_ZONE_PX,
-								),
-							);
-							hintEl.style.opacity = String(1 - progress * 0.5);
-						}
-					}
+					const mid = gridThreshold / 2;
+					const span = Math.max(1, gridThreshold - mid);
+					const progress = Math.min(1, Math.max(0, (y - mid) / span));
+					hintEl.style.opacity = String(progress * 0.5);
 				}
 			}
 			// Weak gesture that died between sections: never strand the
@@ -2374,29 +2386,50 @@ export default function App() {
 																	ease: EASE.out,
 																},
 															}
-														: {
-																// Materialize, don't just fade: scale from the top
-																// chrome edge rides along with the slide.
-																transform: navbarVisible
-																	? "translateY(0%) scale(1)"
-																	: "translateY(-110%) scale(0.97)",
-																opacity: navbarVisible ? 1 : 0,
-																// Enter and exit retrace the same path on the same
-																// spring (velocity carries through a mid-exit
-																// reversal — no brick wall, no dry cut). Exit
-																// opacity rides the transform spring to the end:
-																// the fade stays visible with the motion instead
-																// of vanishing ahead of it.
-																transition: navbarVisible
-																	? {
-																			transform: { ...SPRING.panel },
-																			opacity: {
-																				duration: 0.22,
-																				ease: EASE.out,
-																			},
-																		}
-																	: { ...SPRING.panel },
-															}
+														: twoSectionLayout && compactViewport
+															? {
+																	// Compact: the lane fades in place, with the
+																	// bar it sits under — a slide here reads as a
+																	// late arrival, because the search has already
+																	// stuck to the top by the time the pills land.
+																	// Identity must be the same numeric form the other
+																	// branch uses: "none" has no keyframe pair to
+																	// interpolate from a scale/translate, and a
+																	// viewport crossing the breakpoint froze the lane
+																	// at scale(0).
+																	transform:
+																		"translateY(0%) scale(1)",
+																	opacity: navbarVisible ? 1 : 0,
+																	transition: {
+																		opacity: {
+																			duration: DURATION.feedback,
+																			ease: EASE.out,
+																		},
+																	},
+																}
+															: {
+																	// Materialize, don't just fade: scale from the top
+																	// chrome edge rides along with the slide.
+																	transform: navbarVisible
+																		? "translateY(0%) scale(1)"
+																		: "translateY(-110%) scale(0.97)",
+																	opacity: navbarVisible ? 1 : 0,
+																	// Enter and exit retrace the same path on the same
+																	// spring (velocity carries through a mid-exit
+																	// reversal — no brick wall, no dry cut). Exit
+																	// opacity rides the transform spring to the end:
+																	// the fade stays visible with the motion instead
+																	// of vanishing ahead of it.
+																	transition: navbarVisible
+																		? {
+																				transform: { ...SPRING.panel },
+																				opacity: {
+																					duration: 0.22,
+																					ease: EASE.out,
+																				},
+																			}
+																		: { ...SPRING.panel },
+																}
 												}
 											>
 											<NavigationToolbar

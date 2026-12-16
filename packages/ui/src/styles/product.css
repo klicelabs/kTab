@@ -2170,6 +2170,19 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 		transform: translateY(var(--speed-dial-mobile-stuck-drop));
 	}
 
+	/* Two-section mobile mounts the lane on this exact flip (see
+	   mobileNavbarVisible in App), so the 160ms glide would animate a
+	   fade-in that is already 68px out of place — the badges appeared
+	   under the bar and slid down after it. The lane is invisible the
+	   frame before the flip and fading in on it, so the glide distance is
+	   the mount position, not a travel: drop the transition here only.
+	   Classic single-section keeps its smoothing (the lane is on screen
+	   the whole time and genuinely glides). */
+	[data-speed-dial-frame][data-two-section="true"][data-search-stuck="true"]
+		[data-speed-dial-app-toolbar] {
+		transition: none;
+	}
+
 	/* Protection band behind the stuck bar and the glided badges. Grid
 	   content used to pass under them with a hard edge, which left both
 	   controls hard to read. One padded layer at the chrome boundary: the
@@ -2187,19 +2200,17 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 		z-index: calc(var(--speed-dial-layer-app-toolbar) - 1);
 		pointer-events: none;
 		background: color-mix(in srgb, var(--background) 34%, transparent);
+		/* Unprefixed only: the bundler collapses a paired
+		   -webkit-backdrop-filter + backdrop-filter down to the prefixed
+		   one alone, which Chromium treats as an unknown property and drops
+		   — the band then shipped as a bare tint with no frost at all.
+		   backdrop-filter is supported unprefixed everywhere the extension
+		   runs, so declaring it once is both correct and what survives. */
 		backdrop-filter: blur(var(--search-frame-blur))
-			saturate(var(--ktab-glass-saturation-clear));
-		-webkit-backdrop-filter: blur(var(--search-frame-blur))
 			saturate(var(--ktab-glass-saturation-clear));
 		/* The mask fades the frost itself, not just the tint: the blur has
 		   to die out with the tint or the band still ends on a line. */
 		mask-image: linear-gradient(
-			to bottom,
-			#000 0,
-			#000 calc(100% - var(--speed-dial-space-medium)),
-			transparent 100%
-		);
-		-webkit-mask-image: linear-gradient(
 			to bottom,
 			#000 0,
 			#000 calc(100% - var(--speed-dial-space-medium)),
@@ -2214,7 +2225,6 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	[data-speed-dial-frame][data-two-section="true"][data-search-stuck="true"]::before {
 		background: color-mix(in srgb, var(--background) 96%, transparent);
 		backdrop-filter: none;
-		-webkit-backdrop-filter: none;
 	}
 }
 

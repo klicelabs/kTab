@@ -29,6 +29,7 @@ import {
 	gridSectionScrollTop,
 	hasReachedGridSection,
 	isTwoSectionNavbarVisible,
+	navbarEntranceVisible,
 	nextWheelAccumulation,
 	SECTION_FLING_VELOCITY_PX_S,
 	SECTION_WHEEL_INTENT_PX,
@@ -105,8 +106,81 @@ test("navbar visibility: classic layout always, two-section only on the grid", (
 	).toBe(true);
 });
 
-test("grid section boundary: top parks right below the toolbar", () => {
-	expect(TWO_SECTION_TOOLBAR_HEIGHT_PX).toBe(56);
+test("navbar entrance: compact mounts with the sticky search, else with the flight", () => {
+	// Compact two-section: the pills appear on the sticky flip (search at
+	// the top), never on takeoff — the search sticks partway through the
+	// flight, so a takeoff entrance mounted the badges before the bar.
+	expect(
+		navbarEntranceVisible({
+			enabled: true,
+			compactViewport: true,
+			searchStuck: false,
+			gridSectionActive: false,
+			flightDirection: "to-grid",
+		}),
+	).toBe(false);
+	expect(
+		navbarEntranceVisible({
+			enabled: true,
+			compactViewport: true,
+			searchStuck: true,
+			gridSectionActive: false,
+			flightDirection: "to-grid",
+		}),
+	).toBe(true);
+	// A short folder cannot scroll far enough to stick the search: the
+	// landed section still shows the navbar it drives.
+	expect(
+		navbarEntranceVisible({
+			enabled: true,
+			compactViewport: true,
+			searchStuck: false,
+			gridSectionActive: true,
+			flightDirection: null,
+		}),
+	).toBe(true);
+	// Every other width rides the flight direction (entrance on takeoff,
+	// exit on the way home), falling back to the landed section.
+	expect(
+		navbarEntranceVisible({
+			enabled: true,
+			compactViewport: false,
+			searchStuck: false,
+			gridSectionActive: false,
+			flightDirection: "to-grid",
+		}),
+	).toBe(true);
+	expect(
+		navbarEntranceVisible({
+			enabled: true,
+			compactViewport: false,
+			searchStuck: false,
+			gridSectionActive: true,
+			flightDirection: "to-hero",
+		}),
+	).toBe(false);
+	expect(
+		navbarEntranceVisible({
+			enabled: true,
+			compactViewport: false,
+			searchStuck: false,
+			gridSectionActive: true,
+			flightDirection: null,
+		}),
+	).toBe(true);
+	// Classic layout: pending is always visible, whatever the scroll says.
+	expect(
+		navbarEntranceVisible({
+			enabled: false,
+			compactViewport: true,
+			searchStuck: false,
+			gridSectionActive: false,
+			flightDirection: null,
+		}),
+	).toBe(true);
+});
+
+test("grid section boundary: top parks right below the toolbar", () => {	expect(TWO_SECTION_TOOLBAR_HEIGHT_PX).toBe(56);
 	expect(gridSectionScrollTop({ gridOffsetTop: 1000 })).toBe(944);
 	expect(gridSectionScrollTop({ gridOffsetTop: 30 })).toBe(0);
 	expect(hasReachedGridSection({ scrollTop: 943, gridOffsetTop: 1000 })).toBe(
@@ -595,9 +669,27 @@ test("mobile stuck band: one frosted layer behind search + badges, never desktop
 	expect(cssSource).toMatch(
 		/@media \(max-width: 760px\) and \(prefers-reduced-transparency: reduce\) \{/,
 	);
-	expect(cssSource).toMatch(
-		/backdrop-filter: none;\s*-webkit-backdrop-filter: none;/,
+	const reducedBlock = cssSource.slice(
+		cssSource.indexOf(
+			"@media (max-width: 760px) and (prefers-reduced-transparency: reduce)",
+		),
 	);
+	expect(reducedBlock.slice(0, 400)).toContain("backdrop-filter: none;");
+	// One unprefixed declaration only. A paired -webkit-backdrop-filter
+	// makes the bundler emit the prefixed form alone, and Chromium (which
+	// supports only the unprefixed property) then drops it: the band ships
+	// as a bare tint with no frost, which is what happened before.
+	const bandAtEarly = cssSource.indexOf(
+		'[data-speed-dial-frame][data-two-section="true"][data-search-stuck="true"]::before',
+	);
+	const bandBlock = cssSource.slice(
+		bandAtEarly,
+		cssSource.indexOf("}", cssSource.indexOf("mask-image", bandAtEarly)),
+	);
+	expect(bandBlock).toContain("backdrop-filter: blur(var(--search-frame-blur))");
+	// Comments explain the failure; only declarations matter here.
+	const bandDeclarations = bandBlock.replace(/\/\*[\s\S]*?\*\//g, "");
+	expect(bandDeclarations).not.toContain("-webkit-backdrop-filter");
 	// The band lives inside the compact media query, so desktop can never
 	// paint it: the last at-rule opened before the band is the 760px block.
 	const bandAt = cssSource.indexOf(
@@ -609,6 +701,38 @@ test("mobile stuck band: one frosted layer behind search + badges, never desktop
 	expect(enclosingRule.startsWith("@media (max-width: 760px)")).toBe(true);
 	// The enclosing block never closes before the band is declared.
 	expect(enclosingRule).not.toContain("\n}");
+});
+
+test("mobile handoff: the landing clamps momentum, the lane mounts already glided", () => {
+	// A phone's compositor momentum keeps writing scrollTop while the
+	// section spring drives. Unclamped it floated the landing a few px
+	// past the grid rest and the first row hopped. The flight writes the
+	// landing and lets the spring finish into it — never stop(), which
+	// would leave the flight gate shut and swallow the next gesture.
+	expect(appSource).toMatch(
+		/if \(\(target > 0 && value > target\) \|\| \(target === 0 && value < 0\)\) \{/,
+	);
+	expect(appSource).toMatch(
+		/scroller\.scrollTop = target;\s*return;/,
+	);
+	const clampAt = appSource.indexOf("target > 0 && value > target");
+	const clampBody = appSource.slice(clampAt, clampAt + 400);
+	expect(clampBody).not.toContain("controls.stop()");
+
+	// Mobile two-section mounts the lane on the sticky flip itself (the
+	// frame the search anchors to the top), so the 160ms glide would
+	// animate a fade-in that is already 68px out of place: badges
+	// appeared under the bar and slid down after it. Two-section drops
+	// the transition; every other mode keeps it.
+	expect(appSource).toContain("navbarEntranceVisible({");
+	expect(cssSource).toMatch(
+		/\[data-speed-dial-frame\]\[data-two-section="true"\]\[data-search-stuck="true"\]\s*\[data-speed-dial-app-toolbar\]\s*\{\s*transition: none;/,
+	);
+	// Classic single-section still smooths: the lane is on screen the
+	// whole time there and genuinely travels.
+	const glideRule =
+		/\[data-speed-dial-frame\]\[data-search-stuck="true"\]\s*\[data-speed-dial-app-toolbar\]\s*\{\s*transform: translateY\(var\(--speed-dial-mobile-stuck-drop\)\);/;
+	expect(cssSource).toMatch(glideRule);
 });
 
 test("layout CSS: hero is one viewport minus the grid peek, focus clears toolbar", () => {

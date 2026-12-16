@@ -24,6 +24,33 @@ export function isTwoSectionNavbarVisible(input: {
 	return !input.enabled || input.gridSectionActive;
 }
 
+/**
+ * Navbar visibility for the toolbar's entrance.
+ *
+ * On a compact viewport the pills have to arrive WITH the search, not
+ * before or after it: the search anchors to the top (searchStuck) partway
+ * through the section flight, so keying the entrance on takeoff mounted
+ * the badges ahead of the bar they sit under, and keying it on the landing
+ * mounted them long after. The sticky flip is the one signal that means
+ * "the bar is at the top now". gridSectionActive still covers the short
+ * folder where the page cannot scroll far enough to stick the search.
+ *
+ * Every other width keeps the flight-direction entrance, so the navbar
+ * arrives with the spring travel instead of after it.
+ */
+export function navbarEntranceVisible(input: {
+	enabled: boolean;
+	compactViewport: boolean;
+	searchStuck: boolean;
+	gridSectionActive: boolean;
+	flightDirection: "to-grid" | "to-hero" | null;
+}): boolean {
+	if (!input.enabled) return true;
+	if (input.compactViewport) return input.searchStuck || input.gridSectionActive;
+	if (input.flightDirection) return input.flightDirection === "to-grid";
+	return input.gridSectionActive;
+}
+
 /** Scroll offset that puts the grid section's top right below the toolbar. */
 export function gridSectionScrollTop(input: {
 	gridOffsetTop: number;
