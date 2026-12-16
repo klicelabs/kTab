@@ -110,10 +110,12 @@ test("subfolder preview tiles consume the thumbnail role", () => {
 		),
 		"utf8",
 	).replace(/\r\n/g, "\n");
-	// The 2×2 mini-tile grid (and its empty slots) must follow the corner
-	// scale like every other thumbnail, not pin a 7px literal.
+	// The mini tiles must follow the corner scale like every other
+	// thumbnail, not pin a 7px literal. (Empty filler slots were removed:
+	// previews render exactly the real items, so only the real mini tile
+	// consumes the role now.)
 	expect(source).not.toContain("rounded-[7px]");
-	expect(source.match(/ktabShape\("thumbnail"\)/g)?.length).toBe(2);
+	expect(source.match(/ktabShape\("thumbnail"\)/g)?.length).toBe(1);
 });
 
 test("the preference drives the shadcn scale only in non-default tiers", () => {

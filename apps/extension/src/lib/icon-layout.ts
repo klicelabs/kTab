@@ -72,40 +72,40 @@ export interface IconGridValues {
 }
 
 export const ICON_GRID_COMPACT: Record<IconGridSize, IconGridValues> = {
-		small: {
-			cellWidth: 72,
-			cellHeight: 88,
-			iconSize: 54,
-			faviconSize: 34,
-			columnGap: 12,
-			rowGap: 16,
-			labelGap: 5,
-			folderSpan: 1,
-			safePadding: 16,
-		},
-		medium: {
-			cellWidth: 78,
-			cellHeight: 96,
-			iconSize: 62,
-			faviconSize: 40,
-			columnGap: 14,
-			rowGap: 16,
-			labelGap: 6,
-			folderSpan: 1,
-			safePadding: 16,
-		},
-		large: {
-			cellWidth: 92,
-			cellHeight: 110,
-			iconSize: 74,
-			faviconSize: 44,
-			columnGap: 16,
-			rowGap: 18,
-			labelGap: 7,
-			folderSpan: 1,
-			safePadding: 16,
-		},
-	};
+	small: {
+		cellWidth: 72,
+		cellHeight: 88,
+		iconSize: 54,
+		faviconSize: 34,
+		columnGap: 12,
+		rowGap: 16,
+		labelGap: 5,
+		folderSpan: 1,
+		safePadding: 16,
+	},
+	medium: {
+		cellWidth: 78,
+		cellHeight: 96,
+		iconSize: 62,
+		faviconSize: 40,
+		columnGap: 14,
+		rowGap: 16,
+		labelGap: 6,
+		folderSpan: 1,
+		safePadding: 16,
+	},
+	large: {
+		cellWidth: 92,
+		cellHeight: 110,
+		iconSize: 74,
+		faviconSize: 44,
+		columnGap: 16,
+		rowGap: 18,
+		labelGap: 7,
+		folderSpan: 1,
+		safePadding: 16,
+	},
+};
 
 export function iconGridConfig(tileSize: string, compactTier = false) {
 	const size = safeTileSize(tileSize);
@@ -125,29 +125,10 @@ export function computeIconGridMaxWidth(
 	);
 }
 
-export type IconFolderPreviewSlot<T> =
-	| { kind: "item"; item: T }
-	| { kind: "empty" };
-
 /**
- * Project folder contents into stable 3×3 launcher slots.
- *
- * A closed folder is ONE icon: the preview is a 3×3 grid of mini icons
- * inside the icon-sized tile (iOS behaviour). Items beyond the ninth are
- * summarised by the "+N" badge on the tile.
- */
-export function iconFolderPreviewSlots<T>(
-	items: readonly T[],
-): IconFolderPreviewSlot<T>[] {
-	return Array.from({ length: ICON_FOLDER_PREVIEW_SLOTS }, (_, index) =>
-		items[index] !== undefined
-			? ({ kind: "item", item: items[index] as T } as const)
-			: ({ kind: "empty" } as const),
-	);
-}
-
-/**
- * Number of items a closed folder can show in its 3×3 preview. Everything
- * beyond that is summarised by the "+N" badge on the tile.
+ * Number of items a closed folder can show in its preview. Everything
+ * beyond that is summarised by the "+N" badge on the tile. The preview
+ * renders exactly the real items (up to this cap) — never filler
+ * placeholder cells.
  */
 export const ICON_FOLDER_PREVIEW_SLOTS = 9;

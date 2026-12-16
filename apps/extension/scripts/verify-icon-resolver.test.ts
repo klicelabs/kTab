@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 // In-memory chrome.storage.local shim — mirrors verify-persistence-protocol.test.ts.
 // bun test runs outside a browser, so the store's chrome path needs a `chrome`
 // global before the modules under test load; the dynamic imports below keep
@@ -797,5 +799,39 @@ describe("icon resolution ladder (end-to-end records)", () => {
 			kind: "image",
 			source: "google-favicon",
 		});
+	});
+});
+
+describe("folder icon-mode previews resolve through the same verdict", () => {
+	const folderPreviewSource = readFileSync(
+		new URL(
+			"../src/components/newtab/folders/folder-preview-card.tsx",
+			import.meta.url,
+		),
+		"utf8",
+	);
+
+	test("mini tiles strip captured data: favicons so the record verdict wins", () => {
+		// A data: favicon short-circuits useResolvedIcon (override precedence)
+		// and freezes the mini on the captured baseline favicon forever —
+		// the loose tile upgrades to the macOSicons/SVGL verdict, the mini
+		// must too. Empty string lets the hook fall back to its baseline.
+		expect(folderPreviewSource).toContain(
+			'card.favicon.startsWith("data:") ? "" : card.favicon',
+		);
+		expect(folderPreviewSource).toContain("<IconAppTile");
+	});
+
+	test("previews render exactly the real items — zero placeholder cells", () => {
+		expect(folderPreviewSource).not.toContain("icon-folder-preview-empty");
+		expect(folderPreviewSource).not.toContain("iconFolderPreviewSlots");
+		expect(folderPreviewSource).not.toContain("empty-");
+	});
+
+	test("card-mode footer and thumbnails are untouched by the mini fix", () => {
+		// Card-mode minis still render screenshots (FolderMiniTile), and the
+		// card footer keeps its own favicon path in dial-card.
+		expect(folderPreviewSource).toContain("FolderMiniTile");
+		expect(folderPreviewSource).not.toContain("footerFavicon");
 	});
 });

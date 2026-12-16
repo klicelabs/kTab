@@ -16,7 +16,6 @@ import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import type { GridItemDragProps } from "../../../lib/dnd";
 import { buildRenameEntry } from "../../../lib/history-capture";
-import { iconFolderPreviewSlots } from "../../../lib/icon-layout";
 import { cn } from "../../../lib/utils";
 import { useHistoryStore } from "../../../stores/history-store";
 import { useImageStore } from "../../../stores/image-store";
@@ -129,75 +128,50 @@ export function FolderPreviewCard({
 		cancelRename();
 	}
 
-	const cardPreviews = [
-		...previewCards
-			.slice(0, 4)
-			.map((card) => (
-				<FolderMiniTile
-					key={card.id}
-					card={card}
-					mediaDeferred={mediaDeferred}
-				/>
-			)),
-		...Array.from({ length: Math.max(0, 4 - previewCards.length) }).map(
-			(_, i) => (
-				<div
-					key={`empty-${String(i)}`}
-					className={cn(
-						ktabShape("thumbnail"),
-						isLiquid ? "bg-white/[0.05]" : "bg-muted",
-					)}
-				/>
-			),
-		),
-	];
+	// Exactly the real items, never placeholder cells: a folder with two
+	// items shows two mini tiles, centered in the tile face.
+	const cardPreviews = previewCards
+		.slice(0, 4)
+		.map((card) => (
+			<FolderMiniTile key={card.id} card={card} mediaDeferred={mediaDeferred} />
+		));
 
-	const iconPreviews = iconFolderPreviewSlots(previewCards).map(
-		(slot, index) => {
-			if (slot.kind === "empty") {
-				return (
-					<IconAppTile
-						key={`empty-${String(index)}`}
-						url={`${id}:empty:${index}`}
-						favicon=""
-						mini
-						showFavicon={false}
-						className="icon-folder-preview-empty"
-					/>
-				);
-			}
-			const card = slot.item;
-			return (
-				<motion.div
-					key={card.id}
-					layout={reordering ? "position" : false}
-					transition={{ duration: 0.2, ease: EASE_OUT }}
-					className="icon-folder-preview-motion-cell"
-					{...(index === 8 && stackDragProps ? stackDragProps : {})}
-				>
-					{/* A mini icon is part of the folder tile, never a shortcut: clicking
+	const iconPreviews = previewCards.slice(0, 9).map((card, index) => (
+		<motion.div
+			key={card.id}
+			layout={reordering ? "position" : false}
+			transition={{ duration: 0.2, ease: EASE_OUT }}
+			className="icon-folder-preview-motion-cell"
+			{...(index === 8 && stackDragProps ? stackDragProps : {})}
+		>
+			{/* A mini icon is part of the folder tile, never a shortcut: clicking
 				   it opens the folder like any other point of the tile, while the
 				   drag props keep card-into-folder drops (including the spring-
 				   loaded ninth slot) working. Keyboard stays on the tile button —
 				   preview cells are intentionally not focusable. */}
-					{/* biome-ignore lint/a11y/useKeyWithClickEvents: the tile button owns the keyboard path; cells are not focusable */}
-					{/* biome-ignore lint/a11y/noStaticElementInteractions: pointer-only surface forwarding the tile open/selection click */}
-					<div
-						className="icon-folder-preview-cell"
-						onClick={onClick}
-						{...getPreviewDragProps?.(card.id)}
-						data-preview-insertion={
-							previewInsertion?.targetCardId === card.id
-								? previewInsertion.position
-								: undefined
-						}
-					>
-						<IconAppTile url={card.url} favicon={card.favicon} mini />
-					</div>
-				</motion.div>
-			);
-		},
-	);
+			{/* biome-ignore lint/a11y/useKeyWithClickEvents: the tile button owns the keyboard path; cells are not focusable */}
+			{/* biome-ignore lint/a11y/noStaticElementInteractions: pointer-only surface forwarding the tile open/selection click */}
+			<div
+				className="icon-folder-preview-cell"
+				onClick={onClick}
+				{...getPreviewDragProps?.(card.id)}
+				data-preview-insertion={
+					previewInsertion?.targetCardId === card.id
+						? previewInsertion.position
+						: undefined
+				}
+			>
+				{/* Same verdict as the loose tile: a captured data: favicon
+						    would short-circuit the resolver (hook override), so
+						    minis resolve from the record / site favicon baseline. */}
+				<IconAppTile
+					url={card.url}
+					favicon={card.favicon.startsWith("data:") ? "" : card.favicon}
+					mini
+				/>
+			</div>
+		</motion.div>
+	));
 
 	function handleCardKeyDown(e: React.KeyboardEvent<HTMLButtonElement>) {
 		if (e.key === "Enter" && !editing) {
