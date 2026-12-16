@@ -15,8 +15,20 @@ import {
 	toolbarIconClass,
 	toolbarIconSize,
 } from "@ktab/ui/product/toolbar-tokens";
+import { EASE_OUT_CSS } from "@ktab/ui/lib/ease";
+import { useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "../../../lib/utils";
 import { useAppearance, useGlassAppearance } from "../appearance-provider";
+
+/**
+ * Compact-search segment materialize timings: in from the top-right
+ * anchor (100% 0%) on the panel-spring family below, out by the exact
+ * inverse. WAAPI on the segment itself — the ButtonGroup geometry and
+ * segment order never change.
+ */
+const SEARCH_ENTER_MS = 180;
+const SEARCH_EXIT_MS = 170;
 
 interface ToolbarActionsProps {
 	onSettings: () => void;
@@ -32,6 +44,61 @@ export function ToolbarActions({
 }: ToolbarActionsProps) {
 	const { isLiquid, resolvedDark } = useAppearance();
 	const { glassParams } = useGlassAppearance();
+	const reduceMotion = useReducedMotion() ?? false;
+	const searchButtonRef = useRef<HTMLButtonElement>(null);
+	const settingsButtonRef = useRef<HTMLButtonElement>(null);
+	const [searchRendered, setSearchRendered] = useState(compactSearch);
+	const searchRenderedRef = useRef(compactSearch);
+
+	useEffect(() => {
+		const el = searchButtonRef.current;
+		if (reduceMotion) {
+			// No travel, no scale: presence is the whole transition.
+			searchRenderedRef.current = compactSearch;
+			setSearchRendered(compactSearch);
+			return;
+		}
+		if (compactSearch) {
+			searchRenderedRef.current = true;
+			setSearchRendered(true);
+			const frame = requestAnimationFrame(() => {
+				searchButtonRef.current?.animate(
+					[
+						{ transform: "translateY(4px) scale(0.95)", opacity: "0" },
+						{ transform: "translateY(0) scale(1)", opacity: "1" },
+					],
+					{ duration: SEARCH_ENTER_MS, easing: EASE_OUT_CSS, fill: "backwards" },
+				);
+			});
+			return () => cancelAnimationFrame(frame);
+		}
+		if (!searchRenderedRef.current) return;
+		// Exit by the inverse path; focus on the segment lands on Settings
+		// (same cluster) before the segment unmounts.
+		if (
+			searchButtonRef.current &&
+			document.activeElement === searchButtonRef.current
+		) {
+			settingsButtonRef.current?.focus({ preventScroll: true });
+		}
+		if (!el) {
+			searchRenderedRef.current = false;
+			setSearchRendered(false);
+			return;
+		}
+		const animation = el.animate(
+			[
+				{ transform: "translateY(0) scale(1)", opacity: "1" },
+				{ transform: "translateY(-4px) scale(0.95)", opacity: "0" },
+			],
+			{ duration: SEARCH_EXIT_MS, easing: EASE_OUT_CSS, fill: "forwards" },
+		);
+		animation.onfinish = () => {
+			searchRenderedRef.current = false;
+			setSearchRendered(false);
+		};
+		return () => animation.cancel();
+	}, [compactSearch, reduceMotion]);
 	const optics = glassLiquidProps(glassParams, "clear");
 	const segment = cn(
 		"relative h-full hover:bg-transparent active:bg-transparent",
@@ -58,11 +125,14 @@ export function ToolbarActions({
 	);
 	const buttons = (
 		<>
-			{compactSearch && (
+			{searchRendered && (
 				<Button
 					key="search"
+					ref={searchButtonRef}
 					variant="ghost"
 					size="icon"
+					disabled={!compactSearch}
+					style={{ transformOrigin: "100% 0%" }}
 					data-compact-search-control="true"
 					aria-label="Search"
 					aria-haspopup="listbox"
@@ -74,19 +144,21 @@ export function ToolbarActions({
 					{glyph("search")}
 				</Button>
 			)}
-			{compactSearch && (
+			{searchRendered && (
 				<span
 					key="divider"
 					aria-hidden="true"
 					data-toolbar-action-divider="true"
 					className={cn(
 						"h-[18px] w-px shrink-0 self-center transition-opacity duration-150",
+						!compactSearch && "opacity-0",
 						isLiquid ? "bg-foreground/15" : flatSeparator("vertical"),
 					)}
 				/>
 			)}
 			<Button
 				key="settings"
+				ref={settingsButtonRef}
 				variant="ghost"
 				size="icon"
 				onClick={onSettings}

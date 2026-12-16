@@ -20,8 +20,10 @@ import {
 } from "../src/lib/first-paint-snapshot";
 import { normalizeState } from "../src/lib/storage";
 import {
+	classifyGestureOrigin,
 	decideBoundaryFlight,
 	isFlickVelocity,
+	parallaxPose,
 	projectMomentum,
 	decideSnapRest,
 	gridSectionScrollTop,
@@ -124,6 +126,7 @@ test("flight decision: momentum projection picks the nearest rest", () => {
 		pointerDown: false,
 		modality: "touch" as const,
 		flightActive: false,
+		gestureOrigin: "hero" as const,
 	};
 	// Apple's exponential decay: 1000px/s projects ~499px.
 	expect(projectMomentum(1000)).toBeGreaterThan(490);
@@ -222,6 +225,107 @@ test("flick spring: only momentum-carrying gestures earn the underdamp", () => {
 	expect(isFlickVelocity(480)).toBe(false);
 	expect(isFlickVelocity(undefined)).toBe(false);
 	expect(appSource).toContain("SPRING.sectionFlick");
+});
+
+test("gesture origin: deep streams capture at the grid rest, rest-born go home", () => {
+	const base = {
+		gridThreshold: 800,
+		pointerDown: false,
+		modality: "touch" as const,
+		flightActive: false,
+	};
+	// Strong up-fling from near the top, born DEEP in a big folder:
+	// captures AT the grid rest instead of crossing to the hero.
+	expect(
+		decideBoundaryFlight({
+			...base,
+			gestureOrigin: "deep",
+			prevScrollTop: 910,
+			scrollTop: 900,
+			velocityPxS: -1200,
+		}),
+	).toBe("to-grid");
+	// The same fling born at the settled rest flies home.
+	expect(
+		decideBoundaryFlight({
+			...base,
+			gestureOrigin: "grid-rest",
+			prevScrollTop: 910,
+			scrollTop: 900,
+			velocityPxS: -1200,
+		}),
+	).toBe("to-hero");
+	// Deep origin still deep in the folder: momentum just carries.
+	expect(
+		decideBoundaryFlight({
+			...base,
+			gestureOrigin: "deep",
+			prevScrollTop: 2010,
+			scrollTop: 2000,
+			velocityPxS: -1200,
+		}),
+	).toBeNull();
+	// Classification: settled rest needs the quiet window; the top zone
+	// (landing+80) counts as at-the-top intent even without it.
+	expect(
+		classifyGestureOrigin({ scrollTop: 800, gridThreshold: 800, quietMs: 400 }),
+	).toBe("grid-rest");
+	expect(
+		classifyGestureOrigin({ scrollTop: 800, gridThreshold: 800, quietMs: 50 }),
+	).toBe("top-zone");
+	expect(
+		classifyGestureOrigin({ scrollTop: 870, gridThreshold: 800, quietMs: 0 }),
+	).toBe("top-zone");
+	expect(
+		classifyGestureOrigin({ scrollTop: 1200, gridThreshold: 800, quietMs: 900 }),
+	).toBe("deep");
+	expect(
+		classifyGestureOrigin({ scrollTop: 100, gridThreshold: 800, quietMs: 900 }),
+	).toBe("hero");
+	// Dead deep gesture past the rest still captures back to it.
+	expect(
+		decideSnapRest({
+			scrollTop: 300,
+			gridThreshold: 800,
+			gestureOrigin: "deep",
+		}),
+	).toBe("to-grid");
+	expect(
+		decideSnapRest({
+			scrollTop: 300,
+			gridThreshold: 800,
+			gestureOrigin: "hero",
+		}),
+	).toBe("to-hero");
+});
+
+test("parallax poses: symmetric endpoints, scale floor respected", () => {
+	expect(parallaxPose({ progress: 0, section: "hero" })).toEqual({
+		translateY: 0,
+		scale: 1,
+		opacity: 1,
+	});
+	expect(parallaxPose({ progress: 1, section: "grid" })).toEqual({
+		translateY: 0,
+		scale: 1,
+		opacity: 1,
+	});
+	const heroEnd = parallaxPose({ progress: 1, section: "hero" });
+	expect(heroEnd.scale).toBeGreaterThanOrEqual(0.95);
+	const gridStart = parallaxPose({ progress: 0, section: "grid" });
+	expect(gridStart.scale).toBeGreaterThanOrEqual(0.95);
+	expect(gridStart.translateY).toBeGreaterThan(0);
+	// Midpoint retraces identically in both directions (same pure pose).
+	expect(parallaxPose({ progress: 0.5, section: "grid" }).scale).toBeCloseTo(
+		0.985,
+	);
+});
+
+test("capture wiring: wheel deep-origin captures, tail cannot retarget", () => {
+	expect(appSource).toContain('gestureOriginRef.current === "deep"');
+	expect(appSource).toContain("classifyGestureNow()");
+	expect(appSource).toContain("getParallaxItems");
+	expect(appSource).toContain("parallaxPose({ progress, section: \"hero\" })");
 });
 
 test("snap-to-rest: a dead gesture between sections never parks mid-hero", () => {

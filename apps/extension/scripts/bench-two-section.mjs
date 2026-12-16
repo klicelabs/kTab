@@ -551,6 +551,73 @@ async function main() {
 		result.flightStillsDir = dir;
 	}
 
+	// Cold first flight vs warm repeat (first-animation jank attribution):
+	// identical wheel bursts back-to-back, fps window + marks each.
+	for (const [name, heroFirst] of [
+		["coldFlight", true],
+		["warmFlight", false],
+	]) {
+		await scrollToHero(page);
+		await setFlightTarget(page);
+		await page.evaluate(() => {
+			window.__ktabBench.reset();
+			window.__ktabBench.enabled = true;
+			window.__ktabBench.startFps();
+		});
+		const sampler = startFlightMarks(page);
+		await wheelBurst(page, session, 120);
+		const landed = await waitForSection(page, AT_GRID_TOP, 3000);
+		const fps = await page.evaluate(() => {
+			const f = window.__ktabBench.stopFps();
+			const lt = window.__ktabBench.longTasks;
+			window.__ktabBench.enabled = false;
+			return { ...f, longTasks: lt.length, longTaskMs: lt.map((t) => t.duration) };
+		});
+		result[name] = { landed: landed.landed, marks: await sampler, ...fps };
+	}
+	// Deep fling capture: a fast up-fling from deep in a big folder must
+	// park AT the grid rest (same gesture never crosses to hero), the
+	// stream tail right after must not refire, and a fresh notch after
+	// quietude flies home.
+	{
+		await page.evaluate(() => {
+			document
+				.querySelector("[data-speed-dial-scroll]")
+				?.scrollTo({ top: 2000 });
+		});
+		await page.waitForTimeout(600);
+		await touchDrag(page, session, {
+			fromX: 206,
+			fromY: 800,
+			toX: 206,
+			toY: 120,
+			steps: 6,
+			stepMs: 5,
+		});
+		await page.waitForTimeout(1800);
+		const afterCapture = await sectionState(page);
+		// Stream tail: immediate reverse burst, no quiet gap.
+		await wheelBurst(page, session, -120);
+		await page.waitForTimeout(900);
+		const afterTail = await sectionState(page);
+		// Fresh intent after quietude: same burst must now fly home.
+		await page.waitForTimeout(600);
+		await wheelBurst(page, session, -120);
+		const freshHome = await waitForSection(page, AT_HERO, 3000);
+		result.deepCapture = {
+			afterCapture: {
+				scrollTop: afterCapture.scrollTop,
+				gs: afterCapture.gridSection,
+			},
+			afterTail: {
+				scrollTop: afterTail.scrollTop,
+				gs: afterTail.gridSection,
+			},
+			freshHome,
+			final: await sectionState(page),
+		};
+	}
+
 	// Toolbar exit samples (mirrored path: scale/opacity/translate
 	// intermediate, never a dry cut) + item zoom mid-flight, both ways.
 	// Page-side timed sampler started BEFORE the burst (sequential Node
@@ -567,6 +634,9 @@ async function main() {
 				const heroItem =
 					document.querySelector('[data-home-section="hero"]')
 						?.firstElementChild;
+				const searchBtn = document.querySelector(
+					"[data-compact-search-control]",
+				);
 				const cs = (el) =>
 					el instanceof HTMLElement
 						? {
@@ -583,6 +653,7 @@ async function main() {
 					toolbar: cs(toolbarInner),
 					cell: cs(cell),
 					heroItem: cs(heroItem),
+					search: cs(searchBtn),
 				};
 			};
 			return new Promise((resolve) => {
@@ -607,6 +678,9 @@ async function main() {
 		await wheelBurst(page, session, -120);
 		const samples = await sampler;
 		result.toolbarExitSamples = [near(samples, 150), near(samples, 350), near(samples, 700)];
+		result.toolbarExitSearch = [near(samples, 150), near(samples, 350), near(samples, 700)].map(
+			(s) => ({ t: s.t, search: s.search }),
+		);
 		await waitForSection(page, AT_HERO, 3000);
 	}
 	{
@@ -614,12 +688,16 @@ async function main() {
 		await setFlightTarget(page);
 		const samplerDown = startTimedSampler(page);
 		await wheelBurst(page, session, 120);
-		result.itemZoomDown = [near(await samplerDown, 250)];
+		const downSamples = await samplerDown;
+		result.itemZoomDown = [near(downSamples, 250)];
+		result.itemZoomDownSamples = downSamples;
 		await waitForSection(page, AT_GRID_TOP, 3000);
 		await scrollToGridTop(page);
 		const samplerUp = startTimedSampler(page);
 		await wheelBurst(page, session, -120);
-		result.itemZoomUp = [near(await samplerUp, 250)];
+		const upSamples = await samplerUp;
+		result.itemZoomUp = [near(upSamples, 250)];
+		result.itemZoomUpSamples = upSamples;
 		await waitForSection(page, AT_HERO, 3000);
 	}
 	// Interruption during the exit: grab mid-flight, expect no jump and a
@@ -723,6 +801,25 @@ async function main() {
 			marks: await desktopMarks,
 			final: await sectionState(page),
 		};
+		// Desktop search-button exit: one notch back home, sample the
+		// compact search segment materializing out (inverse path).
+		{
+			await page.waitForTimeout(900);
+			await scrollToGridTop(page);
+			const sampler = startTimedSampler(page);
+			await session.send("Input.dispatchMouseEvent", {
+				type: "mouseWheel",
+				x: 720,
+				y: 450,
+				deltaX: 0,
+				deltaY: -120,
+			});
+			const samples = await sampler;
+			result.searchExitDesktop = [near(samples, 150), near(samples, 350), near(samples, 700)].map(
+				(s) => ({ t: s.t, top: s.scrollTop, search: s.search }),
+			);
+			await waitForSection(page, AT_HERO, 3000);
+		}
 		// Desktop slow-motion stills of the same flight.
 		{
 			const dir = path.join(__dirname, "results", `shots-flight-${label}`);

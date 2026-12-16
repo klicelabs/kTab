@@ -112,10 +112,13 @@ import {
 } from "../../src/lib/navigation";
 import { requestMissingRefresh } from "../../src/lib/thumbnail-refresh-client";
 import {
+	classifyGestureOrigin,
 	decideBoundaryFlight,
 	decideSnapRest,
+	type GestureOrigin,
 	gridSectionScrollTop,
 	isFlickVelocity,
+	parallaxPose,
 	hasReachedGridSection,
 	nextWheelAccumulation,
 	SECTION_REVERSE_ZONE_PX,
@@ -1538,6 +1541,68 @@ export default function App() {
 	// straddles the flight's completion keeps counting instead of
 	// splitting across trackers and never reaching the intent threshold.
 	const wheelIntentRef = useRef<WheelAccumulation>({ sum: 0, startedAt: 0 });
+	/**
+	 * Where the current gesture stream started (deep / at the grid rest /
+	 * top zone / hero), classified once at its first event. Deep-born
+	 * streams capture AT the grid rest instead of crossing to the hero;
+	 * only rest/zone-born gestures may fly home. Cleared by reclassification
+	 * at the next gesture start (pointerdown or wheel after the quiet gap).
+	 */
+	const gestureOriginRef = useRef<GestureOrigin>("hero");
+	const lastMotionAtRef = useRef(0);
+	const reduceMotionRef = useRef(reduceMotion);
+	reduceMotionRef.current = reduceMotion;
+	const parallaxCacheRef = useRef<{
+		folderId: string;
+		hero: HTMLElement[];
+		grid: HTMLElement[];
+	} | null>(null);
+	const parallaxWarmedRef = useRef(false);
+
+	const classifyGestureNow = useCallback(() => {
+		const scroller = speedDialScrollRef.current;
+		const offset = gridLayoutOffsetTop();
+		if (!scroller || offset === null) return;
+		gestureOriginRef.current = classifyGestureOrigin({
+			scrollTop: scroller.scrollTop,
+			gridThreshold: gridSectionScrollTop({ gridOffsetTop: offset }),
+			quietMs: performance.now() - lastMotionAtRef.current,
+		});
+		parallaxWarmedRef.current = false;
+	}, [gridLayoutOffsetTop]);
+
+	const getParallaxItems = useCallback(() => {
+		const scroller = speedDialScrollRef.current;
+		if (!scroller) return null;
+		const folderId = useSetupStore.getState().activeFolderId;
+		const cached = parallaxCacheRef.current;
+		if (
+			cached &&
+			cached.folderId === folderId &&
+			cached.hero[0] &&
+			document.contains(cached.hero[0]) &&
+			cached.grid[0]?.closest('[aria-hidden="false"]')
+		)
+			return cached;
+		const hero = scroller.querySelector<HTMLElement>(
+			'[data-home-section="hero"]',
+		);
+		const entry = {
+			folderId,
+			hero: hero
+				? Array.from(hero.children).filter(
+						(node): node is HTMLElement => node instanceof HTMLElement,
+					)
+				: [],
+			grid: Array.from(
+				scroller.querySelectorAll<HTMLElement>(
+					'[aria-hidden="false"] .dial-cell',
+				),
+			),
+		};
+		parallaxCacheRef.current = entry;
+		return entry;
+	}, []);
 
 	/**
 	 * Per-item depth zoom (WAAPI, transform directly on each item — never
@@ -1966,6 +2031,7 @@ export default function App() {
 				const rest = decideSnapRest({
 					scrollTop: scroller.scrollTop,
 					gridThreshold: measureThreshold(),
+					gestureOrigin: gestureOriginRef.current,
 				});
 				if (rest) rideToSection(rest);
 			}, 220);
@@ -2012,6 +2078,7 @@ export default function App() {
 				pointerDown: sectionPointerDownRef.current,
 				modality: recentModality,
 				flightActive: sectionFlightRef.current !== null,
+				gestureOrigin: gestureOriginRef.current,
 			});
 			if (direction) rideToSection(direction, velocityPxS);
 			// Continuous hint during the gesture (second half of the hero
@@ -2059,7 +2126,49 @@ export default function App() {
 			if (Math.abs(velocityPxS) > 60) {
 				lastSignificantAt = now;
 				lastSignificantModality = recentModality;
+				lastMotionAtRef.current = now;
 				scheduleSettleCheck();
+			}
+			// Scroll-linked parallax: presentation progress between the
+			// rests drives item poses directly (refs only, no state, no
+			// layout reads). Hero items lag/shrink/fade a step; grid
+			// items rise/grow/fade in — retraced exactly on the way back.
+			// The first write of a gesture also cancels stale takeoff
+			// zoom animations and promotes layers during the hint phase,
+			// before peak velocity (the cold-first-flight warm-up).
+			if (
+				!reduceMotionRef.current &&
+				sectionFlightRef.current === null &&
+				(sectionPointerDownRef.current ||
+					recentModality === "touch" ||
+					recentModality === "wheel") &&
+				gridThreshold > 0
+			) {
+				const items = getParallaxItems();
+				if (items) {
+					const progress = Math.min(1, Math.max(0, y / gridThreshold));
+					if (progress > 0 && !parallaxWarmedRef.current) {
+						parallaxWarmedRef.current = true;
+						for (const el of [...items.hero, ...items.grid]) {
+							for (const animation of el.getAnimations())
+								animation.cancel();
+							el.animate([{ transform: "scale(1)" }], {
+								duration: 1,
+								fill: "backwards",
+							});
+						}
+					}
+					const heroPose = parallaxPose({ progress, section: "hero" });
+					const gridPose = parallaxPose({ progress, section: "grid" });
+					for (const el of items.hero) {
+						el.style.transform = `translateY(${heroPose.translateY}px) scale(${heroPose.scale})`;
+						el.style.opacity = String(heroPose.opacity);
+					}
+					for (const el of items.grid) {
+						el.style.transform = `translateY(${gridPose.translateY}px) scale(${gridPose.scale})`;
+						el.style.opacity = String(gridPose.opacity);
+					}
+				}
 			}
 		};
 		const onScroll = () => {
@@ -2084,7 +2193,7 @@ export default function App() {
 			if (frame !== 0) cancelAnimationFrame(frame);
 			if (settleTimer !== null) clearTimeout(settleTimer);
 		};
-	}, [twoSectionLayout, restMode, gridLayoutOffsetTop, rideToSection]);
+	}, [twoSectionLayout, restMode, gridLayoutOffsetTop, rideToSection, getParallaxItems]);
 
 	/**
 	 * Park the page on the grid section (Q3 obs): a folder chosen from the
@@ -2128,6 +2237,14 @@ export default function App() {
 		const onWheel = (event: WheelEvent) => {
 			const now = performance.now();
 			inputModalityRef.current = { kind: "wheel", at: now };
+			// Gesture-stream restart (a real quiet gap in the event stream,
+			// not just an accumulator expiry): classify where THIS stream
+			// started. The tail of a captured deep gesture keeps its deep
+			// origin — no refire until the stream actually goes quiet.
+			const restarting =
+				now - lastMotionAtRef.current > SECTION_WHEEL_WINDOW_MS;
+			if (restarting) classifyGestureNow();
+			lastMotionAtRef.current = now;
 			const deltaPx = wheelDeltaPx({
 				deltaY: event.deltaY,
 				deltaMode: event.deltaMode,
@@ -2148,9 +2265,13 @@ export default function App() {
 					// the spring parks has scrollTop == target and a
 					// position-based check would swallow the reversal.
 					const headingToGrid = target > 0;
-					const reversed = headingToGrid
-						? acc.sum <= -SECTION_WHEEL_INTENT_PX
-						: acc.sum >= SECTION_WHEEL_INTENT_PX;
+					// A deep-born stream's tail never retargets a capture
+					// flight home — only a gesture born at the rest may.
+					const reversed =
+						gestureOriginRef.current !== "deep" &&
+						(headingToGrid
+							? acc.sum <= -SECTION_WHEEL_INTENT_PX
+							: acc.sum >= SECTION_WHEEL_INTENT_PX);
 					if (reversed) {
 						wheelIntentRef.current = { sum: 0, startedAt: now };
 						rideToSection(headingToGrid ? "to-hero" : "to-grid");
@@ -2170,21 +2291,27 @@ export default function App() {
 			if (acc.sum >= SECTION_WHEEL_INTENT_PX && y < threshold) {
 				wheelIntentRef.current = { sum: 0, startedAt: now };
 				rideToSection("to-grid", burstVelocity);
-			} else if (
-				acc.sum <= -SECTION_WHEEL_INTENT_PX &&
-				y <= threshold + SECTION_REVERSE_ZONE_PX
-			) {
+			} else if (acc.sum <= -SECTION_WHEEL_INTENT_PX) {
 				wheelIntentRef.current = { sum: 0, startedAt: now };
-				rideToSection("to-hero", burstVelocity);
+				if (gestureOriginRef.current === "deep") {
+					// Same-gesture capture: a long scroll up a big folder
+					// parks AT the grid rest, velocity absorbed — crossing
+					// to the hero needs a fresh gesture born at the rest.
+					rideToSection("to-grid", burstVelocity);
+				} else if (y <= threshold + SECTION_REVERSE_ZONE_PX) {
+					rideToSection("to-hero", burstVelocity);
+				}
 			}
 		};
 
 		const onPointerDown = () => {
 			sectionPointerDownRef.current = true;
-			inputModalityRef.current = {
-				kind: "touch",
-				at: performance.now(),
-			};
+			const now = performance.now();
+			inputModalityRef.current = { kind: "touch", at: now };
+			// A grab is a new gesture by definition: classify its origin
+			// from where the finger landed (deep vs at-the-top zone).
+			classifyGestureNow();
+			lastMotionAtRef.current = now;
 			// Fresh grab wins instantly, from wherever the spring had
 			// reached — the handoff is the current offset, no jump.
 			cancelSectionFlight();
@@ -2199,20 +2326,27 @@ export default function App() {
 		const onTouchStart = () => {
 			sectionPointerDownRef.current = true;
 			inputModalityRef.current = { kind: "touch", at: performance.now() };
+			lastMotionAtRef.current = performance.now();
 		};
 		const onPointerMove = (event: PointerEvent) => {
 			// Keep the modality fresh while contact is active: a long
 			// drag outlives the recency window, and the release/momentum
 			// decisions read this timestamp.
-			if (sectionPointerDownRef.current)
+			if (sectionPointerDownRef.current) {
+				const now = performance.now();
 				inputModalityRef.current = {
 					kind: event.pointerType === "touch" ? "touch" : "wheel",
-					at: performance.now(),
+					at: now,
 				};
+				lastMotionAtRef.current = now;
+			}
 		};
 		const onTouchMove = () => {
-			if (sectionPointerDownRef.current)
-				inputModalityRef.current = { kind: "touch", at: performance.now() };
+			if (sectionPointerDownRef.current) {
+				const now = performance.now();
+				inputModalityRef.current = { kind: "touch", at: now };
+				lastMotionAtRef.current = now;
+			}
 		};
 		const onTouchEnd = () => {
 			sectionPointerDownRef.current = false;
@@ -2255,6 +2389,7 @@ export default function App() {
 		gridLayoutOffsetTop,
 		rideToSection,
 		cancelSectionFlight,
+		classifyGestureNow,
 	]);
 
 	const handleToolbarSelectFolder = useCallback(
@@ -2406,8 +2541,10 @@ export default function App() {
 																opacity: navbarVisible ? 1 : 0,
 																// Enter and exit retrace the same path on the same
 																// spring (velocity carries through a mid-exit
-																// reversal — no brick wall, no dry cut): opacity
-																// leads at 220ms in, 160ms out.
+																// reversal — no brick wall, no dry cut). Exit
+																// opacity rides the transform spring to the end:
+																// the fade stays visible with the motion instead
+																// of vanishing ahead of it.
 																transition: navbarVisible
 																	? {
 																			transform: { ...SPRING.panel },
@@ -2416,13 +2553,7 @@ export default function App() {
 																				ease: EASE.out,
 																			},
 																		}
-																	: {
-																			transform: { ...SPRING.panel },
-																			opacity: {
-																				duration: 0.16,
-																				ease: EASE.out,
-																			},
-																		},
+																	: { ...SPRING.panel },
 															}
 												}
 											>

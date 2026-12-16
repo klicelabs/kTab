@@ -131,12 +131,55 @@ export function isFlickVelocity(velocityPxS: number | undefined): boolean {
 }
 
 /**
+ * Where a gesture/stream STARTED, classified once at its first event
+ * (pointerdown, or the first wheel event after the accumulation window
+ * expired). The grid→hero boundary reads this, not the live position:
+ * a long scroll up a big folder must park AT the grid rest when it
+ * arrives — crossing to the hero in the same gesture makes the rest
+ * impossible to keep. A fresh gesture that starts at the settled rest
+ * (or simply inside the top zone, grabbed deliberately) may go home.
+ */
+export type GestureOrigin = "hero" | "deep" | "top-zone" | "grid-rest";
+
+/** Landing ± this many px still counts as standing on the rest. */
+export const SECTION_REST_TOLERANCE_PX = 4;
+/** Quiet before a gesture can be classified as starting from settled rest. */
+export const SECTION_QUIET_MS = 300;
+/** Drags starting within landing+this count as at-the-top intent. */
+export const SECTION_TOP_ZONE_PX = 80;
+
+export function classifyGestureOrigin(input: {
+	scrollTop: number;
+	gridThreshold: number;
+	quietMs: number;
+}): GestureOrigin {
+	const { scrollTop, gridThreshold, quietMs } = input;
+	if (
+		Math.abs(scrollTop - gridThreshold) <= SECTION_REST_TOLERANCE_PX &&
+		quietMs >= SECTION_QUIET_MS
+	)
+		return "grid-rest";
+	if (scrollTop > gridThreshold + SECTION_TOP_ZONE_PX) return "deep";
+	if (
+		scrollTop >= gridThreshold - SECTION_REST_TOLERANCE_PX &&
+		scrollTop <= gridThreshold + SECTION_TOP_ZONE_PX
+	)
+		return "top-zone";
+	return "hero";
+}
+
+/**
  * Momentum decision: project where the gesture is GOING, then fly to the
  * rest nearest the projected endpoint. Fires only for pointer/wheel
  * momentum (never keyboard jumps or programmatic focus scrolls), only
  * after the finger is up (a held drag is never hijacked), and a fling
  * whose projection lands deep past the landing keeps its depth (no
  * yank-back park). Weak projections fall through to decideSnapRest.
+ *
+ * Reverse guard: a gesture that STARTED deep (origin "deep") never
+ * crosses to the hero in the same stream — its upward momentum is
+ * captured AT the grid rest instead (velocity absorbed, toolbar stays).
+ * Only gestures born at the rest/top zone may fly home.
  */
 export function decideBoundaryFlight(input: {
 	prevScrollTop: number;
@@ -146,6 +189,7 @@ export function decideBoundaryFlight(input: {
 	pointerDown: boolean;
 	modality: "touch" | "wheel" | "keyboard" | "none";
 	flightActive: boolean;
+	gestureOrigin: GestureOrigin;
 }): SectionFlightDirection | null {
 	if (input.flightActive || input.pointerDown) return null;
 	if (input.modality !== "touch" && input.modality !== "wheel") return null;
@@ -162,6 +206,12 @@ export function decideBoundaryFlight(input: {
 		return null;
 	}
 	if (input.velocityPxS <= -SECTION_FLING_VELOCITY_PX_S) {
+		if (input.gestureOrigin === "deep") {
+			// Capture at the grid rest once momentum reaches its zone.
+			if (input.scrollTop <= input.gridThreshold + SECTION_REVERSE_ZONE_PX)
+				return "to-grid";
+			return null;
+		}
 		if (projected < mid && input.scrollTop > 0) return "to-hero";
 		return null;
 	}
@@ -172,17 +222,64 @@ export function decideBoundaryFlight(input: {
  * Nearest-rest snap for a gesture that died between the sections (weak
  * fling, slow drag release): never park mid-hero — the half-void between
  * rests has no content to read. Deep in the grid (past the reverse zone)
- * and already-standing rests are left alone (null = stay native).
+ * and already-standing rests are left alone (null = stay native). A
+ * deep-born gesture that died past the grid rest still captures to it —
+ * the same stream never crosses to the hero.
  */
 export function decideSnapRest(input: {
 	scrollTop: number;
 	gridThreshold: number;
+	gestureOrigin?: GestureOrigin;
 }): SectionFlightDirection | null {
-	const { scrollTop, gridThreshold } = input;
+	const { scrollTop, gridThreshold, gestureOrigin } = input;
 	if (scrollTop <= 4) return null;
 	if (scrollTop >= gridThreshold + SECTION_REVERSE_ZONE_PX) return null;
-	if (Math.abs(scrollTop - gridThreshold) <= 4) return null;
+	if (Math.abs(scrollTop - gridThreshold) <= SECTION_REST_TOLERANCE_PX)
+		return null;
+	if (gestureOrigin === "deep") return "to-grid";
 	return scrollTop < gridThreshold / 2 ? "to-hero" : "to-grid";
+}
+
+// ── Scroll-linked parallax (presentation progress between the rests) ────
+
+/** Hero items lag the scroll by this much across the full trip. */
+export const SECTION_PARALLAX_HERO_LAG_PX = 24;
+/** Grid items trail this far below their rest position at p=0. */
+export const SECTION_PARALLAX_GRID_RISE_PX = 24;
+/** Exiting-section item scale floor (never below 0.95). */
+export const SECTION_PARALLAX_EXIT_SCALE = 0.96;
+/** Entering-section item scale at p=0. */
+export const SECTION_PARALLAX_ENTER_SCALE = 0.97;
+/** Hero items' parallax opacity floor (the section dim composes on top). */
+export const SECTION_PARALLAX_HERO_OPACITY = 0.85;
+
+/**
+ * Item pose at presentation progress p (0 = hero rest, 1 = grid rest).
+ * Pure and symmetric: p retraces the same values on the way back.
+ * Hero items lag + shrink + fade a step; grid items rise, grow from
+ * 0.97 and fade in. Callers write these as direct element transforms.
+ */
+export function parallaxPose(input: {
+	progress: number;
+	section: "hero" | "grid";
+}): { translateY: number; scale: number; opacity: number } {
+	const p = Math.min(1, Math.max(0, input.progress));
+	if (input.section === "hero") {
+		return {
+			translateY: p * SECTION_PARALLAX_HERO_LAG_PX,
+			scale: 1 - (1 - SECTION_PARALLAX_EXIT_SCALE) * p,
+			opacity: 1 - (1 - SECTION_PARALLAX_HERO_OPACITY) * p,
+		};
+	}
+	return {
+		translateY: (1 - p) * SECTION_PARALLAX_GRID_RISE_PX,
+		scale:
+			SECTION_PARALLAX_ENTER_SCALE +
+			(1 - SECTION_PARALLAX_ENTER_SCALE) * p,
+		// Region opacity (0.7→1 at takeoff) composes on top; items only
+		// need the last step so the peek at p=0 doesn't go muddy.
+		opacity: 0.85 + 0.15 * p,
+	};
 }
 
 /** Landing scrollTop for a flight direction (hero parks at the very top). */
