@@ -38,14 +38,14 @@ export const SPRING_DEPTH = {
 /**
  * Two-section home travel: a gesture's remaining scroll distance to the
  * section landing, driven as a spring over scrollTop. Slightly overdamped
- * (ζ≈1.06) so it parks without overshooting past the landing, but lighter
- * than SPRING_DEPTH — 800px of travel must settle in ~0.6s, not lag
- * behind the finger/wheel that asked for it.
+ * (ζ≈1.02) so it parks without overshooting past the landing, but lighter
+ * than SPRING_DEPTH — 800px of travel must settle in ~0.65s, present but
+ * never lagging behind the finger/wheel that asked for it.
  */
 export const SPRING_SECTION = {
 	type: "spring",
-	stiffness: 320,
-	damping: 36,
+	stiffness: 240,
+	damping: 30,
 	mass: 0.9,
 } as const;
 
@@ -58,8 +58,8 @@ export const SPRING_SECTION = {
  */
 export const SPRING_SECTION_FLICK = {
 	type: "spring",
-	stiffness: 320,
-	damping: 27,
+	stiffness: 240,
+	damping: 24,
 	mass: 0.9,
 } as const;
 

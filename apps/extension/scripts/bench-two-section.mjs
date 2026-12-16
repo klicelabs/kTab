@@ -438,8 +438,16 @@ async function main() {
 	await page.waitForTimeout(120);
 	const earlySample = await page.evaluate(() => {
 		const el = document.querySelector("[data-speed-dial-scroll]");
-		return el ? Math.round(el.scrollTop) : null;
+		const cell = document.querySelector('[aria-hidden="false"] .dial-cell');
+		return {
+			scrollTop: el ? Math.round(el.scrollTop) : null,
+			cellTransform:
+				cell instanceof HTMLElement
+					? getComputedStyle(cell).transform
+					: null,
+		};
 	});
+	result._earlySample = earlySample;
 	const wheelLanding = await waitForSection(page, AT_GRID_TOP, 3000);
 	result.flightMarks = await marksPromise;
 	const wheelSample80 = earlySample;
@@ -543,8 +551,122 @@ async function main() {
 		result.flightStillsDir = dir;
 	}
 
+	// Toolbar exit samples (mirrored path: scale/opacity/translate
+	// intermediate, never a dry cut) + item zoom mid-flight, both ways.
+	// Page-side timed sampler started BEFORE the burst (sequential Node
+	// sampling would miss the flight entirely under emulation).
+	function startTimedSampler(page, durationMs = 1000) {
+		return page.evaluate((dur) => {
+			const t0 = performance.now();
+			const samples = [];
+			const snap = () => {
+				const toolbarInner = document.querySelector(
+					"[data-speed-dial-app-toolbar]",
+				)?.firstElementChild;
+				const cell = document.querySelector('[aria-hidden="false"] .dial-cell');
+				const heroItem =
+					document.querySelector('[data-home-section="hero"]')
+						?.firstElementChild;
+				const cs = (el) =>
+					el instanceof HTMLElement
+						? {
+								opacity: getComputedStyle(el).opacity,
+								transform: getComputedStyle(el).transform,
+							}
+						: null;
+				return {
+					t: Math.round(performance.now() - t0),
+					scrollTop: Math.round(
+						document.querySelector("[data-speed-dial-scroll]")
+							?.scrollTop ?? -1,
+					),
+					toolbar: cs(toolbarInner),
+					cell: cs(cell),
+					heroItem: cs(heroItem),
+				};
+			};
+			return new Promise((resolve) => {
+				const iv = setInterval(() => {
+					samples.push(snap());
+					if (performance.now() - t0 >= dur) {
+						clearInterval(iv);
+						resolve(samples);
+					}
+				}, 40);
+			});
+		}, durationMs);
+	}
+	const near = (samples, t) =>
+		samples.reduce((best, s) =>
+			Math.abs(s.t - t) < Math.abs(best.t - t) ? s : best,
+		);
+
+	{
+		await scrollToGridTop(page);
+		const sampler = startTimedSampler(page);
+		await wheelBurst(page, session, -120);
+		const samples = await sampler;
+		result.toolbarExitSamples = [near(samples, 150), near(samples, 350), near(samples, 700)];
+		await waitForSection(page, AT_HERO, 3000);
+	}
+	{
+		await scrollToHero(page);
+		await setFlightTarget(page);
+		const samplerDown = startTimedSampler(page);
+		await wheelBurst(page, session, 120);
+		result.itemZoomDown = [near(await samplerDown, 250)];
+		await waitForSection(page, AT_GRID_TOP, 3000);
+		await scrollToGridTop(page);
+		const samplerUp = startTimedSampler(page);
+		await wheelBurst(page, session, -120);
+		result.itemZoomUp = [near(await samplerUp, 250)];
+		await waitForSection(page, AT_HERO, 3000);
+	}
+	// Interruption during the exit: grab mid-flight, expect no jump and a
+	// valid rest afterwards (settle completes to the nearest rest).
+	{
+		await scrollToGridTop(page);
+		await wheelBurst(page, session, -120);
+		await page.waitForTimeout(150);
+		await page.mouse.move(206, 480);
+		await page.mouse.down();
+		const mid = await page.evaluate(() => ({
+			scrollTop: Math.round(
+				document.querySelector("[data-speed-dial-scroll]")?.scrollTop ?? -1,
+			),
+			toolbarOpacity: (() => {
+				const el = document.querySelector(
+					"[data-speed-dial-app-toolbar]",
+				)?.firstElementChild;
+				return el instanceof HTMLElement
+					? getComputedStyle(el).opacity
+					: null;
+			})(),
+		}));
+		await page.mouse.up();
+		await page.waitForTimeout(2500);
+		result.exitInterrupt = { mid, final: await sectionState(page) };
+	}
+
 	// Weak drag (~30% of the trip, slow release): must spring BACK to the
 	// hero rest, never strand mid-hero.
+	const dragTimelinePromise = page.evaluate(
+		() =>
+			new Promise((resolve) => {
+				const el = document.querySelector("[data-speed-dial-scroll]");
+				const samples = [];
+				const t0 = performance.now();
+				const tick = () => {
+					samples.push([
+						Math.round(performance.now() - t0),
+						Math.round(el?.scrollTop ?? -1),
+					]);
+					if (samples.length < 110) setTimeout(tick, 100);
+					else resolve(samples);
+				};
+				tick();
+			}),
+	);
 	await scrollToHero(page);
 	await touchDrag(page, session, {
 		fromX: 206,
@@ -580,6 +702,7 @@ async function main() {
 		...strongDrag,
 		final: await sectionState(page),
 	};
+	result.dragTimeline = await dragTimelinePromise;
 
 	// Desktop wheel: ONE notch (120px, real desktop delta) must fly.
 	if (TWO_SECTION && !REDUCED) {

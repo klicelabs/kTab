@@ -1,4 +1,5 @@
 import { SidebarInset } from "@ktab/ui/components/sidebar";
+import { EASE_OUT_CSS } from "@ktab/ui/lib/ease";
 import { DURATION, EASE, SPRING } from "@ktab/ui/lib/motion";
 import {
 	animate,
@@ -434,6 +435,7 @@ const HomeSurface = memo(function HomeSurface({
 				// the folder swipe — see lib/folder-swipe.ts.
 				className="scrollbar-hidden relative flex min-h-0 flex-1 touch-pan-y flex-col overflow-y-auto overflow-x-hidden"
 				data-speed-dial-scroll="true"
+				tabIndex={-1}
 			>
 				<div className={cn(restMode && "rest-mode-hidden")}>
 					{/* Ambient content remains in the normal page flow. */}
@@ -457,8 +459,8 @@ const HomeSurface = memo(function HomeSurface({
 								opacity: twoSectionLayout && gridEngaged ? 0.55 : 1,
 								transition:
 									twoSectionLayout && gridEngaged
-										? { duration: 0.18, ease: EASE.out }
-										: { duration: 0.12, ease: EASE.out },
+										? { duration: 0.22, ease: EASE.out }
+										: { duration: 0.16, ease: EASE.out },
 							}}
 						>
 						<main className="speed-dial-hero hero">
@@ -547,14 +549,14 @@ const HomeSurface = memo(function HomeSurface({
 											opacity: gridEngaged ? 1 : 0.7,
 											transition: gridEngaged
 												? {
-														transform: { ...SPRING.panel, delay: 0.02 },
+														transform: { ...SPRING.panel, delay: 0.028 },
 														opacity: {
-															duration: 0.18,
+															duration: 0.22,
 															ease: EASE.out,
-															delay: 0.02,
+															delay: 0.028,
 														},
 													}
-												: { duration: 0.12, ease: EASE.out },
+												: { duration: 0.16, ease: EASE.out },
 										}
 							}
 						>
@@ -1537,12 +1539,113 @@ export default function App() {
 	// splitting across trackers and never reaching the intent threshold.
 	const wheelIntentRef = useRef<WheelAccumulation>({ sum: 0, startedAt: 0 });
 
+	/**
+	 * Per-item depth zoom (WAAPI, transform directly on each item — never
+	 * a CSS variable on a parent, which would recalc styles for every
+	 * descendant per frame). The exiting section's items recede to
+	 * scale .96–.97; the entering section's items are born at .97 (+8px
+	 * along the travel) and settle to 1 with the landing. Retargets read
+	 * the live computed pose, so a mid-flight reversal never jumps.
+	 */
+	const sectionItemAnimsRef = useRef<Set<HTMLElement>>(new Set());
+	const cancelSectionItemAnimations = useCallback((reset = false) => {
+		for (const el of sectionItemAnimsRef.current) {
+			if (reset) el.style.transform = "";
+			for (const animation of el.getAnimations()) {
+				if (!reset) animation.commitStyles();
+				animation.cancel();
+			}
+		}
+		sectionItemAnimsRef.current.clear();
+	}, []);
+
+	const animateSectionItems = useCallback(
+		(direction: SectionFlightDirection) => {
+			if (reduceMotion) return;
+			const scroller = speedDialScrollRef.current;
+			if (!scroller) return;
+			const hero = scroller.querySelector<HTMLElement>(
+				'[data-home-section="hero"]',
+			);
+			const heroItems = hero
+				? Array.from(hero.children).filter(
+						(node): node is HTMLElement => node instanceof HTMLElement,
+					)
+				: [];
+			const gridItems = Array.from(
+				scroller.querySelectorAll<HTMLElement>(
+					'[aria-hidden="false"] .dial-cell',
+				),
+			);
+			const poseOf = (el: HTMLElement) => {
+				const match = getComputedStyle(el).transform.match(
+					/matrix\(([^)]+)\)/,
+				);
+				if (!match) return { scale: 1, translateY: 0 };
+				const parts = match[1].split(",").map(Number);
+				return {
+					scale: Number.isFinite(parts[0]) ? parts[0] : 1,
+					translateY: Number.isFinite(parts[5]) ? parts[5] : 0,
+				};
+			};
+			const poseText = (p: { scale: number; translateY: number }) =>
+				`translateY(${p.translateY}px) scale(${p.scale})`;
+			const run = (
+				el: HTMLElement,
+				to: { scale: number; translateY: number },
+				delay: number,
+				duration: number,
+				fill: FillMode,
+				bornPose?: { scale: number; translateY: number },
+			) => {
+				// Retargets start from the live pose; a fresh element with
+				// no running animation is born at the entering pose.
+				const from =
+					el.getAnimations().length > 0 ? poseOf(el) : (bornPose ?? poseOf(el));
+				for (const animation of el.getAnimations()) animation.cancel();
+				el.animate(
+					[{ transform: poseText(from) }, { transform: poseText(to) }],
+					{ duration, delay, easing: EASE_OUT_CSS, fill },
+				);
+				sectionItemAnimsRef.current.add(el);
+			};
+			if (direction === "to-grid") {
+				for (const el of heroItems)
+					run(el, { scale: 0.96, translateY: 0 }, 0, 280, "forwards");
+				gridItems.forEach((el, i) =>
+					run(
+						el,
+						{ scale: 1, translateY: 0 },
+						Math.min(i, 10) * 28,
+						240,
+						"backwards",
+						{ scale: 0.97, translateY: 8 },
+					),
+				);
+			} else {
+				for (const el of heroItems)
+					run(el, { scale: 1, translateY: 0 }, 0, 260, "backwards");
+				gridItems.forEach((el, i) =>
+					run(
+						el,
+						{ scale: 0.97, translateY: 8 },
+						Math.min(i, 10) * 28,
+						220,
+						"forwards",
+					),
+				);
+			}
+		},
+		[reduceMotion],
+	);
+
 	const cancelSectionFlight = useCallback(() => {
 		sectionFlightRef.current?.stop();
 		sectionFlightRef.current = null;
 		sectionFlightTargetRef.current = null;
 		setSectionFlightDirection(null);
-	}, []);
+		cancelSectionItemAnimations();
+	}, [cancelSectionItemAnimations]);
 
 	const startSectionFlight = useCallback(
 		(target: number, initialVelocityPxS?: number) => {
@@ -1550,8 +1653,10 @@ export default function App() {
 			if (!scroller) return;
 			if (!useSetupStore.getState().settings.twoSectionLayout) return;
 			if (reduceMotion) {
-				// Still one gesture, zero travel: land instantly.
+				// Still one gesture, zero travel: land instantly, and clear
+				// any zoom pose a previous (non-reduced) flight committed.
 				cancelSectionFlight();
+				cancelSectionItemAnimations(true);
 				scroller.scrollTo({ top: target, behavior: "auto" });
 				return;
 			}
@@ -1573,6 +1678,7 @@ export default function App() {
 			sectionFlightTargetRef.current = target;
 			// Takeoff: entrances/exits start with the travel, not the landing.
 			setSectionFlightDirection(target > 0 ? "to-grid" : "to-hero");
+			animateSectionItems(target > 0 ? "to-grid" : "to-hero");
 			const controls = animate(mv, target, {
 				// Flicked gestures earn the underdamped settle; calm
 				// transitions (wheel notch, pill click) park critically damped.
@@ -1599,7 +1705,7 @@ export default function App() {
 			});
 			sectionFlightRef.current = controls;
 		},
-		[cancelSectionFlight, reduceMotion],
+		[cancelSectionFlight, cancelSectionItemAnimations, animateSectionItems, reduceMotion],
 	);
 
 	const rideToSection = useCallback(
@@ -1614,6 +1720,32 @@ export default function App() {
 	const appToolbarRef = useRef<HTMLDivElement>(null);
 	/** Toolbar inner layer: scroll-linked hint writes land here (refs only). */
 	const toolbarInnerRef = useRef<HTMLDivElement>(null);
+	/**
+	 * Mirrored exit: inert lands only once the exit spring has settled
+	 * (~320ms — past the panel spring's visible travel), never mid-exit.
+	 * Focus inside the pills at exit start moves to the home search
+	 * launcher (the logical landing heading home), else the scroller —
+	 * never silently dropped to <body> by the late inert.
+	 */
+	const [toolbarExited, setToolbarExited] = useState(false);
+	useEffect(() => {
+		if (navbarVisible) {
+			setToolbarExited(false);
+			return;
+		}
+		if (!twoSectionLayout) return;
+		const inner = toolbarInnerRef.current;
+		const active = document.activeElement;
+		if (inner && active instanceof HTMLElement && inner.contains(active)) {
+			const launcher = speedDialScrollRef.current?.querySelector<HTMLElement>(
+				".ktab-search-launcher",
+			);
+			if (launcher) launcher.focus({ preventScroll: true });
+			else speedDialScrollRef.current?.focus({ preventScroll: true });
+		}
+		const timer = setTimeout(() => setToolbarExited(true), 320);
+		return () => clearTimeout(timer);
+	}, [navbarVisible, twoSectionLayout]);
 	const searchAnchorRef = useRef<HTMLDivElement>(null);
 	const compactSearchRef = useRef(false);
 	const searchStuckRef = useRef(false);
@@ -1816,6 +1948,29 @@ export default function App() {
 			if (offset === null) return gridThreshold ?? Number.POSITIVE_INFINITY;
 			return gridSectionScrollTop({ gridOffsetTop: offset });
 		};
+		// Settle debounce: armed by the last significant motion AND by
+		// contact release (a dead gesture may fire no further scroll
+		// events for either path to ride on).
+		const scheduleSettleCheck = () => {
+			if (settleTimer !== null) clearTimeout(settleTimer);
+			settleTimer = setTimeout(() => {
+				settleTimer = null;
+				if (
+					sectionFlightRef.current !== null ||
+					sectionPointerDownRef.current ||
+					performance.now() - lastSignificantAt <= 180 ||
+					(lastSignificantModality !== "touch" &&
+						lastSignificantModality !== "wheel")
+				)
+					return;
+				const rest = decideSnapRest({
+					scrollTop: scroller.scrollTop,
+					gridThreshold: measureThreshold(),
+				});
+				if (rest) rideToSection(rest);
+			}, 220);
+		};
+		const onContactRelease = () => scheduleSettleCheck();
 		const syncGridSection = () => {
 			frame = 0;
 			const y = scroller.scrollTop;
@@ -1863,20 +2018,36 @@ export default function App() {
 			// travel only): the toolbar starts materializing toward the
 			// finger before takeoff. Direct style write on the inner ref —
 			// no state — and the flight's entrance springs take over from
-			// this exact presentation value at takeoff.
+			// this exact presentation value at takeoff. The way back
+			// mirrors it: dragging up out of the grid top fades the
+			// toolbar from full toward half across the reverse zone,
+			// meeting the hero-side hint at the same presentation value.
 			if (
 				sectionFlightRef.current === null &&
-				!gridSectionActiveRef.current &&
 				(sectionPointerDownRef.current ||
 					recentModality === "touch" ||
 					recentModality === "wheel")
 			) {
 				const hintEl = toolbarInnerRef.current;
 				if (hintEl) {
-					const mid = gridThreshold / 2;
-					const span = Math.max(1, gridThreshold - mid);
-					const progress = Math.min(1, Math.max(0, (y - mid) / span));
-					hintEl.style.opacity = String(progress * 0.5);
+					if (!gridSectionActiveRef.current) {
+						const mid = gridThreshold / 2;
+						const span = Math.max(1, gridThreshold - mid);
+						const progress = Math.min(1, Math.max(0, (y - mid) / span));
+						hintEl.style.opacity = String(progress * 0.5);
+					} else {
+						const zoneTop = gridThreshold + SECTION_REVERSE_ZONE_PX;
+						if (y <= zoneTop) {
+							const progress = Math.min(
+								1,
+								Math.max(
+									0,
+									(zoneTop - y) / SECTION_REVERSE_ZONE_PX,
+								),
+							);
+							hintEl.style.opacity = String(1 - progress * 0.5);
+						}
+					}
 				}
 			}
 			// Weak gesture that died between sections: never strand the
@@ -1888,26 +2059,7 @@ export default function App() {
 			if (Math.abs(velocityPxS) > 60) {
 				lastSignificantAt = now;
 				lastSignificantModality = recentModality;
-				// Debounce from the last significant motion: a dead gesture
-				// fires no further scroll events, so the quiet check must
-				// be scheduled from here, not from a future quiet sync.
-				if (settleTimer !== null) clearTimeout(settleTimer);
-				settleTimer = setTimeout(() => {
-					settleTimer = null;
-					if (
-						sectionFlightRef.current !== null ||
-						sectionPointerDownRef.current ||
-						performance.now() - lastSignificantAt <= 180 ||
-						(lastSignificantModality !== "touch" &&
-							lastSignificantModality !== "wheel")
-					)
-						return;
-					const rest = decideSnapRest({
-						scrollTop: scroller.scrollTop,
-						gridThreshold: measureThreshold(),
-					});
-					if (rest) rideToSection(rest);
-				}, 220);
+				scheduleSettleCheck();
 			}
 		};
 		const onScroll = () => {
@@ -1922,9 +2074,13 @@ export default function App() {
 		syncGridSection();
 		scroller.addEventListener("scroll", onScroll, { passive: true });
 		window.addEventListener("resize", onResize);
+		window.addEventListener("pointerup", onContactRelease);
+		window.addEventListener("touchend", onContactRelease, { passive: true });
 		return () => {
 			scroller.removeEventListener("scroll", onScroll);
 			window.removeEventListener("resize", onResize);
+			window.removeEventListener("pointerup", onContactRelease);
+			window.removeEventListener("touchend", onContactRelease);
 			if (frame !== 0) cancelAnimationFrame(frame);
 			if (settleTimer !== null) clearTimeout(settleTimer);
 		};
@@ -2210,7 +2366,9 @@ export default function App() {
 											// Two-section hero: the navbar is out of the
 											// section entirely — inert, not just faded, so
 											// it leaves the tab order and assistive tree.
-											inert={twoSectionLayout && !navbarVisible}
+											inert={
+												twoSectionLayout && !navbarVisible && toolbarExited
+											}
 											className="speed-dial-app-toolbar pointer-events-none absolute inset-x-0 top-0 z-[var(--speed-dial-layer-app-toolbar)] flex h-14 items-center justify-end"
 											data-speed-dial-app-toolbar="true"
 											data-material={
@@ -2246,18 +2404,25 @@ export default function App() {
 																	? "translateY(0%) scale(1)"
 																	: "translateY(-110%) scale(0.97)",
 																opacity: navbarVisible ? 1 : 0,
-																// Entrance overlaps the flight travel (takeoff, not
-																// landing): transform on the panel spring, opacity
-																// done in ~180ms. Exit retraces faster.
+																// Enter and exit retrace the same path on the same
+																// spring (velocity carries through a mid-exit
+																// reversal — no brick wall, no dry cut): opacity
+																// leads at 220ms in, 160ms out.
 																transition: navbarVisible
 																	? {
 																			transform: { ...SPRING.panel },
 																			opacity: {
-																				duration: 0.18,
+																				duration: 0.22,
 																				ease: EASE.out,
 																			},
 																		}
-																	: { duration: 0.12, ease: EASE.out },
+																	: {
+																			transform: { ...SPRING.panel },
+																			opacity: {
+																				duration: 0.16,
+																				ease: EASE.out,
+																			},
+																		},
 															}
 												}
 											>

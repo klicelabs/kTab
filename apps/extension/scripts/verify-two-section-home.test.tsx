@@ -265,6 +265,39 @@ test("wheel intent: one notch flies, micro-jitter stays native", () => {
 	);
 });
 
+test("mirrored toolbar exit: same spring path back, inert only on completion", () => {
+	// Exit retraces the entrance on the panel spring (not a dry tween cut),
+	// opacity leads out faster than in.
+	expect(appSource).toContain("duration: 0.16");
+	expect(appSource).toContain("duration: 0.22");
+	// Inert lands late (after the exit settles), never mid-exit…
+	expect(appSource).toContain("!navbarVisible && toolbarExited");
+	expect(appSource).toContain("setTimeout(() => setToolbarExited(true), 320)");
+	// …and focus inside the pills moves to a named logical landing first.
+	expect(appSource).toContain('".ktab-search-launcher"');
+	expect(appSource).toContain("launcher.focus({ preventScroll: true })");
+});
+
+test("depth zoom: per-item WAAPI, never a parent CSS variable", () => {
+	expect(appSource).toContain("animateSectionItems");
+	expect(appSource).toContain("el.animate(");
+	expect(appSource).toContain("commitStyles");
+	// Exiting items recede; entering items are born at 0.97 (never scale(0)).
+	expect(appSource).toContain("scale: 0.96");
+	expect(appSource).toContain("scale: 0.97");
+	expect(appSource).not.toContain("scale(0)");
+	// Reduced motion: item zoom is skipped entirely in the flight path.
+	expect(appSource).toMatch(/if \(reduceMotion\) \{[\s\S]{0,300}cancelSectionItemAnimations\(true\)/);
+});
+
+test("slower flight tokens: section springs lengthened ~15% at same damping", async () => {
+	const { SPRING_SECTION, SPRING_SECTION_FLICK } = await import(
+		"../../../packages/ui/src/lib/ease"
+	);
+	expect(SPRING_SECTION.stiffness).toBe(240);
+	expect(SPRING_SECTION_FLICK.stiffness).toBe(240);
+});
+
 test("premium layering: hero push-back dim, toolbar materialize scale, drag hint", () => {
 	// Hero dims a step while the grid owns the screen (opacity only).
 	expect(appSource).toContain("twoSectionLayout && gridEngaged ? 0.55 : 1");
@@ -315,7 +348,7 @@ test("wiring: section state is session-only and starts on the hero (Q4)", () => 
 });
 
 test("wiring: hidden navbar is inert, gated by the section (mode off = classic)", () => {
-	expect(appSource).toContain("inert={twoSectionLayout && !navbarVisible}");
+	expect(appSource).toContain("!navbarVisible && toolbarExited");
 	expect(appSource).toContain('sectionFlightDirection === "to-grid"');
 	expect(appSource).toContain(
 		'data-two-section={twoSectionLayout ? "true" : undefined}',
