@@ -54,8 +54,6 @@ export function hasReachedGridSection(input: {
  * instantly — the position change carries the meaning, not the travel.
  * Both are interruptible: a user scroll takes over from the browser.
  */
-export function sectionScrollBehavior(
-	reduceMotion: boolean,
-): ScrollBehavior {
+export function sectionScrollBehavior(reduceMotion: boolean): ScrollBehavior {
 	return reduceMotion ? "auto" : "smooth";
 }

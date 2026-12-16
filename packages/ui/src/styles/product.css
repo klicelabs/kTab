@@ -2214,20 +2214,29 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	padding-bottom: var(--speed-dial-space-large);
 }
 
+/* The stack gap would push the grid past the peek: in two-section home
+   the hero's own bottom padding carries the breathing room instead, so
+   exactly --speed-dial-two-section-peek of the grid shows at rest. */
+[data-two-section="true"] .speed-dial-home-stack {
+	gap: 0;
+}
+
+/* The grid section is at least one viewport tall (minus the toolbar), so
+   its top can always scroll up to the navbar line — a short folder must
+   never leave the page too short for the navbar to appear. */
+.speed-dial-two-section-grid {
+	min-height: calc(100dvh - 56px);
+}
+
 /* The grid section parks below the app toolbar: anchored jumps and
    keyboard focus land clear of the navbar instead of underneath it. */
 [data-two-section="true"] [data-speed-dial-scroll="true"] {
 	scroll-padding-top: 56px;
 }
 
-/* Navbar gating (two-section only): on the hero section the app toolbar
-   leaves upward, on the same path it entered (motion owns the spring;
-   this rule is the no-JS-motion fallback state + pointer block). */
-[data-two-section="true"][data-grid-section="hero"]
-	[data-speed-dial-app-toolbar] {
-	opacity: 0;
-	pointer-events: none;
-}
+/* Navbar gating (two-section only) is motion-owned in App (spring enter/
+   exit on the toolbar's inner wrapper); the outer toolbar keeps only its
+   mobile stuck-search glide below, which composes with the inner spring. */
 
 @media (prefers-reduced-motion: reduce) {
 	[data-speed-dial-app-toolbar] {

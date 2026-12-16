@@ -1,5 +1,6 @@
 import { SidebarInset } from "@ktab/ui/components/sidebar";
-import { useReducedMotion } from "motion/react";
+import { DURATION, EASE, SPRING } from "@ktab/ui/lib/motion";
+import { motion, useReducedMotion } from "motion/react";
 import { Toaster } from "@ktab/ui/components/sonner";
 import { belowBreakpointQuery } from "@ktab/ui/lib/breakpoints";
 import {
@@ -219,6 +220,8 @@ interface HomeSurfaceProps {
 	searchAnchorRef: RefObject<HTMLDivElement | null>;
 	/** Two-section home on: hero/grid split (off renders the classic stack). */
 	twoSectionLayout: boolean;
+	/** Two-section only: the grid section is the one under the toolbar. */
+	gridSectionActive: boolean;
 	unifiedSearchRef: RefObject<UnifiedSearchHandle | null>;
 	onExitRestMode: () => void;
 	onSelectFolder: (id: string) => void;
@@ -297,6 +300,7 @@ const HomeSurface = memo(function HomeSurface({
 	speedDialScrollRef,
 	gridSectionRef,
 	twoSectionLayout,
+	gridSectionActive,
 	searchAnchorRef,
 	unifiedSearchRef,
 	onExitRestMode,
@@ -315,6 +319,7 @@ const HomeSurface = memo(function HomeSurface({
 	onSelectAll,
 	onHistoryOpenChange,
 }: HomeSurfaceProps) {
+	const homeReduceMotion = useReducedMotion() ?? false;
 	/** Dragging a widget into (or out of) the clock row writes its placement. */
 	const handleWidgetPlacementChange = useCallback(
 		(id: DashboardWidgetId, target: WidgetPlacement) => {
@@ -482,10 +487,42 @@ const HomeSurface = memo(function HomeSurface({
 						</DashboardErrorBoundary>
 						</section>
 
-						<div
+						{/* Grid section entrance: a short spring settle as the
+						    section crosses under the toolbar, retraced on the
+						    way back up. Transform strings only (WAAPI), the
+						    settled state is `none` so no containing block
+						    outlives the gesture; reduced motion keeps a
+						    gentle opacity step instead of travel. The 50ms
+						    stagger after the toolbar reads as one arrival. */}
+						<motion.div
 							ref={gridSectionRef}
 							data-home-section="grid"
-							className="speed-dial-grid-region"
+							className={cn(
+								"speed-dial-grid-region",
+								twoSectionLayout && "speed-dial-two-section-grid",
+							)}
+							initial={false}
+							animate={
+								homeReduceMotion
+									? {
+											opacity: gridSectionActive || !twoSectionLayout ? 1 : 0.85,
+											transition: {
+												duration: DURATION.feedback,
+												ease: EASE.out,
+											},
+										}
+									: {
+											transform:
+												gridSectionActive || !twoSectionLayout
+													? "none"
+													: "translateY(12px)",
+											opacity: gridSectionActive || !twoSectionLayout ? 1 : 0.7,
+											transition: {
+												...SPRING.depth,
+												delay: gridSectionActive ? 0.05 : 0,
+											},
+										}
+							}
 						>
 							<DashboardErrorBoundary
 								fallback={(retry) => (
@@ -567,7 +604,7 @@ const HomeSurface = memo(function HomeSurface({
 									</div>
 								</div>
 							</DashboardErrorBoundary>
-						</div>
+						</motion.div>
 					</div>
 
 					<MoveToDialog onNavigate={onSelectFolder} />
@@ -995,6 +1032,10 @@ export default function App() {
 		{ enabled: searchEnabled, quickAccessEnabled: searchQuickAccessEnabled },
 		compactSearch,
 	);
+	// Two-section navbar: visible only on the grid section (always visible
+	// in the classic layout). The spring carries velocity through a scroll
+	// reversal mid-flight, and the exit retraces the entrance path upward.
+	const navbarVisible = !twoSectionLayout || gridSectionActive;
 
 	const triggerWake = useCallback(() => {
 		setWakeActive(true);
@@ -1410,6 +1451,24 @@ export default function App() {
 	const speedDialScrollRef = useRef<HTMLDivElement>(null);
 	const gridSectionRef = useRef<HTMLDivElement>(null);
 	const reduceMotion = useReducedMotion() ?? false;
+	/**
+	 * Layout offset of the grid section inside the scroller. The offsetTop
+	 * chain ignores the section entrance transform — rect math would chase
+	 * the animation (±12px) and could pin the section boundary on the
+	 * wrong side permanently.
+	 */
+	const gridLayoutOffsetTop = useCallback((): number | null => {
+		const grid = gridSectionRef.current;
+		const scroller = speedDialScrollRef.current;
+		if (!grid || !scroller) return null;
+		let top = 0;
+		let node: HTMLElement | null = grid;
+		while (node && node !== scroller) {
+			top += node.offsetTop;
+			node = node.offsetParent as HTMLElement | null;
+		}
+		return node === scroller ? top : null;
+	}, []);
 	const appToolbarRef = useRef<HTMLDivElement>(null);
 	const searchAnchorRef = useRef<HTMLDivElement>(null);
 	const compactSearchRef = useRef(false);
@@ -1601,11 +1660,9 @@ export default function App() {
 		let gridThreshold: number | null = null;
 		const BOUNDARY_BAND_PX = 160;
 		const measureThreshold = () => {
-			const scrollerRect = scroller.getBoundingClientRect();
-			const gridRect = grid.getBoundingClientRect();
-			return gridSectionScrollTop({
-				gridOffsetTop: scroller.scrollTop + (gridRect.top - scrollerRect.top),
-			});
+			const offset = gridLayoutOffsetTop();
+			if (offset === null) return gridThreshold ?? Number.POSITIVE_INFINITY;
+			return gridSectionScrollTop({ gridOffsetTop: offset });
 		};
 		const syncGridSection = () => {
 			frame = 0;
@@ -1639,7 +1696,7 @@ export default function App() {
 			window.removeEventListener("resize", onResize);
 			if (frame !== 0) cancelAnimationFrame(frame);
 		};
-	}, [twoSectionLayout, restMode]);
+	}, [twoSectionLayout, restMode, gridLayoutOffsetTop]);
 
 	/**
 	 * Park the page on the grid section (Q3 obs): a folder chosen from the
@@ -1649,16 +1706,14 @@ export default function App() {
 	 */
 	const scrollToGridSection = useCallback(() => {
 		const scroller = speedDialScrollRef.current;
-		const grid = gridSectionRef.current;
-		if (!scroller || !grid || !twoSectionLayout) return;
-		const gridOffsetTop =
-			scroller.scrollTop +
-			(grid.getBoundingClientRect().top - scroller.getBoundingClientRect().top);
+		if (!scroller || !twoSectionLayout) return;
+		const gridOffsetTop = gridLayoutOffsetTop();
+		if (gridOffsetTop === null) return;
 		scroller.scrollTo({
 			top: gridSectionScrollTop({ gridOffsetTop }),
 			behavior: sectionScrollBehavior(reduceMotion),
 		});
-	}, [twoSectionLayout, reduceMotion]);
+	}, [twoSectionLayout, reduceMotion, gridLayoutOffsetTop]);
 
 	const handleToolbarSelectFolder = useCallback(
 		(id: string) => {
@@ -1776,6 +1831,35 @@ export default function App() {
 												appearanceMode === "liquid" ? "liquid" : "flat"
 											}
 										>
+											{/* Inner spring layer: the outer toolbar keeps
+											    its mobile stuck-search glide (CSS transform),
+											    this wrapper owns the section enter/exit so
+											    the two transforms compose instead of
+											    overwriting each other. Full transform
+											    strings hand the tween to WAAPI (motion
+											    <14.2 shorthands stay on the main thread
+											    while the page is scrolling). */}
+											<motion.div
+												className="absolute inset-0 flex items-center justify-end"
+												initial={false}
+												animate={
+													reduceMotion
+														? {
+																opacity: navbarVisible ? 1 : 0,
+																transition: {
+																	duration: DURATION.feedback,
+																	ease: EASE.out,
+																},
+															}
+														: {
+																transform: navbarVisible
+																	? "translateY(0%)"
+																	: "translateY(-110%)",
+																opacity: navbarVisible ? 1 : 0,
+																transition: { ...SPRING.depth },
+															}
+												}
+											>
 											<NavigationToolbar
 												rootFolders={rootFolders}
 												activeRootId={pillActiveRootId}
@@ -1803,6 +1887,7 @@ export default function App() {
 													<WeatherToolbar />
 												</span>
 											</div>
+											</motion.div>
 										</div>
 										{/* Search/Settings: top-right on the spacious tier,
 										    a floating pill at the bottom-right on compact
@@ -1852,6 +1937,7 @@ export default function App() {
 									speedDialScrollRef={speedDialScrollRef}
 									gridSectionRef={gridSectionRef}
 									twoSectionLayout={twoSectionLayout}
+									gridSectionActive={gridSectionActive}
 									searchAnchorRef={searchAnchorRef}
 									unifiedSearchRef={unifiedSearchRef}
 									onExitRestMode={exitRestMode}
