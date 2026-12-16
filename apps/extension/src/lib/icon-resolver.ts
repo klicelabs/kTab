@@ -5,15 +5,16 @@
  * persisted in the icon cache store (see stores/icon-cache-store.ts) so later
  * sessions render instantly:
  *
- *   1. macOSicons (opt-in) — personal API key, native artwork and attribution.
- *   2. Simple Icons + Google S2 (opt-in) — the requested remote fallback chain.
- *   3. Site app icon      — the site's OWN app icon: an apple-touch-icon or
+ *   1. Site app icon      — the site's OWN app icon: an apple-touch-icon or
  *                            a Web App Manifest "any" icon at app scale
  *                            (≥96px). Opaque app-scale squares paint
  *                            edge-to-edge, which is the home-screen look.
  *                            Manifest "monochrome" entries are alpha masks
  *                            (the spec discards their colour) and are never
  *                            shown; "maskable" entries rank just below.
+ *   2. iTunes Search API  — the official App Store artwork (512px) for the
+ *                            brand, matched by name; free, no key.
+ *   3. macOSicons (opt-in) — personal API key, native artwork and attribution.
  *   4. SVGL brand art     — curated vector marks (kind "svg") for brands
  *                            that ship no app icon of their own.
  *   5. Site glyph          — vector logo, small raster, /favicon.ico.
@@ -182,27 +183,6 @@ const DOMAIN_BRAND_NAMES: Record<string, string> = {
 	"youtu.be": "YouTube",
 };
 
-const SIMPLE_ICON_SLUGS: Record<string, string> = {
-	"chat.openai.com": "openai",
-	"chatgpt.com": "openai",
-	"discord.com": "discord",
-	"docs.google.com": "googledocs",
-	"drive.google.com": "googledrive",
-	"figma.com": "figma",
-	"github.com": "github",
-	"linear.app": "linear",
-	"mail.google.com": "gmail",
-	"music.youtube.com": "youtubemusic",
-	"m.youtube.com": "youtube",
-	"notion.so": "notion",
-	"reddit.com": "reddit",
-	"slack.com": "slack",
-	"open.spotify.com": "spotify",
-	"twitter.com": "x",
-	"x.com": "x",
-	"youtu.be": "youtube",
-};
-
 const MULTIPART_PUBLIC_SUFFIXES = new Set([
 	"co.uk",
 	"com.ar",
@@ -227,7 +207,7 @@ function rootDomainLabel(domainKey: string): string {
 	return labels[index] ?? labels[0] ?? "";
 }
 
-/** Brand label used by both macOSicons search and the Simple Icons fallback. */
+/** Brand label used by the iTunes artwork search and macOSicons. */
 export function iconBrandName(domainKey: string): string {
 	const domain = domainKey.toLowerCase().replace(/^www\./, "");
 	return (
@@ -240,28 +220,151 @@ export function iconBrandName(domainKey: string): string {
 	);
 }
 
-/** Simple Icons CDN URL for a domain's normalized brand slug. */
-export function simpleIconsUrl(domainKey: string): string | null {
-	const domain = domainKey.toLowerCase().replace(/^www\./, "");
-	const slug = SIMPLE_ICON_SLUGS[domain] ?? rootDomainLabel(domain);
-	if (!/^[a-z0-9-]+$/.test(slug)) return null;
-	return `https://cdn.simpleicons.org/${encodeURIComponent(slug)}`;
-}
+const ITUNES_SEARCH_ENDPOINT = "https://itunes.apple.com/search";
+const ITUNES_SEARCH_LIMIT = 10;
+const ITUNES_RESPONSE_CAP_BYTES = 512 * 1024;
 
-/** Google S2's high-resolution favicon endpoint used as the final fallback. */
-export function googleHQFaviconUrl(
-	domainKey: string,
-	size = 128,
-): string | null {
-	const domain = domainKey.toLowerCase().replace(/^www\./, "");
-	if (!domain || /[^a-z0-9.-]/.test(domain)) return null;
-	const url = new URL("https://www.google.com/s2/favicons");
-	url.searchParams.set("domain", domain);
-	url.searchParams.set("sz", String(size));
+/** Free Apple search endpoint: official App Store artwork for a brand name. */
+export function itunesSearchUrl(brandName: string): string {
+	const url = new URL(ITUNES_SEARCH_ENDPOINT);
+	url.searchParams.set("term", brandName);
+	url.searchParams.set("entity", "software");
+	url.searchParams.set("limit", String(ITUNES_SEARCH_LIMIT));
+	url.searchParams.set("country", "us");
 	return url.toString();
 }
 
-/** Primary external rung. The API key is read from this user's local settings. */
+interface ITunesSearchResult {
+	trackName?: unknown;
+	artworkUrl512?: unknown;
+	artworkUrl100?: unknown;
+}
+
+/**
+ * Pick the official App Store artwork whose track name matches the brand.
+ * Apple search is fuzzy: "Vercel" returns "Rev for Vercel" and "v0" (both
+ * third-party), so only an exact normalized name or a word-boundary prefix
+ * ("Gmail - Email by Google") may match. Never a blind first hit.
+ */
+export function pickITunesArtworkUrl(
+	brandName: string,
+	results: readonly ITunesSearchResult[],
+): string | null {
+	const wanted = brandName.trim().toLowerCase();
+	const wantedNormalized = wanted.replace(/[^a-z0-9]/g, "");
+	if (!wantedNormalized) return null;
+	let bestUrl: string | null = null;
+	let bestScore = 0;
+	for (const result of results) {
+		if (!result || typeof result.trackName !== "string") continue;
+		const name = result.trackName.trim().toLowerCase();
+		const normalized = name.replace(/[^a-z0-9]/g, "");
+		let score = 0;
+		if (normalized && normalized === wantedNormalized) {
+			score = 2;
+		} else if (
+			name.startsWith(wanted) &&
+			(name.length === wanted.length ||
+				!/[a-z0-9]/.test(name.charAt(wanted.length)))
+		) {
+			score = 1;
+		}
+		if (score <= bestScore) continue;
+		const rawArtwork =
+			typeof result.artworkUrl512 === "string" && result.artworkUrl512
+				? result.artworkUrl512
+				: typeof result.artworkUrl100 === "string"
+					? result.artworkUrl100
+					: "";
+		let artworkUrl: string;
+		try {
+			const url = new URL(rawArtwork);
+			if (url.protocol !== "https:") continue;
+			artworkUrl = url.toString();
+		} catch {
+			continue;
+		}
+		bestUrl = artworkUrl;
+		bestScore = score;
+		if (score === 2) break;
+	}
+	return bestUrl;
+}
+
+/**
+ * Apple serves the same artwork scaled and format-negotiated from its CDN;
+ * the .png variant carries alpha-aware pixels and is measurable by the
+ * offline PNG probes as well as the browser decoder.
+ */
+export function itunesArtworkPngUrl(url: string): string {
+	try {
+		const parsed = new URL(url);
+		if (/\.jpe?g$/i.test(parsed.pathname)) {
+			parsed.pathname = parsed.pathname.replace(/\.jpe?g$/i, ".png");
+		}
+		return parsed.toString();
+	} catch {
+		return url;
+	}
+}
+
+/** Resolve the official App Store artwork for a domain's brand (no key). */
+export async function probeITunesIcon(
+	domainKey: string,
+	measure: (assetUrl: string) => Promise<DecodedAsset | null> = measureAsset,
+): Promise<Extract<ProbeOutcome, { kind: "resolved" }> | null> {
+	if (!domainKey) return null;
+	const term = iconBrandName(domainKey);
+	const page = await fetchTextCapped(
+		itunesSearchUrl(term),
+		ITUNES_RESPONSE_CAP_BYTES,
+		ASSET_TIMEOUT_MS,
+		"application/json",
+	);
+	if (page.state !== "ok") return null;
+	let results: unknown;
+	try {
+		results = (JSON.parse(page.text) as { results?: unknown }).results;
+	} catch {
+		return null;
+	}
+	if (!Array.isArray(results)) return null;
+	const artworkUrl = pickITunesArtworkUrl(
+		term,
+		results as readonly ITunesSearchResult[],
+	);
+	if (!artworkUrl) return null;
+	const pngUrl = itunesArtworkPngUrl(artworkUrl);
+	const candidates =
+		pngUrl !== artworkUrl ? [pngUrl, artworkUrl] : [artworkUrl];
+	let href: string | null = null;
+	let decoded: DecodedAsset | null = null;
+	for (const candidate of candidates) {
+		decoded = await measure(candidate);
+		if (decoded) {
+			href = candidate;
+			break;
+		}
+	}
+	if (!href || !decoded) return null;
+	if (
+		Math.min(decoded.naturalWidth, decoded.naturalHeight) < APP_ICON_MIN_SIZE
+	) {
+		return null;
+	}
+	return {
+		kind: "resolved",
+		source: "itunes",
+		href,
+		// App Store artwork already carries the icon silhouette.
+		treatment: "full",
+		quality: "app",
+		width: decoded.naturalWidth,
+		height: decoded.naturalHeight,
+	};
+}
+
+/** macOSicons opt-in rung. The API key is read from this user's local settings. */
 export async function probeMacOSicons(
 	domainKey: string,
 	measure: (assetUrl: string) => Promise<DecodedAsset | null> = measureAsset,
@@ -284,44 +387,6 @@ export async function probeMacOSicons(
 		width: decoded.naturalWidth,
 		height: decoded.naturalHeight,
 		hit,
-	};
-}
-
-/** Resolve a Simple Icons CDN mark when the provider setting is enabled. */
-export async function probeSimpleIcons(
-	domainKey: string,
-	measure: (assetUrl: string) => Promise<DecodedAsset | null> = measureAsset,
-): Promise<ProviderOutcome> {
-	const href = simpleIconsUrl(domainKey);
-	if (!href) return { kind: "missed" };
-	const decoded = await measure(href);
-	if (!decoded) return { kind: "missed" };
-	return {
-		kind: "resolved",
-		href,
-		treatment: "glyph",
-		width: decoded.naturalWidth,
-		height: decoded.naturalHeight,
-	};
-}
-
-/** Resolve Google's 128px favicon as the final online provider fallback. */
-export async function probeProviderGoogle(
-	domainKey: string,
-	measure: (assetUrl: string) => Promise<DecodedAsset | null> = measureAsset,
-): Promise<ProviderOutcome> {
-	const href = googleHQFaviconUrl(domainKey);
-	if (!href) return { kind: "missed" };
-	const decoded = await measure(href);
-	if (!decoded) return { kind: "missed" };
-	if (Math.min(decoded.naturalWidth, decoded.naturalHeight) < MIN_PROVIDER_SIZE)
-		return { kind: "missed" };
-	return {
-		kind: "resolved",
-		href,
-		treatment: "glyph",
-		width: decoded.naturalWidth,
-		height: decoded.naturalHeight,
 	};
 }
 
@@ -1149,11 +1214,13 @@ export async function probeProviderDdg(
  *   1. the SITE'S OWN app icon — an opaque app-scale square (apple-touch
  *      icon / manifest "any" icon). This is the asset iOS/Android actually
  *      put on a home screen, so it is the one that reads as a real app.
- *   2. curated brand art (SVGL) — a crisp vector mark, better than a
+ *   2. official App Store artwork (iTunes Search API, free, no key).
+ *   3. macOSicons (opt-in personal key) as a bonus source.
+ *   4. curated brand art (SVGL) — a crisp vector mark, better than a
  *      favicon-scale raster, used when the site ships no app icon.
- *   3. the site's own glyph (vector logo, small raster, /favicon.ico).
- *   4. the provider (DuckDuckGo) as a last icon source.
- *   5. a deterministic letter-mark when the provider verifies the miss.
+ *   5. the site's own glyph (vector logo, small raster, /favicon.ico).
+ *   6. the provider (DuckDuckGo) as a last icon source.
+ *   7. a deterministic letter-mark when the provider verifies the miss.
  */
 export async function resolveIconForDomain(
 	domainKey: string,
@@ -1165,9 +1232,42 @@ export async function resolveIconForDomain(
 	const fetchedAt = Date.now();
 	const onlineSources = await getMacOSiconsSettings();
 
-	// macOSicons has first choice only after the user enables online sources
-	// and supplies their own key. The API's terms prohibit a shared key in an
-	// end-user extension.
+	// Rung 1 — the site's own app icon always wins; the probe result is
+	// kept so its glyph tier can still serve as rung 5.
+	const probe = await probeSiteIcons(url, measure);
+	if (probe.kind === "unreachable" && !onlineSources.enabled) return;
+	if (probe.kind === "resolved" && probe.quality === "app") {
+		model(domainKey, {
+			kind: "image",
+			source: probe.source,
+			src: probe.href,
+			treatment: probe.treatment,
+			width: probe.width,
+			height: probe.height,
+			fetchedAt,
+		});
+		return;
+	}
+
+	// Rung 2 — official App Store artwork, free and keyless.
+	if (onlineSources.enabled) {
+		const itunes = await probeITunesIcon(domainKey, measure);
+		if (itunes) {
+			model(domainKey, {
+				kind: "image",
+				source: "itunes",
+				src: itunes.href,
+				treatment: itunes.treatment,
+				width: itunes.width,
+				height: itunes.height,
+				fetchedAt,
+			});
+			return;
+		}
+	}
+
+	// Rung 3 — macOSicons with the user's own opt-in key. The API's terms
+	// prohibit a shared key in an end-user extension.
 	if (onlineSources.enabled && onlineSources.apiKey) {
 		const macos = await probeMacOSicons(domainKey, measure);
 		if (macos) {
@@ -1187,55 +1287,7 @@ export async function resolveIconForDomain(
 		}
 	}
 
-	// The opt-in remote fallback chain is ordered explicitly: Simple Icons,
-	// then Google's high-resolution favicon endpoint.
-	if (onlineSources.enabled) {
-		const simple = await probeSimpleIcons(domainKey, measure);
-		if (simple.kind === "resolved") {
-			model(domainKey, {
-				kind: "image",
-				source: "simple-icons",
-				src: simple.href,
-				treatment: simple.treatment,
-				width: simple.width,
-				height: simple.height,
-				fetchedAt,
-			});
-			return;
-		}
-
-		const google = await probeProviderGoogle(domainKey, measure);
-		if (google.kind === "resolved") {
-			model(domainKey, {
-				kind: "image",
-				source: "google-favicon",
-				src: google.href,
-				treatment: google.treatment,
-				width: google.width,
-				height: google.height,
-				fetchedAt,
-			});
-			return;
-		}
-	}
-
-	// Keep the original local and site-owned resolver as the final fallback.
-	const probe = await probeSiteIcons(url, measure);
-	if (probe.kind === "unreachable" && !onlineSources.enabled) return;
-	if (probe.kind === "resolved" && probe.quality === "app") {
-		model(domainKey, {
-			kind: "image",
-			source: probe.source,
-			src: probe.href,
-			treatment: probe.treatment,
-			width: probe.width,
-			height: probe.height,
-			fetchedAt,
-		});
-		return;
-	}
-
-	// Rung 2 — curated brand art. A vector mark beats a favicon-scale
+	// Rung 4 — curated brand art. A vector mark beats a favicon-scale
 	// raster, so it outranks the probe's glyph tier.
 	const route = await findSvgRoute(url);
 	if (route) {

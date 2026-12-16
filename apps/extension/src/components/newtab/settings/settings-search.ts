@@ -238,7 +238,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
 	{
 		pane: "advanced",
 		label: "Online icon sources",
-		keywords: "macosicons simple icons favicon",
+		keywords: "macosicons itunes app store icons",
 	},
 	{
 		pane: "advanced",

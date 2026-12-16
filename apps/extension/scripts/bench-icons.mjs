@@ -4,7 +4,7 @@
  * links, then reports per surface: data-icon-source + rendered img src
  * (host only) + letter fallback presence.
  * Scenarios: macosicons disabled (default) / enabled without key
- * (Simple Icons + Google rungs). A real API key is João's — the macOSicons
+ * (iTunes official App Store artwork rung). A real API key is João's — the macOSicons
  * rung itself is unit-tested with a fake fetcher.
  * Run: bun run build && node scripts/bench-icons.mjs [label]
  */

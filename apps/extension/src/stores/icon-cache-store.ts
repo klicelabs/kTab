@@ -34,7 +34,7 @@ export const ICON_CACHE_NEGATIVE_TTL_MS = 3 * 24 * 60 * 60 * 1000;
  * for the whole TTL. Bumping this re-probes every domain once, lazily,
  * behind the baseline favicon. Stamp is written by `model` on every write.
  */
-export const ICON_CACHE_GENERATION = 4;
+export const ICON_CACHE_GENERATION = 5;
 
 /** Hard ceiling: at ~250 bytes/entry this stays well under 160 KB. */
 export const ICON_CACHE_MAX_ENTRIES = 600;
@@ -43,12 +43,11 @@ export type IconTreatment = "glyph" | "full";
 
 export type IconSource =
 	| "macosicons"
+	| "itunes"
 	| "svgl"
 	| "shadow-touch"
 	| "manifest"
 	| "rel-icon"
-	| "simple-icons"
-	| "google-favicon"
 	| "provider"
 	| "probe";
 
@@ -183,12 +182,11 @@ function sanitizeEntry(raw: unknown): IconCacheEntry | null {
 
 const KNOWN_SOURCES: readonly IconSource[] = [
 	"macosicons",
+	"itunes",
 	"svgl",
 	"shadow-touch",
 	"manifest",
 	"rel-icon",
-	"simple-icons",
-	"google-favicon",
 	"provider",
 	"probe",
 ];
