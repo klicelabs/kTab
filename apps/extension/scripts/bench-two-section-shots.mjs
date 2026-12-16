@@ -79,10 +79,22 @@ async function scrollToGrid(page, vpName) {
 			const el = document.querySelector("[data-speed-dial-scroll]");
 			const grid = document.querySelector('[data-home-section="grid"]');
 			const toolbar = document.querySelector("[data-speed-dial-app-toolbar]");
+			const firstCell = document.querySelector(
+				'[data-folder-pager-track] [aria-hidden="false"] .dial-cell',
+			);
 			return {
 				gridSection: frame?.getAttribute("data-grid-section"),
 				scrollTop: el?.scrollTop,
 				gridTop: grid?.getBoundingClientRect().top,
+				// Navbar bottom → first-row air (stuck glide shifts the
+				// toolbar on mobile, so read it unstuck/desktop-first).
+				firstRowGapPx:
+					toolbar instanceof HTMLElement && firstCell instanceof HTMLElement
+						? Math.round(
+								firstCell.getBoundingClientRect().top -
+									toolbar.getBoundingClientRect().bottom,
+							)
+						: null,
 				toolbarOpacity: toolbar?.firstElementChild
 					? getComputedStyle(toolbar.firstElementChild).opacity
 					: null,

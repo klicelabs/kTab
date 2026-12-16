@@ -2228,6 +2228,14 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	min-height: calc(100dvh - 56px);
 }
 
+/* First-row breathing below the navbar: the pager stage's top padding is
+   the one source for both home modes (the grid's negative safe-padding
+   margin eats it back net, this padding restores it plus the air step).
+   One step up from the old flat 12px: the medium space token. */
+[data-folder-pager-stage="true"] {
+	padding-top: var(--speed-dial-space-medium);
+}
+
 /* The grid section parks below the app toolbar: anchored jumps and
    keyboard focus land clear of the navbar instead of underneath it. */
 [data-two-section="true"] [data-speed-dial-scroll="true"] {

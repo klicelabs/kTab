@@ -1,6 +1,12 @@
 import { SidebarInset } from "@ktab/ui/components/sidebar";
 import { DURATION, EASE, SPRING } from "@ktab/ui/lib/motion";
-import { motion, useReducedMotion } from "motion/react";
+import {
+	animate,
+	motion,
+	motionValue,
+	type MotionValue,
+	useReducedMotion,
+} from "motion/react";
 import { Toaster } from "@ktab/ui/components/sonner";
 import { belowBreakpointQuery } from "@ktab/ui/lib/breakpoints";
 import {
@@ -105,10 +111,18 @@ import {
 } from "../../src/lib/navigation";
 import { requestMissingRefresh } from "../../src/lib/thumbnail-refresh-client";
 import {
+	decideBoundaryFlight,
 	gridSectionScrollTop,
 	hasReachedGridSection,
-	sectionScrollBehavior,
+	nextWheelAccumulation,
+	SECTION_REVERSE_ZONE_PX,
+	SECTION_WHEEL_INTENT_PX,
+	SECTION_WHEEL_WINDOW_MS,
+	sectionFlightTarget,
 	TWO_SECTION_TOOLBAR_HEIGHT_PX,
+	type SectionFlightDirection,
+	type WheelAccumulation,
+	wheelDeltaPx,
 } from "../../src/lib/two-section";
 import { faviconUrl } from "../../src/lib/url";
 import { cn } from "../../src/lib/utils";
@@ -540,11 +554,13 @@ const HomeSurface = memo(function HomeSurface({
 								    and quick links stay put, matching the page-motion
 								    model every other navigation uses. */}
 								<div
-									// pt-3 restores the breathing room the grid stage's
-									// negative safe-padding margin needs: without it the
-									// overflow-hidden pager stage clips the first row's
-									// hover/focus ring at the top edge.
-									className="relative overflow-hidden pt-3"
+									// Stage top padding (product.css token) restores the
+									// breathing room the grid's negative safe-padding
+									// margin needs — without it the overflow-hidden
+									// stage clips the first row's hover/focus ring —
+									// and carries the navbar→first-row air in both
+									// home modes from the same source.
+									className="relative overflow-hidden"
 									data-folder-pager-stage="true"
 								>
 									<div
@@ -1469,6 +1485,93 @@ export default function App() {
 		}
 		return node === scroller ? top : null;
 	}, []);
+	/**
+	 * One-gesture section flight: a spring over scrollTop, driven outside
+	 * React (MotionValue → direct write per frame, never setState). Native
+	 * scroll starts every gesture; the flight only completes the remaining
+	 * distance to the section landing. A new pointer grab cancels it in
+	 * place (the last written offset is the handoff — no jump), and a
+	 * reverse wheel burst retargets the same spring with its velocity.
+	 */
+	const sectionFlightRef = useRef<ReturnType<typeof animate> | null>(null);
+	const sectionFlightValueRef = useRef<MotionValue<number> | null>(null);
+	const sectionFlightTargetRef = useRef<number | null>(null);
+	const sectionPointerDownRef = useRef(false);
+	const inputModalityRef = useRef<{
+		kind: "touch" | "wheel" | "keyboard" | "none";
+		at: number;
+	}>({ kind: "none", at: 0 });
+	// One accumulator for every wheel branch: a reverse burst that
+	// straddles the flight's completion keeps counting instead of
+	// splitting across trackers and never reaching the intent threshold.
+	const wheelIntentRef = useRef<WheelAccumulation>({ sum: 0, startedAt: 0 });
+
+	const cancelSectionFlight = useCallback(() => {
+		sectionFlightRef.current?.stop();
+		sectionFlightRef.current = null;
+		sectionFlightTargetRef.current = null;
+	}, []);
+
+	const startSectionFlight = useCallback(
+		(target: number, initialVelocityPxS?: number) => {
+			const scroller = speedDialScrollRef.current;
+			if (!scroller) return;
+			if (!useSetupStore.getState().settings.twoSectionLayout) return;
+			if (reduceMotion) {
+				// Still one gesture, zero travel: land instantly.
+				cancelSectionFlight();
+				scroller.scrollTo({ top: target, behavior: "auto" });
+				return;
+			}
+			const retargeting = sectionFlightRef.current !== null;
+			const mv =
+				sectionFlightValueRef.current ?? motionValue(scroller.scrollTop);
+			sectionFlightValueRef.current = mv;
+			if (!retargeting) {
+				// Fresh flight: sync to where native scroll actually is (the
+				// user may have scrolled since the last flight ended).
+				mv.set(scroller.scrollTop);
+			}
+			// One gesture, one momentum: seed the spring with the gesture's
+			// velocity (or carry the live flight's velocity on retarget) so
+			// the spring continues the motion instead of restarting it.
+			const carriedVelocity =
+				initialVelocityPxS ?? (retargeting ? mv.getVelocity() : undefined);
+			sectionFlightRef.current?.stop();
+			sectionFlightTargetRef.current = target;
+			const controls = animate(mv, target, {
+				...SPRING.section,
+				...(carriedVelocity !== undefined
+					? { velocity: carriedVelocity }
+					: {}),
+				onUpdate: (value: number) => {
+					scroller.scrollTop = value;
+				},
+				onComplete: () => {
+					scroller.scrollTop = target;
+					if (sectionFlightRef.current === controls) {
+						sectionFlightRef.current = null;
+						sectionFlightTargetRef.current = null;
+						// Landing closes the gesture: leftover inertia must
+						// not cancel the next gesture's intent count.
+						wheelIntentRef.current = { sum: 0, startedAt: performance.now() };
+					}
+				},
+			});
+			sectionFlightRef.current = controls;
+		},
+		[cancelSectionFlight, reduceMotion],
+	);
+
+	const rideToSection = useCallback(
+		(direction: SectionFlightDirection, velocityPxS?: number) => {
+			const offset = gridLayoutOffsetTop();
+			if (offset === null) return;
+			const threshold = gridSectionScrollTop({ gridOffsetTop: offset });
+			startSectionFlight(sectionFlightTarget(direction, threshold), velocityPxS);
+		},
+		[gridLayoutOffsetTop, startSectionFlight],
+	);
 	const appToolbarRef = useRef<HTMLDivElement>(null);
 	const searchAnchorRef = useRef<HTMLDivElement>(null);
 	const compactSearchRef = useRef(false);
@@ -1659,6 +1762,10 @@ export default function App() {
 		let frame = 0;
 		let gridThreshold: number | null = null;
 		const BOUNDARY_BAND_PX = 160;
+		// Momentum velocity for the one-gesture flight decision: delta
+		// between rAF syncs, refs only — never state, never a layout read.
+		let lastY = scroller.scrollTop;
+		let lastAt = performance.now();
 		const measureThreshold = () => {
 			const offset = gridLayoutOffsetTop();
 			if (offset === null) return gridThreshold ?? Number.POSITIVE_INFINITY;
@@ -1667,6 +1774,13 @@ export default function App() {
 		const syncGridSection = () => {
 			frame = 0;
 			const y = scroller.scrollTop;
+			const now = performance.now();
+			const dtMs = now - lastAt;
+			const velocityPxS =
+				dtMs > 0 && dtMs <= 120 ? ((y - lastY) / dtMs) * 1000 : 0;
+			const prevY = lastY;
+			lastY = y;
+			lastAt = now;
 			if (gridThreshold === null || Math.abs(y - gridThreshold) <= BOUNDARY_BAND_PX) {
 				gridThreshold = measureThreshold();
 			}
@@ -1678,6 +1792,21 @@ export default function App() {
 				gridSectionActiveRef.current = next;
 				setGridSectionActive(next);
 			}
+			// Momentum crossing the decision line: the spring completes the
+			// remaining distance to the landing in this same gesture. Our
+			// own flight writes are excluded by the flightActive gate.
+			const modality = inputModalityRef.current;
+			const direction = decideBoundaryFlight({
+				prevScrollTop: prevY,
+				scrollTop: y,
+				velocityPxS,
+				gridThreshold,
+				pointerDown: sectionPointerDownRef.current,
+				modality:
+					now - modality.at <= 600 ? modality.kind : "none",
+				flightActive: sectionFlightRef.current !== null,
+			});
+			if (direction) rideToSection(direction, velocityPxS);
 		};
 		const onScroll = () => {
 			if (frame !== 0) return;
@@ -1696,24 +1825,143 @@ export default function App() {
 			window.removeEventListener("resize", onResize);
 			if (frame !== 0) cancelAnimationFrame(frame);
 		};
-	}, [twoSectionLayout, restMode, gridLayoutOffsetTop]);
+	}, [twoSectionLayout, restMode, gridLayoutOffsetTop, rideToSection]);
 
 	/**
 	 * Park the page on the grid section (Q3 obs): a folder chosen from the
 	 * navbar lands in the grid it just changed, never back on the hero.
-	 * The offset is measured live at click time — one discrete read, not a
-	 * per-frame cost — and a user scroll interrupts the smooth travel.
+	 * Same spring flight as a gesture crossing — interruptible by the next
+	 * pointer grab, instant under reduced motion.
 	 */
 	const scrollToGridSection = useCallback(() => {
-		const scroller = speedDialScrollRef.current;
-		if (!scroller || !twoSectionLayout) return;
+		if (!twoSectionLayout) return;
 		const gridOffsetTop = gridLayoutOffsetTop();
 		if (gridOffsetTop === null) return;
-		scroller.scrollTo({
-			top: gridSectionScrollTop({ gridOffsetTop }),
-			behavior: sectionScrollBehavior(reduceMotion),
-		});
-	}, [twoSectionLayout, reduceMotion, gridLayoutOffsetTop]);
+		startSectionFlight(gridSectionScrollTop({ gridOffsetTop }));
+	}, [twoSectionLayout, gridLayoutOffsetTop, startSectionFlight]);
+
+	// Gesture intent for one-gesture section flights. Native scroll is
+	// never prevented except while a flight owns the scroller: wheel
+	// inertia toward the landing is swallowed (the spring is already
+	// taking it there), a deliberate reverse burst retargets the spring,
+	// and a fresh pointer grab cancels in place. Keyboard keeps native
+	// PageUp/PageDown — one press already travels ~a viewport.
+	const settingsPhase = useSettingsMotionStore((state) => state.phase);
+	useEffect(() => {
+		if (!twoSectionLayout || restMode) {
+			cancelSectionFlight();
+			return;
+		}
+		if (settingsPhase === "opening" || settingsPhase === "open") {
+			cancelSectionFlight();
+			return;
+		}
+		const scroller = speedDialScrollRef.current;
+		if (!scroller) return;
+
+		const thresholdNow = () => {
+			const offset = gridLayoutOffsetTop();
+			return offset === null
+				? null
+				: gridSectionScrollTop({ gridOffsetTop: offset });
+		};
+
+		const onWheel = (event: WheelEvent) => {
+			const now = performance.now();
+			inputModalityRef.current = { kind: "wheel", at: now };
+			const deltaPx = wheelDeltaPx({
+				deltaY: event.deltaY,
+				deltaMode: event.deltaMode,
+				viewportHeightPx: scroller.clientHeight,
+			});
+			if (sectionFlightRef.current !== null) {
+				// The street is closed while the spring drives: inertia
+				// toward the landing must not fight the writes. A reverse
+				// burst reopens it the other way — the same spring retargets
+				// with its velocity, no jump, no second gesture wasted.
+				event.preventDefault();
+				const acc = nextWheelAccumulation(wheelIntentRef.current, deltaPx, now);
+				wheelIntentRef.current = acc;
+				const target = sectionFlightTargetRef.current;
+				if (target !== null) {
+					// Direction comes from the flight's own target (hero is
+					// 0), not the live offset: a burst arriving the instant
+					// the spring parks has scrollTop == target and a
+					// position-based check would swallow the reversal.
+					const headingToGrid = target > 0;
+					const reversed = headingToGrid
+						? acc.sum <= -SECTION_WHEEL_INTENT_PX
+						: acc.sum >= SECTION_WHEEL_INTENT_PX;
+					if (reversed) {
+						wheelIntentRef.current = { sum: 0, startedAt: now };
+						rideToSection(headingToGrid ? "to-hero" : "to-grid");
+					}
+				}
+				return;
+			}
+			const acc = nextWheelAccumulation(wheelIntentRef.current, deltaPx, now);
+			wheelIntentRef.current = acc;
+			const threshold = thresholdNow();
+			if (threshold === null) return;
+			const y = scroller.scrollTop;
+			const burstVelocity = Math.max(
+				-2400,
+				Math.min(2400, acc.sum / (SECTION_WHEEL_WINDOW_MS / 1000)),
+			);
+			if (acc.sum >= SECTION_WHEEL_INTENT_PX && y < threshold) {
+				wheelIntentRef.current = { sum: 0, startedAt: now };
+				rideToSection("to-grid", burstVelocity);
+			} else if (
+				acc.sum <= -SECTION_WHEEL_INTENT_PX &&
+				y <= threshold + SECTION_REVERSE_ZONE_PX
+			) {
+				wheelIntentRef.current = { sum: 0, startedAt: now };
+				rideToSection("to-hero", burstVelocity);
+			}
+		};
+
+		const onPointerDown = () => {
+			sectionPointerDownRef.current = true;
+			inputModalityRef.current = {
+				kind: "touch",
+				at: performance.now(),
+			};
+			// Fresh grab wins instantly, from wherever the spring had
+			// reached — the handoff is the current offset, no jump.
+			cancelSectionFlight();
+		};
+		const onPointerUp = () => {
+			sectionPointerDownRef.current = false;
+		};
+		const onKeyDown = () => {
+			inputModalityRef.current = {
+				kind: "keyboard",
+				at: performance.now(),
+			};
+			cancelSectionFlight();
+		};
+
+		scroller.addEventListener("wheel", onWheel, { passive: false });
+		scroller.addEventListener("pointerdown", onPointerDown);
+		window.addEventListener("pointerup", onPointerUp);
+		window.addEventListener("pointercancel", onPointerUp);
+		document.addEventListener("keydown", onKeyDown, true);
+		return () => {
+			scroller.removeEventListener("wheel", onWheel);
+			scroller.removeEventListener("pointerdown", onPointerDown);
+			window.removeEventListener("pointerup", onPointerUp);
+			window.removeEventListener("pointercancel", onPointerUp);
+			document.removeEventListener("keydown", onKeyDown, true);
+			cancelSectionFlight();
+		};
+	}, [
+		twoSectionLayout,
+		restMode,
+		settingsPhase,
+		gridLayoutOffsetTop,
+		rideToSection,
+		cancelSectionFlight,
+	]);
 
 	const handleToolbarSelectFolder = useCallback(
 		(id: string) => {

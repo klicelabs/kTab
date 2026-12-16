@@ -339,8 +339,13 @@ test("preview-less cards use the design-system surface and a title-only center",
 	expect(productCss).toContain(".dial-card-fallback-title");
 	// The pager stage keeps the top breathing room the grid stage's
 	// negative safe-padding margin needs (hover/focus rings never clip).
+	// The padding lives on the stage token (space-medium), shared by both
+	// home modes — it also carries the navbar→first-row air.
 	expect(appEntry).toContain('data-folder-pager-stage="true"');
-	expect(appEntry).toContain("pt-3");
+	expect(appEntry).not.toContain("pt-3");
+	expect(productCss).toContain(
+		'[data-folder-pager-stage="true"] {\n\tpadding-top: var(--speed-dial-space-medium);',
+	);
 });
 
 test("the empty-folder CTA never shows before the setup is ready", () => {

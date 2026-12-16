@@ -9,6 +9,7 @@ import {
 	SPRING_DEPTH,
 	SPRING_PANEL,
 	SPRING_PRESS,
+	SPRING_SECTION,
 	SPRING_SEGMENT,
 	SPRING_WAKE,
 } from "./ease";
@@ -95,6 +96,8 @@ export const SPRING = {
 	panel: SPRING_PANEL,
 	/** Subfolder depth change — a heavier, more deliberate body. */
 	depth: SPRING_DEPTH,
+	/** Section travel on scrollTop (two-section home) — parks, no overshoot. */
+	section: SPRING_SECTION,
 	/** App wake. Calm, no overshoot. */
 	wake: SPRING_WAKE,
 } as const satisfies Record<string, Transition>;

@@ -20,11 +20,16 @@ import {
 } from "../src/lib/first-paint-snapshot";
 import { normalizeState } from "../src/lib/storage";
 import {
+	decideBoundaryFlight,
 	gridSectionScrollTop,
 	hasReachedGridSection,
 	isTwoSectionNavbarVisible,
-	sectionScrollBehavior,
+	nextWheelAccumulation,
+	SECTION_FLING_VELOCITY_PX_S,
+	SECTION_WHEEL_INTENT_PX,
+	sectionFlightTarget,
 	TWO_SECTION_TOOLBAR_HEIGHT_PX,
+	wheelDeltaPx,
 } from "../src/lib/two-section";
 
 const { mock } = await import("bun:test");
@@ -110,9 +115,127 @@ test("grid section boundary: top parks right below the toolbar", () => {
 	);
 });
 
-test("programmatic section jumps are smooth, instant under reduced motion", () => {
-	expect(sectionScrollBehavior(false)).toBe("smooth");
-	expect(sectionScrollBehavior(true)).toBe("auto");
+test("flight decision: momentum crossing the line completes one gesture", () => {
+	const base = {
+		gridThreshold: 800,
+		pointerDown: false,
+		modality: "touch" as const,
+		flightActive: false,
+	};
+	// Forward: crosses the decision line (threshold − 200) fast, parks near.
+	expect(
+		decideBoundaryFlight({
+			...base,
+			prevScrollTop: 590,
+			scrollTop: 610,
+			velocityPxS: SECTION_FLING_VELOCITY_PX_S,
+		}),
+	).toBe("to-grid");
+	// Slow drags never teleport…
+	expect(
+		decideBoundaryFlight({
+			...base,
+			prevScrollTop: 590,
+			scrollTop: 610,
+			velocityPxS: 200,
+		}),
+	).toBeNull();
+	// …nor does a held finger (the drag is the user's, not momentum's)…
+	expect(
+		decideBoundaryFlight({
+			...base,
+			pointerDown: true,
+			prevScrollTop: 590,
+			scrollTop: 610,
+			velocityPxS: 1500,
+		}),
+	).toBeNull();
+	// …nor a keyboard jump / focus scroll…
+	expect(
+		decideBoundaryFlight({
+			...base,
+			modality: "keyboard",
+			prevScrollTop: 590,
+			scrollTop: 610,
+			velocityPxS: 1500,
+		}),
+	).toBeNull();
+	// …nor an already-flying spring, and a hard fling that wants depth
+	// keeps its overshoot (no yank-back park assist past tolerance).
+	expect(
+		decideBoundaryFlight({
+			...base,
+			flightActive: true,
+			prevScrollTop: 590,
+			scrollTop: 610,
+			velocityPxS: 1500,
+		}),
+	).toBeNull();
+	expect(
+		decideBoundaryFlight({
+			...base,
+			prevScrollTop: 500,
+			scrollTop: 1200,
+			velocityPxS: 1500,
+		}),
+	).toBeNull();
+	// Reverse: fast upward momentum crossing back over the reverse line
+	// completes the trip home; slow up-scrolls in the grid stay native.
+	expect(
+		decideBoundaryFlight({
+			...base,
+			prevScrollTop: 1010,
+			scrollTop: 990,
+			velocityPxS: -SECTION_FLING_VELOCITY_PX_S,
+		}),
+	).toBe("to-hero");
+	expect(
+		decideBoundaryFlight({
+			...base,
+			prevScrollTop: 1010,
+			scrollTop: 990,
+			velocityPxS: -200,
+		}),
+	).toBeNull();
+	expect(sectionFlightTarget("to-grid", 800)).toBe(800);
+	expect(sectionFlightTarget("to-hero", 800)).toBe(0);
+});
+
+test("wheel intent: bursts accumulate inside the window, ticks stay native", () => {
+	let acc = { sum: 0, startedAt: 0 };
+	acc = nextWheelAccumulation(acc, 120, 1000);
+	acc = nextWheelAccumulation(acc, 120, 1080);
+	expect(acc.sum).toBe(240);
+	expect(acc.sum).toBeGreaterThanOrEqual(SECTION_WHEEL_INTENT_PX);
+	// A quiet gap closes the gesture window…
+	acc = nextWheelAccumulation(acc, 120, 1400);
+	expect(acc.sum).toBe(120);
+	// …and opposite deltas cancel toward the reverse intent.
+	acc = nextWheelAccumulation(acc, -120, 1450);
+	acc = nextWheelAccumulation(acc, -240, 1500);
+	expect(acc.sum).toBeLessThanOrEqual(-SECTION_WHEEL_INTENT_PX);
+	expect(wheelDeltaPx({ deltaY: 3, deltaMode: 1 })).toBe(99);
+	expect(wheelDeltaPx({ deltaY: 120, deltaMode: 0 })).toBe(120);
+	expect(wheelDeltaPx({ deltaY: 1, deltaMode: 2, viewportHeightPx: 900 })).toBe(
+		900,
+	);
+});
+
+test("flight wiring: spring owns scrollTop, gestures interrupt, reduced lands instant", () => {
+	// Named travel token, shared spring machinery outside React state.
+	expect(appSource).toContain("...SPRING.section");
+	expect(appSource).toContain("scroller.scrollTop = value");
+	// Fresh pointer grab cancels in place; reverse wheel burst retargets.
+	expect(appSource).toContain("headingToGrid");
+	expect(appSource).toMatch(
+		/onPointerDown[\s\S]{0,500}cancelSectionFlight\(\)/,
+	);
+	// Pill landing rides the same flight (Q3 obs, spring-governed now).
+	expect(appSource).toContain("startSectionFlight(gridSectionScrollTop");
+	// Reduced motion: still one gesture, zero travel animation.
+	expect(appSource).toContain('behavior: "auto"');
+	// Native scroll is only ever prevented while a flight owns the scroller.
+	expect(appSource).toContain("event.preventDefault()");
 });
 
 test("wiring: toolbar folder choices land on the grid section (Q3 obs)", () => {
@@ -158,6 +281,25 @@ test("motion: springs on transform/opacity, no entrance on boot, reduced = opaci
 	// Reduced motion branch: opacity-only with the feedback duration token.
 	expect(appSource).toContain("duration: DURATION.feedback");
 	expect(cssSource).toContain("@media (prefers-reduced-motion: reduce)");
+});
+
+test("travel spring token: overdamped so the flight parks without overshoot", async () => {
+	const { SPRING_SECTION } = await import("../../../packages/ui/src/lib/ease");
+	const dampingRatio =
+		SPRING_SECTION.damping /
+		(2 * Math.sqrt(SPRING_SECTION.stiffness * SPRING_SECTION.mass));
+	expect(dampingRatio).toBeGreaterThan(1);
+	expect(appSource).toContain("SPRING.section");
+});
+
+test("first-row breathing: stage padding token carries navbar air in both modes", () => {
+	// One source (the pager stage) for classic and two-section alike: a
+	// clear step above the old flat 12px, named by the space token.
+	expect(cssSource).toMatch(
+		/\[data-folder-pager-stage="true"\]\s*\{\s*padding-top:\s*var\(--speed-dial-space-medium\)/,
+	);
+	expect(appSource).not.toContain("overflow-hidden pt-3");
+	expect(appSource).toContain('data-folder-pager-stage="true"');
 });
 
 test("layout CSS: hero is one viewport minus the grid peek, focus clears toolbar", () => {

@@ -24,6 +24,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const label = process.argv[2] ?? "run";
 const OUTPUT_DIR = path.resolve(__dirname, "../.output/chrome-mv3");
 const TWO_SECTION = process.env.KTAB_TWO_SECTION !== "off";
+const REDUCED = process.env.KTAB_REDUCED === "1";
 
 function buildSeed() {
 	const seed = buildInteractionSeed();
@@ -95,6 +96,70 @@ async function touchDrag(
 	});
 }
 
+async function wheelBurst(page, session, deltaY, count = 6) {
+	// Under DSF 2.6 emulation each dispatched 120 arrives as ~46px
+	// (line-mode conversion), so 6 events ≈ a deliberate 3-notch burst
+	// on a real desktop wheel (accumulated ~277px ≥ the 240px intent).
+	for (let i = 0; i < count; i += 1) {
+		await session.send("Input.dispatchMouseEvent", {
+			type: "mouseWheel",
+			x: 206,
+			y: 480,
+			deltaX: 0,
+			deltaY,
+		});
+		// No inter-event wait: real wheels/touchpads emit at 60–125Hz;
+		// the intent window is 250ms, so the burst must land inside it.
+	}
+}
+
+async function waitForSection(page, predicate, timeoutMs = 3000) {
+	const t0 = Date.now();
+	try {
+		await page.waitForFunction(predicate, undefined, { timeout: timeoutMs });
+		return { landed: true, ms: Date.now() - t0 };
+	} catch {
+		return { landed: false, ms: Date.now() - t0 };
+	}
+}
+
+const AT_GRID_TOP = () => {
+	const frame = document.querySelector("[data-speed-dial-frame]");
+	const grid = document.querySelector('[data-home-section="grid"]');
+	return (
+		frame?.getAttribute("data-grid-section") === "grid" &&
+		Math.abs((grid?.getBoundingClientRect().top ?? 999) - 56) <= 8
+	);
+};
+
+const AT_HERO = () => {
+	const frame = document.querySelector("[data-speed-dial-frame]");
+	const el = document.querySelector("[data-speed-dial-scroll]");
+	return (
+		frame?.getAttribute("data-grid-section") === "hero" && el?.scrollTop === 0
+	);
+};
+
+async function scrollToHero(page) {
+	await page.evaluate(() => {
+		document.querySelector("[data-speed-dial-scroll]")?.scrollTo({ top: 0 });
+	});
+	await page.waitForTimeout(500);
+}
+
+async function scrollToGridTop(page) {
+	await page.evaluate(() => {
+		const el = document.querySelector("[data-speed-dial-scroll]");
+		const grid = document.querySelector('[data-home-section="grid"]');
+		if (!el || !grid) return;
+		const top =
+			el.scrollTop +
+			(grid.getBoundingClientRect().top - el.getBoundingClientRect().top);
+		el.scrollTo({ top: Math.max(0, top - 56) });
+	});
+	await page.waitForTimeout(600);
+}
+
 async function sectionState(page) {
 	return page.evaluate(() => {
 		const frame = document.querySelector("[data-speed-dial-frame]");
@@ -108,6 +173,19 @@ async function sectionState(page) {
 			const r = el.getBoundingClientRect();
 			return { top: Math.round(r.top), height: Math.round(r.height) };
 		};
+		// Navbar → first-row air: app-toolbar bottom to the current
+		// slide's first cell (only meaningful while the grid is parked
+		// at the top; goes negative once the grid scrolls under it).
+		const firstCell = document.querySelector(
+			'[data-folder-pager-track] [aria-hidden="false"] .dial-cell',
+		);
+		const firstRowGapPx =
+			toolbar instanceof HTMLElement && firstCell instanceof HTMLElement
+				? Math.round(
+						firstCell.getBoundingClientRect().top -
+							toolbar.getBoundingClientRect().bottom,
+					)
+				: null;
 		return {
 			twoSection: frame?.getAttribute("data-two-section") ?? null,
 			gridSection: frame?.getAttribute("data-grid-section") ?? null,
@@ -120,6 +198,7 @@ async function sectionState(page) {
 					? getComputedStyle(toolbar).transform
 					: null,
 			scrollTop: scroller ? Math.round(scroller.scrollTop) : null,
+			firstRowGapPx,
 			heroRect: rect(hero),
 			gridRect: rect(grid),
 			viewportHeight: window.innerHeight,
@@ -267,6 +346,111 @@ async function main() {
 			};
 		})),
 	};
+	// ── One-gesture flights ─────────────────────────────────────────────
+	if (REDUCED) {
+		await session.send("Emulation.setEmulatedMedia", {
+			media: "screen",
+			features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+		});
+		await page.waitForTimeout(300);
+		result.reducedMediaMatches = await page.evaluate(
+			() => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+		);
+	}
+	await scrollToHero(page);
+	await page.evaluate(() => {
+		window.__ktabBench.reset();
+		window.__ktabBench.enabled = true;
+		window.__ktabBench.startFps();
+	});
+	const flightT0 = Date.now();
+	await wheelBurst(page, session, 120);
+	await page.waitForTimeout(120);
+	const earlySample = await page.evaluate(() => {
+		const el = document.querySelector("[data-speed-dial-scroll]");
+		return el ? Math.round(el.scrollTop) : null;
+	});
+	const wheelLanding = await waitForSection(page, AT_GRID_TOP, 3000);
+	const wheelSample80 = earlySample;
+	result.oneGestureWheel = {
+		...wheelLanding,
+		msFromGesture: Date.now() - flightT0,
+		scrollTopAtSample: wheelSample80,
+		gridTop: (await sectionState(page)).gridRect?.top ?? null,
+		...(await page.evaluate(() => {
+			const fps = window.__ktabBench.stopFps();
+			const lt = window.__ktabBench.longTasks;
+			window.__ktabBench.enabled = false;
+			return {
+				...fps,
+				longTasks: lt.length,
+				longTaskMs: lt.map((t) => t.duration),
+			};
+		})),
+	};
+
+	// Reverse gesture mid-flight: burst down, reverse before landing.
+	await scrollToHero(page);
+	await wheelBurst(page, session, 120);
+	await page.waitForTimeout(180);
+	const midFlightTop = (await sectionState(page)).scrollTop;
+	await wheelBurst(page, session, -120);
+	const reversed = await waitForSection(page, AT_HERO, 3000);
+	result.reverseMidFlight = {
+		...reversed,
+		midFlightScrollTop: midFlightTop,
+		final: await sectionState(page),
+	};
+
+	// One fast touch fling from the hero (momentum must cross + park).
+	await scrollToHero(page);
+	await page.evaluate(() => {
+		window.__ktabBench.reset();
+		window.__ktabBench.enabled = true;
+		window.__ktabBench.startFps();
+	});
+	await touchDrag(page, session, {
+		fromX: 206,
+		fromY: 760,
+		toX: 206,
+		toY: 260,
+		steps: 8,
+		stepMs: 6,
+	});
+	// A hard fling may overshoot the park (by design, beyond tolerance the
+	// native momentum keeps its depth) — arriving in the section counts.
+	const flingLanding = await waitForSection(
+		page,
+		() =>
+			document
+				.querySelector("[data-speed-dial-frame]")
+				?.getAttribute("data-grid-section") === "grid",
+		3500,
+	);
+	result.oneGestureTouchFling = {
+		...flingLanding,
+		final: await sectionState(page),
+		...(await page.evaluate(() => {
+			const fps = window.__ktabBench.stopFps();
+			const lt = window.__ktabBench.longTasks;
+			window.__ktabBench.enabled = false;
+			return {
+				...fps,
+				longTasks: lt.length,
+				longTaskMs: lt.map((t) => t.duration),
+			};
+		})),
+	};
+
+	// One wheel burst back home from the grid section's top.
+	await scrollToGridTop(page);
+	await wheelBurst(page, session, -120);
+	const homeLanding = await waitForSection(page, AT_HERO, 3000);
+	result.oneGestureBackHome = {
+		...homeLanding,
+		final: await sectionState(page),
+	};
+
 	result.final = await sectionState(page);
 
 	const outDir = path.join(__dirname, "results");

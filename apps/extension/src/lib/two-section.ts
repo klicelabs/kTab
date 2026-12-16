@@ -48,12 +48,105 @@ export function hasReachedGridSection(input: {
 	);
 }
 
+// ── One-gesture section flight ──────────────────────────────────────────
+//
+// Native scroll always starts the gesture. When the gesture is deliberate
+// enough (wheel burst, or momentum crossing the decision line), a spring
+// completes the REMAINING distance to the section landing — the flight
+// animates scrollTop outside React (motion value → direct write), and a
+// reverse gesture retargets or cancels it from the current position, so
+// possession hands back to native scroll without a jump. Weak ticks and
+// slow drags never trigger: they keep native scroll, including resting
+// anywhere inside the grid section.
+
+/** Wheel burst (px within the window) that counts as one deliberate gesture. */
+export const SECTION_WHEEL_INTENT_PX = 240;
+/** Wheel accumulation window; events older than this stop counting. */
+export const SECTION_WHEEL_WINDOW_MS = 250;
+/** Scroll velocity (px/s) at the decision line that counts as a fling. */
+export const SECTION_FLING_VELOCITY_PX_S = 700;
+/** How far before the landing the momentum decision line sits. */
+export const SECTION_DECISION_LEAD_PX = 200;
+/** Past this overshoot a fling wants depth in the grid, not a park assist. */
+export const SECTION_PARK_TOLERANCE_PX = 240;
+/** Reverse flights only launch from near the grid section's top. */
+export const SECTION_REVERSE_ZONE_PX = 200;
+
+export type SectionFlightDirection = "to-grid" | "to-hero";
+
+export interface WheelAccumulation {
+	sum: number;
+	startedAt: number;
+}
+
+/** Fold one wheel delta into the intent window (resets after a quiet gap). */
+export function nextWheelAccumulation(
+	prev: WheelAccumulation,
+	deltaPx: number,
+	nowMs: number,
+): WheelAccumulation {
+	if (nowMs - prev.startedAt > SECTION_WHEEL_WINDOW_MS || prev.sum === 0) {
+		return { sum: deltaPx, startedAt: nowMs };
+	}
+	return { sum: prev.sum + deltaPx, startedAt: prev.startedAt };
+}
+
+/** Normalize a wheel event's delta to CSS px (line/page modes included). */
+export function wheelDeltaPx(input: {
+	deltaY: number;
+	deltaMode: number;
+	viewportHeightPx?: number;
+}): number {
+	if (input.deltaMode === 1) return input.deltaY * 33;
+	if (input.deltaMode === 2)
+		return input.deltaY * (input.viewportHeightPx ?? 800);
+	return input.deltaY;
+}
+
 /**
- * Programmatic section jumps (folder chosen from the navbar) scroll
- * smoothly so the travel reads as one gesture; reduced motion jumps
- * instantly — the position change carries the meaning, not the travel.
- * Both are interruptible: a user scroll takes over from the browser.
+ * Momentum decision at the section boundary. Fires only for pointer/wheel
+ * momentum (never keyboard jumps or programmatic focus scrolls), only
+ * after the finger is up (a held drag is never hijacked), and only when
+ * the fling would park near the landing — a hard fling that wants depth
+ * in the grid keeps its overshoot.
  */
-export function sectionScrollBehavior(reduceMotion: boolean): ScrollBehavior {
-	return reduceMotion ? "auto" : "smooth";
+export function decideBoundaryFlight(input: {
+	prevScrollTop: number;
+	scrollTop: number;
+	velocityPxS: number;
+	gridThreshold: number;
+	pointerDown: boolean;
+	modality: "touch" | "wheel" | "keyboard" | "none";
+	flightActive: boolean;
+}): SectionFlightDirection | null {
+	if (input.flightActive || input.pointerDown) return null;
+	if (input.modality !== "touch" && input.modality !== "wheel") return null;
+	const lead = SECTION_DECISION_LEAD_PX;
+	const forwardLine = input.gridThreshold - lead;
+	// Reverse line mirrors the forward lead past the landing.
+	const reverseLine = input.gridThreshold + SECTION_REVERSE_ZONE_PX;
+	if (
+		input.prevScrollTop < forwardLine &&
+		input.scrollTop >= forwardLine &&
+		input.velocityPxS >= SECTION_FLING_VELOCITY_PX_S &&
+		input.scrollTop <= input.gridThreshold + SECTION_PARK_TOLERANCE_PX
+	) {
+		return "to-grid";
+	}
+	if (
+		input.prevScrollTop > reverseLine &&
+		input.scrollTop <= reverseLine &&
+		input.velocityPxS <= -SECTION_FLING_VELOCITY_PX_S
+	) {
+		return "to-hero";
+	}
+	return null;
+}
+
+/** Landing scrollTop for a flight direction (hero parks at the very top). */
+export function sectionFlightTarget(
+	direction: SectionFlightDirection,
+	gridThreshold: number,
+): number {
+	return direction === "to-grid" ? Math.max(0, gridThreshold) : 0;
 }
