@@ -21,6 +21,7 @@ import {
 import { normalizeState } from "../src/lib/storage";
 import {
 	decideBoundaryFlight,
+	decideSnapRest,
 	gridSectionScrollTop,
 	hasReachedGridSection,
 	isTwoSectionNavbarVisible,
@@ -115,28 +116,31 @@ test("grid section boundary: top parks right below the toolbar", () => {
 	);
 });
 
-test("flight decision: momentum crossing the line completes one gesture", () => {
+test("flight decision: intent crosses the midpoint, weak momentum still flies", () => {
 	const base = {
 		gridThreshold: 800,
 		pointerDown: false,
 		modality: "touch" as const,
 		flightActive: false,
 	};
-	// Forward: crosses the decision line (threshold − 200) fast, parks near.
+	// Forward: crosses the midpoint decision line (threshold / 2) at the
+	// modest intent velocity — a weak fling changes page too.
 	expect(
 		decideBoundaryFlight({
 			...base,
-			prevScrollTop: 590,
-			scrollTop: 610,
+			prevScrollTop: 390,
+			scrollTop: 410,
 			velocityPxS: SECTION_FLING_VELOCITY_PX_S,
 		}),
 	).toBe("to-grid");
-	// Slow drags never teleport…
+	expect(SECTION_FLING_VELOCITY_PX_S).toBe(300);
+	// Below intent velocity the momentum decision stays native (the
+	// settle-to-rest rule below still prevents parking mid-hero)…
 	expect(
 		decideBoundaryFlight({
 			...base,
-			prevScrollTop: 590,
-			scrollTop: 610,
+			prevScrollTop: 390,
+			scrollTop: 410,
 			velocityPxS: 200,
 		}),
 	).toBeNull();
@@ -145,8 +149,8 @@ test("flight decision: momentum crossing the line completes one gesture", () => 
 		decideBoundaryFlight({
 			...base,
 			pointerDown: true,
-			prevScrollTop: 590,
-			scrollTop: 610,
+			prevScrollTop: 390,
+			scrollTop: 410,
 			velocityPxS: 1500,
 		}),
 	).toBeNull();
@@ -155,8 +159,8 @@ test("flight decision: momentum crossing the line completes one gesture", () => 
 		decideBoundaryFlight({
 			...base,
 			modality: "keyboard",
-			prevScrollTop: 590,
-			scrollTop: 610,
+			prevScrollTop: 390,
+			scrollTop: 410,
 			velocityPxS: 1500,
 		}),
 	).toBeNull();
@@ -166,20 +170,20 @@ test("flight decision: momentum crossing the line completes one gesture", () => 
 		decideBoundaryFlight({
 			...base,
 			flightActive: true,
-			prevScrollTop: 590,
-			scrollTop: 610,
+			prevScrollTop: 390,
+			scrollTop: 410,
 			velocityPxS: 1500,
 		}),
 	).toBeNull();
 	expect(
 		decideBoundaryFlight({
 			...base,
-			prevScrollTop: 500,
+			prevScrollTop: 300,
 			scrollTop: 1200,
 			velocityPxS: 1500,
 		}),
 	).toBeNull();
-	// Reverse: fast upward momentum crossing back over the reverse line
+	// Reverse: upward momentum crossing back over the reverse line
 	// completes the trip home; slow up-scrolls in the grid stay native.
 	expect(
 		decideBoundaryFlight({
@@ -201,12 +205,33 @@ test("flight decision: momentum crossing the line completes one gesture", () => 
 	expect(sectionFlightTarget("to-hero", 800)).toBe(0);
 });
 
-test("wheel intent: bursts accumulate inside the window, ticks stay native", () => {
+test("snap-to-rest: a dead gesture between sections never parks mid-hero", () => {
+	// Drag released at ~30% of the trip → back to the hero rest.
+	expect(decideSnapRest({ scrollTop: 240, gridThreshold: 800 })).toBe(
+		"to-hero",
+	);
+	// Drag released at ~70% → completes to the grid landing.
+	expect(decideSnapRest({ scrollTop: 560, gridThreshold: 800 })).toBe(
+		"to-grid",
+	);
+	// Already standing on a rest, or deep in the grid: leave native alone.
+	expect(decideSnapRest({ scrollTop: 0, gridThreshold: 800 })).toBeNull();
+	expect(decideSnapRest({ scrollTop: 800, gridThreshold: 800 })).toBeNull();
+	expect(decideSnapRest({ scrollTop: 2000, gridThreshold: 800 })).toBeNull();
+});
+
+test("wheel intent: one notch flies, micro-jitter stays native", () => {
+	expect(SECTION_WHEEL_INTENT_PX).toBe(100);
 	let acc = { sum: 0, startedAt: 0 };
+	// A single typical notch (120px) already meets intent…
 	acc = nextWheelAccumulation(acc, 120, 1000);
-	acc = nextWheelAccumulation(acc, 120, 1080);
-	expect(acc.sum).toBe(240);
 	expect(acc.sum).toBeGreaterThanOrEqual(SECTION_WHEEL_INTENT_PX);
+	// …while trackpad jitter far below one notch does not.
+	let jitter = { sum: 0, startedAt: 0 };
+	jitter = nextWheelAccumulation(jitter, 12, 2000);
+	jitter = nextWheelAccumulation(jitter, 18, 2060);
+	jitter = nextWheelAccumulation(jitter, 9, 2120);
+	expect(jitter.sum).toBeLessThan(SECTION_WHEEL_INTENT_PX);
 	// A quiet gap closes the gesture window…
 	acc = nextWheelAccumulation(acc, 120, 1400);
 	expect(acc.sum).toBe(120);
@@ -259,10 +284,8 @@ test("wiring: section state is session-only and starts on the hero (Q4)", () => 
 });
 
 test("wiring: hidden navbar is inert, gated by the section (mode off = classic)", () => {
-	expect(appSource).toContain("inert={twoSectionLayout && !gridSectionActive}");
-	expect(appSource).toContain(
-		"const navbarVisible = !twoSectionLayout || gridSectionActive;",
-	);
+	expect(appSource).toContain("inert={twoSectionLayout && !navbarVisible}");
+	expect(appSource).toContain('sectionFlightDirection === "to-grid"');
 	expect(appSource).toContain(
 		'data-two-section={twoSectionLayout ? "true" : undefined}',
 	);
@@ -271,8 +294,11 @@ test("wiring: hidden navbar is inert, gated by the section (mode off = classic)"
 });
 
 test("motion: springs on transform/opacity, no entrance on boot, reduced = opacity", () => {
-	// Named spring token from @ktab/ui, never an inline bespoke curve.
-	expect(appSource).toContain("...SPRING.depth");
+	// Named spring tokens from @ktab/ui, never inline bespoke curves.
+	// Entrances run on the fast panel spring from takeoff (not the old
+	// depth spring after the boundary flip), opacity in ~180ms tweens.
+	expect(appSource).toContain("...SPRING.panel");
+	expect(appSource).not.toContain("...SPRING.depth");
 	// Boot never animates the sections in (new tabs open many times a day).
 	expect(appSource).toContain("initial={false}");
 	// Full transform strings (WAAPI-capable), exit retraces entrance path.

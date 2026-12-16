@@ -112,6 +112,7 @@ import {
 import { requestMissingRefresh } from "../../src/lib/thumbnail-refresh-client";
 import {
 	decideBoundaryFlight,
+	decideSnapRest,
 	gridSectionScrollTop,
 	hasReachedGridSection,
 	nextWheelAccumulation,
@@ -234,8 +235,12 @@ interface HomeSurfaceProps {
 	searchAnchorRef: RefObject<HTMLDivElement | null>;
 	/** Two-section home on: hero/grid split (off renders the classic stack). */
 	twoSectionLayout: boolean;
-	/** Two-section only: the grid section is the one under the toolbar. */
-	gridSectionActive: boolean;
+	/**
+	 * Grid section engaged: boundary crossed OR a flight toward the grid
+	 * is airborne (takeoff). The entrance keys off this so items arrive
+	 * with the travel, not after it. Always true when two-section is off.
+	 */
+	gridEngaged: boolean;
 	unifiedSearchRef: RefObject<UnifiedSearchHandle | null>;
 	onExitRestMode: () => void;
 	onSelectFolder: (id: string) => void;
@@ -314,7 +319,7 @@ const HomeSurface = memo(function HomeSurface({
 	speedDialScrollRef,
 	gridSectionRef,
 	twoSectionLayout,
-	gridSectionActive,
+	gridEngaged,
 	searchAnchorRef,
 	unifiedSearchRef,
 	onExitRestMode,
@@ -501,13 +506,12 @@ const HomeSurface = memo(function HomeSurface({
 						</DashboardErrorBoundary>
 						</section>
 
-						{/* Grid section entrance: a short spring settle as the
-						    section crosses under the toolbar, retraced on the
-						    way back up. Transform strings only (WAAPI), the
-						    settled state is `none` so no containing block
-						    outlives the gesture; reduced motion keeps a
-						    gentle opacity step instead of travel. The 50ms
-						    stagger after the toolbar reads as one arrival. */}
+						{/* Grid section entrance: starts at flight takeoff (gridEngaged),
+						    overlapping the spring travel — 20ms stagger after the
+						    toolbar, opacity done in ~180ms, retraced on the way
+						    back up. Transform strings only (WAAPI), the settled
+						    state is `none` so no containing block outlives the
+						    gesture; reduced motion keeps a gentle opacity step. */}
 						<motion.div
 							ref={gridSectionRef}
 							data-home-section="grid"
@@ -519,22 +523,25 @@ const HomeSurface = memo(function HomeSurface({
 							animate={
 								homeReduceMotion
 									? {
-											opacity: gridSectionActive || !twoSectionLayout ? 1 : 0.85,
+											opacity: gridEngaged ? 1 : 0.85,
 											transition: {
 												duration: DURATION.feedback,
 												ease: EASE.out,
 											},
 										}
 									: {
-											transform:
-												gridSectionActive || !twoSectionLayout
-													? "none"
-													: "translateY(12px)",
-											opacity: gridSectionActive || !twoSectionLayout ? 1 : 0.7,
-											transition: {
-												...SPRING.depth,
-												delay: gridSectionActive ? 0.05 : 0,
-											},
+											transform: gridEngaged ? "none" : "translateY(12px)",
+											opacity: gridEngaged ? 1 : 0.7,
+											transition: gridEngaged
+												? {
+														transform: { ...SPRING.panel, delay: 0.02 },
+														opacity: {
+															duration: 0.18,
+															ease: EASE.out,
+															delay: 0.02,
+														},
+													}
+												: { duration: 0.12, ease: EASE.out },
 										}
 							}
 						>
@@ -1043,6 +1050,13 @@ export default function App() {
 	// tab opens on the hero section, and nothing persists this.
 	const [gridSectionActive, setGridSectionActive] = useState(false);
 	const gridSectionActiveRef = useRef(false);
+	/**
+	 * Live flight direction, set at takeoff and cleared on land/cancel.
+	 * Entrances key off this (not the boundary flip) so the toolbar/grid
+	 * arrive WITH the spring travel instead of after it.
+	 */
+	const [sectionFlightDirection, setSectionFlightDirection] =
+		useState<SectionFlightDirection | null>(null);
 	const compactViewport = useCompactViewport();
 	const searchControls = searchAccess(
 		{ enabled: searchEnabled, quickAccessEnabled: searchQuickAccessEnabled },
@@ -1051,7 +1065,11 @@ export default function App() {
 	// Two-section navbar: visible only on the grid section (always visible
 	// in the classic layout). The spring carries velocity through a scroll
 	// reversal mid-flight, and the exit retraces the entrance path upward.
-	const navbarVisible = !twoSectionLayout || gridSectionActive;
+	const navbarVisible =
+		!twoSectionLayout ||
+		(sectionFlightDirection
+			? sectionFlightDirection === "to-grid"
+			: gridSectionActive);
 
 	const triggerWake = useCallback(() => {
 		setWakeActive(true);
@@ -1510,6 +1528,7 @@ export default function App() {
 		sectionFlightRef.current?.stop();
 		sectionFlightRef.current = null;
 		sectionFlightTargetRef.current = null;
+		setSectionFlightDirection(null);
 	}, []);
 
 	const startSectionFlight = useCallback(
@@ -1539,6 +1558,8 @@ export default function App() {
 				initialVelocityPxS ?? (retargeting ? mv.getVelocity() : undefined);
 			sectionFlightRef.current?.stop();
 			sectionFlightTargetRef.current = target;
+			// Takeoff: entrances/exits start with the travel, not the landing.
+			setSectionFlightDirection(target > 0 ? "to-grid" : "to-hero");
 			const controls = animate(mv, target, {
 				...SPRING.section,
 				...(carriedVelocity !== undefined
@@ -1552,6 +1573,7 @@ export default function App() {
 					if (sectionFlightRef.current === controls) {
 						sectionFlightRef.current = null;
 						sectionFlightTargetRef.current = null;
+						setSectionFlightDirection(null);
 						// Landing closes the gesture: leftover inertia must
 						// not cancel the next gesture's intent count.
 						wheelIntentRef.current = { sum: 0, startedAt: performance.now() };
@@ -1766,6 +1788,10 @@ export default function App() {
 		// between rAF syncs, refs only — never state, never a layout read.
 		let lastY = scroller.scrollTop;
 		let lastAt = performance.now();
+		let settleTimer: ReturnType<typeof setTimeout> | null = null;
+		let lastSignificantAt = 0;
+		let lastSignificantModality: "touch" | "wheel" | "keyboard" | "none" =
+			"none";
 		const measureThreshold = () => {
 			const offset = gridLayoutOffsetTop();
 			if (offset === null) return gridThreshold ?? Number.POSITIVE_INFINITY;
@@ -1796,17 +1822,54 @@ export default function App() {
 			// remaining distance to the landing in this same gesture. Our
 			// own flight writes are excluded by the flightActive gate.
 			const modality = inputModalityRef.current;
+			// A held pointer is current touch by definition — the 600ms
+			// recency window would otherwise expire mid-drag and disarm
+			// the settle decision before the finger even lifts.
+			const recentModality = sectionPointerDownRef.current
+				? "touch"
+				: now - modality.at <= 600
+					? modality.kind
+					: "none";
 			const direction = decideBoundaryFlight({
 				prevScrollTop: prevY,
 				scrollTop: y,
 				velocityPxS,
 				gridThreshold,
 				pointerDown: sectionPointerDownRef.current,
-				modality:
-					now - modality.at <= 600 ? modality.kind : "none",
+				modality: recentModality,
 				flightActive: sectionFlightRef.current !== null,
 			});
 			if (direction) rideToSection(direction, velocityPxS);
+			// Weak gesture that died between sections: never strand the
+			// page mid-hero. Once pointer/wheel motion has been still for
+			// a beat, spring to the nearest rest (hero top or grid landing).
+			// Keyboard/focus scrolls never qualify (modality gate). The
+			// stillness check needs a timer: a dead gesture fires no more
+			// scroll events for the sync to ride on.
+			if (Math.abs(velocityPxS) > 60) {
+				lastSignificantAt = now;
+				lastSignificantModality = recentModality;
+				// Debounce from the last significant motion: a dead gesture
+				// fires no further scroll events, so the quiet check must
+				// be scheduled from here, not from a future quiet sync.
+				if (settleTimer !== null) clearTimeout(settleTimer);
+				settleTimer = setTimeout(() => {
+					settleTimer = null;
+					if (
+						sectionFlightRef.current !== null ||
+						sectionPointerDownRef.current ||
+						performance.now() - lastSignificantAt <= 180 ||
+						(lastSignificantModality !== "touch" &&
+							lastSignificantModality !== "wheel")
+					)
+						return;
+					const rest = decideSnapRest({
+						scrollTop: scroller.scrollTop,
+						gridThreshold: measureThreshold(),
+					});
+					if (rest) rideToSection(rest);
+				}, 220);
+			}
 		};
 		const onScroll = () => {
 			if (frame !== 0) return;
@@ -1824,6 +1887,7 @@ export default function App() {
 			scroller.removeEventListener("scroll", onScroll);
 			window.removeEventListener("resize", onResize);
 			if (frame !== 0) cancelAnimationFrame(frame);
+			if (settleTimer !== null) clearTimeout(settleTimer);
 		};
 	}, [twoSectionLayout, restMode, gridLayoutOffsetTop, rideToSection]);
 
@@ -1930,7 +1994,32 @@ export default function App() {
 			// reached — the handoff is the current offset, no jump.
 			cancelSectionFlight();
 		};
-		const onPointerUp = () => {
+		// Contact tracking: touchstart/touchend are authoritative for
+		// touch — a pointercancel just means the browser claimed the
+		// scroll mid-drag (finger still down), so it must not read as a
+		// release or the settle/boundary logic would fire under the finger.
+		const onPointerUp = (event: PointerEvent) => {
+			if (event.pointerType !== "touch") sectionPointerDownRef.current = false;
+		};
+		const onTouchStart = () => {
+			sectionPointerDownRef.current = true;
+			inputModalityRef.current = { kind: "touch", at: performance.now() };
+		};
+		const onPointerMove = (event: PointerEvent) => {
+			// Keep the modality fresh while contact is active: a long
+			// drag outlives the recency window, and the release/momentum
+			// decisions read this timestamp.
+			if (sectionPointerDownRef.current)
+				inputModalityRef.current = {
+					kind: event.pointerType === "touch" ? "touch" : "wheel",
+					at: performance.now(),
+				};
+		};
+		const onTouchMove = () => {
+			if (sectionPointerDownRef.current)
+				inputModalityRef.current = { kind: "touch", at: performance.now() };
+		};
+		const onTouchEnd = () => {
 			sectionPointerDownRef.current = false;
 		};
 		const onKeyDown = () => {
@@ -1943,14 +2032,24 @@ export default function App() {
 
 		scroller.addEventListener("wheel", onWheel, { passive: false });
 		scroller.addEventListener("pointerdown", onPointerDown);
+		scroller.addEventListener("pointermove", onPointerMove, { passive: true });
+		scroller.addEventListener("touchstart", onTouchStart, { passive: true });
+		scroller.addEventListener("touchmove", onTouchMove, { passive: true });
 		window.addEventListener("pointerup", onPointerUp);
 		window.addEventListener("pointercancel", onPointerUp);
+		window.addEventListener("touchend", onTouchEnd, { passive: true });
+		window.addEventListener("touchcancel", onTouchEnd, { passive: true });
 		document.addEventListener("keydown", onKeyDown, true);
 		return () => {
 			scroller.removeEventListener("wheel", onWheel);
 			scroller.removeEventListener("pointerdown", onPointerDown);
+			scroller.removeEventListener("pointermove", onPointerMove);
+			scroller.removeEventListener("touchstart", onTouchStart);
+			scroller.removeEventListener("touchmove", onTouchMove);
 			window.removeEventListener("pointerup", onPointerUp);
 			window.removeEventListener("pointercancel", onPointerUp);
+			window.removeEventListener("touchend", onTouchEnd);
+			window.removeEventListener("touchcancel", onTouchEnd);
 			document.removeEventListener("keydown", onKeyDown, true);
 			cancelSectionFlight();
 		};
@@ -2072,7 +2171,7 @@ export default function App() {
 											// Two-section hero: the navbar is out of the
 											// section entirely — inert, not just faded, so
 											// it leaves the tab order and assistive tree.
-											inert={twoSectionLayout && !gridSectionActive}
+											inert={twoSectionLayout && !navbarVisible}
 											className="speed-dial-app-toolbar pointer-events-none absolute inset-x-0 top-0 z-[var(--speed-dial-layer-app-toolbar)] flex h-14 items-center justify-end"
 											data-speed-dial-app-toolbar="true"
 											data-material={
@@ -2104,7 +2203,18 @@ export default function App() {
 																	? "translateY(0%)"
 																	: "translateY(-110%)",
 																opacity: navbarVisible ? 1 : 0,
-																transition: { ...SPRING.depth },
+																// Entrance overlaps the flight travel (takeoff, not
+																// landing): transform on the panel spring, opacity
+																// done in ~180ms. Exit retraces faster.
+																transition: navbarVisible
+																	? {
+																			transform: { ...SPRING.panel },
+																			opacity: {
+																				duration: 0.18,
+																				ease: EASE.out,
+																			},
+																		}
+																	: { duration: 0.12, ease: EASE.out },
 															}
 												}
 											>
@@ -2185,7 +2295,7 @@ export default function App() {
 									speedDialScrollRef={speedDialScrollRef}
 									gridSectionRef={gridSectionRef}
 									twoSectionLayout={twoSectionLayout}
-									gridSectionActive={gridSectionActive}
+									gridEngaged={navbarVisible}
 									searchAnchorRef={searchAnchorRef}
 									unifiedSearchRef={unifiedSearchRef}
 									onExitRestMode={exitRestMode}

@@ -59,14 +59,22 @@ export function hasReachedGridSection(input: {
 // slow drags never trigger: they keep native scroll, including resting
 // anywhere inside the grid section.
 
-/** Wheel burst (px within the window) that counts as one deliberate gesture. */
-export const SECTION_WHEEL_INTENT_PX = 240;
+/**
+ * Wheel intent (px within the window) that counts as one deliberate
+ * gesture: one typical mouse notch (~100–120px). The hero is a full
+ * viewport of already-visible content — a partial native scroll into it
+ * has nothing to read, so sustained intent changes page instead of
+ * creeping (micro-jitter under this bar still scrolls natively).
+ */
+export const SECTION_WHEEL_INTENT_PX = 100;
 /** Wheel accumulation window; events older than this stop counting. */
 export const SECTION_WHEEL_WINDOW_MS = 250;
-/** Scroll velocity (px/s) at the decision line that counts as a fling. */
-export const SECTION_FLING_VELOCITY_PX_S = 700;
-/** How far before the landing the momentum decision line sits. */
-export const SECTION_DECISION_LEAD_PX = 200;
+/**
+ * Momentum velocity (px/s) that counts as directed intent. Deliberately
+ * modest: a weak fling still changes page; only a near-zero-velocity
+ * release settles back to the nearest rest instead of stranding mid-hero.
+ */
+export const SECTION_FLING_VELOCITY_PX_S = 300;
 /** Past this overshoot a fling wants depth in the grid, not a park assist. */
 export const SECTION_PARK_TOLERANCE_PX = 240;
 /** Reverse flights only launch from near the grid section's top. */
@@ -121,9 +129,10 @@ export function decideBoundaryFlight(input: {
 }): SectionFlightDirection | null {
 	if (input.flightActive || input.pointerDown) return null;
 	if (input.modality !== "touch" && input.modality !== "wheel") return null;
-	const lead = SECTION_DECISION_LEAD_PX;
-	const forwardLine = input.gridThreshold - lead;
-	// Reverse line mirrors the forward lead past the landing.
+	// Decision line = the midpoint between the two rests (hero top and
+	// grid landing): momentum past it is past the point of return.
+	const forwardLine = input.gridThreshold / 2;
+	// Reverse line sits a zone past the landing, symmetric to the launch zone.
 	const reverseLine = input.gridThreshold + SECTION_REVERSE_ZONE_PX;
 	if (
 		input.prevScrollTop < forwardLine &&
@@ -141,6 +150,23 @@ export function decideBoundaryFlight(input: {
 		return "to-hero";
 	}
 	return null;
+}
+
+/**
+ * Nearest-rest snap for a gesture that died between the sections (weak
+ * fling, slow drag release): never park mid-hero — the half-void between
+ * rests has no content to read. Deep in the grid (past the reverse zone)
+ * and already-standing rests are left alone (null = stay native).
+ */
+export function decideSnapRest(input: {
+	scrollTop: number;
+	gridThreshold: number;
+}): SectionFlightDirection | null {
+	const { scrollTop, gridThreshold } = input;
+	if (scrollTop <= 4) return null;
+	if (scrollTop >= gridThreshold + SECTION_REVERSE_ZONE_PX) return null;
+	if (Math.abs(scrollTop - gridThreshold) <= 4) return null;
+	return scrollTop < gridThreshold / 2 ? "to-hero" : "to-grid";
 }
 
 /** Landing scrollTop for a flight direction (hero parks at the very top). */

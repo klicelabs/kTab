@@ -140,6 +140,74 @@ const AT_HERO = () => {
 	);
 };
 
+/**
+ * Start (don’t await) a landing-marks sampler in the page: resolves with
+ * ms-from-sampler-start to toolbar-opaque, grid-items-opaque, and landed
+ * (scrollTop at window.__flightTarget). Set __flightTarget first.
+ */
+function startFlightMarks(page) {
+	return page.evaluate(
+		() =>
+			new Promise((resolve) => {
+				const t0 = performance.now();
+				const marks = {};
+				const check = () => {
+					const toolbarInner = document.querySelector(
+						"[data-speed-dial-app-toolbar]",
+					)?.firstElementChild;
+					const grid = document.querySelector(".speed-dial-grid-region");
+					const scroller = document.querySelector("[data-speed-dial-scroll]");
+					if (
+						!marks.toolbarOpaque &&
+						toolbarInner instanceof HTMLElement &&
+						Number(getComputedStyle(toolbarInner).opacity) >= 0.99
+					)
+						marks.toolbarOpaque = Math.round(performance.now() - t0);
+					if (
+						!marks.itemsOpaque &&
+						grid instanceof HTMLElement &&
+						Number(getComputedStyle(grid).opacity) >= 0.99
+					)
+						marks.itemsOpaque = Math.round(performance.now() - t0);
+					if (
+						!marks.landed &&
+						scroller &&
+						Math.abs(scroller.scrollTop - window.__flightTarget) < 1.5
+					)
+						marks.landed = Math.round(performance.now() - t0);
+					if (marks.toolbarOpaque && marks.itemsOpaque && marks.landed) {
+						resolve(marks);
+						return;
+					}
+					if (performance.now() - t0 > 4000) {
+						resolve(marks);
+						return;
+					}
+					requestAnimationFrame(check);
+				};
+				requestAnimationFrame(check);
+			}),
+	);
+}
+
+async function setFlightTarget(page) {
+	await page.evaluate(() => {
+		const el = document.querySelector("[data-speed-dial-scroll]");
+		const grid = document.querySelector('[data-home-section="grid"]');
+		if (!el || !grid) return;
+		// offsetTop chain (transform-free), mirroring the product's own
+		// landing math — rects would include the 12px entrance offset.
+		let top = 0;
+		let node = grid;
+		while (node && node !== el) {
+			top += node.offsetTop;
+			node =
+				node.offsetParent instanceof HTMLElement ? node.offsetParent : null;
+		}
+		window.__flightTarget = Math.max(0, top - 56);
+	});
+}
+
 async function scrollToHero(page) {
 	await page.evaluate(() => {
 		document.querySelector("[data-speed-dial-scroll]")?.scrollTo({ top: 0 });
@@ -364,6 +432,8 @@ async function main() {
 		window.__ktabBench.startFps();
 	});
 	const flightT0 = Date.now();
+	await setFlightTarget(page);
+	const marksPromise = startFlightMarks(page);
 	await wheelBurst(page, session, 120);
 	await page.waitForTimeout(120);
 	const earlySample = await page.evaluate(() => {
@@ -371,6 +441,7 @@ async function main() {
 		return el ? Math.round(el.scrollTop) : null;
 	});
 	const wheelLanding = await waitForSection(page, AT_GRID_TOP, 3000);
+	result.flightMarks = await marksPromise;
 	const wheelSample80 = earlySample;
 	result.oneGestureWheel = {
 		...wheelLanding,
@@ -450,6 +521,65 @@ async function main() {
 		...homeLanding,
 		final: await sectionState(page),
 	};
+
+	// Weak drag (~30% of the trip, slow release): must spring BACK to the
+	// hero rest, never strand mid-hero.
+	await scrollToHero(page);
+	await touchDrag(page, session, {
+		fromX: 206,
+		fromY: 700,
+		toX: 206,
+		toY: 470,
+		steps: 16,
+		stepMs: 55,
+	});
+	const weakDrag = await waitForSection(page, AT_HERO, 3500);
+	result.weakDragHome = { ...weakDrag, final: await sectionState(page) };
+
+	// Strong drag (~70%, slow-ish release): past the midpoint, must
+	// complete to the grid landing.
+	await scrollToHero(page);
+	await touchDrag(page, session, {
+		fromX: 206,
+		fromY: 760,
+		toX: 206,
+		toY: 210,
+		steps: 16,
+		stepMs: 45,
+	});
+	const strongDrag = await waitForSection(
+		page,
+		() =>
+			document
+				.querySelector("[data-speed-dial-frame]")
+				?.getAttribute("data-grid-section") === "grid",
+		3500,
+	);
+	result.strongDragGrid = {
+		...strongDrag,
+		final: await sectionState(page),
+	};
+
+	// Desktop wheel: ONE notch (120px, real desktop delta) must fly.
+	if (TWO_SECTION && !REDUCED) {
+		await session.send("Emulation.clearDeviceMetricsOverride");
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.waitForTimeout(800);
+		await scrollToHero(page);
+		await setFlightTarget(page);
+		const desktopMarks = startFlightMarks(page);
+		await session.send("Input.dispatchMouseEvent", {
+			type: "mouseWheel",
+			x: 720,
+			y: 450,
+			deltaX: 0,
+			deltaY: 120,
+		});
+		result.desktopOneNotch = {
+			marks: await desktopMarks,
+			final: await sectionState(page),
+		};
+	}
 
 	result.final = await sectionState(page);
 
