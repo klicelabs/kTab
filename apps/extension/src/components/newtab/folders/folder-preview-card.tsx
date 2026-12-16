@@ -16,6 +16,7 @@ import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import type { GridItemDragProps } from "../../../lib/dnd";
 import { buildRenameEntry } from "../../../lib/history-capture";
+import { ICON_FOLDER_PREVIEW_SLOTS } from "../../../lib/icon-layout";
 import { cn } from "../../../lib/utils";
 import { useHistoryStore } from "../../../stores/history-store";
 import { useImageStore } from "../../../stores/image-store";
@@ -136,7 +137,9 @@ export function FolderPreviewCard({
 			<FolderMiniTile key={card.id} card={card} mediaDeferred={mediaDeferred} />
 		));
 
-	const iconPreviews = previewCards.slice(0, 9).map((card, index) => (
+	const iconPreviews = previewCards
+		.slice(0, ICON_FOLDER_PREVIEW_SLOTS)
+		.map((card, index) => (
 		<motion.div
 			key={card.id}
 			layout={reordering ? "position" : false}
@@ -161,14 +164,11 @@ export function FolderPreviewCard({
 						: undefined
 				}
 			>
-				{/* Same verdict as the loose tile: a captured data: favicon
-						    would short-circuit the resolver (hook override), so
-						    minis resolve from the record / site favicon baseline. */}
-				<IconAppTile
-					url={card.url}
-					favicon={card.favicon.startsWith("data:") ? "" : card.favicon}
-					mini
-				/>
+				{/* Same verdict AND presentation as the loose tile: minis never
+						    receive the stored favicon as an override in any scheme
+						    (data: short-circuits the resolver; http freezes the
+						    baseline) — the hook decides from the full ladder. */}
+				<IconAppTile url={card.url} favicon="" mini />
 			</div>
 		</motion.div>
 	));

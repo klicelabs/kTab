@@ -811,15 +811,29 @@ describe("folder icon-mode previews resolve through the same verdict", () => {
 		"utf8",
 	);
 
-	test("mini tiles strip captured data: favicons so the record verdict wins", () => {
-		// A data: favicon short-circuits useResolvedIcon (override precedence)
-		// and freezes the mini on the captured baseline favicon forever —
-		// the loose tile upgrades to the macOSicons/SVGL verdict, the mini
-		// must too. Empty string lets the hook fall back to its baseline.
+	test("mini tiles never receive the stored favicon as an override", () => {
+		// Any scheme freezes or short-circuits the ladder (data: overrides,
+		// http pins the baseline). Minis pass "" always, so the hook decides
+		// from the full ladder exactly like the loose tile.
 		expect(folderPreviewSource).toContain(
-			'card.favicon.startsWith("data:") ? "" : card.favicon',
+			'<IconAppTile url={card.url} favicon="" mini />',
 		);
-		expect(folderPreviewSource).toContain("<IconAppTile");
+	});
+
+	test("mini presentation matches the loose tile face; preview anchors top-left", () => {
+		const css = readFileSync(
+			new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
+			"utf8",
+		);
+		const miniBlock =
+			css.match(/\.icon-app-tile\[data-mini="true"\] \{[^}]+\}/)?.[0] ?? "";
+		expect(miniBlock).not.toContain("background: transparent");
+		const previewBlock =
+			css.match(/\.icon-folder-preview \{[^}]+\}/)?.[0] ?? "";
+		expect(previewBlock).toContain("display: grid");
+		expect(previewBlock).toContain("justify-content: start");
+		expect(previewBlock).not.toContain("justify-content: center");
+		expect(previewBlock).not.toContain("align-content: center");
 	});
 
 	test("previews render exactly the real items — zero placeholder cells", () => {

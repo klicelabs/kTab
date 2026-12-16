@@ -28,6 +28,11 @@ const DATA_FAVICON =
 
 const TARGETS = [
 	{
+		id: "drive",
+		label: "Drive",
+		url: "https://drive.google.com/drive/my-drive",
+	},
+	{
 		id: "gmail",
 		label: "Gmail",
 		url: "https://mail.google.com/mail/u/0/#inbox",
@@ -36,6 +41,8 @@ const TARGETS = [
 	{ id: "chatgpt", label: "ChatGPT", url: "https://chatgpt.com/" },
 	{ id: "generic", label: "Generic", url: "https://example.com/page" },
 ];
+const httpFavicon = (url) =>
+	`https://www.google.com/s2/favicons?domain=${new URL(url).hostname}&sz=64`;
 
 function buildSeed() {
 	const seed = buildInteractionSeed();
@@ -45,9 +52,16 @@ function buildSeed() {
 		{ id: "filmes", name: "Filmes", order: 1, parentId: "folder-1" },
 		{ id: "datafav", name: "DataFav", order: 2, parentId: "folder-1" },
 		{ id: "twoitems", name: "Two", order: 3, parentId: "folder-1" },
+		{ id: "httpfav", name: "HttpFav", order: 4, parentId: "folder-1" },
 	];
 	const cards = [];
-	const itemOrder = { "folder-1": [], filmes: [], datafav: [], twoitems: [] };
+	const itemOrder = {
+		"folder-1": [],
+		filmes: [],
+		datafav: [],
+		twoitems: [],
+		httpfav: [],
+	};
 	let seq = 0;
 	const add = (folderId, t, favicon) => {
 		seq += 1;
@@ -65,10 +79,12 @@ function buildSeed() {
 		});
 		itemOrder[folderId].push(`card:card-${seq}`);
 	};
-	for (const t of TARGETS) add("folder-1", t, null);
+	// Loose tiles carry the http(s) S2 favicon a browser import stores.
+	for (const t of TARGETS) add("folder-1", t, httpFavicon(t.url));
 	for (const t of TARGETS) add("filmes", t, null);
 	for (const t of TARGETS) add("datafav", t, DATA_FAVICON);
 	for (const t of TARGETS.slice(0, 2)) add("twoitems", t, null);
+	for (const t of TARGETS) add("httpfav", t, httpFavicon(t.url));
 	seed.state.folders = folders;
 	seed.state.cards = cards;
 	seed.state.itemOrder = {
@@ -78,6 +94,7 @@ function buildSeed() {
 			`folder:filmes`,
 			`folder:datafav`,
 			`folder:twoitems`,
+			`folder:httpfav`,
 			...itemOrder["folder-1"],
 		],
 	};
