@@ -553,6 +553,64 @@ test("first-row breathing: stage padding token carries navbar air in both modes"
 	expect(appSource).toContain('data-folder-pager-stage="true"');
 });
 
+test("mobile two-section: stage reserves the badges' glide, desktop keeps the base step", () => {
+	// The stuck pill lane springs down over the stage top on mobile, so
+	// the desktop's air vanished there and the badges landed on row one.
+	// One mobile-only rule widens the stage padding by exactly that glide
+	// plus one space step; the base rule keeps desktop/classic untouched.
+	expect(cssSource).toContain("--speed-dial-mobile-stuck-drop: 68px");
+	expect(cssSource).toMatch(
+		/@media \(max-width: 760px\) \{\s*\[data-two-section="true"\] \[data-folder-pager-stage="true"\] \{\s*padding-top: calc\(\s*var\(--speed-dial-mobile-stuck-drop\) \+ var\(--speed-dial-space-medium\)\s*\);/,
+	);
+	// The glide itself reads the same token — one owner for the distance.
+	expect(cssSource).toContain(
+		"transform: translateY(var(--speed-dial-mobile-stuck-drop))",
+	);
+	// No per-card compensation anywhere: the stage stays the only owner.
+	expect(appSource).not.toMatch(/dial-cell[^\n]*mt-|mt-\d[^\n]*dial-cell/);
+});
+
+test("mobile stuck band: one frosted layer behind search + badges, never desktop", () => {
+	// Sky: the band sits between grid content (0) and the chrome it
+	// protects (toolbar 60, stuck search 61).
+	expect(cssSource).toMatch(
+		/\[data-speed-dial-frame\]\[data-two-section="true"\]\[data-search-stuck="true"\]::before \{/,
+	);
+	expect(cssSource).toContain(
+		"z-index: calc(var(--speed-dial-layer-app-toolbar) - 1);",
+	);
+	// Forking frost and falloff both come from tokens: no literal blur or
+	// colour is introduced for this band.
+	expect(cssSource).toContain("blur(var(--search-frame-blur))");
+	expect(cssSource).toContain("color-mix(in srgb, var(--background)");
+	// The frost dies out with the tint, over one space step — otherwise the
+	// band ends on the same hard line it was meant to hide.
+	expect(cssSource).toMatch(
+		/mask-image: linear-gradient\(\s*to bottom,/,
+	);
+	expect(cssSource).toContain(
+		"calc(100% - var(--speed-dial-space-medium))",
+	);
+	// Reduced transparency keeps the falloff but drops the blur.
+	expect(cssSource).toMatch(
+		/@media \(max-width: 760px\) and \(prefers-reduced-transparency: reduce\) \{/,
+	);
+	expect(cssSource).toMatch(
+		/backdrop-filter: none;\s*-webkit-backdrop-filter: none;/,
+	);
+	// The band lives inside the compact media query, so desktop can never
+	// paint it: the last at-rule opened before the band is the 760px block.
+	const bandAt = cssSource.indexOf(
+		'[data-speed-dial-frame][data-two-section="true"][data-search-stuck="true"]::before',
+	);
+	expect(bandAt).toBeGreaterThan(-1);
+	const enclosingQuery = cssSource.lastIndexOf("@media", bandAt);
+	const enclosingRule = cssSource.slice(enclosingQuery, bandAt);
+	expect(enclosingRule.startsWith("@media (max-width: 760px)")).toBe(true);
+	// The enclosing block never closes before the band is declared.
+	expect(enclosingRule).not.toContain("\n}");
+});
+
 test("layout CSS: hero is one viewport minus the grid peek, focus clears toolbar", () => {
 	expect(cssSource).toContain("--speed-dial-two-section-peek: 72px");
 	// Short folders: the grid section stays a full viewport tall so its

@@ -192,7 +192,12 @@ test("mobile stuck search fixes the one bar above chips, desktop untouched", () 
 	expect(productCss).toContain(
 		'[data-speed-dial-frame][data-search-stuck="true"]',
 	);
-	expect(productCss).toContain("translateY(68px)");
+	// The glide distance is one named token (8px chrome + 56px bar + 4px
+	// air) shared with the mobile stage padding that reserves it.
+	expect(productCss).toContain("--speed-dial-mobile-stuck-drop: 68px");
+	expect(productCss).toContain(
+		"translateY(var(--speed-dial-mobile-stuck-drop))",
+	);
 	// Stacking order while stuck: the anchor subtree rises one step above
 	// the app-toolbar layer so scrolled content passes under the bar (it
 	// used to paint over it from the content layer), the open bar keeps the

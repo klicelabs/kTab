@@ -1572,6 +1572,11 @@ body {
 		/* Search-open recession blur is cheaper on phone GPUs (the 18px
 		   full-screen backdrop repaints through the whole 160ms entrance). */
 		--search-frame-blur: 10px;
+		/* How far the pill lane glides down once the mobile search sticks
+		   (8px chrome offset + 56px bar + 4px air). The stage padding below
+		   reads the same value, so the badges always glide over reserved
+		   air instead of over the first row. */
+		--speed-dial-mobile-stuck-drop: 68px;
 	}
 
 	/* Quick-links rail bleeds past the dashboard gutter to a 12px inset
@@ -2162,7 +2167,54 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	/* Chips lane: 56px toolbar + 12px air below the stuck bar (8 + 56). */
 	[data-speed-dial-frame][data-search-stuck="true"]
 		[data-speed-dial-app-toolbar] {
-		transform: translateY(68px);
+		transform: translateY(var(--speed-dial-mobile-stuck-drop));
+	}
+
+	/* Protection band behind the stuck bar and the glided badges. Grid
+	   content used to pass under them with a hard edge, which left both
+	   controls hard to read. One padded layer at the chrome boundary: the
+	   band frosts what is behind it and fades to nothing over one space
+	   step, so cards dissolve instead of being cut. It paints one step
+	   below the chrome it protects (toolbar 60, stuck search 61) and above
+	   the grid content, and it is gated to two-section home so the
+	   approved single-section layout keeps its own look. */
+	[data-speed-dial-frame][data-two-section="true"][data-search-stuck="true"]::before {
+		content: "";
+		position: absolute;
+		inset-inline: 0;
+		top: 0;
+		height: calc(56px + var(--speed-dial-mobile-stuck-drop) + var(--speed-dial-space-medium));
+		z-index: calc(var(--speed-dial-layer-app-toolbar) - 1);
+		pointer-events: none;
+		background: color-mix(in srgb, var(--background) 34%, transparent);
+		backdrop-filter: blur(var(--search-frame-blur))
+			saturate(var(--ktab-glass-saturation-clear));
+		-webkit-backdrop-filter: blur(var(--search-frame-blur))
+			saturate(var(--ktab-glass-saturation-clear));
+		/* The mask fades the frost itself, not just the tint: the blur has
+		   to die out with the tint or the band still ends on a line. */
+		mask-image: linear-gradient(
+			to bottom,
+			#000 0,
+			#000 calc(100% - var(--speed-dial-space-medium)),
+			transparent 100%
+		);
+		-webkit-mask-image: linear-gradient(
+			to bottom,
+			#000 0,
+			#000 calc(100% - var(--speed-dial-space-medium)),
+			transparent 100%
+		);
+	}
+}
+
+@media (max-width: 760px) and (prefers-reduced-transparency: reduce) {
+	/* No blur: the band becomes an opaque-enough wash that still fades, so
+	   the falloff (the point of the band) survives. */
+	[data-speed-dial-frame][data-two-section="true"][data-search-stuck="true"]::before {
+		background: color-mix(in srgb, var(--background) 96%, transparent);
+		backdrop-filter: none;
+		-webkit-backdrop-filter: none;
 	}
 }
 
@@ -2243,6 +2295,21 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
    One step up from the old flat 12px: the medium space token. */
 [data-folder-pager-stage="true"] {
 	padding-top: var(--speed-dial-space-medium);
+}
+
+/* Mobile two-section home: when the search sticks, the pill lane springs
+   down over the stage top, so the desktop's breathing room shrank to
+   nothing and the badges sat on the first row. The stage reserves that
+   glide distance plus one space step, which restores the same
+   badges→first-card air the desktop has (~31.5px). Height comes from the
+   padding, so the grid never jumps when the state flips. Only the mobile
+   two-section case pays for it; desktop and classic keep the base step. */
+@media (max-width: 760px) {
+	[data-two-section="true"] [data-folder-pager-stage="true"] {
+		padding-top: calc(
+			var(--speed-dial-mobile-stuck-drop) + var(--speed-dial-space-medium)
+		);
+	}
 }
 
 /* The grid section parks below the app toolbar: anchored jumps and
