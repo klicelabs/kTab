@@ -1,5 +1,4 @@
 import { SidebarInset } from "@ktab/ui/components/sidebar";
-import { EASE_OUT_CSS } from "@ktab/ui/lib/ease";
 import { DURATION, EASE, SPRING } from "@ktab/ui/lib/motion";
 import {
 	animate,
@@ -118,15 +117,16 @@ import {
 	type GestureOrigin,
 	gridSectionScrollTop,
 	isFlickVelocity,
-	parallaxPose,
 	hasReachedGridSection,
 	nextWheelAccumulation,
+	SECTION_CORRIDOR_DEPTH_PX,
 	SECTION_REVERSE_ZONE_PX,
 	SECTION_WHEEL_INTENT_PX,
 	SECTION_WHEEL_WINDOW_MS,
 	sectionFlightTarget,
 	TWO_SECTION_TOOLBAR_HEIGHT_PX,
 	type SectionFlightDirection,
+	type SectionFlightTarget,
 	type WheelAccumulation,
 	wheelDeltaPx,
 } from "../../src/lib/two-section";
@@ -1552,12 +1552,6 @@ export default function App() {
 	const lastMotionAtRef = useRef(0);
 	const reduceMotionRef = useRef(reduceMotion);
 	reduceMotionRef.current = reduceMotion;
-	const parallaxCacheRef = useRef<{
-		folderId: string;
-		hero: HTMLElement[];
-		grid: HTMLElement[];
-	} | null>(null);
-	const parallaxWarmedRef = useRef(false);
 
 	const classifyGestureNow = useCallback(() => {
 		const scroller = speedDialScrollRef.current;
@@ -1568,149 +1562,14 @@ export default function App() {
 			gridThreshold: gridSectionScrollTop({ gridOffsetTop: offset }),
 			quietMs: performance.now() - lastMotionAtRef.current,
 		});
-		parallaxWarmedRef.current = false;
 	}, [gridLayoutOffsetTop]);
-
-	const getParallaxItems = useCallback(() => {
-		const scroller = speedDialScrollRef.current;
-		if (!scroller) return null;
-		const folderId = useSetupStore.getState().activeFolderId;
-		const cached = parallaxCacheRef.current;
-		if (
-			cached &&
-			cached.folderId === folderId &&
-			cached.hero[0] &&
-			document.contains(cached.hero[0]) &&
-			cached.grid[0]?.closest('[aria-hidden="false"]')
-		)
-			return cached;
-		const hero = scroller.querySelector<HTMLElement>(
-			'[data-home-section="hero"]',
-		);
-		const entry = {
-			folderId,
-			hero: hero
-				? Array.from(hero.children).filter(
-						(node): node is HTMLElement => node instanceof HTMLElement,
-					)
-				: [],
-			grid: Array.from(
-				scroller.querySelectorAll<HTMLElement>(
-					'[aria-hidden="false"] .dial-cell',
-				),
-			),
-		};
-		parallaxCacheRef.current = entry;
-		return entry;
-	}, []);
-
-	/**
-	 * Per-item depth zoom (WAAPI, transform directly on each item — never
-	 * a CSS variable on a parent, which would recalc styles for every
-	 * descendant per frame). The exiting section's items recede to
-	 * scale .96–.97; the entering section's items are born at .97 (+8px
-	 * along the travel) and settle to 1 with the landing. Retargets read
-	 * the live computed pose, so a mid-flight reversal never jumps.
-	 */
-	const sectionItemAnimsRef = useRef<Set<HTMLElement>>(new Set());
-	const cancelSectionItemAnimations = useCallback((reset = false) => {
-		for (const el of sectionItemAnimsRef.current) {
-			if (reset) el.style.transform = "";
-			for (const animation of el.getAnimations()) {
-				if (!reset) animation.commitStyles();
-				animation.cancel();
-			}
-		}
-		sectionItemAnimsRef.current.clear();
-	}, []);
-
-	const animateSectionItems = useCallback(
-		(direction: SectionFlightDirection) => {
-			if (reduceMotion) return;
-			const scroller = speedDialScrollRef.current;
-			if (!scroller) return;
-			const hero = scroller.querySelector<HTMLElement>(
-				'[data-home-section="hero"]',
-			);
-			const heroItems = hero
-				? Array.from(hero.children).filter(
-						(node): node is HTMLElement => node instanceof HTMLElement,
-					)
-				: [];
-			const gridItems = Array.from(
-				scroller.querySelectorAll<HTMLElement>(
-					'[aria-hidden="false"] .dial-cell',
-				),
-			);
-			const poseOf = (el: HTMLElement) => {
-				const match = getComputedStyle(el).transform.match(
-					/matrix\(([^)]+)\)/,
-				);
-				if (!match) return { scale: 1, translateY: 0 };
-				const parts = match[1].split(",").map(Number);
-				return {
-					scale: Number.isFinite(parts[0]) ? parts[0] : 1,
-					translateY: Number.isFinite(parts[5]) ? parts[5] : 0,
-				};
-			};
-			const poseText = (p: { scale: number; translateY: number }) =>
-				`translateY(${p.translateY}px) scale(${p.scale})`;
-			const run = (
-				el: HTMLElement,
-				to: { scale: number; translateY: number },
-				delay: number,
-				duration: number,
-				fill: FillMode,
-				bornPose?: { scale: number; translateY: number },
-			) => {
-				// Retargets start from the live pose; a fresh element with
-				// no running animation is born at the entering pose.
-				const from =
-					el.getAnimations().length > 0 ? poseOf(el) : (bornPose ?? poseOf(el));
-				for (const animation of el.getAnimations()) animation.cancel();
-				el.animate(
-					[{ transform: poseText(from) }, { transform: poseText(to) }],
-					{ duration, delay, easing: EASE_OUT_CSS, fill },
-				);
-				sectionItemAnimsRef.current.add(el);
-			};
-			if (direction === "to-grid") {
-				for (const el of heroItems)
-					run(el, { scale: 0.96, translateY: 0 }, 0, 280, "forwards");
-				gridItems.forEach((el, i) =>
-					run(
-						el,
-						{ scale: 1, translateY: 0 },
-						Math.min(i, 10) * 28,
-						240,
-						"backwards",
-						{ scale: 0.97, translateY: 8 },
-					),
-				);
-			} else {
-				for (const el of heroItems)
-					run(el, { scale: 1, translateY: 0 }, 0, 260, "backwards");
-				gridItems.forEach((el, i) =>
-					run(
-						el,
-						{ scale: 0.97, translateY: 8 },
-						Math.min(i, 10) * 28,
-						220,
-						"forwards",
-					),
-				);
-			}
-		},
-		[reduceMotion],
-	);
 
 	const cancelSectionFlight = useCallback(() => {
 		sectionFlightRef.current?.stop();
 		sectionFlightRef.current = null;
 		sectionFlightTargetRef.current = null;
 		setSectionFlightDirection(null);
-		cancelSectionItemAnimations();
-	}, [cancelSectionItemAnimations]);
+	}, []);
 
 	const startSectionFlight = useCallback(
 		(target: number, initialVelocityPxS?: number) => {
@@ -1718,10 +1577,8 @@ export default function App() {
 			if (!scroller) return;
 			if (!useSetupStore.getState().settings.twoSectionLayout) return;
 			if (reduceMotion) {
-				// Still one gesture, zero travel: land instantly, and clear
-				// any zoom pose a previous (non-reduced) flight committed.
+				// Still one gesture, zero travel: land instantly.
 				cancelSectionFlight();
-				cancelSectionItemAnimations(true);
 				scroller.scrollTo({ top: target, behavior: "auto" });
 				return;
 			}
@@ -1731,7 +1588,11 @@ export default function App() {
 			sectionFlightValueRef.current = mv;
 			if (!retargeting) {
 				// Fresh flight: sync to where native scroll actually is (the
-				// user may have scrolled since the last flight ended).
+				// user may have scrolled since the last flight ended), and
+				// kill any in-flight native momentum at this exact offset —
+				// otherwise the compositor momentum outlives the spring and
+				// resumes scrolling after the landing (the deep-fling tell).
+				scroller.scrollTo({ top: scroller.scrollTop, behavior: "instant" });
 				mv.set(scroller.scrollTop);
 			}
 			// One gesture, one momentum: seed the spring with the gesture's
@@ -1743,7 +1604,6 @@ export default function App() {
 			sectionFlightTargetRef.current = target;
 			// Takeoff: entrances/exits start with the travel, not the landing.
 			setSectionFlightDirection(target > 0 ? "to-grid" : "to-hero");
-			animateSectionItems(target > 0 ? "to-grid" : "to-hero");
 			const controls = animate(mv, target, {
 				// Flicked gestures earn the underdamped settle; calm
 				// transitions (wheel notch, pill click) park critically damped.
@@ -1770,14 +1630,17 @@ export default function App() {
 			});
 			sectionFlightRef.current = controls;
 		},
-		[cancelSectionFlight, cancelSectionItemAnimations, animateSectionItems, reduceMotion],
+		[cancelSectionFlight, reduceMotion],
 	);
 
 	const rideToSection = useCallback(
-		(direction: SectionFlightDirection, velocityPxS?: number) => {
+		(target: SectionFlightTarget, velocityPxS?: number) => {
+			if (target === "native") return;
 			const offset = gridLayoutOffsetTop();
 			if (offset === null) return;
 			const threshold = gridSectionScrollTop({ gridOffsetTop: offset });
+			const direction: SectionFlightDirection =
+				target === "hero" ? "to-hero" : "to-grid";
 			startSectionFlight(sectionFlightTarget(direction, threshold), velocityPxS);
 		},
 		[gridLayoutOffsetTop, startSectionFlight],
@@ -2033,7 +1896,7 @@ export default function App() {
 					gridThreshold: measureThreshold(),
 					gestureOrigin: gestureOriginRef.current,
 				});
-				if (rest) rideToSection(rest);
+				if (rest !== "native") rideToSection(rest);
 			}, 220);
 		};
 		const onContactRelease = () => scheduleSettleCheck();
@@ -2042,8 +1905,14 @@ export default function App() {
 			const y = scroller.scrollTop;
 			const now = performance.now();
 			const dtMs = now - lastAt;
+			// A single-frame jump >120px is a wheel notch teleporting, not
+			// momentum — its dy/dt would fake a huge fling velocity and
+			// project captures the user never asked for. Smooth streams
+			// (trackpad/touch momentum) move far less per frame.
 			const velocityPxS =
-				dtMs > 0 && dtMs <= 120 ? ((y - lastY) / dtMs) * 1000 : 0;
+				dtMs > 0 && dtMs <= 120 && Math.abs(y - lastY) <= 120
+					? ((y - lastY) / dtMs) * 1000
+					: 0;
 			const prevY = lastY;
 			lastY = y;
 			lastAt = now;
@@ -2080,7 +1949,7 @@ export default function App() {
 				flightActive: sectionFlightRef.current !== null,
 				gestureOrigin: gestureOriginRef.current,
 			});
-			if (direction) rideToSection(direction, velocityPxS);
+			if (direction !== "native") rideToSection(direction, velocityPxS);
 			// Continuous hint during the gesture (second half of the hero
 			// travel only): the toolbar starts materializing toward the
 			// finger before takeoff. Direct style write on the inner ref —
@@ -2129,47 +1998,6 @@ export default function App() {
 				lastMotionAtRef.current = now;
 				scheduleSettleCheck();
 			}
-			// Scroll-linked parallax: presentation progress between the
-			// rests drives item poses directly (refs only, no state, no
-			// layout reads). Hero items lag/shrink/fade a step; grid
-			// items rise/grow/fade in — retraced exactly on the way back.
-			// The first write of a gesture also cancels stale takeoff
-			// zoom animations and promotes layers during the hint phase,
-			// before peak velocity (the cold-first-flight warm-up).
-			if (
-				!reduceMotionRef.current &&
-				sectionFlightRef.current === null &&
-				(sectionPointerDownRef.current ||
-					recentModality === "touch" ||
-					recentModality === "wheel") &&
-				gridThreshold > 0
-			) {
-				const items = getParallaxItems();
-				if (items) {
-					const progress = Math.min(1, Math.max(0, y / gridThreshold));
-					if (progress > 0 && !parallaxWarmedRef.current) {
-						parallaxWarmedRef.current = true;
-						for (const el of [...items.hero, ...items.grid]) {
-							for (const animation of el.getAnimations())
-								animation.cancel();
-							el.animate([{ transform: "scale(1)" }], {
-								duration: 1,
-								fill: "backwards",
-							});
-						}
-					}
-					const heroPose = parallaxPose({ progress, section: "hero" });
-					const gridPose = parallaxPose({ progress, section: "grid" });
-					for (const el of items.hero) {
-						el.style.transform = `translateY(${heroPose.translateY}px) scale(${heroPose.scale})`;
-						el.style.opacity = String(heroPose.opacity);
-					}
-					for (const el of items.grid) {
-						el.style.transform = `translateY(${gridPose.translateY}px) scale(${gridPose.scale})`;
-						el.style.opacity = String(gridPose.opacity);
-					}
-				}
-			}
 		};
 		const onScroll = () => {
 			if (frame !== 0) return;
@@ -2193,7 +2021,7 @@ export default function App() {
 			if (frame !== 0) cancelAnimationFrame(frame);
 			if (settleTimer !== null) clearTimeout(settleTimer);
 		};
-	}, [twoSectionLayout, restMode, gridLayoutOffsetTop, rideToSection, getParallaxItems]);
+	}, [twoSectionLayout, restMode, gridLayoutOffsetTop, rideToSection]);
 
 	/**
 	 * Park the page on the grid section (Q3 obs): a folder chosen from the
@@ -2274,7 +2102,7 @@ export default function App() {
 							: acc.sum >= SECTION_WHEEL_INTENT_PX);
 					if (reversed) {
 						wheelIntentRef.current = { sum: 0, startedAt: now };
-						rideToSection(headingToGrid ? "to-hero" : "to-grid");
+						rideToSection(headingToGrid ? "hero" : "grid");
 					}
 				}
 				return;
@@ -2290,16 +2118,19 @@ export default function App() {
 			);
 			if (acc.sum >= SECTION_WHEEL_INTENT_PX && y < threshold) {
 				wheelIntentRef.current = { sum: 0, startedAt: now };
-				rideToSection("to-grid", burstVelocity);
+				rideToSection("grid", burstVelocity);
 			} else if (acc.sum <= -SECTION_WHEEL_INTENT_PX) {
-				wheelIntentRef.current = { sum: 0, startedAt: now };
 				if (gestureOriginRef.current === "deep") {
-					// Same-gesture capture: a long scroll up a big folder
-					// parks AT the grid rest, velocity absorbed — crossing
-					// to the hero needs a fresh gesture born at the rest.
-					rideToSection("to-grid", burstVelocity);
+					// Corridor capture: only inside landing+depth does the
+					// burst park at the grid rest; deeper than that the
+					// wheel just rolls natively, notch by notch.
+					if (y <= threshold + SECTION_CORRIDOR_DEPTH_PX) {
+						wheelIntentRef.current = { sum: 0, startedAt: now };
+						rideToSection("capture-grid", burstVelocity);
+					}
 				} else if (y <= threshold + SECTION_REVERSE_ZONE_PX) {
-					rideToSection("to-hero", burstVelocity);
+					wheelIntentRef.current = { sum: 0, startedAt: now };
+					rideToSection("hero", burstVelocity);
 				}
 			}
 		};

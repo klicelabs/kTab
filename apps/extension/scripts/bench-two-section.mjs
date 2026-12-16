@@ -575,36 +575,91 @@ async function main() {
 		});
 		result[name] = { landed: landed.landed, marks: await sampler, ...fps };
 	}
-	// Deep fling capture: a fast up-fling from deep in a big folder must
-	// park AT the grid rest (same gesture never crosses to hero), the
-	// stream tail right after must not refire, and a fresh notch after
-	// quietude flies home.
+	// Corridor behavior from deep in a big folder (seeded scrollTop 2000,
+	// landing 787, corridor floor 1027):
+	//  - moderate up-fling stops MID-LIST (native physics, > landing+240)
+	//  - hard up-fling whose projection reaches the rest captures there
+	//  - stream tail right after capture must not refire to hero
+	//  - fresh notch after quietude at the rest flies home
 	{
-		await page.evaluate(() => {
-			document
-				.querySelector("[data-speed-dial-scroll]")
-				?.scrollTo({ top: 2000 });
-		});
-		await page.waitForTimeout(600);
+		const deepScroll = () =>
+			page.evaluate(() => {
+				const el = document.querySelector("[data-speed-dial-scroll]");
+				if (el) el.scrollTop = 2000;
+			});
+		await deepScroll();
+		await page.waitForTimeout(700);
 		await touchDrag(page, session, {
 			fromX: 206,
-			fromY: 800,
+			fromY: 300,
 			toX: 206,
-			toY: 120,
+			toY: 700,
+			steps: 16,
+			stepMs: 140,
+		});
+		await page.waitForTimeout(1800);
+		const afterModerate = await sectionState(page);
+
+		await deepScroll();
+		await page.waitForTimeout(700);
+		const timelinePromise = page.evaluate(
+			() =>
+				new Promise((resolve) => {
+					const el = document.querySelector("[data-speed-dial-scroll]");
+					const samples = [];
+					const t0 = performance.now();
+					const iv = setInterval(() => {
+						samples.push([
+							Math.round(performance.now() - t0),
+							Math.round(el?.scrollTop ?? -1),
+						]);
+						if (performance.now() - t0 >= 6000) {
+							clearInterval(iv);
+							resolve(samples);
+						}
+					}, 100);
+				}),
+		);
+		await touchDrag(page, session, {
+			fromX: 206,
+			fromY: 120,
+			toX: 206,
+			toY: 800,
 			steps: 6,
 			stepMs: 5,
 		});
-		await page.waitForTimeout(1800);
+		// Tail DURING the capture flight: synthetic reverse burst in a tight
+		// synchronous loop (CDP round-trips are slower than the 250ms stream
+		// window and would fake a fresh gesture). Deep origin must block the
+		// retarget; the capture still lands at the grid rest.
+		await page.waitForTimeout(120);
+		await page.evaluate(() => {
+			const el = document.querySelector("[data-speed-dial-scroll]");
+			for (let i = 0; i < 6; i += 1) {
+				el?.dispatchEvent(
+					new WheelEvent("wheel", {
+						deltaY: -120,
+						deltaMode: 0,
+						bubbles: true,
+						cancelable: true,
+					}),
+				);
+			}
+		});
+		await waitForSection(page, AT_GRID_TOP, 3000);
 		const afterCapture = await sectionState(page);
-		// Stream tail: immediate reverse burst, no quiet gap.
-		await wheelBurst(page, session, -120);
 		await page.waitForTimeout(900);
 		const afterTail = await sectionState(page);
+		result.deepTimeline = await timelinePromise;
 		// Fresh intent after quietude: same burst must now fly home.
 		await page.waitForTimeout(600);
 		await wheelBurst(page, session, -120);
 		const freshHome = await waitForSection(page, AT_HERO, 3000);
 		result.deepCapture = {
+			afterModerate: {
+				scrollTop: afterModerate.scrollTop,
+				gs: afterModerate.gridSection,
+			},
 			afterCapture: {
 				scrollTop: afterCapture.scrollTop,
 				gs: afterCapture.gridSection,
@@ -615,6 +670,29 @@ async function main() {
 			},
 			freshHome,
 			final: await sectionState(page),
+		};
+	}
+	// Wheel from deep rolls natively notch by notch (no flight at all).
+	{
+		// Let any flight/settle from the previous phase fully quiesce first.
+		await page.waitForTimeout(1500);
+		const jumpSamples = [];
+		await page.evaluate(() => {
+			const el = document.querySelector("[data-speed-dial-scroll]");
+			if (el) el.scrollTop = 2000;
+		});
+		for (const wait of [0, 200, 400]) {
+			if (wait) await page.waitForTimeout(wait);
+			jumpSamples.push((await sectionState(page)).scrollTop);
+		}
+		const before = await sectionState(page);
+		await wheelBurst(page, session, -120, 2);
+		await page.waitForTimeout(700);
+		const after = await sectionState(page);
+		result.deepWheelNative = {
+			before: before.scrollTop,
+			after: after.scrollTop,
+			jumpSamples,
 		};
 	}
 

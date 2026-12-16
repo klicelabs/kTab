@@ -23,8 +23,8 @@ import {
 	classifyGestureOrigin,
 	decideBoundaryFlight,
 	isFlickVelocity,
-	parallaxPose,
 	projectMomentum,
+	SECTION_CORRIDOR_DEPTH_PX,
 	decideSnapRest,
 	gridSectionScrollTop,
 	hasReachedGridSection,
@@ -141,7 +141,7 @@ test("flight decision: momentum projection picks the nearest rest", () => {
 			scrollTop: 300,
 			velocityPxS: 600,
 		}),
-	).toBe("to-grid");
+	).toBe("grid");
 	// Projection short of the midpoint: no flight (settle-to-rest decides).
 	expect(
 		decideBoundaryFlight({
@@ -150,7 +150,7 @@ test("flight decision: momentum projection picks the nearest rest", () => {
 			scrollTop: 100,
 			velocityPxS: 350,
 		}),
-	).toBeNull();
+	).toBe("native");
 	// Below intent velocity: native (settle still prevents mid-parking).
 	expect(
 		decideBoundaryFlight({
@@ -159,7 +159,18 @@ test("flight decision: momentum projection picks the nearest rest", () => {
 			scrollTop: 410,
 			velocityPxS: 200,
 		}),
-	).toBeNull();
+	).toBe("native");
+	// Wheel modality never decides by momentum (the accumulator owns
+	// wheel intent; notch jumps would fake fling velocities)…
+	expect(
+		decideBoundaryFlight({
+			...base,
+			modality: "wheel",
+			prevScrollTop: 290,
+			scrollTop: 300,
+			velocityPxS: 1500,
+		}),
+	).toBe("native");
 	// Held finger, keyboard modality, and mid-flight never trigger…
 	expect(
 		decideBoundaryFlight({
@@ -169,7 +180,7 @@ test("flight decision: momentum projection picks the nearest rest", () => {
 			scrollTop: 300,
 			velocityPxS: 1500,
 		}),
-	).toBeNull();
+	).toBe("native");
 	expect(
 		decideBoundaryFlight({
 			...base,
@@ -178,7 +189,7 @@ test("flight decision: momentum projection picks the nearest rest", () => {
 			scrollTop: 300,
 			velocityPxS: 1500,
 		}),
-	).toBeNull();
+	).toBe("native");
 	expect(
 		decideBoundaryFlight({
 			...base,
@@ -187,7 +198,7 @@ test("flight decision: momentum projection picks the nearest rest", () => {
 			scrollTop: 300,
 			velocityPxS: 1500,
 		}),
-	).toBeNull();
+	).toBe("native");
 	// …and a projection deep past the landing keeps its depth (no yank-back).
 	expect(
 		decideBoundaryFlight({
@@ -196,7 +207,7 @@ test("flight decision: momentum projection picks the nearest rest", () => {
 			scrollTop: 600,
 			velocityPxS: 2000,
 		}),
-	).toBeNull();
+	).toBe("native");
 	// Reverse: projection past the midpoint toward hero flies home…
 	expect(
 		decideBoundaryFlight({
@@ -205,7 +216,7 @@ test("flight decision: momentum projection picks the nearest rest", () => {
 			scrollTop: 900,
 			velocityPxS: -1200,
 		}),
-	).toBe("to-hero");
+	).toBe("hero");
 	// …while a projection that dies inside the grid stays (settle parks it).
 	expect(
 		decideBoundaryFlight({
@@ -214,7 +225,7 @@ test("flight decision: momentum projection picks the nearest rest", () => {
 			scrollTop: 900,
 			velocityPxS: -400,
 		}),
-	).toBeNull();
+	).toBe("native");
 	expect(sectionFlightTarget("to-grid", 800)).toBe(800);
 	expect(sectionFlightTarget("to-hero", 800)).toBe(0);
 });
@@ -244,7 +255,7 @@ test("gesture origin: deep streams capture at the grid rest, rest-born go home",
 			scrollTop: 900,
 			velocityPxS: -1200,
 		}),
-	).toBe("to-grid");
+	).toBe("capture-grid");
 	// The same fling born at the settled rest flies home.
 	expect(
 		decideBoundaryFlight({
@@ -254,7 +265,7 @@ test("gesture origin: deep streams capture at the grid rest, rest-born go home",
 			scrollTop: 900,
 			velocityPxS: -1200,
 		}),
-	).toBe("to-hero");
+	).toBe("hero");
 	// Deep origin still deep in the folder: momentum just carries.
 	expect(
 		decideBoundaryFlight({
@@ -264,7 +275,7 @@ test("gesture origin: deep streams capture at the grid rest, rest-born go home",
 			scrollTop: 2000,
 			velocityPxS: -1200,
 		}),
-	).toBeNull();
+	).toBe("native");
 	// Classification: settled rest needs the quiet window; the top zone
 	// (landing+80) counts as at-the-top intent even without it.
 	expect(
@@ -289,58 +300,55 @@ test("gesture origin: deep streams capture at the grid rest, rest-born go home",
 			gridThreshold: 800,
 			gestureOrigin: "deep",
 		}),
-	).toBe("to-grid");
+	).toBe("capture-grid");
 	expect(
 		decideSnapRest({
 			scrollTop: 300,
 			gridThreshold: 800,
 			gestureOrigin: "hero",
 		}),
-	).toBe("to-hero");
+	).toBe("hero");
 });
 
-test("parallax poses: symmetric endpoints, scale floor respected", () => {
-	expect(parallaxPose({ progress: 0, section: "hero" })).toEqual({
-		translateY: 0,
-		scale: 1,
-		opacity: 1,
-	});
-	expect(parallaxPose({ progress: 1, section: "grid" })).toEqual({
-		translateY: 0,
-		scale: 1,
-		opacity: 1,
-	});
-	const heroEnd = parallaxPose({ progress: 1, section: "hero" });
-	expect(heroEnd.scale).toBeGreaterThanOrEqual(0.95);
-	const gridStart = parallaxPose({ progress: 0, section: "grid" });
-	expect(gridStart.scale).toBeGreaterThanOrEqual(0.95);
-	expect(gridStart.translateY).toBeGreaterThan(0);
-	// Midpoint retraces identically in both directions (same pure pose).
-	expect(parallaxPose({ progress: 0.5, section: "grid" }).scale).toBeCloseTo(
-		0.985,
-	);
+test("no per-item parallax/zoom remains (section motion only)", () => {
+	expect(appSource).not.toContain("parallaxPose");
+	expect(appSource).not.toContain("getParallaxItems");
+	expect(appSource).not.toContain("animateSectionItems");
+	expect(appSource).not.toContain("SECTION_PARALLAX");
 });
 
 test("capture wiring: wheel deep-origin captures, tail cannot retarget", () => {
 	expect(appSource).toContain('gestureOriginRef.current === "deep"');
 	expect(appSource).toContain("classifyGestureNow()");
-	expect(appSource).toContain("getParallaxItems");
-	expect(appSource).toContain("parallaxPose({ progress, section: \"hero\" })");
+	expect(appSource).toContain("SECTION_CORRIDOR_DEPTH_PX");
 });
 
 test("snap-to-rest: a dead gesture between sections never parks mid-hero", () => {
 	// Drag released at ~30% of the trip → back to the hero rest.
-	expect(decideSnapRest({ scrollTop: 240, gridThreshold: 800 })).toBe(
-		"to-hero",
-	);
+	expect(decideSnapRest({ scrollTop: 240, gridThreshold: 800 })).toBe("hero");
 	// Drag released at ~70% → completes to the grid landing.
-	expect(decideSnapRest({ scrollTop: 560, gridThreshold: 800 })).toBe(
-		"to-grid",
-	);
+	expect(decideSnapRest({ scrollTop: 560, gridThreshold: 800 })).toBe("grid");
 	// Already standing on a rest, or deep in the grid: leave native alone.
-	expect(decideSnapRest({ scrollTop: 0, gridThreshold: 800 })).toBeNull();
-	expect(decideSnapRest({ scrollTop: 800, gridThreshold: 800 })).toBeNull();
-	expect(decideSnapRest({ scrollTop: 2000, gridThreshold: 800 })).toBeNull();
+	expect(decideSnapRest({ scrollTop: 0, gridThreshold: 800 })).toBe("native");
+	expect(decideSnapRest({ scrollTop: 800, gridThreshold: 800 })).toBe("native");
+	expect(decideSnapRest({ scrollTop: 2000, gridThreshold: 800 })).toBe("native");
+	// Corridor: dead deep gesture inside landing+240 captures; beyond it
+	// the scroll simply stays mid-list where its physics stopped.
+	expect(SECTION_CORRIDOR_DEPTH_PX).toBe(240);
+	expect(
+		decideSnapRest({
+			scrollTop: 900,
+			gridThreshold: 800,
+			gestureOrigin: "deep",
+		}),
+	).toBe("capture-grid");
+	expect(
+		decideSnapRest({
+			scrollTop: 1200,
+			gridThreshold: 800,
+			gestureOrigin: "deep",
+		}),
+	).toBe("native");
 });
 
 test("wheel intent: one notch flies, micro-jitter stays native", () => {
@@ -382,16 +390,21 @@ test("mirrored toolbar exit: same spring path back, inert only on completion", (
 	expect(appSource).toContain("launcher.focus({ preventScroll: true })");
 });
 
-test("depth zoom: per-item WAAPI, never a parent CSS variable", () => {
-	expect(appSource).toContain("animateSectionItems");
-	expect(appSource).toContain("el.animate(");
-	expect(appSource).toContain("commitStyles");
-	// Exiting items recede; entering items are born at 0.97 (never scale(0)).
-	expect(appSource).toContain("scale: 0.96");
-	expect(appSource).toContain("scale: 0.97");
-	expect(appSource).not.toContain("scale(0)");
-	// Reduced motion: item zoom is skipped entirely in the flight path.
-	expect(appSource).toMatch(/if \(reduceMotion\) \{[\s\S]{0,300}cancelSectionItemAnimations\(true\)/);
+test("search segment: pose-first mount, live-pose exit, no flash", () => {
+	const actionsSource = readFileSync(
+		new URL(
+			"../src/components/newtab/toolbar/toolbar-actions.tsx",
+			import.meta.url,
+		),
+		"utf8",
+	);
+	// Entering pose is held inline from the mount frame (no natural-state
+	// flash before the WAAPI animation starts).
+	expect(actionsSource).toContain('searchPose === "entering"');
+	expect(actionsSource).toContain('transformOrigin: "100% 0%"');
+	// Exit animates from the live computed pose to the inverse target.
+	expect(actionsSource).toContain("computed.transform");
+	expect(actionsSource).toContain('translateY(-4px) scale(0.95)');
 });
 
 test("slower flight tokens: section springs lengthened ~15% at same damping", async () => {

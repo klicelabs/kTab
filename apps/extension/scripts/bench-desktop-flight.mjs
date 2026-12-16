@@ -72,6 +72,12 @@ function startSampler(page, durationMs = 2500) {
 						transform: getComputedStyle(el).transform,
 					}
 				: null;
+		const gearXOf = () => {
+			const gear = document.querySelector("#settings-trigger");
+			return gear instanceof HTMLElement
+				? Math.round(gear.getBoundingClientRect().x)
+				: null;
+		};
 		const iv = setInterval(() => {
 			const t = Math.round(performance.now() - t0);
 			samples.push({
@@ -79,6 +85,7 @@ function startSampler(page, durationMs = 2500) {
 				top: Math.round(scroller?.scrollTop ?? -1),
 				toolbar: cs(toolbarInner),
 				search: cs(searchBtn),
+				gearX: gearXOf(),
 			});
 			if (!marks.toolbarOpaque && Number(cs(toolbarInner)?.opacity) >= 0.99)
 				marks.toolbarOpaque = t;

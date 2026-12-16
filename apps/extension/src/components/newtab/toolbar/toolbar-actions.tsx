@@ -49,6 +49,16 @@ export function ToolbarActions({
 	const settingsButtonRef = useRef<HTMLButtonElement>(null);
 	const [searchRendered, setSearchRendered] = useState(compactSearch);
 	const searchRenderedRef = useRef(compactSearch);
+	/**
+	 * Pose state machine for the segment: "entering" holds the start pose
+	 * inline so the mount frame never flashes at natural state before the
+	 * WAAPI animation starts; "exiting" keeps the node mounted until its
+	 * inverse animation finishes. Both directions animate FROM the live
+	 * computed pose, so a mid-flight reversal retargets without a pop.
+	 */
+	const [searchPose, setSearchPose] = useState<"entering" | "settled">(
+		compactSearch ? "entering" : "settled",
+	);
 
 	useEffect(() => {
 		const el = searchButtonRef.current;
@@ -56,25 +66,39 @@ export function ToolbarActions({
 			// No travel, no scale: presence is the whole transition.
 			searchRenderedRef.current = compactSearch;
 			setSearchRendered(compactSearch);
+			setSearchPose("settled");
 			return;
 		}
 		if (compactSearch) {
 			searchRenderedRef.current = true;
 			setSearchRendered(true);
+			setSearchPose("entering");
+			let animation: Animation | undefined;
 			const frame = requestAnimationFrame(() => {
-				searchButtonRef.current?.animate(
+			searchButtonRef.current?.getAnimations().forEach((a) => a.cancel());
+				animation = searchButtonRef.current?.animate(
 					[
 						{ transform: "translateY(4px) scale(0.95)", opacity: "0" },
 						{ transform: "translateY(0) scale(1)", opacity: "1" },
 					],
-					{ duration: SEARCH_ENTER_MS, easing: EASE_OUT_CSS, fill: "backwards" },
+					{
+						duration: SEARCH_ENTER_MS,
+						// Offset behind the pills' takeoff materialize.
+						delay: 40,
+						easing: EASE_OUT_CSS,
+						fill: "backwards",
+					},
 				);
+				animation?.finished.then(() => setSearchPose("settled")).catch(() => {});
 			});
-			return () => cancelAnimationFrame(frame);
+			return () => {
+				cancelAnimationFrame(frame);
+				animation?.cancel();
+			};
 		}
 		if (!searchRenderedRef.current) return;
-		// Exit by the inverse path; focus on the segment lands on Settings
-		// (same cluster) before the segment unmounts.
+		// Exit by the inverse path from the live pose; focus on the segment
+		// lands on Settings (same cluster) before the segment unmounts.
 		if (
 			searchButtonRef.current &&
 			document.activeElement === searchButtonRef.current
@@ -86,9 +110,10 @@ export function ToolbarActions({
 			setSearchRendered(false);
 			return;
 		}
+		const computed = getComputedStyle(el);
 		const animation = el.animate(
 			[
-				{ transform: "translateY(0) scale(1)", opacity: "1" },
+				{ transform: computed.transform, opacity: computed.opacity },
 				{ transform: "translateY(-4px) scale(0.95)", opacity: "0" },
 			],
 			{ duration: SEARCH_EXIT_MS, easing: EASE_OUT_CSS, fill: "forwards" },
@@ -132,7 +157,15 @@ export function ToolbarActions({
 					variant="ghost"
 					size="icon"
 					disabled={!compactSearch}
-					style={{ transformOrigin: "100% 0%" }}
+					style={{
+						transformOrigin: "100% 0%",
+						...(searchPose === "entering" && !reduceMotion
+							? {
+									opacity: 0,
+									transform: "translateY(4px) scale(0.95)",
+								}
+							: {}),
+					}}
 					data-compact-search-control="true"
 					aria-label="Search"
 					aria-haspopup="listbox"

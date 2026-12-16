@@ -75,12 +75,24 @@ export const SECTION_WHEEL_WINDOW_MS = 250;
  * release settles back to the nearest rest instead of stranding mid-hero.
  */
 export const SECTION_FLING_VELOCITY_PX_S = 300;
-/** Past this overshoot a fling wants depth in the grid, not a park assist. */
-export const SECTION_PARK_TOLERANCE_PX = 240;
+/**
+ * Boundary corridor depth past the grid landing: snap/capture decisions
+ * only exist inside landing ± corridor. Deeper than this the scroll is
+ * 100% native — a moderate fling up a big folder stops mid-list where
+ * its physics dies, never hauled to the top. Past this overshoot a
+ * projection also keeps its depth (no yank-back park assist).
+ */
+export const SECTION_CORRIDOR_DEPTH_PX = 240;
 /** Reverse flights only launch from near the grid section's top. */
 export const SECTION_REVERSE_ZONE_PX = 200;
 
 export type SectionFlightDirection = "to-grid" | "to-hero";
+/** Decision outcome: fly to a rest, capture at the grid rest, or stay native. */
+export type SectionFlightTarget =
+	| "hero"
+	| "grid"
+	| "capture-grid"
+	| "native";
 
 export interface WheelAccumulation {
 	sum: number;
@@ -190,32 +202,38 @@ export function decideBoundaryFlight(input: {
 	modality: "touch" | "wheel" | "keyboard" | "none";
 	flightActive: boolean;
 	gestureOrigin: GestureOrigin;
-}): SectionFlightDirection | null {
-	if (input.flightActive || input.pointerDown) return null;
-	if (input.modality !== "touch" && input.modality !== "wheel") return null;
+}): SectionFlightTarget {
+	if (input.flightActive || input.pointerDown) return "native";
+	// Momentum projection is a TOUCH-momentum decision. Wheel/trackpad
+	// intent is the accumulator's job (notch bursts, corridor-gated);
+	// feeding wheel velocity here would fake flings out of discrete
+	// notch jumps and capture from deep where the wheel should just roll.
+	if (input.modality !== "touch") return "native";
 	const mid = input.gridThreshold / 2;
 	const projected = input.scrollTop + projectMomentum(input.velocityPxS);
 	if (input.velocityPxS >= SECTION_FLING_VELOCITY_PX_S) {
+		// Forward eligibility needs the projection inside the corridor:
+		// a hero-side fling that projects deep past the landing keeps it.
 		if (
 			input.scrollTop < input.gridThreshold &&
 			projected >= mid &&
-			projected <= input.gridThreshold + SECTION_PARK_TOLERANCE_PX
+			projected <= input.gridThreshold + SECTION_CORRIDOR_DEPTH_PX
 		) {
-			return "to-grid";
+			return "grid";
 		}
-		return null;
+		return "native";
 	}
 	if (input.velocityPxS <= -SECTION_FLING_VELOCITY_PX_S) {
 		if (input.gestureOrigin === "deep") {
-			// Capture at the grid rest once momentum reaches its zone.
-			if (input.scrollTop <= input.gridThreshold + SECTION_REVERSE_ZONE_PX)
-				return "to-grid";
-			return null;
+			// Capture only when momentum actually reaches the rest zone;
+			// a projection dying deep in the list stays native mid-list.
+			if (projected <= input.gridThreshold) return "capture-grid";
+			return "native";
 		}
-		if (projected < mid && input.scrollTop > 0) return "to-hero";
-		return null;
+		if (projected < mid && input.scrollTop > 0) return "hero";
+		return "native";
 	}
-	return null;
+	return "native";
 }
 
 /**
@@ -230,56 +248,16 @@ export function decideSnapRest(input: {
 	scrollTop: number;
 	gridThreshold: number;
 	gestureOrigin?: GestureOrigin;
-}): SectionFlightDirection | null {
+}): SectionFlightTarget {
 	const { scrollTop, gridThreshold, gestureOrigin } = input;
-	if (scrollTop <= 4) return null;
-	if (scrollTop >= gridThreshold + SECTION_REVERSE_ZONE_PX) return null;
+	if (scrollTop <= 4) return "native";
+	// Outside the corridor the scroll is native — a dead gesture deep in
+	// the grid simply stays where its physics stopped.
+	if (scrollTop > gridThreshold + SECTION_CORRIDOR_DEPTH_PX) return "native";
 	if (Math.abs(scrollTop - gridThreshold) <= SECTION_REST_TOLERANCE_PX)
-		return null;
-	if (gestureOrigin === "deep") return "to-grid";
-	return scrollTop < gridThreshold / 2 ? "to-hero" : "to-grid";
-}
-
-// ── Scroll-linked parallax (presentation progress between the rests) ────
-
-/** Hero items lag the scroll by this much across the full trip. */
-export const SECTION_PARALLAX_HERO_LAG_PX = 24;
-/** Grid items trail this far below their rest position at p=0. */
-export const SECTION_PARALLAX_GRID_RISE_PX = 24;
-/** Exiting-section item scale floor (never below 0.95). */
-export const SECTION_PARALLAX_EXIT_SCALE = 0.96;
-/** Entering-section item scale at p=0. */
-export const SECTION_PARALLAX_ENTER_SCALE = 0.97;
-/** Hero items' parallax opacity floor (the section dim composes on top). */
-export const SECTION_PARALLAX_HERO_OPACITY = 0.85;
-
-/**
- * Item pose at presentation progress p (0 = hero rest, 1 = grid rest).
- * Pure and symmetric: p retraces the same values on the way back.
- * Hero items lag + shrink + fade a step; grid items rise, grow from
- * 0.97 and fade in. Callers write these as direct element transforms.
- */
-export function parallaxPose(input: {
-	progress: number;
-	section: "hero" | "grid";
-}): { translateY: number; scale: number; opacity: number } {
-	const p = Math.min(1, Math.max(0, input.progress));
-	if (input.section === "hero") {
-		return {
-			translateY: p * SECTION_PARALLAX_HERO_LAG_PX,
-			scale: 1 - (1 - SECTION_PARALLAX_EXIT_SCALE) * p,
-			opacity: 1 - (1 - SECTION_PARALLAX_HERO_OPACITY) * p,
-		};
-	}
-	return {
-		translateY: (1 - p) * SECTION_PARALLAX_GRID_RISE_PX,
-		scale:
-			SECTION_PARALLAX_ENTER_SCALE +
-			(1 - SECTION_PARALLAX_ENTER_SCALE) * p,
-		// Region opacity (0.7→1 at takeoff) composes on top; items only
-		// need the last step so the peek at p=0 doesn't go muddy.
-		opacity: 0.85 + 0.15 * p,
-	};
+		return "native";
+	if (gestureOrigin === "deep") return "capture-grid";
+	return scrollTop < gridThreshold / 2 ? "hero" : "grid";
 }
 
 /** Landing scrollTop for a flight direction (hero parks at the very top). */
