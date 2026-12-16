@@ -503,6 +503,11 @@ describe("icon resolution ladder (end-to-end records)", () => {
 		// never collapse onto the YouTube root brand.
 		expect(iconBrandName("music.youtube.com")).toBe("YouTube Music");
 		expect(iconBrandName("mail.google.com")).toBe("Gmail");
+		// drive.google.com is its own service — never the google.com brand.
+		expect(iconBrandName("drive.google.com")).toBe("Google Drive");
+		expect(simpleIconsUrl("drive.google.com")).toBe(
+			"https://cdn.simpleicons.org/googledrive",
+		);
 		expect(simpleIconsUrl("music.youtube.com")).toBe(
 			"https://cdn.simpleicons.org/youtubemusic",
 		);
@@ -631,6 +636,13 @@ describe("icon resolution ladder (end-to-end records)", () => {
 							},
 						},
 						{
+							// Real SVGL shape: the Drive item is catalogued
+							// under google.com/drive/, NOT drive.google.com.
+							title: "Google Drive",
+							url: "https://www.google.com/drive/",
+							route: "https://svgl.app/drive.svg",
+						},
+						{
 							title: "YouTube",
 							url: "https://www.youtube.com/",
 							route: "https://svgl.app/youtube.svg",
@@ -650,6 +662,17 @@ describe("icon resolution ladder (end-to-end records)", () => {
 			// Curated brand beats the google.com parent suffix (no generic "G").
 			expect(await findSvgRoute("https://mail.google.com/mail/u/0/")).toBe(
 				"https://svgl.app/gmail-dark.svg",
+			);
+			// drive.google.com is its own service: the exact-host curated
+			// entry must win over the google.com parent suffix, or every
+			// surface (loose, folder page, folder preview) renders the
+			// generic Google "G" instead of Drive.
+			expect(
+				await findSvgRoute("https://drive.google.com/drive/my-drive"),
+			).toBe("https://svgl.app/drive.svg");
+			// ...while the google.com root keeps its own "G".
+			expect(await findSvgRoute("https://www.google.com/")).toBe(
+				"https://svgl.app/google-dark.svg",
 			);
 			// Exact hostname beats the youtube.com parent item.
 			expect(await findSvgRoute("https://music.youtube.com/")).toBe(
@@ -818,6 +841,87 @@ describe("folder icon-mode previews resolve through the same verdict", () => {
 		expect(folderPreviewSource).toContain(
 			'<IconAppTile url={card.url} favicon="" mini />',
 		);
+	});
+
+	test("folder minis follow the macOS proportions: smaller, inset, breathing room", () => {
+		const css = readFileSync(
+			new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
+			"utf8",
+		);
+		const folderBlock = css.match(/\.icon-folder-tile \{[^}]+\}/)?.[0] ?? "";
+		// macOS Utilities reference proportions, as fractions of the tile:
+		// card padding 13%, inter-mini gap 7%, derived mini 20%.
+		expect(folderBlock).toContain(
+			"--icon-folder-pad: calc(var(--icon-size) * 0.13);",
+		);
+		expect(folderBlock).toContain(
+			"--icon-folder-gap: calc(var(--icon-size) * 0.07);",
+		);
+		const pad = Number(
+			folderBlock.match(
+				/--icon-folder-pad: calc\(var\(--icon-size\) \* ([\d.]+)\)/,
+			)?.[1],
+		);
+		const gap = Number(
+			folderBlock.match(
+				/--icon-folder-gap: calc\(var\(--icon-size\) \* ([\d.]+)\)/,
+			)?.[1],
+		);
+		expect((1 - 2 * pad - 2 * gap) / 3).toBeCloseTo(0.2, 6);
+	});
+
+	test("mini glyph inset matches the loose tile at any size (no zoom crop)", () => {
+		const css = readFileSync(
+			new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
+			"utf8",
+		).replace(/\r\n/g, "\n");
+		// The loose optical cap is 64% for raster glyphs and vectors alike.
+		expect(css).toContain(".icon-app-tile .icon-media-glyph {");
+		expect(css).toMatch(
+			/\.icon-app-tile \.icon-media-glyph \{[^}]*width: min\(64%,/,
+		);
+		expect(css).toMatch(
+			/\.icon-app-tile \.icon-media-vector \{[^}]*width: 64%;/,
+		);
+		// No mini-specific cap may override it (the old 86%/82% zoom).
+		expect(css).not.toMatch(
+			/\.icon-app-tile\[data-mini="true"\] \.icon-media-(glyph|vector)/,
+		);
+		expect(css).not.toContain("86%");
+		expect(css).not.toContain("width: 82%");
+		// Letter-marks share the loose proportion (0.42 of the plate).
+		const looseLetter = css.match(
+			/\.icon-fallback-letter \{[^}]*font-size: calc\(var\(--icon-size, 76px\) \* ([\d.]+)\)/,
+		)?.[1];
+		const miniLetter = css.match(
+			/\.icon-app-tile\[data-mini="true"\] \.icon-fallback-letter \{[^}]*font-size: calc\(var\(--icon-mini-size\) \* ([\d.]+)\)/,
+		)?.[1];
+		expect(looseLetter).toBeDefined();
+		expect(miniLetter).toBe(looseLetter);
+	});
+
+	test("minis carry the squircle geometry at their own scale", () => {
+		const css = readFileSync(
+			new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
+			"utf8",
+		);
+		const miniBlock =
+			css.match(/\.icon-app-tile\[data-mini="true"] \{[^}]+\}/)?.[0] ?? "";
+		// Same corner-scale ratios as the loose tile, scaled to the mini —
+		// Chromium renders corner-shape: squircle from the radius, Gecko
+		// swaps in the calibrated --squircle-r fallback.
+		expect(miniBlock).toContain(
+			"border-radius: calc(var(--icon-mini-size) * var(--icon-radius-ratio));",
+		);
+		expect(miniBlock).toContain(
+			"--squircle-r: calc(var(--icon-mini-size) * var(--icon-radius-fallback-ratio));",
+		);
+		// The squircle class itself rides on every IconAppTile.
+		const tileSource = readFileSync(
+			new URL("../src/components/newtab/icon-app-tile.tsx", import.meta.url),
+			"utf8",
+		);
+		expect(tileSource).toContain("squircle icon-app-tile");
 	});
 
 	test("mini presentation matches the loose tile face; preview anchors top-left", () => {

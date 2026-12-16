@@ -46,10 +46,16 @@ test("the folder tile box equals the app icon box in Icon mode", () => {
 
 test("the 3×3 mosaic inset is an optical ratio of the icon, not extra size", () => {
 	const folder = cssBlock(".icon-folder-tile");
-	// 6% inset: a full app icon covers the whole face, so the mosaic may not
-	// keep a 10% margin — the folder must read as ONE icon of the same size.
-	expect(folder).toContain("--icon-folder-pad: calc(var(--icon-size) * 0.06);");
-	expect(folder).toContain("--icon-folder-gap: calc(var(--icon-size) * 0.04);");
+	// macOS folder proportions (Utilities reference): the mini is a fifth of
+	// the tile, inset by a ~13% card padding with a ~7% gap between minis —
+	// the grid sits INSET in the tile face like apps inside a macOS folder,
+	// never skin-tight against the silhouette. Derived mini:
+	// (1 − 2·0.13 − 2·0.07) / 3 = 0.20 of --icon-size.
+	expect(folder).toContain("--icon-folder-pad: calc(var(--icon-size) * 0.13);");
+	expect(folder).toContain("--icon-folder-gap: calc(var(--icon-size) * 0.07);");
+	const pad = Number(folder.match(/--icon-folder-pad: calc\(var\(--icon-size\) \* ([\d.]+)\)/)?.[1]);
+	const gap = Number(folder.match(/--icon-folder-gap: calc\(var\(--icon-size\) \* ([\d.]+)\)/)?.[1]);
+	expect((1 - 2 * pad - 2 * gap) / 3).toBeCloseTo(0.2, 6);
 	// The tile never grows beyond the icon slot.
 	expect(folder).not.toMatch(/width:\s*calc/);
 });

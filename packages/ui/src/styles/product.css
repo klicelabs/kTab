@@ -538,11 +538,15 @@ body {
 		filter 160ms var(--ease-out);
 }
 
-/* Mini tiles (folder previews) are a third of the icon, so their corner
+/* Mini tiles (folder previews) are a fifth of the icon, so their corner
    radius scales with them — the same ratio, never a fixed number. The
    plate face is the loose tile's own (same background inheritance): a
    transparent mini read as a different, lesser icon than the loose tile
-   beside it. Only the shadow drops — inside a folder it would noise. */
+   beside it. Only the shadow drops — inside a folder it would noise. The
+   squircle itself comes from the `.squircle` class every IconAppTile
+   carries (`corner-shape: squircle` in Chromium, the paired
+   `--squircle-r` fallback above in Gecko) — same geometry as the loose
+   tile, at the mini's own scale. */
 .icon-app-tile[data-mini="true"] {
 	border-radius: calc(var(--icon-mini-size) * var(--icon-radius-ratio));
 	--squircle-r: calc(var(--icon-mini-size) * var(--icon-radius-fallback-ratio));
@@ -552,7 +556,7 @@ body {
 /* Resolved-icon media slots (see lib/icon-resolver.ts treatment classes).
    An app tile paints edge-to-edge under the tile's own squircle clip; glyphs
    keep their native cap when smaller and high-resolution marks share one
-   optical maximum. Folder previews use a slightly larger relative cap. */
+   optical maximum — at every tile size, minis included. */
 .icon-app-tile .icon-media-glyph {
 	width: min(64%, var(--icon-media-native, 64%));
 	height: min(64%, var(--icon-media-native, 64%));
@@ -566,16 +570,11 @@ body {
 	height: 64%;
 }
 
-/* Mini previews need a larger relative mark to remain recognizable. */
-.icon-app-tile[data-mini="true"] .icon-media-glyph {
-	width: min(86%, var(--icon-media-native, 86%));
-	height: min(86%, var(--icon-media-native, 86%));
-}
-
-.icon-app-tile[data-mini="true"] .icon-media-vector {
-	width: 82%;
-	height: 82%;
-}
+/* Minis keep the SAME glyph cap as the loose tile (64%): the breathing
+   room of the mark inside its plate is a proportion of the plate, never a
+   fixed inset that vanishes at mini size — a larger mini cap read as zoom
+   against the loose tile beside it. Recognizability at small sizes comes
+   from the plate itself, not from eating its border. */
 
 .icon-app-tile .icon-media-full {
 	width: 100%;
@@ -598,8 +597,10 @@ body {
 	color: rgb(255 255 255 / 0.6);
 }
 
+/* Same letter proportion as the loose tile (0.42 of the plate) — the mini
+   is the loose tile at a smaller size, not a tighter crop of it. */
 .icon-app-tile[data-mini="true"] .icon-fallback-letter {
-	font-size: calc(var(--icon-mini-size) * 0.5);
+	font-size: calc(var(--icon-mini-size) * 0.42);
 }
 
 /* Letter-mark inside card-mode media too (theme-agnostic ink pair). */
@@ -753,7 +754,14 @@ body {
    holds a 3×3 grid of mini icons. The tile keeps the app-icon silhouette,
    so the grid rhythm never breaks and nothing looks "inflated".
    Every dimension derives from --icon-size, so the folder scales with the
-   icon size setting and the corner scale like everything else. */
+   icon size setting and the corner scale like everything else.
+
+   Proportions follow the macOS folder preview measured on the Utilities
+   reference: the mini is a fifth of the tile width, the grid keeps a card
+   padding of ~13% of the tile around it, and the gap between minis is
+   ~35% of a mini — the minis read as a setlet INSET in the tile face, the
+   way apps sit inside a macOS folder, not as a skin-tight mosaic. Derived
+   mini: (1 − 2·0.13 − 2·0.07) / 3 = 0.20 of --icon-size. */
 .icon-folder-tile {
 	position: relative;
 	flex: 0 0 auto;
@@ -761,8 +769,8 @@ body {
 	height: var(--icon-size);
 	--squircle-r: calc(var(--icon-size) * var(--icon-radius-fallback-ratio));
 	border-radius: calc(var(--icon-size) * var(--icon-radius-ratio));
-	--icon-folder-pad: calc(var(--icon-size) * 0.06);
-	--icon-folder-gap: calc(var(--icon-size) * 0.04);
+	--icon-folder-pad: calc(var(--icon-size) * 0.13);
+	--icon-folder-gap: calc(var(--icon-size) * 0.07);
 	--icon-mini-size: calc(
 		(
 			var(--icon-size) -

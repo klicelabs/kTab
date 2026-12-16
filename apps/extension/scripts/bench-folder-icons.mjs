@@ -107,17 +107,58 @@ const DUMP_EXPR = `(() => {
     if (!src) return null;
     try { const u = new URL(src); return u.host + u.pathname.slice(0, 40); } catch { return src.slice(0, 40); }
   };
-  const describe = (app) => ({
-    source: app?.getAttribute("data-icon-source"),
-    img: hostOf(app?.querySelector("img")?.getAttribute("src")),
-    svg: Boolean(app?.querySelector("svg")),
-    letter: app?.querySelector(".icon-fallback-letter")?.textContent ?? null,
-  });
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const box = (el) => {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r2(r.x), y: r2(r.y), w: r2(r.width), h: r2(r.height) };
+  };
+  const describe = (app) => {
+    const glyph = app?.querySelector("img, svg, .icon-fallback-letter");
+    const tile = box(app);
+    const g = box(glyph);
+    const cs = app ? getComputedStyle(app) : null;
+    const svgEl = app?.querySelector("svg");
+    return {
+      source: app?.getAttribute("data-icon-source"),
+      img: hostOf(app?.querySelector("img")?.getAttribute("src")),
+      svg: Boolean(svgEl),
+      // First bytes of the inline SVG identify the brand art (e.g. the
+      // Google "G" paths vs the Drive triangle) without dumping markup.
+      svgHead: svgEl ? svgEl.outerHTML.replace(/\\s+/g, " ").slice(0, 600) : null,
+      letter: app?.querySelector(".icon-fallback-letter")?.textContent ?? null,
+      tile,
+      glyph: g,
+      // Glyph inset as % of the plate side: parity loose <-> mini is the
+      // contract (same breathing room at every size).
+      glyphPct: tile && g && tile.w ? r2((g.w / tile.w) * 100) : null,
+      cornerShape: cs?.cornerShape ?? null,
+      borderRadius: cs?.borderRadius ?? null,
+    };
+  };
   const loose = [...document.querySelectorAll(".dial-icon-item .icon-app-tile")].map(describe);
   const folders = [...document.querySelectorAll(".icon-folder-preview-motion-cell .icon-app-tile")].map(describe);
   const emptyCells = document.querySelectorAll(".icon-folder-preview-empty").length;
   const motionCells = document.querySelectorAll(".icon-folder-preview-motion-cell").length;
-  return { loose, folders, emptyCells, motionCells };
+  // Folder geometry: the first folder tile's box, the first mini's offset
+  // inside it (the card padding), mini size and the gap to the second mini.
+  const folderTile = document.querySelector(".icon-folder-tile");
+  const ft = box(folderTile);
+  const minis = [...document.querySelectorAll(".icon-folder-preview-motion-cell .icon-app-tile")].map(box);
+  const first = minis[0];
+  const second = minis[1];
+  const folderGeometry = ft && first ? {
+    tile: ft,
+    firstMini: first,
+    padX: r2(first.x - ft.x),
+    padY: r2(first.y - ft.y),
+    padXPct: r2(((first.x - ft.x) / ft.w) * 100),
+    miniPct: r2((first.w / ft.w) * 100),
+    gapX: second ? r2(second.x - (first.x + first.w)) : null,
+    gapXPct: ft && second ? r2(((second.x - (first.x + first.w)) / ft.w) * 100) : null,
+    cornerShape: getComputedStyle(folderTile).cornerShape,
+  } : null;
+  return { loose, folders, emptyCells, motionCells, folderGeometry };
 })()`;
 
 async function dump(page) {
@@ -143,7 +184,39 @@ await page.waitForTimeout(900);
 await page.screenshot({
 	path: path.join(OUT, `folder-icons-${label}-before.png`),
 });
+// Clean crop of the first folder tile (Filmes) + its measured geometry.
+await page
+	.locator(".icon-folder-tile")
+	.first()
+	.screenshot({ path: path.join(OUT, `folder-tile-${label}.png`) })
+	.catch(() => {});
 const result = { label, before };
+
+// Folder page: same items as loose tiles — the third surface. The Drive
+// verdict and the glyph inset here must match the preview minis.
+await page.evaluate(() => {
+	document.querySelector("[data-speed-dial-scroll]")?.scrollTo({ top: 0 });
+});
+await page.waitForTimeout(400);
+// The open button sits under the preview grid (z-0), so a synthesized
+// click on the element itself is the reliable route into the folder page.
+await page
+	.evaluate(() => {
+		document.querySelector('button[aria-label="Open folder Filmes"]')?.click();
+	})
+	.catch(() => {});
+await page.waitForTimeout(1800);
+const folderPageDump = await page.evaluate(DUMP_EXPR).catch(() => null);
+result.folderPage = folderPageDump;
+// The folder grid starts below the two-section peek — scroll it into
+// frame so the screenshot shows the same tiles the dump measured.
+await page.evaluate(() => {
+	document.querySelector("[data-speed-dial-scroll]")?.scrollTo({ top: 520 });
+});
+await page.waitForTimeout(700);
+await page
+	.screenshot({ path: path.join(OUT, `folder-page-${label}.png`) })
+	.catch(() => {});
 await context.close();
 
 const file = path.join(OUT, `folder-icons-${label}.json`);

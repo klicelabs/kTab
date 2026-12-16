@@ -16,6 +16,10 @@ export const SEARCH_ENGINE_TO_SVGL: Record<string, string> = {
  */
 export const SITE_URL_TO_SVGL: Record<string, string> = {
 	"google.com": "Google",
+	// The SVGL "Google Drive" item lives at google.com/drive/, so without
+	// this exact-host entry drive.google.com falls through to the
+	// google.com parent-host suffix and renders the generic "G".
+	"drive.google.com": "Google Drive",
 	"mail.google.com": "Gmail",
 	"youtube.com": "YouTube",
 	"music.youtube.com": "YouTube Music",
