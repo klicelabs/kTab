@@ -348,6 +348,7 @@ export function BackgroundLayer({
 					<GlassSurface
 						role="complementary"
 						variant="toolbar"
+						data-photo-credit="true"
 						aria-label="Photo credits"
 						className={cn(
 							contained ? "absolute" : "fixed",
@@ -392,6 +393,7 @@ export function BackgroundLayer({
 					    wallpaper, kept legible by the shared hero text shadow. */}
 					<aside
 						aria-label="Photo credits"
+						data-photo-credit="true"
 						style={{ textShadow: HERO_TEXT_SHADOW }}
 						className={cn(
 							contained ? "absolute" : "fixed",

@@ -258,6 +258,8 @@ export const DEFAULT_SETTINGS: Settings = {
 	tileSize: "medium",
 	maxColumns: 7,
 	gridFit: false,
+	/** Two-section home is opt-in; the single stacked home ships as default. */
+	twoSectionLayout: false,
 	hoverEffect: "selection",
 	showTitle: true,
 	showDeleteButton: true,

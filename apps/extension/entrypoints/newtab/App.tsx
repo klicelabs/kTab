@@ -1,4 +1,5 @@
 import { SidebarInset } from "@ktab/ui/components/sidebar";
+import { useReducedMotion } from "motion/react";
 import { Toaster } from "@ktab/ui/components/sonner";
 import { belowBreakpointQuery } from "@ktab/ui/lib/breakpoints";
 import {
@@ -102,6 +103,12 @@ import {
 	traverseForward,
 } from "../../src/lib/navigation";
 import { requestMissingRefresh } from "../../src/lib/thumbnail-refresh-client";
+import {
+	gridSectionScrollTop,
+	hasReachedGridSection,
+	sectionScrollBehavior,
+	TWO_SECTION_TOOLBAR_HEIGHT_PX,
+} from "../../src/lib/two-section";
 import { faviconUrl } from "../../src/lib/url";
 import { cn } from "../../src/lib/utils";
 import { useHistoryStore } from "../../src/stores/history-store";
@@ -207,7 +214,11 @@ interface HomeSurfaceProps {
 	historyOpen: boolean;
 	pageIds: string[];
 	speedDialScrollRef: RefObject<HTMLDivElement | null>;
+	/** Grid section root — the two-section boundary + scroll target. */
+	gridSectionRef: RefObject<HTMLDivElement | null>;
 	searchAnchorRef: RefObject<HTMLDivElement | null>;
+	/** Two-section home on: hero/grid split (off renders the classic stack). */
+	twoSectionLayout: boolean;
 	unifiedSearchRef: RefObject<UnifiedSearchHandle | null>;
 	onExitRestMode: () => void;
 	onSelectFolder: (id: string) => void;
@@ -284,6 +295,8 @@ const HomeSurface = memo(function HomeSurface({
 	historyOpen,
 	pageIds,
 	speedDialScrollRef,
+	gridSectionRef,
+	twoSectionLayout,
 	searchAnchorRef,
 	unifiedSearchRef,
 	onExitRestMode,
@@ -400,6 +413,17 @@ const HomeSurface = memo(function HomeSurface({
 				<div className={cn(restMode && "rest-mode-hidden")}>
 					{/* Ambient content remains in the normal page flow. */}
 					<div className="speed-dial-home-stack">
+						{/* Hero section: clock/greeting, search, quick links and
+						    shelf widgets. In two-section home it owns the first
+						    viewport; off, this wrapper reproduces the stack
+						    rhythm byte-for-byte (see product.css). */}
+						<section
+							data-home-section="hero"
+							className={cn(
+								"speed-dial-home-hero-section",
+								twoSectionLayout && "speed-dial-two-section-hero",
+							)}
+						>
 						<main className="speed-dial-hero hero">
 							<div className="ktab-ambient-hero" data-ambient-hero="true">
 								<ClockWidget />
@@ -456,8 +480,13 @@ const HomeSurface = memo(function HomeSurface({
 								onOpenSettings={onOpenSettings}
 							/>
 						</DashboardErrorBoundary>
+						</section>
 
-						<div className="speed-dial-grid-region">
+						<div
+							ref={gridSectionRef}
+							data-home-section="grid"
+							className="speed-dial-grid-region"
+						>
 							<DashboardErrorBoundary
 								fallback={(retry) => (
 									<DashboardSectionFallback
@@ -619,6 +648,7 @@ export default function App() {
 		(s) => s.settings.search.quickAccessEnabled,
 	);
 	const appearanceMode = useSetupStore((s) => s.settings.appearanceMode);
+	const twoSectionLayout = useSetupStore((s) => s.settings.twoSectionLayout);
 
 	const beginRename = useRenameStore((s) => s.begin);
 	const cancelRename = useRenameStore((s) => s.cancel);
@@ -955,6 +985,11 @@ export default function App() {
 	// folder chips once its slot scrolls to the lock point (CSS keys on
 	// data-search-stuck, ≤760px only — desktop never engages visually).
 	const [searchStuck, setSearchStuck] = useState(false);
+	// Two-section home: true once the scroller carries the grid section's
+	// top up to the app toolbar. Session-only by design (Q4) — every new
+	// tab opens on the hero section, and nothing persists this.
+	const [gridSectionActive, setGridSectionActive] = useState(false);
+	const gridSectionActiveRef = useRef(false);
 	const compactViewport = useCompactViewport();
 	const searchControls = searchAccess(
 		{ enabled: searchEnabled, quickAccessEnabled: searchQuickAccessEnabled },
@@ -1373,6 +1408,8 @@ export default function App() {
 	// Native scrolling owns all hero movement. React only observes the one
 	// discrete boundary that changes the compact Search affordance.
 	const speedDialScrollRef = useRef<HTMLDivElement>(null);
+	const gridSectionRef = useRef<HTMLDivElement>(null);
+	const reduceMotion = useReducedMotion() ?? false;
 	const appToolbarRef = useRef<HTMLDivElement>(null);
 	const searchAnchorRef = useRef<HTMLDivElement>(null);
 	const compactSearchRef = useRef(false);
@@ -1543,6 +1580,102 @@ export default function App() {
 		};
 	}, [restMode, searchEnabled]);
 
+	// Two-section boundary: the grid section counts as reached once its top
+	// crosses the app toolbar's bottom edge. Same house pattern as the
+	// search boundaries above — a cached threshold re-measured only inside
+	// a band around it (never a layout read per scroll frame), and React
+	// state changes only on the discrete flip, never per frame.
+	useEffect(() => {
+		if (!twoSectionLayout || restMode) {
+			if (gridSectionActiveRef.current) {
+				gridSectionActiveRef.current = false;
+				setGridSectionActive(false);
+			}
+			return;
+		}
+		const scroller = speedDialScrollRef.current;
+		const grid = gridSectionRef.current;
+		if (!scroller || !grid) return;
+
+		let frame = 0;
+		let gridThreshold: number | null = null;
+		const BOUNDARY_BAND_PX = 160;
+		const measureThreshold = () => {
+			const scrollerRect = scroller.getBoundingClientRect();
+			const gridRect = grid.getBoundingClientRect();
+			return gridSectionScrollTop({
+				gridOffsetTop: scroller.scrollTop + (gridRect.top - scrollerRect.top),
+			});
+		};
+		const syncGridSection = () => {
+			frame = 0;
+			const y = scroller.scrollTop;
+			if (gridThreshold === null || Math.abs(y - gridThreshold) <= BOUNDARY_BAND_PX) {
+				gridThreshold = measureThreshold();
+			}
+			const next = hasReachedGridSection({
+				scrollTop: y,
+				gridOffsetTop: gridThreshold + TWO_SECTION_TOOLBAR_HEIGHT_PX,
+			});
+			if (gridSectionActiveRef.current !== next) {
+				gridSectionActiveRef.current = next;
+				setGridSectionActive(next);
+			}
+		};
+		const onScroll = () => {
+			if (frame !== 0) return;
+			frame = requestAnimationFrame(syncGridSection);
+		};
+		const onResize = () => {
+			gridThreshold = null;
+			onScroll();
+		};
+
+		syncGridSection();
+		scroller.addEventListener("scroll", onScroll, { passive: true });
+		window.addEventListener("resize", onResize);
+		return () => {
+			scroller.removeEventListener("scroll", onScroll);
+			window.removeEventListener("resize", onResize);
+			if (frame !== 0) cancelAnimationFrame(frame);
+		};
+	}, [twoSectionLayout, restMode]);
+
+	/**
+	 * Park the page on the grid section (Q3 obs): a folder chosen from the
+	 * navbar lands in the grid it just changed, never back on the hero.
+	 * The offset is measured live at click time — one discrete read, not a
+	 * per-frame cost — and a user scroll interrupts the smooth travel.
+	 */
+	const scrollToGridSection = useCallback(() => {
+		const scroller = speedDialScrollRef.current;
+		const grid = gridSectionRef.current;
+		if (!scroller || !grid || !twoSectionLayout) return;
+		const gridOffsetTop =
+			scroller.scrollTop +
+			(grid.getBoundingClientRect().top - scroller.getBoundingClientRect().top);
+		scroller.scrollTo({
+			top: gridSectionScrollTop({ gridOffsetTop }),
+			behavior: sectionScrollBehavior(reduceMotion),
+		});
+	}, [twoSectionLayout, reduceMotion]);
+
+	const handleToolbarSelectFolder = useCallback(
+		(id: string) => {
+			handleSelectFolder(id);
+			scrollToGridSection();
+		},
+		[handleSelectFolder, scrollToGridSection],
+	);
+	const handleToolbarBack = useCallback(() => {
+		handleBack();
+		scrollToGridSection();
+	}, [handleBack, scrollToGridSection]);
+	const handleToolbarForward = useCallback(() => {
+		handleForward();
+		scrollToGridSection();
+	}, [handleForward, scrollToGridSection]);
+
 	// Select every bookmark and subfolder in the current view. Keep native
 	// select-all available inside editable and settings-owned surfaces.
 	useEffect(() => {
@@ -1617,6 +1750,14 @@ export default function App() {
 									searchControls.showToolbar ? "true" : "false"
 								}
 								data-search-stuck={searchStuck ? "true" : "false"}
+								data-two-section={twoSectionLayout ? "true" : undefined}
+								data-grid-section={
+									twoSectionLayout
+										? gridSectionActive
+											? "grid"
+											: "hero"
+										: undefined
+								}
 								data-active-folder-id={activeFolderId}
 								data-folder-depth={breadcrumb.length}
 								data-speed-dial-frame="true"
@@ -1625,6 +1766,10 @@ export default function App() {
 									<>
 										<div
 											ref={appToolbarRef}
+											// Two-section hero: the navbar is out of the
+											// section entirely — inert, not just faded, so
+											// it leaves the tab order and assistive tree.
+											inert={twoSectionLayout && !gridSectionActive}
 											className="speed-dial-app-toolbar pointer-events-none absolute inset-x-0 top-0 z-[var(--speed-dial-layer-app-toolbar)] flex h-14 items-center justify-end"
 											data-speed-dial-app-toolbar="true"
 											data-material={
@@ -1638,9 +1783,9 @@ export default function App() {
 												breadcrumb={breadcrumb}
 												canGoBack={navigationHistory.back.length > 0}
 												canGoForward={navigationHistory.forward.length > 0}
-												onBack={handleBack}
-												onForward={handleForward}
-												onSelectFolder={handleSelectFolder}
+												onBack={handleToolbarBack}
+												onForward={handleToolbarForward}
+												onSelectFolder={handleToolbarSelectFolder}
 												onAddFolder={handleAddRootFolder}
 												onNewRootFolder={() => handleNewSubfolder(null)}
 												onNewSubfolder={handleNewSubfolder}
@@ -1705,6 +1850,8 @@ export default function App() {
 									historyOpen={historyOpen}
 									pageIds={pageIds}
 									speedDialScrollRef={speedDialScrollRef}
+									gridSectionRef={gridSectionRef}
+									twoSectionLayout={twoSectionLayout}
 									searchAnchorRef={searchAnchorRef}
 									unifiedSearchRef={unifiedSearchRef}
 									onExitRestMode={exitRestMode}

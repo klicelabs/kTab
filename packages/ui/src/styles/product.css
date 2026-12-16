@@ -324,6 +324,9 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		--speed-dial-hero-top: var(--speed-dial-space-xlarge);
 		--speed-dial-hero-gap: var(--speed-dial-space-large);
 		--speed-dial-hero-bottom: 0px;
+		/* Two-section home: how much of the grid section peeks into the
+		   first viewport as the scroll cue (Q8). */
+		--speed-dial-two-section-peek: 72px;
 		/* One responsive beat between Search, Quick Links and the grid. */
 		--speed-dial-home-stack-gap: var(--speed-dial-space-large);
 		--speed-dial-grid-bottom: 80px;
@@ -2189,6 +2192,47 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	width: 100%;
 	flex-direction: column;
 	gap: var(--speed-dial-home-stack-gap);
+}
+
+/* Hero section wrapper (clock/greeting, search, quick links, shelf
+   widgets). Off, it is a plain flex column reproducing the stack's own
+   rhythm exactly; on (two-section home), it becomes the first section. */
+.speed-dial-home-hero-section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--speed-dial-home-stack-gap);
+}
+
+/* Two-section home hero: one viewport tall (minus the grid peek), items
+   centered with the xlarge breathing step the navbar used to occupy.
+   Content taller than the viewport (expanded widgets) simply grows the
+   section — the min-height never clips. */
+.speed-dial-two-section-hero {
+	min-height: calc(100dvh - var(--speed-dial-two-section-peek));
+	justify-content: center;
+	gap: var(--speed-dial-space-xlarge);
+	padding-bottom: var(--speed-dial-space-large);
+}
+
+/* The grid section parks below the app toolbar: anchored jumps and
+   keyboard focus land clear of the navbar instead of underneath it. */
+[data-two-section="true"] [data-speed-dial-scroll="true"] {
+	scroll-padding-top: 56px;
+}
+
+/* Navbar gating (two-section only): on the hero section the app toolbar
+   leaves upward, on the same path it entered (motion owns the spring;
+   this rule is the no-JS-motion fallback state + pointer block). */
+[data-two-section="true"][data-grid-section="hero"]
+	[data-speed-dial-app-toolbar] {
+	opacity: 0;
+	pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-speed-dial-app-toolbar] {
+		transition: none;
+	}
 }
 
 /* Search recession — blur, never a zoom. Every layer of Home (wallpaper,

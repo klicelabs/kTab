@@ -72,6 +72,7 @@ export function GeneralPane() {
 		(s) => s.settings.defaultTitleSource,
 	);
 	const showTitle = useSetupStore((s) => s.settings.showTitle);
+	const twoSectionLayout = useSetupStore((s) => s.settings.twoSectionLayout);
 	const openInNewTab = useSetupStore((s) => s.settings.openInNewTab);
 	const updateSettings = useSetupStore((s) => s.updateSettings);
 
@@ -218,6 +219,26 @@ export function GeneralPane() {
 							</fieldset>
 						</>
 					)}
+
+					<fieldset
+						className="m-0 border-0 p-0"
+						aria-label="Home layout"
+					>
+						<SettingRow
+							label="Two-section home"
+							icon="layout"
+							tooltip="Clock, search and widgets get a full-screen first section; folder navigation and bookmarks start in the section below."
+						>
+							<Switch
+								className={SETTINGS_SWITCH}
+								aria-label="Two-section home"
+								checked={twoSectionLayout}
+								onCheckedChange={(checked: boolean) =>
+									updateSettings({ twoSectionLayout: checked })
+								}
+							/>
+						</SettingRow>
+					</fieldset>
 
 					<fieldset
 						className="m-0 border-0 p-0"

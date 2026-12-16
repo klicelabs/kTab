@@ -324,6 +324,10 @@ function normalizeSettings(
 			MAX_COLUMNS,
 		),
 		gridFit: normalizeBoolean(raw.gridFit, defaults.gridFit),
+		twoSectionLayout: normalizeBoolean(
+			raw.twoSectionLayout,
+			defaults.twoSectionLayout,
+		),
 		hoverEffect: normalizeHoverEffect(raw.hoverEffect),
 		showTitle: normalizeBoolean(raw.showTitle, defaults.showTitle),
 		showDeleteButton: normalizeBoolean(

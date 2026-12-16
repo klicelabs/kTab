@@ -250,6 +250,12 @@ export interface Settings {
 	/** Fit mode: tiles fill the grid's full width; the first row stays centered. */
 	gridFit: boolean;
 	/**
+	 * Two-section home: clock/greeting, search, quick links and shelf widgets
+	 * live in a full-height hero section; the folder navbar and the bookmark
+	 * grid live in the section below it. Off keeps the single stacked home.
+	 */
+	twoSectionLayout: boolean;
+	/**
 	 * How tiles answer hover (cards, icons and Quick Links together). The
 	 * selection frame, a tile zoom and a pointer-following light, in any
 	 * combination — see lib/hover-effect.
