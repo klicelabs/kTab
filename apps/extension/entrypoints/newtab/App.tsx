@@ -11,6 +11,7 @@ import { Toaster } from "@ktab/ui/components/sonner";
 import { belowBreakpointQuery } from "@ktab/ui/lib/breakpoints";
 import {
 	memo,
+	type CSSProperties,
 	type ReactNode,
 	type RefObject,
 	useCallback,
@@ -448,9 +449,13 @@ const HomeSurface = memo(function HomeSurface({
 						    viewport; off, this wrapper reproduces the stack
 						    rhythm byte-for-byte (see product.css). */}
 						{/* Hero push-back: while the grid section owns the screen
-						    the hero dims a step (opacity only — no transform, so
-						    no containing-block side effects; the search overlay
-						    is portaled anyway). Retraces on the way home. */}
+						    the hero dims a step. The dim rides a CSS variable applied
+						    to the hero's content groups (product.css), never an
+						    opacity on this section: a section-level opacity creates a
+						    stacking context, which trapped the stuck mobile search
+						    beneath the grid's tiles. The search anchor stays out of
+						    the dim so its search-layer z-index wins, as in classic.
+						    Retraces on the way home. */}
 						<motion.section
 							data-home-section="hero"
 							className={cn(
@@ -458,8 +463,14 @@ const HomeSurface = memo(function HomeSurface({
 								twoSectionLayout && "speed-dial-two-section-hero",
 							)}
 							initial={false}
+							style={
+								{
+									"--speed-dial-hero-content-opacity": 1,
+								} as CSSProperties
+							}
 							animate={{
-								opacity: twoSectionLayout && gridEngaged ? 0.55 : 1,
+								"--speed-dial-hero-content-opacity":
+									twoSectionLayout && gridEngaged ? 0.55 : 1,
 								transition:
 									twoSectionLayout && gridEngaged
 										? { duration: 0.22, ease: EASE.out }

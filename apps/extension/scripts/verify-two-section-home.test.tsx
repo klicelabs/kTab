@@ -437,8 +437,21 @@ test("slower flight tokens: section springs lengthened ~15% at same damping", as
 });
 
 test("premium layering: hero push-back dim, toolbar materialize scale, drag hint", () => {
-	// Hero dims a step while the grid owns the screen (opacity only).
+	// The dim rides a variable on the hero section and is applied by CSS to
+	// the content groups; the search anchor is explicitly exempt. A section
+	// opacity would create a stacking context and bury the stuck mobile
+	// search under the grid (measured: elementFromPoint hit .dial-grid).
+	expect(appSource).toContain('"--speed-dial-hero-content-opacity"');
 	expect(appSource).toContain("twoSectionLayout && gridEngaged ? 0.55 : 1");
+	expect(appSource).not.toContain("opacity: twoSectionLayout && gridEngaged");
+	expect(cssSource).toContain(
+		"opacity: var(--speed-dial-hero-content-opacity, 1);",
+	);
+	expect(cssSource).toContain("> :not(.speed-dial-search-anchor)");
+	// The stuck bar keeps the search layer, above the grid's content layer.
+	expect(cssSource).toContain(
+		'[data-speed-dial-frame][data-search-stuck="true"] .speed-dial-search-anchor',
+	);
 	// Toolbar materializes with scale from the top chrome edge.
 	expect(appSource).toContain('"translateY(-110%) scale(0.97)"');
 	expect(appSource).toContain('transformOrigin: "50% 0%"');

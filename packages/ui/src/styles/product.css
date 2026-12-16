@@ -2208,6 +2208,21 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	padding-bottom: var(--speed-dial-space-large);
 }
 
+/* Hero push-back dim (App animates the variable with the section state).
+   The dim applies to the hero's content groups, never to the section:
+   opacity on the wrapper creates a stacking context, and the stuck mobile
+   search sits inside this wrapper — its z-index then loses to the grid
+   section that follows in the DOM. Keeping the search anchor out of the
+   dim leaves it in the frame's stacking context, above the grid exactly
+   like the classic (one-section) layout. */
+.speed-dial-two-section-hero
+	> .speed-dial-hero
+	> :not(.speed-dial-search-anchor),
+.speed-dial-two-section-hero > .speed-dial-quick-links,
+.speed-dial-two-section-hero > .speed-dial-widget-section {
+	opacity: var(--speed-dial-hero-content-opacity, 1);
+}
+
 /* The stack gap would push the grid past the peek: in two-section home
    the hero's own bottom padding carries the breathing room instead, so
    exactly --speed-dial-two-section-peek of the grid shows at rest. */
