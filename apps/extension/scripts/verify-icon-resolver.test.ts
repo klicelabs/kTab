@@ -690,9 +690,14 @@ describe("icon resolution ladder (end-to-end records)", () => {
 	});
 
 	test("cache generation stamps new records and drops pre-generation ones", async () => {
-		const { readIconCacheSnapshot } = await import(
+		const { ICON_CACHE_GENERATION, readIconCacheSnapshot } = await import(
 			"../src/stores/icon-cache-store"
 		);
+		// Generation 3 exists to drop generation-2 verdicts at read time —
+		// concretely the drive.google.com record cached as the parent
+		// brand's "G" (see svgl-mapping) — so they re-probe lazily on
+		// next sight instead of pinning the wrong icon for the whole TTL.
+		expect(ICON_CACHE_GENERATION).toBe(3);
 		const entry = {
 			kind: "image",
 			source: "simple-icons",
@@ -704,7 +709,7 @@ describe("icon resolution ladder (end-to-end records)", () => {
 		};
 		useIconCacheStore.getState().model("gen.example", entry as never);
 		const stamped = records()["gen.example"] as { v?: number } | undefined;
-		expect(stamped?.v).toBe(2);
+		expect(stamped?.v).toBe(ICON_CACHE_GENERATION);
 
 		// A persisted pre-generation record (no v) is dropped on read.
 		mem.set(
@@ -712,6 +717,19 @@ describe("icon resolution ladder (end-to-end records)", () => {
 			JSON.stringify({ "old.example": entry }),
 		);
 		expect(readIconCacheSnapshot()).toEqual({});
+
+		// A generation-2 record (written before the bump) is dropped too,
+		// while a current-generation record survives the same read path.
+		mem.set(
+			"ktab-icon-cache-snapshot",
+			JSON.stringify({
+				"drive.google.com": { ...entry, v: 2 },
+				"gen.example": { ...entry, v: ICON_CACHE_GENERATION },
+			}),
+		);
+		const snapshot = readIconCacheSnapshot();
+		expect(snapshot["drive.google.com"]).toBeUndefined();
+		expect(snapshot["gen.example"]).toBeDefined();
 		mem.delete("ktab-icon-cache-snapshot");
 	});
 

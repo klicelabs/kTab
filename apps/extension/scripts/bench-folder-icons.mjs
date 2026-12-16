@@ -40,6 +40,10 @@ const TARGETS = [
 	{ id: "ytmusic", label: "YouTube Music", url: "https://music.youtube.com/" },
 	{ id: "chatgpt", label: "ChatGPT", url: "https://chatgpt.com/" },
 	{ id: "generic", label: "Generic", url: "https://example.com/page" },
+	// docs.google.com has no exact SVGL item today (live index checked):
+	// the probe shows whether it falls through to the google.com parent
+	// "G" like drive.google.com did, or its own site glyph wins.
+	{ id: "docs", label: "Docs", url: "https://docs.google.com/document/" },
 ];
 const httpFavicon = (url) =>
 	`https://www.google.com/s2/favicons?domain=${new URL(url).hostname}&sz=64`;
