@@ -119,6 +119,7 @@ import {
 	decideBoundaryFlight,
 	decideGateCrossing,
 	decideSnapRest,
+	desktopSearchHandoffScrollTop,
 	flightStageOffset,
 	type GestureOrigin,
 	gateScrollPin,
@@ -1793,6 +1794,21 @@ export default function App() {
 			"data-search-stuck",
 			searchStuckRef.current ? "true" : "false",
 		);
+		// Desktop two-section: while the grid scrolls past its rest the parked
+		// search hands off to the compact segment beside Settings. The stuck
+		// flag stays on so the pager stage keeps its clearance; this attribute
+		// only hides the fixed bar and lets the compact search take over.
+		const desktopTwoSection =
+			twoSectionLayoutRef.current && !twoSectionCompactRef.current;
+		setDomAttribute(
+			frame,
+			"data-search-compact",
+			desktopTwoSection
+				? compactSearchRef.current
+					? "true"
+					: "false"
+				: null,
+		);
 		// Localize style invalidation: the toolbar keeps its visibility +
 		// compact-search flags and the grid keeps its entrance flag on their
 		// own elements, so a takeoff flip restyles those boxes instead of the
@@ -2489,6 +2505,8 @@ export default function App() {
 		if (!scrollContainer || !toolbarElement) return;
 
 		const lockTopPx = searchStuckLockTopPx(stuckPresentation);
+		const stuckEnabled = stuckPresentation !== "none";
+		const desktopTwoSection = twoSectionLayout && !twoSectionCompact;
 		let frame = 0;
 		// The toolbar height is fixed chrome (h-14); measuring its bottom on
 		// every scroll frame forced a layout read per frame for a value that
@@ -2505,6 +2523,7 @@ export default function App() {
 		let layoutDirty = true;
 		let stuckScrollTop: number | null = null;
 		let compactScrollTop: number | null = null;
+		let gridThreshold: number | null = null;
 		const applyBoundaries = (
 			nextCompactSearch: boolean,
 			nextSearchStuck: boolean,
@@ -2538,6 +2557,7 @@ export default function App() {
 			if (!searchRect || searchRect.height === 0) {
 				stuckScrollTop = null;
 				compactScrollTop = null;
+				gridThreshold = null;
 				sectionBoundaryRef.current.stuck = null;
 				sectionBoundaryRef.current.compact = null;
 				applyBoundaries(
@@ -2547,19 +2567,33 @@ export default function App() {
 				return;
 			}
 			stuckScrollTop = y + searchRect.top - lockTopPx;
-			compactScrollTop = y + searchRect.bottom - toolbarBottom;
+			if (desktopTwoSection) {
+				const gridOffset = gridLayoutOffsetTop();
+				gridThreshold =
+					gridOffset === null
+						? null
+						: gridSectionScrollTop({ gridOffsetTop: gridOffset });
+			}
+			compactScrollTop =
+				desktopTwoSection && gridThreshold !== null
+					? desktopSearchHandoffScrollTop(gridThreshold)
+					: y + searchRect.bottom - toolbarBottom;
 			// Published for the section flight, which flips the same
 			// boundaries from its presented offset with no layout read.
-			sectionBoundaryRef.current.stuck = stuckScrollTop;
+			sectionBoundaryRef.current.stuck = stuckEnabled ? stuckScrollTop : null;
 			sectionBoundaryRef.current.compact = compactScrollTop;
+			const nextCompact = desktopTwoSection
+				? gridThreshold !== null && y >= desktopSearchHandoffScrollTop(gridThreshold)
+				: searchRect.bottom <= toolbarBottom;
 			applyBoundaries(
-				searchRect.bottom <= toolbarBottom,
-				isSearchStuck({
-					enabled: true,
-					anchorTop: searchRect.top,
-					anchorHeight: searchRect.height,
-					lockTopPx,
-				}),
+				nextCompact,
+				stuckEnabled &&
+					isSearchStuck({
+						enabled: true,
+						anchorTop: searchRect.top,
+						anchorHeight: searchRect.height,
+						lockTopPx,
+					}),
 			);
 		};
 		const syncScrollBoundaries = () => {
@@ -2579,7 +2613,10 @@ export default function App() {
 				return;
 			}
 			const y = visualScrollTop();
-			applyBoundaries(y >= compactScrollTop, y >= stuckScrollTop);
+			applyBoundaries(
+				y >= compactScrollTop,
+				stuckEnabled && y >= stuckScrollTop,
+			);
 		};
 
 		const onScroll = () => {
@@ -2595,6 +2632,7 @@ export default function App() {
 			toolbarBottom = toolbarElement.getBoundingClientRect().bottom;
 			stuckScrollTop = null;
 			compactScrollTop = null;
+			gridThreshold = null;
 			invalidate();
 		};
 		const resizeObserver = new ResizeObserver(invalidate);
@@ -2616,7 +2654,10 @@ export default function App() {
 	}, [
 		restMode,
 		searchEnabled,
+		twoSectionLayout,
+		twoSectionCompact,
 		stuckPresentation,
+		gridLayoutOffsetTop,
 		applyFrameVisuals,
 		sectionFlightActiveNow,
 	]);
@@ -3365,7 +3406,7 @@ export default function App() {
 												quickAccessEnabled={searchQuickAccessEnabled}
 												searchBarSticks={
 													searchEnabled &&
-													(compactViewport || twoSectionLayout)
+													(compactViewport || twoSectionCompact)
 												}
 											/>
 										</div>

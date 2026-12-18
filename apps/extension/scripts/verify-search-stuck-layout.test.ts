@@ -24,6 +24,7 @@ import {
 	searchStuckPresentation,
 } from "../src/components/newtab/search/search-access";
 import {
+	desktopSearchHandoffScrollTop,
 	navbarEntranceVisible,
 	TWO_SECTION_COMPACT_MAX_WIDTH_PX,
 	TWO_SECTION_TOOLBAR_HEIGHT_PX,
@@ -91,7 +92,7 @@ test("stuck presentation and lock point follow the layout mode, not a global bre
 			twoSectionCompact: false,
 		}),
 	).toBe("none");
-	// Two-section: compact (phone + tablet) top; desktop under the navbar.
+	// Two-section: compact (phone + tablet) top; desktop parks below navbar.
 	expect(
 		searchStuckPresentation({
 			twoSectionLayout: true,
@@ -136,10 +137,21 @@ test("stuck presentation and lock point follow the layout mode, not a global bre
 		}),
 	).toBe(true);
 
+	// Desktop two-section handoff: at the grid rest the parked bar stays
+	// stuck; once the grid scrolls past the rest tolerance it hands off to
+	// the compact Search segment beside Settings.
+	const gridRest = 772;
+	const handoff = desktopSearchHandoffScrollTop(gridRest);
+	expect(handoff).toBe(gridRest + 4);
+	expect(gridRest >= handoff).toBe(false);
+	expect(handoff + 1 >= handoff).toBe(true);
+
 	// App writes the presentation as a frame attribute and keeps the flight
 	// counter-translation active for desktop stuck bars too.
 	expect(appSource).toContain("data-search-stuck-presentation={stuckPresentation}");
 	expect(appSource).toContain("stuckPresentationRef.current !== \"none\"");
+	expect(appSource).toContain('"data-search-compact"');
+	expect(appSource).toContain("desktopSearchHandoffScrollTop(gridThreshold)");
 });
 
 test("two-section compact covers phone through tablet and leaves classic/desktop alone", () => {
@@ -212,7 +224,7 @@ test("dashboard mobile/tablet keeps the fixed search and frost band visible at r
 	// the live frost over the gliding badges: same treatment as the phone had.
 	expect(appSource).toContain('className="speed-dial-stuck-band"');
 	expect(cssNoComments).toMatch(
-		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{\s*height: calc\(\s*56px \+\s*var\(--speed-dial-mobile-stuck-drop\) \+\s*var\(--speed-dial-space-medium\)\s*\);/,
+		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{[^}]*height: calc\(\s*56px \+\s*var\(--speed-dial-mobile-stuck-drop\) \+\s*var\(--speed-dial-space-medium\)\s*\);/,
 	);
 	expect(cssNoComments).toMatch(
 		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{[^}]*backdrop-filter: blur\(var\(--search-frame-blur\)\)/,
@@ -224,47 +236,36 @@ test("dashboard mobile/tablet keeps the fixed search and frost band visible at r
 	// Compact two-section hides the compact Search button: the sticking bar is
 	// the way in (classic desktop keeps the offscreen-bar button).
 	expect(appSource).toContain(
-		"searchBarSticks={\n\t\t\t\t\t\t\t\t\t\t\t\t\tsearchEnabled &&\n\t\t\t\t\t\t\t\t\t\t\t\t\t(compactViewport || twoSectionLayout)\n\t\t\t\t\t\t\t\t\t\t\t\t}",
+		"searchBarSticks={\n\t\t\t\t\t\t\t\t\t\t\t\t\tsearchEnabled &&\n\t\t\t\t\t\t\t\t\t\t\t\t\t(compactViewport || twoSectionCompact)\n\t\t\t\t\t\t\t\t\t\t\t\t}",
 	);
 });
 
-test("desktop two-section parks the search under the navbar and unsticks home", () => {
-	// Locked right below the 56px navbar at the same 4px air as mobile, at
-	// its natural hero width (centered, not stretched full-width).
+test("desktop two-section parks the search under the navbar, then hands it to Settings", () => {
+	// The bar stays fixed right below the navbar while the grid sits at its
+	// top; once the grid scrolls past its rest, data-search-compact hides the
+	// fixed bar and the compact Search segment beside Settings takes over.
+	expect(
+		searchStuckPresentation({
+			twoSectionLayout: true,
+			compactViewport: false,
+			twoSectionCompact: false,
+		}),
+	).toBe("under-navbar");
 	expect(
 		DESKTOP_SEARCH_STUCK_TOP_PX,
 	).toBe(TWO_SECTION_TOOLBAR_HEIGHT_PX + SEARCH_STUCK_GAP_PX);
 	expect(cssNoComments).toMatch(
-		/\[data-speed-dial-frame\]\[data-search-stuck-presentation="under-navbar"\]\[data-search-stuck="true"\]\s*\.speed-dial-search-anchor\s*> \[data-unified-search\] \{\s*position: fixed;\s*top: var\(--speed-dial-desktop-stuck-top\);\s*left: 0;\s*right: 0;/,
+		/\[data-speed-dial-frame\]\[data-search-stuck-presentation="under-navbar"\]\[data-search-stuck="true"\]:not\(\s*\[data-search-compact="true"\]\s*\)\s*\.speed-dial-search-anchor\s*> \[data-unified-search\] \{\s*position: fixed;\s*top: var\(--speed-dial-desktop-stuck-top\);\s*left: 0;\s*right: 0;/,
 	);
-	const underNavbarAt = cssNoComments.indexOf(
-		'[data-search-stuck-presentation="under-navbar"][data-search-stuck="true"]',
+	// No band or blur on desktop — only the parked bar itself.
+	expect(cssNoComments).not.toMatch(
+		/\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)[^{]*\.speed-dial-stuck-band/,
 	);
-	const underNavbarBlock = cssNoComments.slice(
-		underNavbarAt,
-		cssNoComments.indexOf("}", underNavbarAt),
-	);
-	// No width override: the inline min(420px, 100%) hero width stays and
-	// margin-inline:auto centers it.
-	expect(underNavbarBlock).not.toContain("width: auto");
-	expect(underNavbarBlock).toContain("margin-inline: auto;");
-	// The desktop band covers the navbar + parked bar and fades below. It
-	// keeps the masked tint without a live full-width backdrop blur: blurring
-	// moving desktop cards every frame blew the frame budget.
-	expect(cssNoComments).toMatch(
-		/\[data-speed-dial-frame\]\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{[^}]*height: calc\(\s*var\(--speed-dial-desktop-stuck-top\) \+\s*56px \+\s*var\(--speed-dial-space-medium\)\s*\);[^}]*backdrop-filter: none;/,
-	);
-	expect(cssNoComments).toMatch(
-		/\[data-speed-dial-frame\]\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{[^}]*background: color-mix\(in srgb, var\(--background\)/,
-	);
-	// The stage glides down by that clearance with a composited transform so
-	// the first grid row starts below the parked bar; height, scroll extent
-	// and the grid's own rest offset stay untouched.
+	// The stage glides down by the parked clearance while stuck (even after
+	// the bar hands off to the compact icon, because the stuck flag stays on)
+	// so the grid never jumps mid-scroll.
 	expect(cssNoComments).toMatch(
 		/\[data-speed-dial-frame\]\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)\[data-search-stuck="true"\]\s*\[data-folder-pager-stage="true"\] \{\s*transform: translateY\(var\(--speed-dial-desktop-stuck-clearance\)\);\s*\}/,
-	);
-	expect(cssNoComments).not.toMatch(
-		/\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)\s*\[data-folder-pager-stage="true"\] \{\s*padding-top: calc\(/,
 	);
 	expect(cssSource).toContain(
 		"--speed-dial-desktop-stuck-top: calc(56px + var(--speed-dial-stuck-gap));",
@@ -272,32 +273,17 @@ test("desktop two-section parks the search under the navbar and unsticks home", 
 	expect(cssSource).toContain(
 		"--speed-dial-desktop-stuck-clearance: calc(\n\t\t\tvar(--speed-dial-stuck-gap) + 56px\n\t\t);",
 	);
+	// Desktop two-section does not hide the compact Search segment permanently:
+	// it appears once compactSearch flips on the grid-scroll handoff.
+	expect(appSource).toContain(
+		"searchBarSticks={\n\t\t\t\t\t\t\t\t\t\t\t\t\tsearchEnabled &&\n\t\t\t\t\t\t\t\t\t\t\t\t\t(compactViewport || twoSectionCompact)\n\t\t\t\t\t\t\t\t\t\t\t\t}",
+	);
+	expect(appSource).toContain(
+		"const showCompactSearch =\n\t\t\tcontrols.showToolbar && !searchBarSticks;",
+	);
 
-	// Unstick threshold on the way home: with the hero anchor reaching its
-	// natural slot, scrolling back below the lock clears stuck again.
-	const anchorTopAtRest = 100;
-	const lockTop = searchStuckLockTopPx("under-navbar");
-	const stuckThreshold = 0 + anchorTopAtRest - lockTop;
-	expect(
-		isSearchStuck({
-			enabled: true,
-			anchorTop: anchorTopAtRest,
-			anchorHeight: 56,
-			lockTopPx: lockTop,
-		}),
-	).toBe(false);
-	expect(stuckThreshold).toBe(40);
-	expect(
-		isSearchStuck({
-			enabled: true,
-			anchorTop: anchorTopAtRest - stuckThreshold,
-			anchorHeight: 56,
-			lockTopPx: lockTop,
-		}),
-	).toBe(true);
-
-	// The navbar stays with the parked bar during the return flight, then
-	// exits once the bar unsticks back into the hero.
+	// The navbar stays with the parked bar on the way home until the search
+	// unsticks back into the hero flow.
 	expect(
 		navbarEntranceVisible({
 			enabled: true,
@@ -312,10 +298,19 @@ test("desktop two-section parks the search under the navbar and unsticks home", 
 			enabled: true,
 			compactViewport: false,
 			searchStuck: false,
-			gridSectionActive: false,
+			gridSectionActive: true,
 			flightDirection: "to-hero",
 		}),
 	).toBe(false);
+	expect(
+		navbarEntranceVisible({
+			enabled: true,
+			compactViewport: false,
+			searchStuck: false,
+			gridSectionActive: true,
+			flightDirection: null,
+		}),
+	).toBe(true);
 });
 
 test("hover wash uses the same settings face/classes in Flat and Glass", () => {

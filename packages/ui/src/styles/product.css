@@ -327,11 +327,12 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		/* Two-section home: how much of the grid section peeks into the
 		   first viewport as the scroll cue (Q8). */
 		--speed-dial-two-section-peek: 72px;
-		/* Stuck search bars: phone/tablet two-section pins the bar to the top
-		   and glides the pill lane down below it (8px chrome + 56px bar + 4px
-		   air). Desktop two-section keeps the navbar and parks the same bar
-		   right below it (56px navbar + 4px air), reserving its height above
-		   the first grid row. */
+		/* Stuck search bars: phone/tablet compact two-section pins the bar to
+		   the top and glides the pill lane down below it (8px chrome + 56px
+		   bar + 4px air). Desktop two-section parks the bar right below the
+		   navbar (56px navbar + 4px air) while the grid sits at its top, then
+		   hands off to the compact search beside Settings once the grid
+		   scrolls. */
 		--speed-dial-stuck-gap: 4px;
 		--speed-dial-mobile-stuck-drop: 68px;
 		--speed-dial-desktop-stuck-top: calc(56px + var(--speed-dial-stuck-gap));
@@ -2158,9 +2159,11 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
    from the anchor's rect in App). The layout mode is anchored on the frame
    (data-search-stuck-presentation), never on a global width query:
      - "top": classic mobile and two-section compact (phone + tablet);
-     - "under-navbar": two-section desktop, parked right below the navbar
-       at the hero's own width (the navbar stays above it);
-     - "none": classic desktop, the search simply scrolls away.
+     - "under-navbar": two-section desktop — parked right below the navbar
+       at hero width while the grid sits at its rest; data-search-compact
+       hides it and hands off to the compact Search segment beside Settings
+       once the grid scrolls past its rest;
+     - "none": classic desktop — the search simply scrolls away.
    The anchor slot keeps its 56px in flow, so nothing below jumps. */
 [data-speed-dial-frame][data-search-stuck="true"]:is(
 		[data-search-stuck-presentation="top"],
@@ -2203,7 +2206,9 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	width: auto !important;
 }
 
-[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-stuck="true"]
+[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-stuck="true"]:not(
+		[data-search-compact="true"]
+	)
 	.speed-dial-search-anchor
 	> [data-unified-search] {
 	position: fixed;
@@ -2211,7 +2216,7 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	left: 0;
 	right: 0;
 	/* Keeps its inline hero width (min(420px, 100%)), centered below the
-	   navbar — the desktop adaptation of the mobile stuck bar. */
+	   navbar while the grid sits at its rest. */
 	margin-inline: auto;
 }
 
@@ -2251,7 +2256,11 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
    against the transformed stage, so App counter-translates it with the bar.
    At rest the stage carries no will-change/transform, so the fixed bar and
    band anchor to the viewport (not to the scrolled stage). */
-[data-speed-dial-frame][data-two-section="true"][data-search-stuck="true"]
+/* Compact two-section only: the phone/tablet stuck search and glided badges
+   share one frosted protection band that fades over one space step. Desktop
+   parks the search below the navbar and needs no band or blur under its
+   chrome, so the band stays hidden there. */
+[data-speed-dial-frame][data-two-section-compact="true"][data-search-stuck="true"]
 	.speed-dial-stuck-band {
 	display: block;
 	position: fixed;
@@ -2259,17 +2268,6 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	top: 0;
 	z-index: calc(var(--speed-dial-layer-app-toolbar) - 1);
 	pointer-events: none;
-	/* The mask fades the veil itself, not just a hard edge: the band has to
-	   die out with the tint or it still ends on a line. */
-	mask-image: linear-gradient(
-		to bottom,
-		#000 0,
-		#000 calc(100% - var(--speed-dial-space-medium)),
-		transparent 100%
-	);
-}
-[data-speed-dial-frame][data-two-section-compact="true"][data-search-stuck="true"]
-	.speed-dial-stuck-band {
 	height: calc(
 		56px +
 		var(--speed-dial-mobile-stuck-drop) +
@@ -2284,22 +2282,14 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	   runs, so declaring it once is both correct and what survives. */
 	backdrop-filter: blur(var(--search-frame-blur))
 		saturate(var(--ktab-glass-saturation-clear));
-}
-[data-speed-dial-frame][data-two-section="true"]:not(
-		[data-two-section-compact="true"]
-	)[data-search-stuck="true"]
-	.speed-dial-stuck-band {
-	height: calc(
-		var(--speed-dial-desktop-stuck-top) +
-		56px +
-		var(--speed-dial-space-medium)
+	/* The mask fades the frost itself, not just the tint: the blur has to die
+	   out with the tint or the band still ends on a line. */
+	mask-image: linear-gradient(
+		to bottom,
+		#000 0,
+		#000 calc(100% - var(--speed-dial-space-medium)),
+		transparent 100%
 	);
-	/* Desktop skips the live backdrop blur: a full-width blur over scrolling
-	   desktop cards re-convolves every frame and blew the frame budget. A
-	   denser tint with the same masked falloff keeps the chrome protected and
-	   the transition composite-only. */
-	background: color-mix(in srgb, var(--background) 56%, transparent);
-	backdrop-filter: none;
 }
 
 /* Two-section compact flight (phone + tablet): the stage carries the travel
@@ -2323,7 +2313,7 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 @media (prefers-reduced-transparency: reduce) {
 	/* No blur: the band becomes an opaque-enough wash that still fades, so
 	   the falloff (the point of the band) survives. */
-	[data-speed-dial-frame][data-two-section="true"][data-search-stuck="true"]
+	[data-speed-dial-frame][data-two-section-compact="true"][data-search-stuck="true"]
 		.speed-dial-stuck-band {
 		background: color-mix(in srgb, var(--background) 96%, transparent);
 		backdrop-filter: none;
@@ -2454,13 +2444,19 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	padding-top: var(--speed-dial-space-medium);
 }
 
-/* Two-section stuck layout: search sticks at the top (compact) or below the
-   navbar (desktop) and the pill lane glides under/over it. The pager stage
-   glides down by that exact clearance with a composited transform instead of
-   a taller layout padding: the stage height (and therefore the hero peek)
-   stays put, the first grid row stays pre-rasterized inside the initial
-   viewport, and the rest offset never moves. Transform only — no layout read
-   or per-frame work. */
+/* Compact two-section stuck layout: search sticks at the top and the pill
+   lane glides below it. The pager stage glides down by that exact drop with
+   a composited transform instead of taller layout padding: stage height
+   (and the hero peek) stays put, the first grid row stays pre-rasterized
+   inside the initial viewport, and the rest offset never moves. Transform
+   only — no layout read or per-frame work. Desktop never glides its stage:
+   the search scrolls away and the grid keeps its own landing. */
+/* Stuck layout glide: compact two-section glides the pager stage by the
+   top-bar drop, desktop two-section by the clearance below the navbar. Both
+   are composited transforms instead of taller layout padding: stage height
+   (and the hero peek) stays put, the first grid row stays pre-rasterized
+   inside the initial viewport, and the rest offset never moves. Transform
+   only — no layout read or per-frame work. */
 [data-speed-dial-frame][data-two-section-compact="true"]
 	[data-folder-pager-stage="true"],
 [data-speed-dial-frame][data-two-section="true"]:not(

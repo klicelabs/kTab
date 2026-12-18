@@ -726,9 +726,10 @@ test("first-row breathing: stage padding token carries navbar air in both modes"
 
 test("mobile two-section: stage glides clear of the stuck chrome with a transform", () => {
 	// Compact two-section glides the pager stage down by the stuck search
-	// drop and desktop glides it below the parked bar. Both are composited
-	// transforms on the shared stage: no taller layout padding, so the first
-	// grid row stays pre-rasterized and the grid rest never moves.
+	// drop, and desktop two-section glides it below the parked bar. Both are
+	// composited transforms on the shared stage: no taller layout padding,
+	// so the first grid row stays pre-rasterized and the grid rest never
+	// moves.
 	expect(cssSource).toContain("--speed-dial-mobile-stuck-drop: 68px");
 	expect(cssSource).toMatch(
 		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\s*\[data-folder-pager-stage="true"\],[\s\S]*?will-change: transform;\s*transition: transform 180ms/,
@@ -750,11 +751,11 @@ test("mobile two-section: stage glides clear of the stuck chrome with a transfor
 	expect(appSource).not.toMatch(/dial-cell[^\n]*mt-|mt-\d[^\n]*dial-cell/);
 });
 
-test("stuck band: one frosted layer behind search + badges, compact and desktop two-section", () => {
+test("stuck band: one frosted layer behind compact search + badges, none on desktop", () => {
 	// Sky: the band sits between grid content (0) and the chrome it
 	// protects (toolbar 60, stuck search 61).
 	expect(cssSource).toMatch(
-		/\[data-speed-dial-frame\]\[data-two-section="true"\]\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{/,
+		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{/,
 	);
 	expect(cssSource).toContain(
 		"z-index: calc(var(--speed-dial-layer-app-toolbar) - 1);",
@@ -798,27 +799,15 @@ test("stuck band: one frosted layer behind search + badges, compact and desktop 
 		"",
 	);
 	expect(compactDeclarations).not.toContain("-webkit-backdrop-filter");
-	// Desktop sets its own height (navbar + parked bar) and skips the live
-	// backdrop blur: full-width blur over moving desktop cards re-convolves
-	// every frame and blew the frame budget. It keeps a denser masked tint.
-	expect(cssSource).toMatch(
-		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{[^}]*height: calc\(\s*56px \+\s*var\(--speed-dial-mobile-stuck-drop\) \+\s*var\(--speed-dial-space-medium\)\s*\);/,
+	expect(compactBandBlock).toContain(
+		"height: calc(\n\t\t56px +\n\t\tvar(--speed-dial-mobile-stuck-drop) +\n\t\tvar(--speed-dial-space-medium)\n\t);",
 	);
-	const desktopBandAt = cssSource.search(
-		/\[data-speed-dial-frame\]\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{/,
+	// Desktop has no protection band at all: no tint, no blur under the
+	// parked search and badges. The base band rule keeps it display:none.
+	expect(cssSource).not.toMatch(
+		/\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)[^{]*\.speed-dial-stuck-band/,
 	);
-	const desktopBandBlock = cssSource.slice(
-		desktopBandAt,
-		cssSource.indexOf("}", desktopBandAt),
-	);
-	expect(desktopBandBlock).toContain(
-		"height: calc(\n\t\tvar(--speed-dial-desktop-stuck-top) +\n\t\t56px +\n\t\tvar(--speed-dial-space-medium)\n\t);",
-	);
-	expect(desktopBandBlock).toContain("backdrop-filter: none;");
-	expect(desktopBandBlock).toContain(
-		"background: color-mix(in srgb, var(--background) 56%, transparent);",
-	);
-	expect(desktopBandBlock).not.toContain("-webkit-backdrop-filter");
+	expect(cssSource).toMatch(/\.speed-dial-stuck-band \{\s*display: none;\s*\}/);
 });
 
 test("mobile handoff: the landing clamps momentum, the lane mounts already glided", () => {
@@ -1074,7 +1063,7 @@ test("flight visual state: DOM attributes match the settled React state at landi
 
 	// Returning home: while the desktop stuck bar is still parked below the
 	// navbar, the navbar stays with it; once the bar unsticks back into the
-	// hero flow, both exit with the travel and the landed hero stays hidden.
+	// hero flow, both exit with the travel.
 	const heroMidStuck = sectionVisualState({
 		enabled: true,
 		compactViewport: false,

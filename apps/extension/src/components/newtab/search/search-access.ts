@@ -26,8 +26,9 @@ export const DESKTOP_SEARCH_STUCK_TOP_PX =
  * How the stuck search presents for the current layout:
  *   - "top": classic mobile and two-section compact (phone/tablet) — the
  *     fixed top bar above the glided folder chips;
- *   - "under-navbar": two-section desktop — the navbar stays on top and the
- *     bar fixes right below it at its natural (hero) width;
+ *   - "under-navbar": two-section desktop — the search parks right below the
+ *     navbar at its hero width while the grid sits at its top, then hands off
+ *     to the compact search segment beside Settings once the grid scrolls;
  *   - "none": classic desktop — the search simply scrolls away with the page.
  */
 export type SearchStuckPresentation = "top" | "under-navbar" | "none";

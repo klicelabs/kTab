@@ -58,6 +58,16 @@ export function isTwoSectionNavbarVisible(input: {
  * Every other width keeps the flight-direction entrance, so the navbar
  * arrives with the spring travel instead of after it.
  */
+/**
+ * Desktop two-section handoff: while the grid sits at its landing the parked
+ * search stays fixed below the navbar; the moment the grid scrolls past its
+ * rest the bar hands off to the compact Search segment beside Settings. The
+ * tolerance keeps tiny jitter around the rest from toggling the handoff.
+ */
+export function desktopSearchHandoffScrollTop(gridThreshold: number): number {
+	return gridThreshold + SECTION_REST_TOLERANCE_PX;
+}
+
 export function navbarEntranceVisible(input: {
 	enabled: boolean;
 	compactViewport: boolean;
