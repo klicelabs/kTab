@@ -119,7 +119,13 @@ test("the grid reflows on its measured box, never on the window", () => {
 	// squeezed stage must not resolve the same column count.
 	const code = stripComments(dialGrid);
 	expect(code).not.toContain("window.innerWidth");
-	expect(code).toContain("useMeasuredWidth<HTMLDivElement>");
+	// The measured box is the wrap's CONTENT lane, not the grid's own rendered
+	// width: fit/non-fit changes the grid's width (margin-inline: auto cancels
+	// the negative margins), and feeding that back into the compact tier made
+	// the grid oscillate at the 760px breakpoint.
+	expect(code).toContain("useMeasuredWidth<HTMLElement>");
+	expect(code).toContain("contentBox: true");
+	expect(code).toContain("ref={wrapRef}");
 	expect(code).toContain("gridGapOverride(containerWidth");
 	// The measurement feeds the pre-measurement fallback too, so the first
 	// painted frame already has the right column count.

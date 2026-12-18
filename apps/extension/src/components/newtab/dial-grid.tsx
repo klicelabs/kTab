@@ -222,12 +222,24 @@ function DialGridImpl({
 	const settingsGridFit = useSetupStore((s) => s.settings.gridFit);
 	const dialLayout = useSetupStore((s) => s.settings.dialLayout);
 	const cardAspect = useSetupStore((s) => s.settings.cardAspect);
-	// The grid's own box is the only width that decides its columns: a phone
-	// window with a wide stage and a desktop window with a squeezed stage must
-	// resolve different counts, and the CSS gutter is already baked into the
-	// measured box. Measured first so every derivation below (compact tier,
-	// effective fit, icon geometry) reads the same width.
-	const [gridRef, containerWidth] = useMeasuredWidth<HTMLDivElement>();
+	// The lane's width is the only width that decides the grid's columns: a
+	// phone window with a wide stage and a desktop window with a squeezed
+	// stage must resolve different counts, and the CSS gutter is already baked
+	// into the measured content box. Measured first so every derivation below
+	// (compact tier, effective fit, icon geometry) reads the same width.
+	//
+	// Measure the wrap's CONTENT width, never the grid's own rendered width.
+	// The grid's width depends on `gridFit`: non-fit applies `margin-inline:
+	// auto` on the stage (cancelling the safe-padding negative margin → 24px
+	// narrower), fit does not. Measuring the grid fed that difference back
+	// into `compactStage`: around 820px viewport the 756px non-fit grid fell
+	// under the 760 compact breakpoint, flipped to fit (780px), flipped back,
+	// and re-rendered three grids forever. The wrap's content box is the
+	// available lane and does not depend on the decision it feeds.
+	const [wrapRef, containerWidth] = useMeasuredWidth<HTMLElement>({
+		contentBox: true,
+	});
+	const gridRef = useRef<HTMLDivElement>(null);
 	// Unmeasured first frame: guess the tier synchronously so the initial
 	// metrics already use compact geometry (a desktop guess on a phone
 	// painted wrong columns/height first, then jumped — or stayed broken).
@@ -413,8 +425,11 @@ function DialGridImpl({
 							160) * cardWidthFactor;
 			// Compact stages column-count from the capped width (see
 			// COMPACT_CARD_TILE_WIDTH_CAP); fit-stretch then fills the stage.
+			// The compact decision reads the wrap's lane width, the same source
+			// as `compactStage`; the grid's own rendered width differs between
+			// fit and non-fit and must not re-classify itself.
 			const tileWidth =
-				dialLayout === "card" && isBelowBreakpoint("compact", rect.width)
+				dialLayout === "card" && compactStage
 					? Math.min(
 							naturalTileWidth,
 							COMPACT_CARD_TILE_WIDTH_CAP[tileSize] ?? 168,
@@ -434,7 +449,7 @@ function DialGridImpl({
 					? Number.parseFloat(styles.rowGap)
 					: Number.NaN) ||
 				(dialLayout === "icon" ? iconGrid.rowGap : responsiveGap);
-			const columns = isBelowBreakpoint("compact", rect.width)
+			const columns = compactStage
 				? compactPresetColumns
 				: fitColumnCount(rect.width, tileWidth, columnGap, columnCap);
 			const scrollElement = grid.closest<HTMLElement>(
@@ -512,6 +527,7 @@ function DialGridImpl({
 		cardWidthFactor,
 		columnCap,
 		compactPresetColumns,
+		compactStage,
 		gridFit,
 		tileSize,
 	]);
@@ -1285,6 +1301,7 @@ function DialGridImpl({
 
 	return (
 		<section
+			ref={wrapRef}
 			className="dial-grid-wrap mx-auto w-full px-[var(--speed-dial-lateral-gutter)]"
 			data-layout={dialLayout}
 			data-selection-active={selectedIds.length > 0 ? "true" : undefined}
