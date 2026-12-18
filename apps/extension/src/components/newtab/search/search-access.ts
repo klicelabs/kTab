@@ -14,16 +14,27 @@ export const MOBILE_SEARCH_STUCK_TOP_PX = 8;
 /** Air between a stuck bar and the chrome edge it parks against. */
 export const SEARCH_STUCK_GAP_PX = 4;
 
-/** Extra air the desktop parked search keeps below the navbar. */
-export const DESKTOP_SEARCH_STUCK_GAP_PX = 12;
+/**
+ * Bottom edge of the folder-tab pill inside the 56px app toolbar: the pill
+ * sits centered with a 10px inset, so its visible bottom is 46px.
+ */
+export const DESKTOP_FOLDER_TABS_BOTTOM_PX =
+	TWO_SECTION_TOOLBAR_HEIGHT_PX - 10;
 
 /**
- * Desktop two-section lock point: the bar parks below the app navbar with a
- * roomier 12px gap (toolbar 56 + 12). Engaging at this top keeps the fixed
- * handoff seamless; the stage also reserves one extra gap above the grid.
+ * Visible air above and below the parked desktop search: from the folder-tab
+ * pill's bottom edge to the search, and from the search to the first grid row.
+ * Both sides use this same value so the search stays centered in its lane.
+ */
+export const DESKTOP_SEARCH_STUCK_GAP_PX = 44;
+
+/**
+ * Desktop two-section lock point: folder-tab pill bottom + the shared gap.
+ * Engaging at this top keeps the fixed handoff seamless; the stage clearance
+ * reserves the same gap below the search before the first grid row.
  */
 export const DESKTOP_SEARCH_STUCK_TOP_PX =
-	TWO_SECTION_TOOLBAR_HEIGHT_PX + DESKTOP_SEARCH_STUCK_GAP_PX;
+	DESKTOP_FOLDER_TABS_BOTTOM_PX + DESKTOP_SEARCH_STUCK_GAP_PX;
 
 /**
  * How the stuck search presents for the current layout:

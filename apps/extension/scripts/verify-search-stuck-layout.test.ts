@@ -15,6 +15,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
+	DESKTOP_FOLDER_TABS_BOTTOM_PX,
 	DESKTOP_SEARCH_STUCK_GAP_PX,
 	DESKTOP_SEARCH_STUCK_TOP_PX,
 	isMobileSearchStuck,
@@ -73,11 +74,14 @@ function enclosingMedia(source: string, index: number): string | null {
 test("stuck presentation and lock point follow the layout mode, not a global breakpoint", () => {
 	expect(MOBILE_SEARCH_STUCK_TOP_PX).toBe(8);
 	expect(SEARCH_STUCK_GAP_PX).toBe(4);
-	expect(DESKTOP_SEARCH_STUCK_GAP_PX).toBe(12);
-	expect(DESKTOP_SEARCH_STUCK_TOP_PX).toBe(
-		TWO_SECTION_TOOLBAR_HEIGHT_PX + DESKTOP_SEARCH_STUCK_GAP_PX,
+	expect(DESKTOP_FOLDER_TABS_BOTTOM_PX).toBe(
+		TWO_SECTION_TOOLBAR_HEIGHT_PX - 10,
 	);
-	expect(DESKTOP_SEARCH_STUCK_TOP_PX).toBe(68);
+	expect(DESKTOP_SEARCH_STUCK_GAP_PX).toBe(44);
+	expect(DESKTOP_SEARCH_STUCK_TOP_PX).toBe(
+		DESKTOP_FOLDER_TABS_BOTTOM_PX + DESKTOP_SEARCH_STUCK_GAP_PX,
+	);
+	expect(DESKTOP_SEARCH_STUCK_TOP_PX).toBe(90);
 
 	// Classic: phone sticks at the top, desktop never sticks visually.
 	expect(
@@ -112,10 +116,10 @@ test("stuck presentation and lock point follow the layout mode, not a global bre
 
 	expect(searchStuckLockTopPx("top")).toBe(8);
 	expect(searchStuckLockTopPx("none")).toBe(8);
-	expect(searchStuckLockTopPx("under-navbar")).toBe(68);
+	expect(searchStuckLockTopPx("under-navbar")).toBe(90);
 
 	// Lock-point behavior: mobile sticks as soon as its anchor reaches 8px,
-	// desktop only once the anchor reaches 68px below the frame top.
+	// desktop only once the anchor reaches 90px below the frame top.
 	expect(
 		isMobileSearchStuck({ enabled: true, anchorTop: 8, anchorHeight: 56 }),
 	).toBe(true);
@@ -125,7 +129,7 @@ test("stuck presentation and lock point follow the layout mode, not a global bre
 	expect(
 		isSearchStuck({
 			enabled: true,
-			anchorTop: 69,
+			anchorTop: 91,
 			anchorHeight: 56,
 			lockTopPx: searchStuckLockTopPx("under-navbar"),
 		}),
@@ -133,7 +137,7 @@ test("stuck presentation and lock point follow the layout mode, not a global bre
 	expect(
 		isSearchStuck({
 			enabled: true,
-			anchorTop: 68,
+			anchorTop: 90,
 			anchorHeight: 56,
 			lockTopPx: searchStuckLockTopPx("under-navbar"),
 		}),
@@ -253,9 +257,9 @@ test("desktop two-section parks the search under the navbar, then hands it to Se
 			twoSectionCompact: false,
 		}),
 	).toBe("under-navbar");
-	expect(
-		DESKTOP_SEARCH_STUCK_TOP_PX,
-	).toBe(TWO_SECTION_TOOLBAR_HEIGHT_PX + DESKTOP_SEARCH_STUCK_GAP_PX);
+	expect(DESKTOP_SEARCH_STUCK_TOP_PX).toBe(
+		DESKTOP_FOLDER_TABS_BOTTOM_PX + DESKTOP_SEARCH_STUCK_GAP_PX,
+	);
 	expect(cssNoComments).toMatch(
 		/\[data-speed-dial-frame\]\[data-search-stuck-presentation="under-navbar"\]\[data-search-stuck="true"\]:not\(\s*\[data-search-compact="true"\]\s*\)\s*\.speed-dial-search-anchor\s*> \[data-unified-search\] \{\s*position: fixed;\s*top: var\(--speed-dial-desktop-stuck-top\);\s*left: 0;\s*right: 0;/,
 	);
@@ -290,12 +294,15 @@ test("desktop two-section parks the search under the navbar, then hands it to Se
 	expect(cssNoComments).toMatch(
 		/\[data-speed-dial-frame\]\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)\[data-search-stuck="true"\]\s*\[data-folder-pager-stage="true"\] \{\s*transform: translateY\(var\(--speed-dial-desktop-stuck-clearance\)\);\s*\}/,
 	);
-	expect(cssSource).toContain("--speed-dial-desktop-stuck-gap: 12px;");
 	expect(cssSource).toContain(
-		"--speed-dial-desktop-stuck-top: calc(\n\t\t\t56px + var(--speed-dial-desktop-stuck-gap)\n\t\t);",
+		"--speed-dial-desktop-folder-tabs-bottom: 46px;",
+	);
+	expect(cssSource).toContain("--speed-dial-desktop-stuck-gap: 44px;");
+	expect(cssSource).toContain(
+		"--speed-dial-desktop-stuck-top: calc(\n\t\t\tvar(--speed-dial-desktop-folder-tabs-bottom) +\n\t\t\t\tvar(--speed-dial-desktop-stuck-gap)\n\t\t);",
 	);
 	expect(cssSource).toContain(
-		"--speed-dial-desktop-stuck-clearance: calc(\n\t\t\t56px + var(--speed-dial-desktop-stuck-gap) +\n\t\t\t\tvar(--speed-dial-desktop-stuck-gap)\n\t\t);",
+		"--speed-dial-desktop-stuck-clearance: calc(\n\t\t\tvar(--speed-dial-desktop-folder-tabs-bottom) +\n\t\t\t\tvar(--speed-dial-desktop-stuck-gap) +\n\t\t\t\tvar(--speed-dial-desktop-stuck-gap) -\n\t\t\t\tvar(--speed-dial-space-medium)\n\t\t);",
 	);
 	// Desktop two-section does not hide the compact Search segment permanently:
 	// it appears once compactSearch flips on the grid-scroll handoff.
