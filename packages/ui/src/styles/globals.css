@@ -561,14 +561,29 @@
    Tailwind's utilities, so it resolves the geometry ButtonGroup asks for in
    every engine — Chromium and Gecko alike.
  */
-.ktab-button-group > [data-slot="button"] {
+.ktab-button-group > [data-slot="button"],
+.ktab-button-group [data-morph-segment] > div > [data-slot="button"] {
 	border-radius: 0;
 }
 .ktab-button-group > [data-slot="button"]:first-child {
 	border-top-left-radius: inherit;
 	border-bottom-left-radius: inherit;
 }
+.ktab-button-group
+	[data-morph-segment]:first-child
+	> div
+	> [data-slot="button"] {
+	border-top-left-radius: var(--ktab-toolbar-radius);
+	border-bottom-left-radius: var(--ktab-toolbar-radius);
+}
 .ktab-button-group > [data-slot="button"]:last-child {
 	border-top-right-radius: inherit;
 	border-bottom-right-radius: inherit;
+}
+/* The group's seam strips the left border of non-first segments, which made
+   Settings' padding box 1px wider than the nested Search segment beside it
+   and offset their shared hover wash. Keep the transparent border on every
+   toolbar action segment so both faces resolve to the same box. */
+.ktab-button-group[data-toolbar-actions="true"] > [data-slot="button"] {
+	border-left-width: 1px;
 }

@@ -15,6 +15,7 @@
 import { useReducedMotion } from "motion/react";
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import { cn } from "@ktab/ui/lib/utils";
+import { Button } from "../button";
 
 export interface MorphSegmentProps
 	extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> {
@@ -22,6 +23,8 @@ export interface MorphSegmentProps
 	expanded: boolean;
 	/** Icon always present; grows from the segment's top-right anchor. */
 	icon: ReactNode;
+	/** Shared hover/active wash layer (same node the sibling segments use). */
+	face?: ReactNode;
 	/** Accessible name for the icon-only segment. */
 	ariaLabel: string;
 	onClick?: () => void;
@@ -37,6 +40,7 @@ const EXIT_MS = 180;
 export function MorphSegment({
 	expanded,
 	icon,
+	face,
 	ariaLabel,
 	onClick,
 	className,
@@ -61,36 +65,44 @@ export function MorphSegment({
 			}}
 		>
 			<div className="min-w-0 overflow-hidden">
-				<button
+				<Button
 					{...props}
 					ref={buttonRef}
 					type="button"
+					variant="ghost"
+					size="icon"
+					data-slot="button"
 					aria-label={ariaLabel}
 					aria-expanded={expanded}
 					disabled={!expanded}
 					onClick={onClick}
-					className={cn(
-						"relative flex h-full w-max items-center justify-center whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-						className,
-					)}
-					style={{
-						transformOrigin: "100% 0%",
-						opacity: expanded ? 1 : 0,
-						transform: expanded
-							? "translateY(0) scale(1)"
-							: "translateY(4px) scale(0.95)",
-						clipPath: expanded ? "inset(0 0 0 0)" : "inset(0 0 0 100%)",
-						transition: reduceMotion
-							? "opacity 120ms var(--ease-out)"
-							: expanded
-								? `transform ${ENTER_MS}ms var(--ease-drawer) 40ms, opacity 180ms var(--ease-out) 40ms, clip-path ${ENTER_MS}ms var(--ease-drawer) 40ms`
-								: `transform ${EXIT_MS}ms var(--ease-drawer), opacity 150ms var(--ease-out), clip-path ${EXIT_MS}ms var(--ease-drawer)`,
-					}}
+					className={cn("relative", className)}
 				>
-					<span aria-hidden="true" className="grid shrink-0 place-items-center">
-						{icon}
+					{face}
+					<span
+						className="flex h-full w-full items-center justify-center"
+						style={{
+							transformOrigin: "100% 0%",
+							opacity: expanded ? 1 : 0,
+							transform: expanded
+								? "translateY(0) scale(1)"
+								: "translateY(4px) scale(0.95)",
+							clipPath: expanded ? "inset(0 0 0 0)" : "inset(0 0 0 100%)",
+							transition: reduceMotion
+								? "opacity 120ms var(--ease-out)"
+								: expanded
+									? `transform ${ENTER_MS}ms var(--ease-drawer) 40ms, opacity 180ms var(--ease-out) 40ms, clip-path ${ENTER_MS}ms var(--ease-drawer) 40ms`
+									: `transform ${EXIT_MS}ms var(--ease-drawer), opacity 150ms var(--ease-out), clip-path ${EXIT_MS}ms var(--ease-drawer)`,
+						}}
+					>
+						<span
+							aria-hidden="true"
+							className="grid shrink-0 place-items-center"
+						>
+							{icon}
+						</span>
 					</span>
-				</button>
+				</Button>
 			</div>
 		</div>
 	);

@@ -50,9 +50,11 @@ export function ToolbarActions({
 
 	const optics = glassLiquidProps(glassParams, "clear");
 	const segment = cn(
-		"relative h-full hover:bg-transparent active:bg-transparent",
+		"relative h-full hover:bg-transparent active:bg-transparent active:translate-y-px aria-expanded:bg-transparent",
 		TOOLBAR.controlWidth,
-		isLiquid ? glassForeground() : "text-flat-ink",
+		isLiquid
+			? `${glassForeground()} aria-expanded:text-[var(--ktab-glass-foreground-primary)]`
+			: "text-flat-ink aria-expanded:text-flat-ink",
 	);
 	const glyph = (name: "search" | "settings") => (
 		<Icon
@@ -72,16 +74,6 @@ export function ToolbarActions({
 			)}
 		/>
 	);
-	// Morph segment sizing: same ink/height as a segment, no fixed width
-	// (the morph track owns the footprint). Hover wash rides the loading
-	// segment's own utilities since the morph button is a plain button.
-	const morphSegment = cn(
-		"relative h-full active:bg-transparent",
-		TOOLBAR.controlWidth,
-		isLiquid
-			? `${glassForeground()} hover:bg-foreground/[0.10]`
-			: "text-flat-ink hover:bg-[var(--flat-wash-hover)]",
-	);
 	const buttons = (
 		<>
 			{onSearch && (
@@ -89,12 +81,13 @@ export function ToolbarActions({
 					key="search"
 					expanded={compactSearch}
 					icon={glyph("search")}
+					face={face}
 					ariaLabel="Search"
 					aria-haspopup="listbox"
 					aria-controls="ktab-search-results"
 					data-compact-search-control="true"
 					onClick={onSearch}
-					className={morphSegment}
+					className={segment}
 					buttonRef={searchButtonRef}
 				/>
 			)}
