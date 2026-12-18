@@ -925,6 +925,33 @@ test("mobile two-section entrance: grid and toolbar land on the identity pose, n
 	expect(appSource).not.toContain("compactToolbarEntrance(");
 });
 
+test("desktop two-section toolbar promotion keeps Liquid Glass backdrop live", () => {
+	const css = cssSource.replace(/\/\*[\s\S]*?\*\//g, "");
+	// will-change: opacity turns the toolbar layer into a backdrop root, which
+	// cuts off the Liquid Glass folder navbar's backdrop-filter and leaves the
+	// Glass intensity slider with no visible effect. The resting toolbar
+	// pre-promotes with transform only; the opacity hint returns only while the
+	// toolbar is hidden at hero or a flight is presenting, and drops on landing.
+	const toolbarWillChange = /\.speed-dial-toolbar-inner\s*\{[^}]*will-change:\s*([^;]+);/.exec(
+		css,
+	);
+	expect(toolbarWillChange?.[1].trim()).toBe("transform");
+	const toolbarOpacityHints = [
+		...css.matchAll(
+			/([^{}]*\.speed-dial-toolbar-inner[^{}]*)\{[^}]*will-change:\s*transform,\s*opacity;/g,
+		),
+	];
+	expect(toolbarOpacityHints).toHaveLength(1);
+	expect(toolbarOpacityHints[0][1]).toContain(
+		'[data-speed-dial-app-toolbar]:not([data-navbar-visible="true"])',
+	);
+	expect(toolbarOpacityHints[0][1]).toContain('[data-section-flying="true"]');
+	const gridWillChange = /\.speed-dial-grid-region\s*\{[^}]*will-change:\s*([^;]+);/.exec(
+		css,
+	);
+	expect(gridWillChange?.[1].trim()).toBe("transform, opacity");
+});
+
 test("gesture gate: spent gesture deltas and post-release momentum stay pinned at the rest", () => {
 	const landing = 787;
 	let gate = closeSectionGate({

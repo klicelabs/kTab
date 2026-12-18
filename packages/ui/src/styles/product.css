@@ -2472,11 +2472,32 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 
 /* Desktop two-section only: pre-promote the toolbar and grid layers so the
    entrance tween changes an existing texture instead of rasterizing both
-   large surfaces in the takeoff frame. Compact two-section uses no tween. */
+   large surfaces in the takeoff frame. Compact two-section uses no tween.
+   At rest the toolbar keeps transform only: will-change: opacity makes the
+   inner toolbar a backdrop root, so its Liquid Glass descendants lose their
+   backdrop-filter and the Glass intensity slider stops changing refraction,
+   blur and saturation on the folder navbar. The opacity hint returns only
+   while the toolbar is off screen (hidden at hero) or a flight is presenting,
+   where the entrance tween needs the pre-promoted layer; it drops on landing
+   when opacity is already 1, so the resting glass keeps its backdrop. The
+   grid has no glass child and keeps both hints. */
 [data-speed-dial-frame][data-two-section="true"]:not(
 		[data-two-section-compact="true"]
 	)
+	.speed-dial-toolbar-inner {
+	will-change: transform;
+}
+[data-speed-dial-frame][data-two-section="true"]:not(
+		[data-two-section-compact="true"]
+	)
+	[data-speed-dial-app-toolbar]:not([data-navbar-visible="true"])
 	.speed-dial-toolbar-inner,
+[data-speed-dial-frame][data-two-section="true"]:not(
+		[data-two-section-compact="true"]
+	)[data-section-flying="true"]
+	.speed-dial-toolbar-inner {
+	will-change: transform, opacity;
+}
 [data-speed-dial-frame][data-two-section="true"]:not(
 		[data-two-section-compact="true"]
 	)
