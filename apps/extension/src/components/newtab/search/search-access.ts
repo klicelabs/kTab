@@ -14,13 +14,16 @@ export const MOBILE_SEARCH_STUCK_TOP_PX = 8;
 /** Air between a stuck bar and the chrome edge it parks against. */
 export const SEARCH_STUCK_GAP_PX = 4;
 
+/** Extra air the desktop parked search keeps below the navbar. */
+export const DESKTOP_SEARCH_STUCK_GAP_PX = 12;
+
 /**
- * Desktop two-section lock point: the bar parks right below the app navbar
- * (toolbar 56 + the same 4px air the mobile stuck lane leaves between the
- * bar and the badges). Engaging at this top keeps the fixed handoff seamless.
+ * Desktop two-section lock point: the bar parks below the app navbar with a
+ * roomier 12px gap (toolbar 56 + 12). Engaging at this top keeps the fixed
+ * handoff seamless; the stage also reserves one extra gap above the grid.
  */
 export const DESKTOP_SEARCH_STUCK_TOP_PX =
-	TWO_SECTION_TOOLBAR_HEIGHT_PX + SEARCH_STUCK_GAP_PX;
+	TWO_SECTION_TOOLBAR_HEIGHT_PX + DESKTOP_SEARCH_STUCK_GAP_PX;
 
 /**
  * How the stuck search presents for the current layout:

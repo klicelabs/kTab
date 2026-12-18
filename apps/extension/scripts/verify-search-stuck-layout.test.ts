@@ -15,6 +15,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
+	DESKTOP_SEARCH_STUCK_GAP_PX,
 	DESKTOP_SEARCH_STUCK_TOP_PX,
 	isMobileSearchStuck,
 	isSearchStuck,
@@ -72,10 +73,11 @@ function enclosingMedia(source: string, index: number): string | null {
 test("stuck presentation and lock point follow the layout mode, not a global breakpoint", () => {
 	expect(MOBILE_SEARCH_STUCK_TOP_PX).toBe(8);
 	expect(SEARCH_STUCK_GAP_PX).toBe(4);
+	expect(DESKTOP_SEARCH_STUCK_GAP_PX).toBe(12);
 	expect(DESKTOP_SEARCH_STUCK_TOP_PX).toBe(
-		TWO_SECTION_TOOLBAR_HEIGHT_PX + SEARCH_STUCK_GAP_PX,
+		TWO_SECTION_TOOLBAR_HEIGHT_PX + DESKTOP_SEARCH_STUCK_GAP_PX,
 	);
-	expect(DESKTOP_SEARCH_STUCK_TOP_PX).toBe(60);
+	expect(DESKTOP_SEARCH_STUCK_TOP_PX).toBe(68);
 
 	// Classic: phone sticks at the top, desktop never sticks visually.
 	expect(
@@ -110,10 +112,10 @@ test("stuck presentation and lock point follow the layout mode, not a global bre
 
 	expect(searchStuckLockTopPx("top")).toBe(8);
 	expect(searchStuckLockTopPx("none")).toBe(8);
-	expect(searchStuckLockTopPx("under-navbar")).toBe(60);
+	expect(searchStuckLockTopPx("under-navbar")).toBe(68);
 
 	// Lock-point behavior: mobile sticks as soon as its anchor reaches 8px,
-	// desktop only once the anchor reaches 60px below the frame top.
+	// desktop only once the anchor reaches 68px below the frame top.
 	expect(
 		isMobileSearchStuck({ enabled: true, anchorTop: 8, anchorHeight: 56 }),
 	).toBe(true);
@@ -123,7 +125,7 @@ test("stuck presentation and lock point follow the layout mode, not a global bre
 	expect(
 		isSearchStuck({
 			enabled: true,
-			anchorTop: 61,
+			anchorTop: 69,
 			anchorHeight: 56,
 			lockTopPx: searchStuckLockTopPx("under-navbar"),
 		}),
@@ -131,7 +133,7 @@ test("stuck presentation and lock point follow the layout mode, not a global bre
 	expect(
 		isSearchStuck({
 			enabled: true,
-			anchorTop: 60,
+			anchorTop: 68,
 			anchorHeight: 56,
 			lockTopPx: searchStuckLockTopPx("under-navbar"),
 		}),
@@ -253,14 +255,18 @@ test("desktop two-section parks the search under the navbar, then hands it to Se
 	).toBe("under-navbar");
 	expect(
 		DESKTOP_SEARCH_STUCK_TOP_PX,
-	).toBe(TWO_SECTION_TOOLBAR_HEIGHT_PX + SEARCH_STUCK_GAP_PX);
+	).toBe(TWO_SECTION_TOOLBAR_HEIGHT_PX + DESKTOP_SEARCH_STUCK_GAP_PX);
 	expect(cssNoComments).toMatch(
-		/\[data-speed-dial-frame\]\[data-search-stuck-presentation="under-navbar"\]\[data-search-stuck="true"\]\s*\.speed-dial-search-anchor\s*> \[data-unified-search\] \{\s*position: fixed;\s*top: var\(--speed-dial-desktop-stuck-top\);\s*left: 0;\s*right: 0;[\s\S]*?transition:\s*opacity 180ms var\(--ease-drawer\),\s*transform 180ms var\(--ease-drawer\);/,
+		/\[data-speed-dial-frame\]\[data-search-stuck-presentation="under-navbar"\]\[data-search-stuck="true"\]:not\(\s*\[data-search-compact="true"\]\s*\)\s*\.speed-dial-search-anchor\s*> \[data-unified-search\] \{\s*position: fixed;\s*top: var\(--speed-dial-desktop-stuck-top\);\s*left: 0;\s*right: 0;/,
 	);
-	// The handoff hides the parked bar over the same morph beat instead of
-	// snapping it offscreen: opacity/scale out over the compact enter duration.
-	expect(cssNoComments).toMatch(
-		/\[data-speed-dial-frame\]\[data-search-stuck-presentation="under-navbar"\]\[data-search-stuck="true"\]\[data-search-compact="true"\]\s*\.speed-dial-search-anchor\s*> \[data-unified-search\] \{[^}]*opacity: 0;[^}]*pointer-events: none;[^}]*transition:\s*opacity 240ms var\(--ease-drawer\),\s*transform 240ms var\(--ease-drawer\);/,
+	// The page search stays instant; only the toolbar compact Search carries
+	// the restored morph. No opacity/transform tween or hidden-state rule on
+	// the parked page bar.
+	expect(cssNoComments).not.toMatch(
+		/\[data-search-stuck-presentation="under-navbar"\][^{]*\[data-unified-search\] \{[^}]*transition:/,
+	);
+	expect(cssNoComments).not.toContain(
+		'[data-search-stuck-presentation="under-navbar"][data-search-stuck="true"][data-search-compact="true"]',
 	);
 	// No band or blur on desktop — only the parked bar itself.
 	expect(cssNoComments).not.toMatch(
@@ -272,11 +278,12 @@ test("desktop two-section parks the search under the navbar, then hands it to Se
 	expect(cssNoComments).toMatch(
 		/\[data-speed-dial-frame\]\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)\[data-search-stuck="true"\]\s*\[data-folder-pager-stage="true"\] \{\s*transform: translateY\(var\(--speed-dial-desktop-stuck-clearance\)\);\s*\}/,
 	);
+	expect(cssSource).toContain("--speed-dial-desktop-stuck-gap: 12px;");
 	expect(cssSource).toContain(
-		"--speed-dial-desktop-stuck-top: calc(56px + var(--speed-dial-stuck-gap));",
+		"--speed-dial-desktop-stuck-top: calc(\n\t\t\t56px + var(--speed-dial-desktop-stuck-gap)\n\t\t);",
 	);
 	expect(cssSource).toContain(
-		"--speed-dial-desktop-stuck-clearance: calc(\n\t\t\tvar(--speed-dial-stuck-gap) + 56px\n\t\t);",
+		"--speed-dial-desktop-stuck-clearance: calc(\n\t\t\t56px + var(--speed-dial-desktop-stuck-gap) +\n\t\t\t\tvar(--speed-dial-desktop-stuck-gap)\n\t\t);",
 	);
 	// Desktop two-section does not hide the compact Search segment permanently:
 	// it appears once compactSearch flips on the grid-scroll handoff.

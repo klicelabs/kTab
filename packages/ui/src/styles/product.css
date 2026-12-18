@@ -329,15 +329,19 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		--speed-dial-two-section-peek: 72px;
 		/* Stuck search bars: phone/tablet compact two-section pins the bar to
 		   the top and glides the pill lane down below it (8px chrome + 56px
-		   bar + 4px air). Desktop two-section parks the bar right below the
-		   navbar (56px navbar + 4px air) while the grid sits at its top, then
-		   hands off to the compact search beside Settings once the grid
-		   scrolls. */
-		--speed-dial-stuck-gap: 4px;
+		   bar + 4px air). Desktop two-section parks the bar below the navbar
+		   with a roomier 12px gap; the stage glides by that top plus one more
+		   gap so the first grid row keeps extra air below the search while the
+		   grid sits at its top, then hands off to the compact search beside
+		   Settings once the grid scrolls. */
+		--speed-dial-desktop-stuck-gap: 12px;
 		--speed-dial-mobile-stuck-drop: 68px;
-		--speed-dial-desktop-stuck-top: calc(56px + var(--speed-dial-stuck-gap));
+		--speed-dial-desktop-stuck-top: calc(
+			56px + var(--speed-dial-desktop-stuck-gap)
+		);
 		--speed-dial-desktop-stuck-clearance: calc(
-			var(--speed-dial-stuck-gap) + 56px
+			56px + var(--speed-dial-desktop-stuck-gap) +
+				var(--speed-dial-desktop-stuck-gap)
 		);
 		/* One responsive beat between Search, Quick Links and the grid. */
 		--speed-dial-home-stack-gap: var(--speed-dial-space-large);
@@ -2206,7 +2210,9 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	width: auto !important;
 }
 
-[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-stuck="true"]
+[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-stuck="true"]:not(
+		[data-search-compact="true"]
+	)
 	.speed-dial-search-anchor
 	> [data-unified-search] {
 	position: fixed;
@@ -2214,23 +2220,9 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	left: 0;
 	right: 0;
 	/* Keeps its inline hero width (min(420px, 100%)), centered below the
-	   navbar while the grid sits at its rest. Transition durations mirror the
-	   compact Search morph per direction: appearing 180ms (compact exit),
-	   disappearing 240ms (compact enter), so bar and icon move as one. */
+	   navbar while the grid sits at its rest. The parked page bar keeps its
+	   instant hide/show; only the toolbar compact Search carries the morph. */
 	margin-inline: auto;
-	transition:
-		opacity 180ms var(--ease-drawer),
-		transform 180ms var(--ease-drawer);
-}
-[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-stuck="true"][data-search-compact="true"]
-	.speed-dial-search-anchor
-	> [data-unified-search] {
-	opacity: 0;
-	transform: translateY(-4px) scale(0.98);
-	pointer-events: none;
-	transition:
-		opacity 240ms var(--ease-drawer),
-		transform 240ms var(--ease-drawer);
 }
 
 /* Chips lane: 56px toolbar + 12px air below the stuck bar (8 + 56). */
