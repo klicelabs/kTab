@@ -22,7 +22,6 @@ import { normalizeState } from "../src/lib/storage";
 import {
 	classifyGestureOrigin,
 	closeSectionGate,
-	compactToolbarEntrance,
 	decideBoundaryFlight,
 	decideGateCrossing,
 	isFlickVelocity,
@@ -35,6 +34,7 @@ import {
 	SECTION_GATE_TOLERANCE_PX,
 	SECTION_WHEEL_WINDOW_MS,
 	decideSnapRest,
+	flightStageOffset,
 	gateScrollPin,
 	gridSectionScrollTop,
 	hasReachedGridSection,
@@ -45,6 +45,7 @@ import {
 	SECTION_WHEEL_INTENT_PX,
 	sectionFlightTarget,
 	sectionGridEntrance,
+	sectionVisualState,
 	shouldOpenGateAfterDecay,
 	shouldOpenGateForWheel,
 	TWO_SECTION_TOOLBAR_HEIGHT_PX,
@@ -193,7 +194,8 @@ test("navbar entrance: compact mounts with the sticky search, else with the flig
 	).toBe(true);
 });
 
-test("grid section boundary: top parks right below the toolbar", () => {	expect(TWO_SECTION_TOOLBAR_HEIGHT_PX).toBe(56);
+test("grid section boundary: top parks right below the toolbar", () => {
+	expect(TWO_SECTION_TOOLBAR_HEIGHT_PX).toBe(56);
 	expect(gridSectionScrollTop({ gridOffsetTop: 1000 })).toBe(944);
 	expect(gridSectionScrollTop({ gridOffsetTop: 30 })).toBe(0);
 	expect(hasReachedGridSection({ scrollTop: 943, gridOffsetTop: 1000 })).toBe(
@@ -375,7 +377,11 @@ test("gesture origin: deep streams capture at the grid rest, rest-born go home",
 		classifyGestureOrigin({ scrollTop: 870, gridThreshold: 800, quietMs: 0 }),
 	).toBe("top-zone");
 	expect(
-		classifyGestureOrigin({ scrollTop: 1200, gridThreshold: 800, quietMs: 900 }),
+		classifyGestureOrigin({
+			scrollTop: 1200,
+			gridThreshold: 800,
+			quietMs: 900,
+		}),
 	).toBe("deep");
 	expect(
 		classifyGestureOrigin({ scrollTop: 100, gridThreshold: 800, quietMs: 900 }),
@@ -418,7 +424,9 @@ test("snap-to-rest: a dead gesture between sections never parks mid-hero", () =>
 	// Already standing on a rest, or deep in the grid: leave native alone.
 	expect(decideSnapRest({ scrollTop: 0, gridThreshold: 800 })).toBe("native");
 	expect(decideSnapRest({ scrollTop: 800, gridThreshold: 800 })).toBe("native");
-	expect(decideSnapRest({ scrollTop: 2000, gridThreshold: 800 })).toBe("native");
+	expect(decideSnapRest({ scrollTop: 2000, gridThreshold: 800 })).toBe(
+		"native",
+	);
 	// Corridor: dead deep gesture inside landing+240 captures; beyond it
 	// the scroll simply stays mid-list where its physics stopped.
 	expect(SECTION_CORRIDOR_DEPTH_PX).toBe(240);
@@ -480,8 +488,9 @@ test("mirrored toolbar exit: same spring path back, inert only on completion", (
 	expect(appSource).toContain("duration: 0.16");
 	expect(appSource).toContain("duration: 0.22");
 	// Inert lands late (after the exit settles), never mid-exit…
-	expect(appSource).toContain("!navbarVisible && toolbarExited");
-	expect(appSource).toContain("setTimeout(() => setToolbarExited(true), 320)");
+	expect(appSource).toContain("function ToolbarVisibilityGuard(");
+	expect(appSource).toContain('toolbar.setAttribute("inert", "")');
+	expect(appSource).toContain("}, 320);");
 	// …and focus inside the pills moves to a named logical landing first.
 	expect(appSource).toContain('".ktab-search-launcher"');
 	expect(appSource).toContain("launcher.focus({ preventScroll: true })");
@@ -524,22 +533,26 @@ test("slower flight tokens: section springs lengthened ~15% at same damping", as
 });
 
 test("premium layering: hero push-back dim, toolbar materialize scale, drag hint", () => {
-	// The dim rides discrete state on the hero section (data-hero-dim) and
-	// each content group transitions its OWN opacity — compositor work. The
-	// old animated inherited custom property recalculated style for the whole
-	// hero subtree every flight frame. The search anchor is explicitly exempt.
-	// A section opacity would create a stacking context and bury the stuck
-	// mobile search under the grid (measured: elementFromPoint hit .dial-grid).
+	// The dim writes data-hero-dim on each content group itself (not on the
+	// hero ancestor, whose subtree selector invalidated ~160 elements on
+	// takeoff) and each group transitions its OWN opacity — compositor work.
+	// The search anchor is explicitly exempt, and a section opacity would
+	// create a stacking context and bury the stuck mobile search under the
+	// grid (measured: elementFromPoint hit .dial-grid).
 	expect(appSource).toContain("data-hero-dim=");
+	expect(appSource).toContain(
+		'setDomAttribute(group, "data-hero-dim", dimValue)',
+	);
 	expect(appSource).not.toContain('"--speed-dial-hero-content-opacity"');
 	expect(appSource).not.toContain("twoSectionLayout && gridEngaged ? 0.55 : 1");
 	expect(appSource).not.toContain("opacity: twoSectionLayout && gridEngaged");
-	expect(cssSource).toContain(
+	expect(cssSource).not.toContain(
 		'.speed-dial-two-section-hero[data-hero-dim="true"]',
 	);
 	expect(cssSource).toContain(
-		"opacity: var(--speed-dial-hero-content-opacity, 1);",
+		':not(.speed-dial-search-anchor)[data-hero-dim="true"]',
 	);
+	expect(cssSource).toContain("opacity: 0.55;");
 	expect(cssSource).toContain("transition: opacity 160ms var(--ease-out);");
 	expect(cssSource).toContain("> :not(.speed-dial-search-anchor)");
 	// The stuck bar keeps the search layer, above the grid's content layer.
@@ -547,7 +560,7 @@ test("premium layering: hero push-back dim, toolbar materialize scale, drag hint
 		'[data-speed-dial-frame][data-search-stuck="true"] .speed-dial-search-anchor',
 	);
 	// Toolbar materializes with scale from the top chrome edge.
-	expect(appSource).toContain('"translateY(-110%) scale(0.97)"');
+	expect(cssSource).toContain("transform: translateY(-110%) scale(0.97);");
 	expect(appSource).toContain('transformOrigin: "50% 0%"');
 	// Continuous hint during the gesture: direct ref write, second half
 	// of the hero travel only, capped at half opacity.
@@ -564,7 +577,9 @@ test("flight wiring: spring owns scrollTop, gestures interrupt, reduced lands in
 	// scrolled document and were the root of the jank).
 	expect(appSource).toContain("SPRING.section");
 	expect(appSource).not.toContain("scroller.scrollTop = value");
-	expect(appSource).toContain("stage.style.transform = `translate3d(0, ${stageScrollTop - clamped}px, 0)`");
+	expect(appSource).toContain(
+		"flightStageOffset({ stageScrollTop, presented: clamped })",
+	);
 	expect(appSource).toContain("const stageScrollTop = scroller.scrollTop;");
 	expect(appSource).toContain("scroller.scrollTop = target;");
 	expect(appSource).toContain("scroller.scrollTop = presented;");
@@ -590,9 +605,11 @@ test("section flight is composited: frozen base, stage translate, one scrollTop 
 	// presented position or snap at landing.
 	expect(appSource).toContain("const stageScrollTop = scroller.scrollTop;");
 	expect(appSource).toContain(
-		"stage.style.transform = `translate3d(0, ${stageScrollTop - clamped}px, 0)`",
+		"flightStageOffset({ stageScrollTop, presented: clamped })",
 	);
-	expect(appSource).not.toMatch(/stage\.style\.(top|left|height|width|margin)\b/);
+	expect(appSource).not.toMatch(
+		/stage\.style\.(top|left|height|width|margin)\b/,
+	);
 	// Stuck mobile chrome counter-translates against the stage's transformed
 	// containing block; the frost band rides the same translate.
 	expect(appSource).toContain("bar.style.transform = pinned;");
@@ -600,21 +617,25 @@ test("section flight is composited: frozen base, stage translate, one scrollTop 
 	expect(appSource).toContain('className="speed-dial-stuck-band"');
 	// The stacking raise rides the frame's flight state (no :has() recalc);
 	// the band lives inside the stage so it is not trapped above the bar.
-	expect(appSource).toContain("data-section-flying={");
+	// Flight presentation is written directly on the frame (no React prop).
+	expect(appSource).toContain('"data-section-flying"');
+	expect(appSource).toContain("applyFrameVisuals");
 	expect(cssSource).toContain(".speed-dial-stuck-band {");
 	expect(cssSource).toContain(
 		'[data-speed-dial-frame][data-section-flying="true"] .speed-dial-home-stack {',
 	);
 	// Boundaries are cached and observer-invalidated, never measured per frame.
 	expect(appSource).toContain("resizeObserver.observe(grid)");
-	expect(appSource).toContain("sectionBoundaryRef.current.grid = gridThreshold;");
+	expect(appSource).toContain(
+		"sectionBoundaryRef.current.grid = gridThreshold;",
+	);
 	// Landing and cancel hand back to native scroll in ONE write, same frame
 	// the stage transform is dropped.
 	expect(appSource).toMatch(
 		/clearFlightStage\(\);\s*scroller\.scrollTop = target;/,
 	);
 	expect(appSource).toMatch(
-		/clearFlightStage\(\);\s*if \(wasFlying && presented !== null\)/,
+		/cancelSectionFlight[\s\S]*stopSectionFlight\(\);\s*clearFlightStage\(\);[\s\S]*applyVisualBoundariesAt\(presented\);/,
 	);
 });
 
@@ -630,17 +651,17 @@ test("wiring: toolbar folder choices land on the grid section (Q3 obs)", () => {
 });
 
 test("wiring: section state is session-only and starts on the hero (Q4)", () => {
-	expect(appSource).toMatch(/useState\(false\)/);
-	expect(appSource).toContain(
-		"const [gridSectionActive, setGridSectionActive]",
-	);
+	expect(appSource).toContain("const gridSectionActiveRef = useRef(false)");
+	expect(appSource).toContain("const compactSearchRef = useRef(false)");
+	expect(appSource).toContain("const searchStuckRef = useRef(false)");
 	expect(appSource).not.toMatch(/localStorage[^\n]*[Gg]ridSection/);
 	expect(appSource).not.toMatch(/storage[^\n]*gridSectionActive/);
 });
 
 test("wiring: hidden navbar is inert, gated by the section (mode off = classic)", () => {
-	expect(appSource).toContain("!navbarVisible && toolbarExited");
-	expect(appSource).toContain('sectionFlightDirection === "to-grid"');
+	expect(appSource).toContain("<ToolbarVisibilityGuard");
+	expect(appSource).toContain('toolbar.setAttribute("inert", "")');
+	expect(appSource).toContain("data-flight-direction");
 	expect(appSource).toContain(
 		'data-two-section={twoSectionLayout ? "true" : undefined}',
 	);
@@ -657,7 +678,7 @@ test("motion: springs on transform/opacity, no entrance on boot, reduced = opaci
 	// Boot never animates the sections in (new tabs open many times a day).
 	expect(appSource).toContain("initial={false}");
 	// Full transform strings (WAAPI-capable), exit retraces entrance path.
-	expect(appSource).toContain('"translateY(-110%) scale(0.97)"');
+	expect(cssSource).toContain("transform: translateY(-110%) scale(0.97);");
 	expect(
 		sectionGridEntrance({
 			twoSectionLayout: false,
@@ -682,8 +703,7 @@ test("travel spring token: overdamped so the flight parks without overshoot", as
 	// earned by momentum-carrying gestures (isFlickVelocity gate).
 	const flickRatio =
 		SPRING_SECTION_FLICK.damping /
-		(2 *
-			Math.sqrt(SPRING_SECTION_FLICK.stiffness * SPRING_SECTION_FLICK.mass));
+		(2 * Math.sqrt(SPRING_SECTION_FLICK.stiffness * SPRING_SECTION_FLICK.mass));
 	expect(flickRatio).toBeGreaterThan(0.7);
 	expect(flickRatio).toBeLessThan(0.9);
 	expect(appSource).toContain("SPRING.section");
@@ -706,7 +726,7 @@ test("mobile two-section: stage reserves the badges' glide, desktop keeps the ba
 	// plus one space step; the base rule keeps desktop/classic untouched.
 	expect(cssSource).toContain("--speed-dial-mobile-stuck-drop: 68px");
 	expect(cssSource).toMatch(
-		/@media \(max-width: 760px\) \{\s*\[data-two-section="true"\] \[data-folder-pager-stage="true"\] \{\s*padding-top: calc\(\s*var\(--speed-dial-mobile-stuck-drop\) \+ var\(--speed-dial-space-medium\)\s*\);/,
+		/@media \(max-width: 760px\) \{\s*\[data-two-section="true"\] \[data-folder-pager-stage="true"\] \{\s*padding-top: calc\(\s*var\(--speed-dial-mobile-stuck-drop\) \+\s*var\(--speed-dial-space-medium\)\s*\);/,
 	);
 	// The glide itself reads the same token — one owner for the distance.
 	expect(cssSource).toContain(
@@ -731,12 +751,8 @@ test("mobile stuck band: one frosted layer behind search + badges, never desktop
 	expect(cssSource).toContain("color-mix(in srgb, var(--background)");
 	// The frost dies out with the tint, over one space step — otherwise the
 	// band ends on the same hard line it was meant to hide.
-	expect(cssSource).toMatch(
-		/mask-image: linear-gradient\(\s*to bottom,/,
-	);
-	expect(cssSource).toContain(
-		"calc(100% - var(--speed-dial-space-medium))",
-	);
+	expect(cssSource).toMatch(/mask-image: linear-gradient\(\s*to bottom,/);
+	expect(cssSource).toContain("calc(100% - var(--speed-dial-space-medium))");
 	// Reduced transparency keeps the falloff but drops the blur.
 	expect(cssSource).toMatch(
 		/@media \(max-width: 760px\) and \(prefers-reduced-transparency: reduce\) \{/,
@@ -758,7 +774,9 @@ test("mobile stuck band: one frosted layer behind search + badges, never desktop
 		bandAtEarly,
 		cssSource.indexOf("}", cssSource.indexOf("mask-image", bandAtEarly)),
 	);
-	expect(bandBlock).toContain("backdrop-filter: blur(var(--search-frame-blur))");
+	expect(bandBlock).toContain(
+		"backdrop-filter: blur(var(--search-frame-blur))",
+	);
 	// Comments explain the failure; only declarations matter here.
 	const bandDeclarations = bandBlock.replace(/\/\*[\s\S]*?\*\//g, "");
 	expect(bandDeclarations).not.toContain("-webkit-backdrop-filter");
@@ -852,17 +870,6 @@ test("mobile two-section entrance: grid and toolbar land on the identity pose, n
 		transition: "none",
 	});
 	expect(compactEntered).toEqual(compactIdle);
-	// Badges/pills: final position and full opacity the frame they mount.
-	expect(compactToolbarEntrance(false)).toEqual({
-		transform: "translateY(0%) scale(1)",
-		opacity: 0,
-		transition: { duration: 0 },
-	});
-	expect(compactToolbarEntrance(true)).toEqual({
-		transform: "translateY(0%) scale(1)",
-		opacity: 1,
-		transition: { duration: 0 },
-	});
 	// Desktop two-section and classic layouts keep the existing entrance.
 	expect(
 		sectionGridEntrance({
@@ -877,9 +884,22 @@ test("mobile two-section entrance: grid and toolbar land on the identity pose, n
 			compactViewport: true,
 			gridEngaged: false,
 		}),
-	).toEqual({ transform: "translateY(12px)", opacity: 0.7, transition: "exit" });
+	).toEqual({
+		transform: "translateY(12px)",
+		opacity: 0.7,
+		transition: "exit",
+	});
 	expect(appSource).toContain("sectionGridEntrance({");
-	expect(appSource).toContain("compactToolbarEntrance(navbarVisible)");
+	// The two-section toolbar/grid are CSS attribute transitions (compact
+	// identity, no tween), so the landing never waits on a React motion prop.
+	expect(cssSource).toContain(
+		'[data-speed-dial-frame][data-two-section="true"] .speed-dial-toolbar-inner',
+	);
+	expect(cssSource).toContain(
+		'[data-speed-dial-frame][data-two-section="true"] .speed-dial-grid-region',
+	);
+	expect(appSource).toContain("sectionVisualState({");
+	expect(appSource).not.toContain("compactToolbarEntrance(");
 });
 
 test("gesture gate: spent gesture deltas and post-release momentum stay pinned at the rest", () => {
@@ -901,7 +921,9 @@ test("gesture gate: spent gesture deltas and post-release momentum stay pinned a
 	expect(gate.flying).toBe(false);
 	expect(gateScrollPin(gate, landing + 30)).toBe(landing);
 	expect(gateScrollPin(gate, landing - 12)).toBe(landing);
-	expect(gateScrollPin(gate, landing + SECTION_GATE_TOLERANCE_PX / 2)).toBeNull();
+	expect(
+		gateScrollPin(gate, landing + SECTION_GATE_TOLERANCE_PX / 2),
+	).toBeNull();
 	// The finger lifts: contact release alone does not open the gate — the
 	// boundary gesture's momentum is still swallowed during the decay window.
 	gate = releaseSectionGateContact(gate);
@@ -983,6 +1005,211 @@ test("gesture gate: only hero-born gestures owe a crossing; rest-born gestures p
 			quietMs: SECTION_WHEEL_WINDOW_MS + 1,
 		}),
 	).toBe(true);
+});
+
+test("flight visual state: DOM attributes match the settled React state at landing", () => {
+	// Desktop to-grid: toolbar/grid enter with takeoff, hero dims; the grid
+	// section attribute stays hero until its boundary crosses. At landing
+	// (no direction) the settled logical state derives the exact same
+	// navbar/hero/grid-entrance values, so the post-landing sync swaps nothing.
+	const desktopMid = sectionVisualState({
+		enabled: true,
+		compactViewport: false,
+		searchStuck: true,
+		gridSectionActive: false,
+		flightDirection: "to-grid",
+	});
+	expect(desktopMid).toEqual({
+		flying: true,
+		navbarVisible: true,
+		gridEngaged: true,
+		heroDim: true,
+		gridSection: "hero",
+	});
+	const desktopLanded = sectionVisualState({
+		enabled: true,
+		compactViewport: false,
+		searchStuck: true,
+		gridSectionActive: true,
+		flightDirection: null,
+	});
+	expect(desktopLanded).toEqual({
+		flying: false,
+		navbarVisible: true,
+		gridEngaged: true,
+		heroDim: true,
+		gridSection: "grid",
+	});
+	expect(desktopLanded.navbarVisible).toBe(desktopMid.navbarVisible);
+	expect(desktopLanded.gridEngaged).toBe(desktopMid.gridEngaged);
+	expect(desktopLanded.heroDim).toBe(desktopMid.heroDim);
+
+	// Returning home: the toolbar exits with the travel and the landed hero
+	// derives the same hidden pose.
+	const heroMid = sectionVisualState({
+		enabled: true,
+		compactViewport: false,
+		searchStuck: true,
+		gridSectionActive: true,
+		flightDirection: "to-hero",
+	});
+	expect(heroMid).toEqual({
+		flying: true,
+		navbarVisible: false,
+		gridEngaged: false,
+		heroDim: false,
+		gridSection: "grid",
+	});
+	const heroLanded = sectionVisualState({
+		enabled: true,
+		compactViewport: false,
+		searchStuck: false,
+		gridSectionActive: false,
+		flightDirection: null,
+	});
+	expect(heroLanded).toEqual({
+		flying: false,
+		navbarVisible: false,
+		gridEngaged: false,
+		heroDim: false,
+		gridSection: "hero",
+	});
+	expect(heroLanded.navbarVisible).toBe(heroMid.navbarVisible);
+	expect(heroLanded.heroDim).toBe(heroMid.heroDim);
+
+	// Compact: the navbar is owed to the sticky flip, not to the takeoff.
+	const compactTakeoff = sectionVisualState({
+		enabled: true,
+		compactViewport: true,
+		searchStuck: false,
+		gridSectionActive: false,
+		flightDirection: "to-grid",
+	});
+	expect(compactTakeoff.navbarVisible).toBe(false);
+	const compactStuck = sectionVisualState({
+		enabled: true,
+		compactViewport: true,
+		searchStuck: true,
+		gridSectionActive: false,
+		flightDirection: "to-grid",
+	});
+	const compactLanded = sectionVisualState({
+		enabled: true,
+		compactViewport: true,
+		searchStuck: true,
+		gridSectionActive: true,
+		flightDirection: null,
+	});
+	expect(compactStuck.navbarVisible).toBe(true);
+	expect(compactLanded.navbarVisible).toBe(true);
+	expect(compactLanded.heroDim).toBe(compactStuck.heroDim);
+
+	// Classic layout: always visible, never flying.
+	expect(
+		sectionVisualState({
+			enabled: false,
+			compactViewport: true,
+			searchStuck: false,
+			gridSectionActive: false,
+			flightDirection: "to-grid",
+		}),
+	).toEqual({
+		flying: false,
+		navbarVisible: true,
+		gridEngaged: true,
+		heroDim: false,
+		gridSection: null,
+	});
+});
+
+test("flight path: takeoff and landing write DOM only; React syncs after pouso", () => {
+	// No synchronous React commit on the flight's critical frames.
+	expect(appSource).not.toContain("flushSync(");
+	expect(appSource).not.toContain('from "react-dom"');
+	const flightStart = appSource.indexOf(
+		"const startSectionFlight = useCallback(",
+	);
+	const flightEnd = appSource.indexOf(
+		"const rideToSection = useCallback(",
+		flightStart,
+	);
+	expect(flightStart).toBeGreaterThan(-1);
+	expect(flightEnd).toBeGreaterThan(flightStart);
+	const flight = appSource.slice(flightStart, flightEnd);
+	for (const forbidden of [
+		"setCompactSearch",
+		"setSearchStuck",
+		"setGridSectionActive",
+		"setSectionFlightDirection",
+		"flushSync",
+		"startTransition",
+		"setSectionBoundaryState",
+	]) {
+		expect(flight).not.toContain(forbidden);
+	}
+	// Takeoff applies attributes before the first presented frame; flight
+	// frames update visual boundaries directly; landing applies final
+	// boundaries then clears the stage and writes scrollTop in one frame.
+	expect(flight).toContain("applyFrameVisuals(false)");
+	expect(flight).toContain("applyVisualBoundariesAt(clamped)");
+	expect(flight).toContain("applyVisualBoundariesAt(target)");
+	const landAt = flight.indexOf("onComplete: () => {");
+	const land = flight.slice(
+		landAt,
+		flight.indexOf("sectionFlightRef.current = controls;", landAt),
+	);
+	const boundariesAt = land.indexOf("applyVisualBoundariesAt(target)");
+	const clearAt = land.indexOf("clearFlightStage()");
+	const scrollAt = land.indexOf("scroller.scrollTop = target;");
+	const syncAt = land.indexOf("scheduleSectionStateSync()");
+	expect(boundariesAt).toBeGreaterThan(-1);
+	expect(clearAt).toBeGreaterThan(boundariesAt);
+	expect(scrollAt).toBeGreaterThan(clearAt);
+	expect(syncAt).toBeGreaterThan(scrollAt);
+	// The logical sync is deferred (rAF -> idle, transitioning the tiny
+	// boundary store subscriptions, never App state).
+	expect(appSource).toContain("requestIdleCallback(run");
+	expect(appSource).toContain("setSectionBoundaryState({");
+	const storeSource = readFileSync(
+		new URL("../src/stores/section-boundary-store.ts", import.meta.url),
+		"utf8",
+	);
+	expect(storeSource).toContain("useSyncExternalStore");
+	expect(storeSource).toContain("compactSearch: false");
+	expect(storeSource).toContain("searchStuck: false");
+	expect(storeSource).toContain("gridSectionActive: false");
+});
+
+test("landing continuity: the cleared stage translate matches the landing scrollTop", () => {
+	// The resting geometry reported by the bench: [scrollTop, first-row top].
+	const profiles = [
+		["desktop", 772, 88],
+		["tablet", 1052, 88],
+		["mobile", 787, 152],
+	] as const;
+	for (const [, target, rowTop] of profiles) {
+		// The row's layout position in the scroller content at the grid rest.
+		const rowBaseTop = target + rowTop;
+		for (const fraction of [0.25, 0.5, 1]) {
+			const presented = target * fraction;
+			const stageScrollTop = 0;
+			const offset = flightStageOffset({ stageScrollTop, presented });
+			// While flying: scrollTop + stage translate resolves to presented.
+			const visualScrollTop = stageScrollTop - offset;
+			expect(visualScrollTop).toBeCloseTo(presented, 6);
+			expect(Math.round(rowBaseTop - visualScrollTop)).toBe(
+				Math.round(rowBaseTop - presented),
+			);
+		}
+		// Pouso: transform cleared and scrollTop takes the same offset.
+		expect(rowBaseTop - target).toBe(rowTop);
+	}
+	// scrollTop is never written per flight frame; only at land/cancel.
+	expect(appSource).not.toContain("scroller.scrollTop = clamped");
+	expect(appSource).not.toContain("scroller.scrollTop = value");
+	expect(appSource).toMatch(
+		/applyVisualBoundariesAt\(target\);\s*clearFlightStage\(\);\s*scroller\.scrollTop = target;/,
+	);
 });
 
 test("settings pane exposes the switch in the product vocabulary", () => {

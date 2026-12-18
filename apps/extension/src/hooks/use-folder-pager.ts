@@ -92,6 +92,7 @@ export function useFolderPager({
 	const settlingRef = useRef(false);
 	const settleTimerRef = useRef<number | null>(null);
 	const deferTimerRef = useRef<number | null>(null);
+	const preloadedRef = useRef(false);
 	const latestRef = useRef({
 		rootIds,
 		activeRootId,
@@ -100,11 +101,13 @@ export function useFolderPager({
 	});
 	latestRef.current = { rootIds, activeRootId, onCommit, onDisplayChange };
 
-	// Neighbour preload: mount both offscreen pages once Home is idle, so
-	// the first frames of a drag are pure transforms. The mount cost lands
-	// in idle time instead of inside the gesture.
+	// Neighbour preload: mount both offscreen pages once Home has been
+	// quiet for 2s, so the mount cost lands in idle time — never inside a
+	// gesture or a section flight. Any input postpones it again; a
+	// horizontal swipe warms on lock in onPointerMove instead.
 	useEffect(() => {
 		if (!enabled) {
+			preloadedRef.current = false;
 			setPreloaded(false);
 			setSide(null);
 			setDeferSide(null);
@@ -112,22 +115,58 @@ export function useFolderPager({
 		}
 		if (!window.matchMedia(belowBreakpointQuery("tablet")).matches) return;
 		let cancelled = false;
-		const warm = () => {
-			if (!cancelled) setPreloaded(true);
-		};
-		// Delayed start: mounting neighbours in the first idle gap right
-		// after open read as startup jank (a long task ~0.5s after first
-		// cells). Two seconds in, the tab has settled; an earlier swipe
-		// still mounts on pointerdown during the pre-lock travel.
+		let delay: number | undefined;
 		let idle: number | undefined;
-		const delay = window.setTimeout(() => {
-			idle = window.requestIdleCallback?.(warm, { timeout: 2000 });
-			if (idle === undefined) warm();
-		}, 2000);
+		const clearWarm = () => {
+			if (delay !== undefined) {
+				window.clearTimeout(delay);
+				delay = undefined;
+			}
+			if (idle !== undefined) {
+				window.cancelIdleCallback?.(idle);
+				idle = undefined;
+			}
+		};
+		const scheduleWarm = () => {
+			if (cancelled) return;
+			clearWarm();
+			delay = window.setTimeout(() => {
+				delay = undefined;
+				const warm = () => {
+					idle = undefined;
+					if (cancelled) return;
+					preloadedRef.current = true;
+					setPreloaded(true);
+				};
+				if (window.requestIdleCallback) {
+					idle = window.requestIdleCallback(warm, { timeout: 2000 });
+				} else {
+					warm();
+				}
+			}, 2000);
+		};
+		const postpone = () => scheduleWarm();
+		scheduleWarm();
+		window.addEventListener("pointerdown", postpone, {
+			capture: true,
+			passive: true,
+		});
+		window.addEventListener("touchstart", postpone, {
+			capture: true,
+			passive: true,
+		});
+		window.addEventListener("wheel", postpone, {
+			capture: true,
+			passive: true,
+		});
+		window.addEventListener("keydown", postpone, true);
 		return () => {
 			cancelled = true;
-			window.clearTimeout(delay);
-			if (idle !== undefined) window.cancelIdleCallback?.(idle);
+			clearWarm();
+			window.removeEventListener("pointerdown", postpone, true);
+			window.removeEventListener("touchstart", postpone, true);
+			window.removeEventListener("wheel", postpone, true);
+			window.removeEventListener("keydown", postpone, true);
 		};
 	}, [enabled]);
 
@@ -247,21 +286,13 @@ export function useFolderPager({
 				startY: event.clientY,
 				locked: false,
 				direction: null,
-				width: track()?.clientWidth ?? scroller.clientWidth,
+				// Measured only when a horizontal drag actually locks: a
+				// vertical touch (section flight / scroll) must not read
+				// layout or warm the neighbour grids on touchstart.
+				width: 0,
 				samples: [{ x: event.clientX, t: performance.now() }],
 				displayId: null,
 			};
-			// First touch warms the neighbours immediately; the mount lands
-			// during the short pre-lock travel, before anything is moving.
-			setPreloaded(true);
-			// A deferred outer neighbour flushes now, in the same pre-lock
-			// window, instead of surprising the gesture mid-flight.
-			if (deferTimerRef.current !== null) {
-				window.cancelIdleCallback?.(deferTimerRef.current);
-				window.clearTimeout(deferTimerRef.current);
-				deferTimerRef.current = null;
-			}
-			setDeferSide(null);
 		}
 
 		function onPointerMove(event: PointerEvent) {
@@ -287,7 +318,21 @@ export function useFolderPager({
 				if (!intent) return;
 				gesture.locked = true;
 				gesture.direction = intent;
+				gesture.width = track()?.clientWidth ?? scroller.clientWidth;
 				setSide(intent);
+				// Horizontal intent hands the gesture the neighbours now: warm
+				// them if not mounted yet, and flush any deferred outer one
+				// (never on a vertical touch, which pays neither).
+				if (!preloadedRef.current) {
+					preloadedRef.current = true;
+					setPreloaded(true);
+				}
+				if (deferTimerRef.current !== null) {
+					window.cancelIdleCallback?.(deferTimerRef.current);
+					window.clearTimeout(deferTimerRef.current);
+					deferTimerRef.current = null;
+				}
+				setDeferSide(null);
 				const el = track();
 				if (el) el.style.willChange = "transform";
 			}

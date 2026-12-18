@@ -45,18 +45,19 @@ export function MorphSegment({
 }: MorphSegmentProps) {
 	const reduceMotion = useReducedMotion() ?? false;
 	return (
-		// Footprint track: 0fr ↔ 1fr. The transition retargets from the
-		// live value mid-flight; nothing else in the cluster reflows
-		// (the cluster is right-anchored, siblings keep their rects).
+		// Footprint track: 0fr ↔ 1fr, toggled INSTANTLY. Animating
+		// grid-template-columns re-runs layout every frame (a 240ms
+		// layout crawl that stalled the section landing under load); the
+		// footprint flips once and the inner content still arrives via
+		// compositor transform/opacity/clip. The cluster is right-anchored,
+		// so the one layout keeps sibling rects stable afterwards.
 		<div
 			data-morph-segment="true"
 			data-slot="button"
 			className="grid h-full shrink-0"
 			style={{
 				gridTemplateColumns: expanded ? "1fr" : "0fr",
-				transition: reduceMotion
-					? "none"
-					: `grid-template-columns ${expanded ? ENTER_MS : EXIT_MS}ms var(--ease-drawer)`,
+				transition: "none",
 			}}
 		>
 			<div className="min-w-0 overflow-hidden">

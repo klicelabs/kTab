@@ -1983,11 +1983,10 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	flex: 1 1 auto;
 }
 
-[data-speed-dial-frame][data-compact-search="true"]
-	[data-speed-dial-navigation]
+[data-speed-dial-navigation]
 	> :first-child
 	> :first-child
-	> span {
+	> span[data-compact-search="true"] {
 	max-width: calc(
 		100% -
 		var(--speed-dial-toolbar-compact-size) -
@@ -2206,7 +2205,11 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 		position: fixed;
 		inset-inline: 0;
 		top: 0;
-		height: calc(56px + var(--speed-dial-mobile-stuck-drop) + var(--speed-dial-space-medium));
+		height: calc(
+			56px +
+			var(--speed-dial-mobile-stuck-drop) +
+			var(--speed-dial-space-medium)
+		);
 		z-index: calc(var(--speed-dial-layer-app-toolbar) - 1);
 		pointer-events: none;
 		background: color-mix(in srgb, var(--background) 34%, transparent);
@@ -2236,7 +2239,8 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	   desktop, tablet and rest keep their exact layering. */
 	[data-speed-dial-frame][data-section-flying="true"]
 		[data-speed-dial-app-toolbar],
-	[data-speed-dial-frame][data-section-flying="true"] .speed-dial-floating-actions {
+	[data-speed-dial-frame][data-section-flying="true"]
+		.speed-dial-floating-actions {
 		z-index: calc(var(--speed-dial-layer-app-toolbar) + 2);
 	}
 	[data-speed-dial-frame][data-section-flying="true"] .speed-dial-home-stack {
@@ -2303,32 +2307,29 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	padding-bottom: var(--speed-dial-space-large);
 }
 
-/* Hero push-back dim. The value is class state (App writes data-hero-dim)
-   and each content group transitions its OWN opacity, which the compositor
-   runs off the main thread. The previous animated inherited custom property
-   recalculated style for the whole hero subtree on every frame of the
-   section flight. The dim applies to the content groups, never to the
-   section: opacity on the wrapper creates a stacking context, and the stuck
-   mobile search sits inside this wrapper — its z-index then loses to the
-   grid section that follows in the DOM. Keeping the search anchor out of
-   the dim leaves it in the frame's stacking context, above the grid
-   exactly like the classic (one-section) layout. 220ms in, 160ms home. */
-.speed-dial-two-section-hero[data-hero-dim="true"] {
-	--speed-dial-hero-content-opacity: 0.55;
-}
-.speed-dial-two-section-hero
-	> .speed-dial-hero
+/* Hero push-back dim. App writes data-hero-dim on each content group
+   itself (not on the hero ancestor): toggling a descendant-selector attr on
+   the hero invalidated styles for its whole ~160-element subtree on the
+   takeoff frame. Each group transitions ONLY its own opacity, which the
+   compositor runs off the main thread — never the section (opacity on the
+   wrapper creates a stacking context and would bury the stuck mobile
+   search under the grid) and never the search anchor (kept in the frame's
+   stacking context, above the grid like classic). 220ms in, 160ms home. */
+.speed-dial-two-section-hero > .speed-dial-hero
 	> :not(.speed-dial-search-anchor),
 .speed-dial-two-section-hero > .speed-dial-quick-links,
 .speed-dial-two-section-hero > .speed-dial-widget-section {
-	opacity: var(--speed-dial-hero-content-opacity, 1);
+	opacity: 1;
+	will-change: opacity;
 	transition: opacity 160ms var(--ease-out);
 }
-.speed-dial-two-section-hero[data-hero-dim="true"]
+.speed-dial-two-section-hero
 	> .speed-dial-hero
-	> :not(.speed-dial-search-anchor),
-.speed-dial-two-section-hero[data-hero-dim="true"] > .speed-dial-quick-links,
-.speed-dial-two-section-hero[data-hero-dim="true"] > .speed-dial-widget-section {
+	> :not(.speed-dial-search-anchor)[data-hero-dim="true"],
+.speed-dial-two-section-hero > .speed-dial-quick-links[data-hero-dim="true"],
+.speed-dial-two-section-hero
+	> .speed-dial-widget-section[data-hero-dim="true"] {
+	opacity: 0.55;
 	transition-duration: 220ms;
 }
 
@@ -2337,6 +2338,23 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
    exactly --speed-dial-two-section-peek of the grid shows at rest. */
 [data-two-section="true"] .speed-dial-home-stack {
 	gap: 0;
+}
+
+/* Promote the flight layer once at idle, so takeoff changes a transform
+   on an already-rasterized layer instead of creating it in the first
+   flight frame. */
+[data-two-section="true"] .speed-dial-home-stack {
+	will-change: transform;
+}
+
+/* Desktop/tablet only: pre-promote the toolbar and grid layers so the
+   entrance tween changes an existing texture instead of rasterizing both
+   large surfaces in the takeoff frame. Compact uses no grid/toolbar tween. */
+@media (min-width: 761px) {
+	[data-speed-dial-frame][data-two-section="true"] .speed-dial-toolbar-inner,
+	[data-speed-dial-frame][data-two-section="true"] .speed-dial-grid-region {
+		will-change: transform, opacity;
+	}
 }
 
 /* The grid section is at least one viewport tall (minus the toolbar), so
@@ -2364,7 +2382,8 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 @media (max-width: 760px) {
 	[data-two-section="true"] [data-folder-pager-stage="true"] {
 		padding-top: calc(
-			var(--speed-dial-mobile-stuck-drop) + var(--speed-dial-space-medium)
+			var(--speed-dial-mobile-stuck-drop) +
+			var(--speed-dial-space-medium)
 		);
 	}
 }
@@ -2375,13 +2394,87 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	scroll-padding-top: 56px;
 }
 
-/* Navbar gating (two-section only) is motion-owned in App (spring enter/
-   exit on the toolbar's inner wrapper); the outer toolbar keeps only its
-   mobile stuck-search glide below, which composes with the inner spring. */
+/* Two-section navbar + grid entrance: attribute-driven CSS transitions.
+   App writes data-navbar-visible / data-grid-engaged directly on the frame
+   at takeoff, boundary flips and landing, and React syncs its logical
+   state after the flight. Everything here is transform/opacity (compositor
+   only), so no React render runs on the takeoff or landing frame. */
+[data-speed-dial-frame][data-two-section="true"] .speed-dial-toolbar-inner {
+	transform-origin: 50% 0%;
+	transform: translateY(0%) scale(1);
+	opacity: 1;
+	transition:
+		transform 280ms var(--ease-spring),
+		opacity 220ms var(--ease-out);
+}
+[data-speed-dial-frame][data-two-section="true"]
+	[data-speed-dial-app-toolbar]:not([data-navbar-visible="true"])
+	.speed-dial-toolbar-inner {
+	transform: translateY(-110%) scale(0.97);
+	opacity: 0;
+	transition:
+		transform 280ms var(--ease-spring),
+		opacity 220ms var(--ease-out);
+}
+
+[data-speed-dial-frame][data-two-section="true"] .speed-dial-grid-region {
+	transform: none;
+	opacity: 1;
+	transition:
+		transform 280ms var(--ease-spring) 28ms,
+		opacity 220ms var(--ease-out) 28ms;
+}
+[data-speed-dial-frame][data-two-section="true"]
+	.speed-dial-grid-region:not([data-grid-engaged="true"]) {
+	transform: translateY(12px);
+	opacity: 0.7;
+	transition:
+		transform 160ms var(--ease-out),
+		opacity 160ms var(--ease-out);
+}
+
+/* Compact two-section: identity pose, no tween — badges appear with the
+   stuck search already in place and the grid lands with the travel. */
+@media (max-width: 760px) {
+	[data-speed-dial-frame][data-two-section="true"] .speed-dial-toolbar-inner,
+	[data-speed-dial-frame][data-two-section="true"]
+		[data-speed-dial-app-toolbar]:not([data-navbar-visible="true"])
+		.speed-dial-toolbar-inner {
+		transition: none;
+		transform: translateY(0%) scale(1);
+	}
+	[data-speed-dial-frame][data-two-section="true"] .speed-dial-grid-region,
+	[data-speed-dial-frame][data-two-section="true"]
+		.speed-dial-grid-region:not([data-grid-engaged="true"]) {
+		transition: none;
+		transform: none !important;
+		opacity: 1;
+	}
+}
 
 @media (prefers-reduced-motion: reduce) {
 	[data-speed-dial-app-toolbar] {
 		transition: none;
+	}
+	[data-speed-dial-frame][data-two-section="true"] .speed-dial-toolbar-inner {
+		transition: opacity 120ms var(--ease-out);
+		transform: none !important;
+	}
+	[data-speed-dial-frame][data-two-section="true"]
+		[data-speed-dial-app-toolbar]:not([data-navbar-visible="true"])
+		.speed-dial-toolbar-inner {
+		transform: none !important;
+		opacity: 0;
+	}
+	[data-speed-dial-frame][data-two-section="true"] .speed-dial-grid-region {
+		transition: opacity 120ms var(--ease-out);
+		transform: none !important;
+		opacity: 1;
+	}
+	[data-speed-dial-frame][data-two-section="true"]
+		.speed-dial-grid-region:not([data-grid-engaged="true"]) {
+		transform: none !important;
+		opacity: 0.85;
 	}
 }
 

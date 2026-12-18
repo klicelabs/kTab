@@ -7,7 +7,6 @@ import {
 	type MotionValue,
 	useReducedMotion,
 } from "motion/react";
-import { flushSync } from "react-dom";
 import { Toaster } from "@ktab/ui/components/sonner";
 import { belowBreakpointQuery } from "@ktab/ui/lib/breakpoints";
 import {
@@ -17,6 +16,7 @@ import {
 	type RefObject,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -115,10 +115,10 @@ import { requestMissingRefresh } from "../../src/lib/thumbnail-refresh-client";
 import {
 	classifyGestureOrigin,
 	closeSectionGate,
-	compactToolbarEntrance,
 	decideBoundaryFlight,
 	decideGateCrossing,
 	decideSnapRest,
+	flightStageOffset,
 	type GestureOrigin,
 	gateScrollPin,
 	gridSectionScrollTop,
@@ -137,6 +137,7 @@ import {
 	SECTION_WHEEL_WINDOW_MS,
 	sectionFlightTarget,
 	sectionGridEntrance,
+	sectionVisualState,
 	shouldOpenGateAfterDecay,
 	shouldOpenGateForWheel,
 	TWO_SECTION_TOOLBAR_HEIGHT_PX,
@@ -151,6 +152,11 @@ import { cn } from "../../src/lib/utils";
 import { useHistoryStore } from "../../src/stores/history-store";
 import { useImageStore } from "../../src/stores/image-store";
 import { useRenameStore } from "../../src/stores/rename-store";
+import {
+	getSectionBoundaryState,
+	setSectionBoundaryState,
+	useSectionBoundary,
+} from "../../src/stores/section-boundary-store";
 import { useSelectionStore } from "../../src/stores/selection-store";
 import {
 	settingsMotionStore,
@@ -191,6 +197,19 @@ function useCompactViewport(): boolean {
 		compactViewportSnapshot,
 		() => false,
 	);
+}
+
+/** Writes a data attribute only when its value actually changes. */
+function setDomAttribute(
+	element: Element,
+	name: string,
+	value: string | null,
+): void {
+	if (value === null) {
+		if (element.hasAttribute(name)) element.removeAttribute(name);
+		return;
+	}
+	if (element.getAttribute(name) !== value) element.setAttribute(name, value);
 }
 
 /**
@@ -255,15 +274,11 @@ interface HomeSurfaceProps {
 	gridSectionRef: RefObject<HTMLDivElement | null>;
 	/** Composed stage the section flight translates (hero + grid together). */
 	stageRef: RefObject<HTMLDivElement | null>;
+	/** Hero section: direct data-hero-dim writes during a flight. */
+	heroSectionRef: RefObject<HTMLElement | null>;
 	searchAnchorRef: RefObject<HTMLDivElement | null>;
 	/** Two-section home on: hero/grid split (off renders the classic stack). */
 	twoSectionLayout: boolean;
-	/**
-	 * Grid section engaged: boundary crossed OR a flight toward the grid
-	 * is airborne (takeoff). The entrance keys off this so items arrive
-	 * with the travel, not after it. Always true when two-section is off.
-	 */
-	gridEngaged: boolean;
 	unifiedSearchRef: RefObject<UnifiedSearchHandle | null>;
 	onExitRestMode: () => void;
 	onSelectFolder: (id: string) => void;
@@ -342,8 +357,8 @@ const HomeSurface = memo(function HomeSurface({
 	speedDialScrollRef,
 	gridSectionRef,
 	stageRef,
+	heroSectionRef,
 	twoSectionLayout,
-	gridEngaged,
 	searchAnchorRef,
 	unifiedSearchRef,
 	onExitRestMode,
@@ -365,10 +380,12 @@ const HomeSurface = memo(function HomeSurface({
 	const homeReduceMotion = useReducedMotion() ?? false;
 	/** Compact two-section drops the grid entrance entirely (see below). */
 	const homeCompactViewport = useCompactViewport();
+	// Classic layout only: the two-section grid entrance is driven by the
+	// frame's data-grid-engaged attribute and compositor CSS transitions.
 	const gridEntrancePose = sectionGridEntrance({
-		twoSectionLayout,
+		twoSectionLayout: false,
 		compactViewport: homeCompactViewport,
-		gridEngaged,
+		gridEngaged: true,
 	});
 	/** Dragging a widget into (or out of) the clock row writes its placement. */
 	const handleWidgetPlacementChange = useCallback(
@@ -453,6 +470,87 @@ const HomeSurface = memo(function HomeSurface({
 		[],
 	);
 
+	const gridRegionContent = (
+		<DashboardErrorBoundary
+			fallback={(retry) => (
+				<DashboardSectionFallback
+					label="Bookmarks"
+					retry={retry}
+					className="mx-auto w-full max-w-[1216px]"
+				/>
+			)}
+		>
+			{/* Folder pager stage: the current grid rides the track
+	    the finger drags; neighbours sit offscreen at
+	    ±100% (inert, unfocusable) until a swipe slides
+	    them in. Only the grid pages — the hero, search
+	    and quick links stay put, matching the page-motion
+	    model every other navigation uses. */}
+			<div
+				// Stage top padding (product.css token) restores the
+				// breathing room the grid's negative safe-padding
+				// margin needs — without it the overflow-hidden
+				// stage clips the first row's hover/focus ring —
+				// and carries the navbar→first-row air in both
+				// home modes from the same source.
+				className="relative overflow-hidden"
+				data-folder-pager-stage="true"
+			>
+				<div
+					ref={folderPagerTrackRef}
+					className="relative"
+					data-folder-pager-track="true"
+				>
+					{pagerSlides.map(({ view, slot }) => (
+						<div
+							key={view.folderId}
+							aria-hidden={slot !== "current"}
+							inert={slot !== "current"}
+							className={
+								slot === "current"
+									? "relative"
+									: "pointer-events-none absolute top-0 h-full w-full overflow-hidden"
+							}
+							style={
+								slot === "next"
+									? { left: "100%" }
+									: slot === "previous"
+										? { right: "100%" }
+										: undefined
+							}
+							data-folder-pager-neighbor={slot !== "current" ? slot : undefined}
+						>
+							{renderGrid(
+								view,
+								slot === "current" && isEmpty && setupReady ? (
+									<EmptyFolderCta
+										onAdd={() =>
+											onOpenSettings("bookmarks", {
+												type: "add-link",
+											})
+										}
+									/>
+								) : undefined,
+								// Neighbour slides defer thumbnail
+								// decode until the gesture locks
+								// toward them (decodes then run
+								// during the drag, not at commit);
+								// the current slide never defers.
+								// Neighbours also get a stable
+								// navigation object so the memo
+								// skips them on the commit render.
+								slot !== "current" &&
+									pagerSide !== slot &&
+									!mediaUndeferredIds.has(view.folderId),
+								slot === "current" ? undefined : pagerStableNavigation,
+							)}
+						</div>
+					))}
+				</div>
+			</div>
+		</DashboardErrorBoundary>
+	);
+
 	return (
 		<>
 			{restMode && <RestMode onExit={onExitRestMode} />}
@@ -494,22 +592,54 @@ const HomeSurface = memo(function HomeSurface({
 						    search anchor stays out of the dim so its
 						    search-layer z-index wins, as in classic. */}
 						<section
+							ref={heroSectionRef}
 							data-home-section="hero"
-							data-hero-dim={twoSectionLayout && gridEngaged ? "true" : "false"}
+							data-hero-dim="false"
 							className={cn(
 								"speed-dial-home-hero-section",
 								twoSectionLayout && "speed-dial-two-section-hero",
 							)}
 						>
-						<main className="speed-dial-hero hero">
-							<div className="ktab-ambient-hero" data-ambient-hero="true">
-								<ClockWidget />
-							</div>
+							<main className="speed-dial-hero hero">
+								<div className="ktab-ambient-hero" data-ambient-hero="true">
+									<ClockWidget />
+								</div>
+								<DashboardErrorBoundary
+									fallback={(retry) => (
+										<section
+											aria-label="Widgets"
+											className="speed-dial-widget-section"
+										>
+											<DashboardSectionFallback
+												label="Widgets"
+												retry={retry}
+												className="h-[172px] w-[356px] max-w-full"
+											/>
+										</section>
+									)}
+								>
+									{/* Widgets dragged beside the clock live in the hero row. */}
+									<WidgetSection
+										placement="clock"
+										items={widgetSectionItems}
+										onPlacementChange={handleWidgetPlacementChange}
+										onOpenSettings={onOpenSettings}
+									/>
+								</DashboardErrorBoundary>
+								<div ref={searchAnchorRef} className="speed-dial-search-anchor">
+									<UnifiedSearch
+										ref={unifiedSearchRef}
+										onNavigateFolder={onSelectFolder}
+									/>
+								</div>
+							</main>
+
+							<QuickLinks />
 							<DashboardErrorBoundary
 								fallback={(retry) => (
 									<section
 										aria-label="Widgets"
-										className="speed-dial-widget-section"
+										className="speed-dial-widget-section flex flex-wrap items-center justify-center gap-3.5"
 									>
 										<DashboardSectionFallback
 											label="Widgets"
@@ -519,181 +649,61 @@ const HomeSurface = memo(function HomeSurface({
 									</section>
 								)}
 							>
-								{/* Widgets dragged beside the clock live in the hero row. */}
 								<WidgetSection
-									placement="clock"
+									placement="shelf"
 									items={widgetSectionItems}
 									onPlacementChange={handleWidgetPlacementChange}
 									onOpenSettings={onOpenSettings}
 								/>
 							</DashboardErrorBoundary>
-							<div ref={searchAnchorRef} className="speed-dial-search-anchor">
-								<UnifiedSearch
-									ref={unifiedSearchRef}
-									onNavigateFolder={onSelectFolder}
-								/>
-							</div>
-						</main>
-
-						<QuickLinks />
-						<DashboardErrorBoundary
-							fallback={(retry) => (
-								<section
-									aria-label="Widgets"
-									className="speed-dial-widget-section flex flex-wrap items-center justify-center gap-3.5"
-								>
-									<DashboardSectionFallback
-										label="Widgets"
-										retry={retry}
-										className="h-[172px] w-[356px] max-w-full"
-									/>
-								</section>
-							)}
-						>
-							<WidgetSection
-								placement="shelf"
-								items={widgetSectionItems}
-								onPlacementChange={handleWidgetPlacementChange}
-								onOpenSettings={onOpenSettings}
-							/>
-						</DashboardErrorBoundary>
 						</section>
 
-						{/* Grid section entrance: starts at flight takeoff (gridEngaged),
-						    overlapping the spring travel — 20ms stagger after the
-						    toolbar, opacity done in ~180ms, retraced on the way
-						    back up. Transform strings only (WAAPI), the settled
-						    state is `none` so no containing block outlives the
-						    gesture; reduced motion keeps a gentle opacity step. */}
-						<motion.div
-							ref={gridSectionRef}
-							data-home-section="grid"
-							className={cn(
-								"speed-dial-grid-region",
-								twoSectionLayout && "speed-dial-two-section-grid",
-							)}
-							initial={false}
-							animate={
-								homeReduceMotion
-									? {
-											opacity: gridEngaged ? 1 : 0.85,
-											transition: {
-												duration: DURATION.feedback,
-												ease: EASE.out,
-											},
-										}
-									: // Compact two-section: no entrance at all
-										// (sectionGridEntrance returns the identity
-										// pose with transition "none"). The grid lands
-										// with the section flight; everything (grid,
-										// badges, search) settles on that same frame.
-										{
-											transform: gridEntrancePose.transform,
-											opacity: gridEntrancePose.opacity,
-											...(gridEntrancePose.transition === "none"
-												? {}
-												: {
-														transition:
-															gridEntrancePose.transition === "enter"
-																? {
-																		transform: {
-																			...SPRING.panel,
-																			delay: 0.028,
-																		},
-																		opacity: {
-																			duration: 0.22,
-																			ease: EASE.out,
-																			delay: 0.028,
-																		},
-																	}
-																: { duration: 0.16, ease: EASE.out },
-													}),
-										}
-							}
-						>
-							<DashboardErrorBoundary
-								fallback={(retry) => (
-									<DashboardSectionFallback
-										label="Bookmarks"
-										retry={retry}
-										className="mx-auto w-full max-w-[1216px]"
-									/>
-								)}
+						{/* Grid section: classic keeps the motion entrance; two-section's
+						    entrance pose is driven by frame data-grid-engaged + CSS so the
+						    takeoff never commits React. */}
+						{twoSectionLayout ? (
+							<div
+								ref={gridSectionRef}
+								data-home-section="grid"
+								className="speed-dial-grid-region speed-dial-two-section-grid"
 							>
-								{/* Folder pager stage: the current grid rides the track
-								    the finger drags; neighbours sit offscreen at
-								    ±100% (inert, unfocusable) until a swipe slides
-								    them in. Only the grid pages — the hero, search
-								    and quick links stay put, matching the page-motion
-								    model every other navigation uses. */}
-								<div
-									// Stage top padding (product.css token) restores the
-									// breathing room the grid's negative safe-padding
-									// margin needs — without it the overflow-hidden
-									// stage clips the first row's hover/focus ring —
-									// and carries the navbar→first-row air in both
-									// home modes from the same source.
-									className="relative overflow-hidden"
-									data-folder-pager-stage="true"
-								>
-									<div
-										ref={folderPagerTrackRef}
-										className="relative"
-										data-folder-pager-track="true"
-									>
-										{pagerSlides.map(({ view, slot }) => (
-											<div
-												key={view.folderId}
-												aria-hidden={slot !== "current"}
-												inert={slot !== "current"}
-												className={
-													slot === "current"
-														? "relative"
-														: "pointer-events-none absolute top-0 h-full w-full overflow-hidden"
-												}
-												style={
-													slot === "next"
-														? { left: "100%" }
-														: slot === "previous"
-															? { right: "100%" }
-															: undefined
-												}
-												data-folder-pager-neighbor={
-													slot !== "current" ? slot : undefined
-												}
-											>
-												{renderGrid(
-													view,
-													slot === "current" && isEmpty && setupReady ? (
-														<EmptyFolderCta
-															onAdd={() =>
-																onOpenSettings("bookmarks", {
-																	type: "add-link",
-																})
+								{gridRegionContent}
+							</div>
+						) : (
+							<motion.div
+								ref={gridSectionRef}
+								data-home-section="grid"
+								className="speed-dial-grid-region"
+								initial={false}
+								animate={
+									homeReduceMotion
+										? {
+												opacity: 1,
+												transition: {
+													duration: DURATION.feedback,
+													ease: EASE.out,
+												},
+											}
+										: {
+												transform: gridEntrancePose.transform,
+												opacity: gridEntrancePose.opacity,
+												transition:
+													gridEntrancePose.transition === "enter"
+														? {
+																transform: { ...SPRING.panel, delay: 0.028 },
+																opacity: {
+																	duration: 0.22,
+																	ease: EASE.out,
+																	delay: 0.028,
+																},
 															}
-														/>
-													) : undefined,
-													// Neighbour slides defer thumbnail
-													// decode until the gesture locks
-													// toward them (decodes then run
-													// during the drag, not at commit);
-													// the current slide never defers.
-													// Neighbours also get a stable
-													// navigation object so the memo
-													// skips them on the commit render.
-													slot !== "current" &&
-														pagerSide !== slot &&
-														!mediaUndeferredIds.has(view.folderId),
-													slot === "current"
-														? undefined
-														: pagerStableNavigation,
-												)}
-											</div>
-										))}
-									</div>
-								</div>
-							</DashboardErrorBoundary>
-						</motion.div>
+														: { duration: 0.16, ease: EASE.out },
+											}
+								}
+							>
+								{gridRegionContent}
+							</motion.div>
+						)}
 					</div>
 
 					<MoveToDialog onNavigate={onSelectFolder} />
@@ -720,17 +730,80 @@ const HomeSurface = memo(function HomeSurface({
 	);
 });
 
+/**
+ * Mirrored toolbar exit: inert lands only once the exit settle has passed
+ * (~320ms — past the panel tween's visible travel), never mid-exit. Focus
+ * inside the pills moves to the home search launcher, else the scroller —
+ * never silently dropped to <body> by the late inert. Subscribes to the
+ * boundary store so the post-landing sync never re-renders App.
+ */
+function ToolbarVisibilityGuard({
+	enabled,
+	compactViewport,
+	toolbarRef,
+	scrollerRef,
+}: {
+	enabled: boolean;
+	compactViewport: boolean;
+	toolbarRef: RefObject<HTMLDivElement | null>;
+	scrollerRef: RefObject<HTMLDivElement | null>;
+}) {
+	const searchStuck = useSectionBoundary("searchStuck");
+	const gridSectionActive = useSectionBoundary("gridSectionActive");
+	const navbarVisible = navbarEntranceVisible({
+		enabled,
+		compactViewport,
+		searchStuck,
+		gridSectionActive,
+		flightDirection: null,
+	});
+	useEffect(() => {
+		const toolbar = toolbarRef.current;
+		if (!toolbar) return;
+		if (!enabled || navbarVisible) {
+			toolbar.removeAttribute("inert");
+			return;
+		}
+		const active = document.activeElement;
+		if (active instanceof HTMLElement && toolbar.contains(active)) {
+			const launcher = scrollerRef.current?.querySelector<HTMLElement>(
+				".ktab-search-launcher",
+			);
+			if (launcher) launcher.focus({ preventScroll: true });
+			else scrollerRef.current?.focus({ preventScroll: true });
+		}
+		const timer = setTimeout(() => {
+			toolbar.setAttribute("inert", "");
+		}, 320);
+		return () => clearTimeout(timer);
+	}, [navbarVisible, enabled, toolbarRef, scrollerRef]);
+	return null;
+}
+
 const SettingsMotionToolbarActions = memo(
 	function SettingsMotionToolbarActions({
 		onSettings,
 		onSearch,
-		compactSearch,
+		searchEnabled,
+		quickAccessEnabled,
+		compactViewport,
 	}: {
 		onSettings: () => void;
 		onSearch: () => void;
-		compactSearch: boolean;
+		searchEnabled: boolean;
+		quickAccessEnabled: boolean;
+		compactViewport: boolean;
 	}) {
 		const open = useSettingsMotionStore((state) => state.phase === "open");
+		// Small subscription: the post-landing boundary sync re-renders only
+		// this cluster + its morph segment, never the App tree.
+		const compactSearch = useSectionBoundary("compactSearch");
+		const controls = searchAccess(
+			{ enabled: searchEnabled, quickAccessEnabled },
+			compactSearch,
+		);
+		const showCompactSearch =
+			controls.showToolbar && !(compactViewport && searchEnabled);
 		return (
 			<div
 				className={open ? "invisible" : undefined}
@@ -740,7 +813,7 @@ const SettingsMotionToolbarActions = memo(
 				<ToolbarActions
 					onSettings={onSettings}
 					onSearch={onSearch}
-					compactSearch={compactSearch}
+					compactSearch={showCompactSearch}
 				/>
 			</div>
 		);
@@ -1106,43 +1179,20 @@ export default function App() {
 	// New tabs are opened many times a day: no entrance animation. The wake
 	// class is reserved for the one deliberate transition (Rest Mode exit).
 	const [wakeActive, setWakeActive] = useState(false);
-	const [compactSearch, setCompactSearch] = useState(false);
-	// Mobile stuck search: the ONE main bar fixes to the top above the
-	// folder chips once its slot scrolls to the lock point (CSS keys on
-	// data-search-stuck, ≤760px only — desktop never engages visually).
-	const [searchStuck, setSearchStuck] = useState(false);
-	// Two-section home: true once the scroller carries the grid section's
-	// top up to the app toolbar. Session-only by design (Q4) — every new
-	// tab opens on the hero section, and nothing persists this.
-	const [gridSectionActive, setGridSectionActive] = useState(false);
+	// Search/scroll boundary logic lives in refs during a flight; React
+	// components subscribe to the small boundary store synced after landing.
+	// Session-only by design (Q4): every new tab starts on the hero, and
+	// nothing here is persisted.
 	const gridSectionActiveRef = useRef(false);
-	/**
-	 * Live flight direction, set at takeoff and cleared on land/cancel.
-	 * Entrances key off this (not the boundary flip) so the toolbar/grid
-	 * arrive WITH the spring travel instead of after it.
-	 */
-	const [sectionFlightDirection, setSectionFlightDirection] =
-		useState<SectionFlightDirection | null>(null);
+	const compactSearchRef = useRef(false);
+	const searchStuckRef = useRef(false);
+	/** Live flight direction, managed directly on the DOM during the flight. */
+	const flightDirectionRef = useRef<SectionFlightDirection | null>(null);
 	const compactViewport = useCompactViewport();
-	const searchControls = searchAccess(
+	const shortcutEnabled = searchAccess(
 		{ enabled: searchEnabled, quickAccessEnabled: searchQuickAccessEnabled },
-		compactSearch,
-	);
-	// Two-section navbar: visible only on the grid section (always visible
-	// in the classic layout). The entrance rule — and why compact keys off
-	// the sticky flip rather than the flight — lives in navbarEntranceVisible
-	// so it stays testable without parsing this file.
-	const navbarVisible = navbarEntranceVisible({
-		enabled: twoSectionLayout,
-		compactViewport,
-		searchStuck,
-		gridSectionActive,
-		flightDirection: sectionFlightDirection === "to-grid"
-			? "to-grid"
-			: sectionFlightDirection === "to-hero"
-				? "to-hero"
-				: null,
-	});
+		false,
+	).shortcutEnabled;
 
 	const triggerWake = useCallback(() => {
 		setWakeActive(true);
@@ -1546,12 +1596,8 @@ export default function App() {
 	// M15: skipped while typing in an editable field (rename, search input,
 	// contenteditable) — the shortcut used to steal focus mid-typing.
 	useEffect(() => {
-		return bindSearchShortcut(
-			document,
-			searchControls.shortcutEnabled,
-			handleOpenSearch,
-		);
-	}, [handleOpenSearch, searchControls.shortcutEnabled]);
+		return bindSearchShortcut(document, shortcutEnabled, handleOpenSearch);
+	}, [handleOpenSearch, shortcutEnabled]);
 
 	// Native scrolling owns all hero movement. React only observes the one
 	// discrete boundary that changes the compact Search affordance.
@@ -1598,6 +1644,9 @@ export default function App() {
 	 * moving it; composing against the live offset keeps the presented
 	 * position exact even if a residual compositor delta slips through.
 	 */
+	const frameRef = useRef<HTMLDivElement>(null);
+	const appToolbarRef = useRef<HTMLDivElement>(null);
+	const heroSectionRef = useRef<HTMLElement>(null);
 	const stageRef = useRef<HTMLDivElement>(null);
 	const flightPresentedRef = useRef<number | null>(null);
 	const flightSearchBarRef = useRef<HTMLElement | null>(null);
@@ -1636,11 +1685,19 @@ export default function App() {
 
 	const classifyGestureNow = useCallback(() => {
 		const scroller = speedDialScrollRef.current;
-		const offset = gridLayoutOffsetTop();
-		if (!scroller || offset === null) return;
+		if (!scroller) return;
+		// Prefer the observer-cached threshold: reading offsetTop here dirtied
+		// nothing but still forced a full layout on the touchstart frame.
+		const cached = sectionBoundaryRef.current.grid;
+		let gridThreshold = cached;
+		if (gridThreshold === null) {
+			const offset = gridLayoutOffsetTop();
+			if (offset === null) return;
+			gridThreshold = gridSectionScrollTop({ gridOffsetTop: offset });
+		}
 		gestureOriginRef.current = classifyGestureOrigin({
 			scrollTop: scroller.scrollTop,
-			gridThreshold: gridSectionScrollTop({ gridOffsetTop: offset }),
+			gridThreshold,
 			quietMs: performance.now() - lastMotionAtRef.current,
 		});
 	}, [gridLayoutOffsetTop]);
@@ -1658,7 +1715,100 @@ export default function App() {
 	gateEnabledRef.current = twoSectionLayout && compactViewport;
 	const compactViewportRef = useRef(compactViewport);
 	compactViewportRef.current = compactViewport;
+	const twoSectionLayoutRef = useRef(twoSectionLayout);
+	twoSectionLayoutRef.current = twoSectionLayout;
 	const gateMotionAtRef = useRef(0);
+
+	/**
+	 * One owner for the flight's visual data-* attributes (frame + hero).
+	 * Writes are direct and idempotent: no React render, no flush. The
+	 * pure sectionVisualState keeps the attribute truth and the settled
+	 * React state in lockstep, so the post-landing sync swaps nothing.
+	 * syncCompactSearch stays false during flight so the Search morph does
+	 * not run inside the travel.
+	 */
+	const applyFrameVisuals = useCallback((syncCompactSearch = true) => {
+		const frame = frameRef.current;
+		if (!frame) return;
+		const layout = twoSectionLayoutRef.current;
+		const visual = sectionVisualState({
+			enabled: layout,
+			compactViewport: compactViewportRef.current,
+			searchStuck: searchStuckRef.current,
+			gridSectionActive: gridSectionActiveRef.current,
+			flightDirection: flightDirectionRef.current,
+		});
+		setDomAttribute(
+			frame,
+			"data-section-flying",
+			visual.flying ? "true" : null,
+		);
+		setDomAttribute(
+			frame,
+			"data-flight-direction",
+			visual.flying ? flightDirectionRef.current : null,
+		);
+		setDomAttribute(frame, "data-grid-section", visual.gridSection);
+		setDomAttribute(
+			frame,
+			"data-search-stuck",
+			searchStuckRef.current ? "true" : "false",
+		);
+		// Localize style invalidation: the toolbar keeps its visibility +
+		// compact-search flags and the grid keeps its entrance flag on their
+		// own elements, so a takeoff flip restyles those boxes instead of the
+		// whole frame subtree.
+		const toolbar = appToolbarRef.current;
+		if (toolbar) {
+			if (syncCompactSearch) {
+				// Flag the exact nav label span: any ancestor attr invalidated
+				// the whole toolbar subtree (~158 elements) on the post-landing
+				// sync frame.
+				const compactSpan = toolbar.querySelector<HTMLElement>(
+					"[data-speed-dial-navigation] > :first-child > :first-child > span",
+				);
+				if (compactSpan) {
+					setDomAttribute(
+						compactSpan,
+						"data-compact-search",
+						compactSearchRef.current ? "true" : "false",
+					);
+				}
+			}
+			setDomAttribute(
+				toolbar,
+				"data-navbar-visible",
+				layout ? (visual.navbarVisible ? "true" : "false") : null,
+			);
+		}
+		const grid = gridSectionRef.current;
+		if (grid) {
+			setDomAttribute(
+				grid,
+				"data-grid-engaged",
+				layout ? (visual.gridEngaged ? "true" : "false") : null,
+			);
+		}
+		// Dim the hero's content groups themselves: an attribute on the hero
+		// ancestor invalidated styles for its whole subtree (~160 elements)
+		// on the takeoff frame. Targeting the four groups restyles only them.
+		const hero = heroSectionRef.current;
+		if (hero) {
+			const dimValue = visual.heroDim ? "true" : "false";
+			const groups = hero.querySelectorAll<HTMLElement>(
+				":scope > .speed-dial-hero > :not(.speed-dial-search-anchor), :scope > .speed-dial-quick-links, :scope > .speed-dial-widget-section",
+			);
+			for (const group of groups) {
+				setDomAttribute(group, "data-hero-dim", dimValue);
+			}
+		}
+	}, []);
+
+	// Initial attributes before paint, and whenever the settled logical
+	// state or layout mode changes outside a flight.
+	useLayoutEffect(() => {
+		applyFrameVisuals(true);
+	}, [applyFrameVisuals, twoSectionLayout, compactViewport, restMode]);
 	const gateDecayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 	/** Locks/unlocks native scrolling while compact two-section gate is shut. */
@@ -1720,6 +1870,7 @@ export default function App() {
 
 	/** Clamps scrollTop back to the gate landing when the spent gesture drifts. */
 	const pinGatedScroll = useCallback(() => {
+		if (!sectionGateRef.current.shut) return;
 		const scroller = speedDialScrollRef.current;
 		if (!scroller) return;
 		const pin = gateScrollPin(sectionGateRef.current, scroller.scrollTop);
@@ -1733,63 +1884,186 @@ export default function App() {
 		sectionFlightRef.current?.stop();
 		sectionFlightRef.current = null;
 		sectionFlightTargetRef.current = null;
-		setSectionFlightDirection(null);
+		flightDirectionRef.current = null;
 	}, []);
+
+	/** True while the flight owns presentation (spring, transform or lock). */
+	const sectionFlightActiveNow = useCallback(
+		() =>
+			flightDirectionRef.current !== null ||
+			sectionFlightRef.current !== null ||
+			flightPresentedRef.current !== null,
+		[],
+	);
+
+	const sectionSyncRafRef = useRef<number | null>(null);
+	const sectionSyncIdleRef = useRef<number | null>(null);
+	const sectionSyncTimerRef = useRef<number | null>(null);
+
+	const clearSectionStateSync = useCallback(() => {
+		if (sectionSyncRafRef.current !== null) {
+			cancelAnimationFrame(sectionSyncRafRef.current);
+			sectionSyncRafRef.current = null;
+		}
+		if (sectionSyncIdleRef.current !== null) {
+			if (typeof window.cancelIdleCallback === "function") {
+				window.cancelIdleCallback(sectionSyncIdleRef.current);
+			} else {
+				clearTimeout(sectionSyncIdleRef.current);
+			}
+			sectionSyncIdleRef.current = null;
+		}
+		if (sectionSyncTimerRef.current !== null) {
+			clearTimeout(sectionSyncTimerRef.current);
+			sectionSyncTimerRef.current = null;
+		}
+	}, []);
+
+	/**
+	 * Commits the boundary state React renders from (stuck search, Search
+	 * morph, section state). Called AFTER the visual landing, never inside a
+	 * flight frame: takeoff and landing apply their state directly on the
+	 * DOM so no render/reconcile runs on the compositor's critical path.
+	 */
+	const flushSectionStateSync = useCallback(() => {
+		if (sectionFlightActiveNow() || sectionPointerDownRef.current) return;
+		const current = getSectionBoundaryState();
+		const nextCompact = compactSearchRef.current;
+		const nextStuck = searchStuckRef.current;
+		const nextGrid = gridSectionActiveRef.current;
+		if (
+			current.compactSearch === nextCompact &&
+			current.searchStuck === nextStuck &&
+			current.gridSectionActive === nextGrid
+		) {
+			return;
+		}
+		// Attr first, then the tiny store subscription (Search morph/toolbar
+		// guard). Neither touches the App tree, so the sync costs no long
+		// task and lands after the visual settle.
+		applyFrameVisuals(true);
+		setSectionBoundaryState({
+			compactSearch: nextCompact,
+			searchStuck: nextStuck,
+			gridSectionActive: nextGrid,
+		});
+	}, [applyFrameVisuals, sectionFlightActiveNow]);
+
+	const scheduleSectionStateSync = useCallback(() => {
+		if (
+			sectionSyncRafRef.current !== null ||
+			sectionSyncIdleRef.current !== null ||
+			sectionSyncTimerRef.current !== null
+		)
+			return;
+		const run = () => {
+			sectionSyncIdleRef.current = null;
+			sectionSyncTimerRef.current = null;
+			flushSectionStateSync();
+		};
+		sectionSyncRafRef.current = requestAnimationFrame(() => {
+			sectionSyncRafRef.current = null;
+			if (sectionFlightActiveNow()) return;
+			if (typeof window.requestIdleCallback === "function") {
+				sectionSyncIdleRef.current = window.requestIdleCallback(run, {
+					timeout: 180,
+				});
+			} else {
+				sectionSyncTimerRef.current = window.setTimeout(run, 0);
+			}
+		});
+	}, [flushSectionStateSync, sectionFlightActiveNow]);
+
+	/**
+	 * Visual boundaries applied directly during a flight: refs update
+	 * immediately (the spring's pin/counter-translation reads them) and the
+	 * frame data-* attributes change by direct DOM write so CSS answers on
+	 * the compositor. No setState, no flushSync — React syncs after landing.
+	 * data-compact-search is intentionally left for the post-landing sync so
+	 * the Search morph never runs inside the flight.
+	 */
+	const applyVisualBoundariesAt = useCallback(
+		(y: number) => {
+			const bounds = sectionBoundaryRef.current;
+			let changed = false;
+			if (bounds.compact !== null) {
+				const next = y >= bounds.compact;
+				if (compactSearchRef.current !== next) {
+					compactSearchRef.current = next;
+					changed = true;
+				}
+			}
+			if (bounds.stuck !== null) {
+				const next = y >= bounds.stuck;
+				if (searchStuckRef.current !== next) {
+					searchStuckRef.current = next;
+					changed = true;
+				}
+			}
+			if (bounds.grid !== null) {
+				const next = y >= bounds.grid;
+				if (gridSectionActiveRef.current !== next) {
+					gridSectionActiveRef.current = next;
+					changed = true;
+				}
+			}
+			if (changed) applyFrameVisuals(false);
+			return changed;
+		},
+		[applyFrameVisuals],
+	);
 
 	/**
 	 * Mirrors the scroll observers' discrete boundary state from an offset
 	 * the flight is presenting (no layout read, no scroll event needed).
 	 * Same flip points as the native scroll path, just driven by the spring.
-	 *
-	 * `sync` commits the flip before this frame paints. That is only needed
-	 * for the compact stuck search: the bar's `position: fixed` is toggled
-	 * by React state, and the flight's counter-translate must land on the
-	 * SAME frame or the bar spends one frame offset by the travel. Every
-	 * other boundary rides a normal scheduled update, exactly like native
-	 * scroll: forcing every flip through flushSync ran two full App renders
-	 * inside one motion frame and turned the takeoff into a 200ms task.
-	 * All flips found at this offset go in ONE commit.
 	 */
-	const applySectionBoundariesAt = useCallback((y: number, sync = false) => {
-		const bounds = sectionBoundaryRef.current;
-		let nextCompact: boolean | null = null;
-		let nextStuck: boolean | null = null;
-		let nextGrid: boolean | null = null;
-		if (bounds.compact !== null) {
-			const next = y >= bounds.compact;
-			if (compactSearchRef.current !== next) {
-				compactSearchRef.current = next;
-				nextCompact = next;
+	const applySectionBoundariesAt = useCallback(
+		(y: number) => {
+			const bounds = sectionBoundaryRef.current;
+			let nextCompact: boolean | null = null;
+			let nextStuck: boolean | null = null;
+			let nextGrid: boolean | null = null;
+			if (bounds.compact !== null) {
+				const next = y >= bounds.compact;
+				if (compactSearchRef.current !== next) {
+					compactSearchRef.current = next;
+					nextCompact = next;
+				}
 			}
-		}
-		if (bounds.stuck !== null) {
-			const next = y >= bounds.stuck;
-			if (searchStuckRef.current !== next) {
-				searchStuckRef.current = next;
-				nextStuck = next;
+			if (bounds.stuck !== null) {
+				const next = y >= bounds.stuck;
+				if (searchStuckRef.current !== next) {
+					searchStuckRef.current = next;
+					nextStuck = next;
+				}
 			}
-		}
-		if (bounds.grid !== null) {
-			const next = y >= bounds.grid;
-			if (gridSectionActiveRef.current !== next) {
-				gridSectionActiveRef.current = next;
-				nextGrid = next;
+			if (bounds.grid !== null) {
+				const next = y >= bounds.grid;
+				if (gridSectionActiveRef.current !== next) {
+					gridSectionActiveRef.current = next;
+					nextGrid = next;
+				}
 			}
-		}
-		if (nextCompact === null && nextStuck === null && nextGrid === null) {
-			return;
-		}
-		const commit = () => {
-			if (nextCompact !== null) setCompactSearch(nextCompact);
-			if (nextStuck !== null) setSearchStuck(nextStuck);
-			if (nextGrid !== null) setGridSectionActive(nextGrid);
-		};
-		if (sync && nextStuck !== null && compactViewportRef.current) {
-			flushSync(commit);
-		} else {
-			commit();
-		}
-	}, []);
+			if (nextCompact === null && nextStuck === null && nextGrid === null) {
+				return;
+			}
+			// During a finger-down gesture the visual attributes still update
+			// synchronously, but the Search morph / React subscription waits
+			// for contact release (or the landing sync) so no render lands in
+			// the gesture frames.
+			const gestureActive = sectionPointerDownRef.current;
+			applyFrameVisuals(!gestureActive);
+			// Observers never commit React state while the flight owns the DOM.
+			if (sectionFlightActiveNow() || gestureActive) return;
+			setSectionBoundaryState({
+				compactSearch: compactSearchRef.current,
+				searchStuck: searchStuckRef.current,
+				gridSectionActive: gridSectionActiveRef.current,
+			});
+		},
+		[applyFrameVisuals, sectionFlightActiveNow],
+	);
 
 	/** Drops the flight transform and hands the stage back to layout. */
 	const clearFlightStage = useCallback(() => {
@@ -1810,16 +2084,35 @@ export default function App() {
 	const cancelSectionFlight = useCallback(() => {
 		const presented = flightPresentedRef.current;
 		const wasFlying =
-			sectionFlightRef.current !== null || presented !== null;
+			sectionFlightRef.current !== null ||
+			presented !== null ||
+			flightDirectionRef.current !== null;
+		if (!wasFlying) {
+			// A plain grab at rest must not touch the stage/bar styles: writing
+			// them here dirtied layout right before the origin classification's
+			// offsetTop read, forcing a full-page layout on the touchstart
+			// frame (the first-touch long task).
+			sectionGateRef.current = openSectionGate();
+			clearGateDecay();
+			syncGateLock();
+			return;
+		}
 		stopSectionFlight();
 		clearFlightStage();
-		if (wasFlying && presented !== null) {
+		if (presented !== null) {
 			// The handoff is the offset the stage is already showing — one
 			// write, no layout/paint gap, so the grab never jumps.
+			applyVisualBoundariesAt(presented);
 			const scroller = speedDialScrollRef.current;
-			if (scroller) {
-				scroller.scrollTop = presented;
-				applySectionBoundariesAt(presented, true);
+			if (scroller) scroller.scrollTop = presented;
+		}
+		applyFrameVisuals(false);
+		scheduleSectionStateSync();
+		if (twoSectionLayoutRef.current) {
+			const inner = toolbarInnerRef.current;
+			if (inner) {
+				inner.style.opacity = "";
+				inner.style.transform = "";
 			}
 		}
 		// An interrupted flight hands the section back to the user: the
@@ -1828,9 +2121,11 @@ export default function App() {
 		clearGateDecay();
 		syncGateLock();
 	}, [
-		applySectionBoundariesAt,
+		applyFrameVisuals,
+		applyVisualBoundariesAt,
 		clearFlightStage,
 		clearGateDecay,
+		scheduleSectionStateSync,
 		stopSectionFlight,
 		syncGateLock,
 	]);
@@ -1844,6 +2139,7 @@ export default function App() {
 			const scroller = speedDialScrollRef.current;
 			if (!scroller) return;
 			if (!useSetupStore.getState().settings.twoSectionLayout) return;
+			clearSectionStateSync();
 			// A crossing spends the gesture: shut the gate before the spring
 			// takes over, so the deltas still streaming from this gesture are
 			// pinned at the landing instead of scrolling the grid's items.
@@ -1874,12 +2170,14 @@ export default function App() {
 				stopSectionFlight();
 				clearFlightStage();
 				syncGateLock();
-				applySectionBoundariesAt(target, true);
+				applyVisualBoundariesAt(target);
+				applyFrameVisuals(false);
 				scroller.scrollTo({ top: target, behavior: "auto" });
 				if (crossingGate) {
 					sectionGateRef.current = landSectionGate(sectionGateRef.current);
 					if (!sectionPointerDownRef.current) scheduleGateDecay();
 				}
+				scheduleSectionStateSync();
 				return;
 			}
 			const retargeting = sectionFlightRef.current !== null;
@@ -1911,8 +2209,17 @@ export default function App() {
 				initialVelocityPxS ?? (retargeting ? mv.getVelocity() : undefined);
 			sectionFlightRef.current?.stop();
 			sectionFlightTargetRef.current = target;
-			// Takeoff: entrances/exits start with the travel, not the landing.
-			setSectionFlightDirection(target > 0 ? "to-grid" : "to-hero");
+			// Takeoff: visual state rides data-* attributes on the frame, not a
+			// React commit. Toolbar entrance, hero dim and grid entrance all key
+			// off these attributes via CSS transitions on the compositor.
+			if (twoSectionLayoutRef.current) {
+				const inner = toolbarInnerRef.current;
+				if (inner) {
+					inner.style.opacity = "";
+					inner.style.transform = "";
+				}
+			}
+			flightDirectionRef.current = target > 0 ? "to-grid" : "to-hero";
 			/**
 			 * Presents one flight offset. The scroller is overflow-locked, so its
 			 * scrollTop stays at the takeoff base and the stage carries the
@@ -1921,7 +2228,7 @@ export default function App() {
 			 * block, so it is counter-translated by the presented offset to stay
 			 * pinned to the viewport. Boundary flips ride the same offset — the
 			 * same discrete flips the scroll observer makes natively, with no
-			 * layout read.
+			 * layout read, applied directly to the DOM (no React commit).
 			 */
 			const present = (value: number) => {
 				// The landing is the far edge of the travel, so a frame past it
@@ -1942,11 +2249,11 @@ export default function App() {
 				// is always `clamped`, and landing removes the transform after
 				// writing the same offset, so there is no jump.
 				const stageScrollTop = scroller.scrollTop;
-				applySectionBoundariesAt(clamped, true);
+				applyVisualBoundariesAt(clamped);
 				flightPresentedRef.current = clamped;
 				const stage = stageRef.current;
 				if (stage) {
-					stage.style.transform = `translate3d(0, ${stageScrollTop - clamped}px, 0)`;
+					stage.style.transform = `translate3d(0, ${flightStageOffset({ stageScrollTop, presented: clamped })}px, 0)`;
 				}
 				// The compact stuck bar and its frost band are position:fixed
 				// inside the stage's transformed containing block, so both
@@ -1957,47 +2264,53 @@ export default function App() {
 						? `translate3d(0, ${clamped}px, 0)`
 						: "";
 				const bar = flightSearchBarRef.current;
-				if (bar) bar.style.transform = pinned;
+				if (bar && bar.style.transform !== pinned) bar.style.transform = pinned;
 				const band = flightStuckBandRef.current;
-				if (band) band.style.transform = pinned;
+				if (band && band.style.transform !== pinned)
+					band.style.transform = pinned;
 			};
 			present(mv.get());
+			// Attrs after the first present: present reads scroller.scrollTop,
+			// and mutating frame attributes first would force a synchronous
+			// style recalc on that read (the takeoff long frame).
+			applyFrameVisuals(false);
 			const controls = animate(mv, target, {
 				// Flicked gestures earn the underdamped settle; calm
 				// transitions (wheel notch, pill click) park critically damped.
 				...(isFlickVelocity(carriedVelocity)
 					? SPRING.sectionFlick
 					: SPRING.section),
-				...(carriedVelocity !== undefined
-					? { velocity: carriedVelocity }
-					: {}),
+				...(carriedVelocity !== undefined ? { velocity: carriedVelocity } : {}),
 				onUpdate: present,
 				onComplete: () => {
-					// Land in one commit: the single source of truth (scrollTop)
+					// Land in one frame: the single source of truth (scrollTop)
 					// takes the final offset in the same frame the stage drops
-					// its transform, so native scroll resumes with no jump and
-					// nothing is painted in between.
-					applySectionBoundariesAt(target, true);
+					// its transform, with the final visual attributes already in
+					// place. React state syncs after this paint (idle/rAF), so
+					// nothing re-renders on the landing frame.
+					applyVisualBoundariesAt(target);
 					clearFlightStage();
 					scroller.scrollTop = target;
 					if (sectionFlightRef.current === controls) {
 						sectionFlightRef.current = null;
 						sectionFlightTargetRef.current = null;
-						setSectionFlightDirection(null);
+						flightDirectionRef.current = null;
+						applyFrameVisuals(false);
 						// The crossing landed: the spring stops writing, the
 						// gate's pin takes over so this gesture's leftover
 						// momentum can never move the grid's items.
 						sectionGateRef.current = landSectionGate(sectionGateRef.current);
 						syncGateLock();
 						pinGatedScroll();
-						if (
-							sectionGateRef.current.shut &&
-							!sectionPointerDownRef.current
-						)
+						if (sectionGateRef.current.shut && !sectionPointerDownRef.current)
 							scheduleGateDecay();
 						// Landing closes the gesture: leftover inertia must
 						// not cancel the next gesture's intent count.
-						wheelIntentRef.current = { sum: 0, startedAt: performance.now() };
+						wheelIntentRef.current = {
+							sum: 0,
+							startedAt: performance.now(),
+						};
+						scheduleSectionStateSync();
 					}
 				},
 			});
@@ -2007,12 +2320,15 @@ export default function App() {
 			syncGateLock();
 		},
 		[
-			applySectionBoundariesAt,
+			applyFrameVisuals,
+			applyVisualBoundariesAt,
 			clearFlightStage,
 			clearGateDecay,
+			clearSectionStateSync,
 			pinGatedScroll,
 			reduceMotion,
 			scheduleGateDecay,
+			scheduleSectionStateSync,
 			stopSectionFlight,
 			syncGateLock,
 		],
@@ -2026,9 +2342,13 @@ export default function App() {
 			const threshold = gridSectionScrollTop({ gridOffsetTop: offset });
 			const direction: SectionFlightDirection =
 				target === "hero" ? "to-hero" : "to-grid";
-			startSectionFlight(sectionFlightTarget(direction, threshold), velocityPxS, {
-				crossing: true,
-			});
+			startSectionFlight(
+				sectionFlightTarget(direction, threshold),
+				velocityPxS,
+				{
+					crossing: true,
+				},
+			);
 		},
 		[gridLayoutOffsetTop, startSectionFlight],
 	);
@@ -2044,46 +2364,18 @@ export default function App() {
 	useEffect(
 		() => () => {
 			clearGateDecay();
+			clearSectionStateSync();
 			clearFlightStage();
 			const scroller = speedDialScrollRef.current;
 			if (scroller && scroller.style.overflowY === "hidden") {
 				scroller.style.overflowY = "";
 			}
 		},
-		[clearFlightStage, clearGateDecay],
+		[clearFlightStage, clearGateDecay, clearSectionStateSync],
 	);
-	const appToolbarRef = useRef<HTMLDivElement>(null);
 	/** Toolbar inner layer: scroll-linked hint writes land here (refs only). */
 	const toolbarInnerRef = useRef<HTMLDivElement>(null);
-	/**
-	 * Mirrored exit: inert lands only once the exit spring has settled
-	 * (~320ms — past the panel spring's visible travel), never mid-exit.
-	 * Focus inside the pills at exit start moves to the home search
-	 * launcher (the logical landing heading home), else the scroller —
-	 * never silently dropped to <body> by the late inert.
-	 */
-	const [toolbarExited, setToolbarExited] = useState(false);
-	useEffect(() => {
-		if (navbarVisible) {
-			setToolbarExited(false);
-			return;
-		}
-		if (!twoSectionLayout) return;
-		const inner = toolbarInnerRef.current;
-		const active = document.activeElement;
-		if (inner && active instanceof HTMLElement && inner.contains(active)) {
-			const launcher = speedDialScrollRef.current?.querySelector<HTMLElement>(
-				".ktab-search-launcher",
-			);
-			if (launcher) launcher.focus({ preventScroll: true });
-			else speedDialScrollRef.current?.focus({ preventScroll: true });
-		}
-		const timer = setTimeout(() => setToolbarExited(true), 320);
-		return () => clearTimeout(timer);
-	}, [navbarVisible, twoSectionLayout]);
 	const searchAnchorRef = useRef<HTMLDivElement>(null);
-	const compactSearchRef = useRef(false);
-	const searchStuckRef = useRef(false);
 	useEffect(() => {
 		const scrollContainer = speedDialScrollRef.current;
 		if (!scrollContainer) return;
@@ -2177,14 +2469,20 @@ export default function App() {
 			nextCompactSearch: boolean,
 			nextSearchStuck: boolean,
 		) => {
-			if (compactSearchRef.current !== nextCompactSearch) {
-				compactSearchRef.current = nextCompactSearch;
-				setCompactSearch(nextCompactSearch);
-			}
-			if (searchStuckRef.current !== nextSearchStuck) {
-				searchStuckRef.current = nextSearchStuck;
-				setSearchStuck(nextSearchStuck);
-			}
+			const nextCompactChanged = compactSearchRef.current !== nextCompactSearch;
+			const nextStuckChanged = searchStuckRef.current !== nextSearchStuck;
+			if (!nextCompactChanged && !nextStuckChanged) return;
+			if (nextCompactChanged) compactSearchRef.current = nextCompactSearch;
+			if (nextStuckChanged) searchStuckRef.current = nextSearchStuck;
+			const flying = sectionFlightActiveNow();
+			const gestureActive = sectionPointerDownRef.current;
+			applyFrameVisuals(!flying && !gestureActive);
+			if (flying || gestureActive) return;
+			setSectionBoundaryState({
+				compactSearch: compactSearchRef.current,
+				searchStuck: searchStuckRef.current,
+				gridSectionActive: gridSectionActiveRef.current,
+			});
 		};
 		// While a flight presents a transformed offset the scroller stays
 		// frozen at the flight base; the visual scroll offset is the
@@ -2225,6 +2523,8 @@ export default function App() {
 		};
 		const syncScrollBoundaries = () => {
 			frame = 0;
+			// The flight owns the boundaries directly while it presents.
+			if (sectionFlightActiveNow()) return;
 			// Disabled search has no laid-out anchor to measure; both stuck
 			// computations are false by definition without it.
 			if (!searchEnabled) {
@@ -2272,7 +2572,7 @@ export default function App() {
 			sectionBoundaryRef.current.compact = null;
 			if (frame !== 0) cancelAnimationFrame(frame);
 		};
-	}, [restMode, searchEnabled]);
+	}, [restMode, searchEnabled, applyFrameVisuals, sectionFlightActiveNow]);
 
 	// Two-section boundary: the grid section counts as reached once its top
 	// crosses the app toolbar's bottom edge. Same house pattern as the
@@ -2283,8 +2583,9 @@ export default function App() {
 		if (!twoSectionLayout || restMode) {
 			if (gridSectionActiveRef.current) {
 				gridSectionActiveRef.current = false;
-				setGridSectionActive(false);
+				setSectionBoundaryState({ gridSectionActive: false });
 			}
+			applyFrameVisuals(true);
 			return;
 		}
 		const scroller = speedDialScrollRef.current;
@@ -2341,7 +2642,10 @@ export default function App() {
 				if (rest !== "native") rideToSection(rest);
 			}, 220);
 		};
-		const onContactRelease = () => scheduleSettleCheck();
+		const onContactRelease = () => {
+			scheduleSettleCheck();
+			if (!sectionFlightActiveNow()) scheduleSectionStateSync();
+		};
 		const syncGridSection = () => {
 			frame = 0;
 			// Gesture gate: while shut (the crossing that landed), this
@@ -2354,10 +2658,7 @@ export default function App() {
 				scroller.scrollTop = gatePin;
 				lastY = gatePin;
 				gateMotionAtRef.current = performance.now();
-				if (
-					!sectionGateRef.current.flying &&
-					!sectionPointerDownRef.current
-				)
+				if (!sectionGateRef.current.flying && !sectionPointerDownRef.current)
 					scheduleGateDecay();
 			}
 			const y = flightPresentedRef.current ?? scroller.scrollTop;
@@ -2380,13 +2681,18 @@ export default function App() {
 				scrollTop: y,
 				gridOffsetTop: threshold + TWO_SECTION_TOOLBAR_HEIGHT_PX,
 			});
+			const flying = sectionFlightActiveNow();
 			if (gridSectionActiveRef.current !== next) {
 				gridSectionActiveRef.current = next;
-				setGridSectionActive(next);
+				const gestureActive = sectionPointerDownRef.current;
+				applyFrameVisuals(!flying && !gestureActive);
+				if (!flying && !gestureActive) {
+					setSectionBoundaryState({ gridSectionActive: next });
+				}
 			}
 			// A live flight owns the travel: no gesture decisions ride the
 			// presented offset (a retarget is the wheel/pointer handler's job).
-			if (sectionFlightRef.current !== null) return;
+			if (flying) return;
 			// Momentum crossing the decision line: the spring completes the
 			// remaining distance to the landing in this same gesture. Our
 			// own flight writes are excluded by the flightActive gate.
@@ -2485,8 +2791,13 @@ export default function App() {
 					// flight's overshoot) synchronously before the next frame paints.
 					pinGatedScroll();
 				} else if (gestureOriginRef.current === "hero") {
-					const limit = ensureThreshold();
-					if (Number.isFinite(limit) && scroller.scrollTop >= limit) {
+					// Cached threshold only: measuring here (offsetTop read) forced
+					// a style/layout pass inside the scroll event when the
+					// ResizeObserver had invalidated it. The rAF observer below
+					// re-measures out of the event; the synchronous fold still
+					// runs on every normal frame once the cache is warm.
+					const limit = sectionBoundaryRef.current.grid;
+					if (limit !== null && scroller.scrollTop >= limit) {
 						if (scroller.scrollTop > limit) scroller.scrollTop = limit;
 						rideToSection("grid", 0);
 					}
@@ -2527,7 +2838,15 @@ export default function App() {
 			if (frame !== 0) cancelAnimationFrame(frame);
 			if (settleTimer !== null) clearTimeout(settleTimer);
 		};
-	}, [twoSectionLayout, restMode, gridLayoutOffsetTop, rideToSection]);
+	}, [
+		twoSectionLayout,
+		restMode,
+		gridLayoutOffsetTop,
+		rideToSection,
+		applyFrameVisuals,
+		sectionFlightActiveNow,
+		scheduleSectionStateSync,
+	]);
 
 	/**
 	 * Park the page on the grid section (Q3 obs): a folder chosen from the
@@ -2562,6 +2881,8 @@ export default function App() {
 		if (!scroller) return;
 
 		const thresholdNow = () => {
+			const cached = sectionBoundaryRef.current.grid;
+			if (cached !== null) return cached;
 			const offset = gridLayoutOffsetTop();
 			return offset === null
 				? null
@@ -2694,10 +3015,7 @@ export default function App() {
 			sectionGateRef.current = releaseSectionGateContact(
 				sectionGateRef.current,
 			);
-			if (
-				sectionGateRef.current.shut &&
-				!sectionGateRef.current.flying
-			)
+			if (sectionGateRef.current.shut && !sectionGateRef.current.flying)
 				scheduleGateDecay();
 		};
 		// Contact tracking: touchstart/touchend are authoritative for
@@ -2846,6 +3164,38 @@ export default function App() {
 		return () => window.removeEventListener("pointerdown", handlePointerDown);
 	}, []);
 
+	const toolbarInnerContent = (
+		<>
+			<NavigationToolbar
+				rootFolders={rootFolders}
+				activeRootId={pillActiveRootId}
+				navigationDirection={navigation.direction}
+				breadcrumb={breadcrumb}
+				canGoBack={navigationHistory.back.length > 0}
+				canGoForward={navigationHistory.forward.length > 0}
+				onBack={handleToolbarBack}
+				onForward={handleToolbarForward}
+				onSelectFolder={handleToolbarSelectFolder}
+				onAddFolder={handleAddRootFolder}
+				onNewRootFolder={() => handleNewSubfolder(null)}
+				onNewSubfolder={handleNewSubfolder}
+				onDeleteFolder={handleDeleteFolder}
+				onPreviewReorderFolders={handleReorderTabFolders}
+				onCommitReorderFolders={handleCommitReorderTabFolders}
+				onDropCards={handleTabDrop}
+				onMoveFolders={handleTabDrop}
+				onMoveFolderToRoot={handleMoveFolderToRoot}
+				isRootFolder={isRootFolder}
+				canNestFolder={canNestFolder}
+			/>
+			<div className="pointer-events-auto flex min-w-0 items-center gap-1.5">
+				<span className="speed-dial-weather-toolbar-slot">
+					<WeatherToolbar />
+				</span>
+			</div>
+		</>
+	);
+
 	return (
 		<AppearanceProvider>
 			<PageContextMenu
@@ -2872,28 +3222,13 @@ export default function App() {
 							data-speed-dial-inset="true"
 						>
 							<SettingsMotionFrame
+								ref={frameRef}
 								className={cn(
 									"squircle relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
 									wakeActive && "ktab-wake",
 								)}
 								data-rest-mode={restMode ? "true" : undefined}
-								data-compact-search={
-									searchControls.showToolbar ? "true" : "false"
-								}
-								data-search-stuck={searchStuck ? "true" : "false"}
 								data-two-section={twoSectionLayout ? "true" : undefined}
-								data-section-flying={
-									twoSectionLayout && sectionFlightDirection
-										? "true"
-										: undefined
-								}
-								data-grid-section={
-									twoSectionLayout
-										? gridSectionActive
-											? "grid"
-											: "hero"
-										: undefined
-								}
 								data-active-folder-id={activeFolderId}
 								data-folder-depth={breadcrumb.length}
 								data-speed-dial-frame="true"
@@ -2903,11 +3238,9 @@ export default function App() {
 										<div
 											ref={appToolbarRef}
 											// Two-section hero: the navbar is out of the
-											// section entirely — inert, not just faded, so
-											// it leaves the tab order and assistive tree.
-											inert={
-												twoSectionLayout && !navbarVisible && toolbarExited
-											}
+											// section entirely — the guard marks it inert, not
+											// just faded, so it leaves the tab order and
+											// assistive tree.
 											className="speed-dial-app-toolbar pointer-events-none absolute inset-x-0 top-0 z-[var(--speed-dial-layer-app-toolbar)] flex h-14 items-center justify-end"
 											data-speed-dial-app-toolbar="true"
 											data-material={
@@ -2922,79 +3255,51 @@ export default function App() {
 											    strings hand the tween to WAAPI (motion
 											    <14.2 shorthands stay on the main thread
 											    while the page is scrolling). */}
-											<motion.div
-												ref={toolbarInnerRef}
-												className="absolute inset-0 flex items-center justify-end"
-												style={{ transformOrigin: "50% 0%" }}
-												initial={false}
-												animate={
-													reduceMotion
-														? {
-																opacity: navbarVisible ? 1 : 0,
-																transition: {
-																	duration: DURATION.feedback,
-																	ease: EASE.out,
-																},
-															}
-														: twoSectionLayout && compactViewport
-															? // Compact two-section: identity pose, no
-																// tween — badges appear with the stuck search
-																// already at their final position.
-																compactToolbarEntrance(navbarVisible)
-															: {
-																	// Materialize, don't just fade: scale from the top
-																	// chrome edge rides along with the slide.
-																	transform: navbarVisible
-																		? "translateY(0%) scale(1)"
-																		: "translateY(-110%) scale(0.97)",
-																	opacity: navbarVisible ? 1 : 0,
-																	// Enter and exit retrace the same path on the same
-																	// spring (velocity carries through a mid-exit
-																	// reversal — no brick wall, no dry cut). Exit
-																	// opacity rides the transform spring to the end:
-																	// the fade stays visible with the motion instead
-																	// of vanishing ahead of it.
-																	transition: navbarVisible
-																		? {
-																				transform: { ...SPRING.panel },
-																				opacity: {
-																					duration: 0.22,
-																					ease: EASE.out,
-																				},
-																			}
-																		: { ...SPRING.panel },
+											{twoSectionLayout ? (
+												<div
+													ref={toolbarInnerRef}
+													className="speed-dial-toolbar-inner absolute inset-0 flex items-center justify-end"
+												>
+													{toolbarInnerContent}
+												</div>
+											) : (
+												<motion.div
+													ref={toolbarInnerRef}
+													className="speed-dial-toolbar-inner absolute inset-0 flex items-center justify-end"
+													style={{ transformOrigin: "50% 0%" }}
+													initial={false}
+													animate={
+														reduceMotion
+															? {
+																	opacity: 1,
+																	transition: {
+																		duration: DURATION.feedback,
+																		ease: EASE.out,
+																	},
 																}
-												}
-											>
-											<NavigationToolbar
-												rootFolders={rootFolders}
-												activeRootId={pillActiveRootId}
-												navigationDirection={navigation.direction}
-												breadcrumb={breadcrumb}
-												canGoBack={navigationHistory.back.length > 0}
-												canGoForward={navigationHistory.forward.length > 0}
-												onBack={handleToolbarBack}
-												onForward={handleToolbarForward}
-												onSelectFolder={handleToolbarSelectFolder}
-												onAddFolder={handleAddRootFolder}
-												onNewRootFolder={() => handleNewSubfolder(null)}
-												onNewSubfolder={handleNewSubfolder}
-												onDeleteFolder={handleDeleteFolder}
-												onPreviewReorderFolders={handleReorderTabFolders}
-												onCommitReorderFolders={handleCommitReorderTabFolders}
-												onDropCards={handleTabDrop}
-												onMoveFolders={handleTabDrop}
-												onMoveFolderToRoot={handleMoveFolderToRoot}
-												isRootFolder={isRootFolder}
-												canNestFolder={canNestFolder}
-											/>
-											<div className="pointer-events-auto flex min-w-0 items-center gap-1.5">
-												<span className="speed-dial-weather-toolbar-slot">
-													<WeatherToolbar />
-												</span>
-											</div>
-											</motion.div>
+															: {
+																	transform: "translateY(0%) scale(1)",
+																	opacity: 1,
+																	transition: {
+																		transform: { ...SPRING.panel },
+																		opacity: {
+																			duration: 0.22,
+																			ease: EASE.out,
+																		},
+																	},
+																}
+													}
+												>
+													{toolbarInnerContent}
+												</motion.div>
+											)}
 										</div>
+										<ToolbarVisibilityGuard
+											enabled={twoSectionLayout}
+											compactViewport={compactViewport}
+											toolbarRef={appToolbarRef}
+											scrollerRef={speedDialScrollRef}
+										/>
 										{/* Search/Settings: top-right on the spacious tier,
 										    a floating pill at the bottom-right on compact
 										    (aligned with the photo credit's baseline) —
@@ -3004,14 +3309,9 @@ export default function App() {
 											<SettingsMotionToolbarActions
 												onSettings={handleToggleSettings}
 												onSearch={handleToggleSearch}
-												// Mobile: no Search button beside Settings —
-												// the main bar itself sticks to the top.
-												// Kept only where no bar exists to stick
-												// (bar disabled, quick access on).
-												compactSearch={
-													searchControls.showToolbar &&
-													!(compactViewport && searchEnabled)
-												}
+												searchEnabled={searchEnabled}
+												quickAccessEnabled={searchQuickAccessEnabled}
+												compactViewport={compactViewport}
 											/>
 										</div>
 									</>
@@ -3043,8 +3343,8 @@ export default function App() {
 									speedDialScrollRef={speedDialScrollRef}
 									gridSectionRef={gridSectionRef}
 									stageRef={stageRef}
+									heroSectionRef={heroSectionRef}
 									twoSectionLayout={twoSectionLayout}
-									gridEngaged={navbarVisible}
 									searchAnchorRef={searchAnchorRef}
 									unifiedSearchRef={unifiedSearchRef}
 									onExitRestMode={exitRestMode}

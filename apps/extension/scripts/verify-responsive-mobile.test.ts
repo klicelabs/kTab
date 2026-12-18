@@ -267,7 +267,9 @@ test("flat-mode hot paths stay off the per-frame paths", () => {
 	// The grid is memoized: a pager commit must not re-render mounted
 	// neighbour instances whose props did not change.
 	expect(dialGridSrc).toContain("export const DialGrid = memo(DialGridImpl,");
-	expect(dialGridSrc).toContain("prev.navigation.direction !== next.navigation.direction");
+	expect(dialGridSrc).toContain(
+		"prev.navigation.direction !== next.navigation.direction",
+	);
 	// Offscreen neighbours defer thumbnail IDB reads/decodes until dragged
 	// in — three mounted grids must not triple the decode work up front.
 	expect(dialGridSrc).toContain("mediaDeferred");
@@ -308,9 +310,14 @@ test("cold start paints the dark canvas first and commits the photo early", () =
 	// neutral frame hostage on every new tab.
 	expect(backgroundLayer).toContain("Promise.race");
 	expect(backgroundLayer).toContain('"slow"');
-	// Neighbour preload starts delayed, out of the startup window.
+	// Neighbour preload starts delayed and is postponed by any input, out
+	// of the startup and gesture windows.
 	const pagerHook = read("../src/hooks/use-folder-pager.ts");
-	expect(pagerHook).toContain("const delay = window.setTimeout");
+	expect(pagerHook).toContain("delay = window.setTimeout");
+	expect(pagerHook).toContain(
+		'window.addEventListener("pointerdown", postpone',
+	);
+	expect(pagerHook).toContain("}, 2000);");
 });
 
 test("search closes with the keyboard; settings never autofocuses on touch", () => {

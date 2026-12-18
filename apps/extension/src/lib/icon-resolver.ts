@@ -30,6 +30,7 @@
  * (install-time host permissions cover the cross-origin fetches it needs).
  */
 
+import { waitForInteractionQuiet } from "./interaction-quiet";
 import {
 	getMacOSiconsSettings,
 	type MacOSiconsHit,
@@ -822,6 +823,8 @@ async function measureAsset(url: string): Promise<DecodedAsset | null> {
 		try {
 			const image = await loadImage(objectUrl);
 			if (image.naturalWidth === 0 || image.naturalHeight === 0) return null;
+			// Canvas draw forces image decode; keep it off gesture frames.
+			await waitForInteractionQuiet();
 			const SIZE = 32;
 			const canvas = document.createElement("canvas");
 			canvas.width = SIZE;
@@ -984,6 +987,10 @@ export async function probeSiteIcons(
 		// and let the provider adjudicate instead of discarding the session.
 		return await directFaviconRun(url, measure);
 	}
+	// Parse only in a quiet window: DOMParser on a fetched page is a
+	// multi-millisecond main-thread task that must never land inside a
+	// section gesture or flight frame.
+	await waitForInteractionQuiet();
 	const doc = parseIntoDocument(page.text);
 	if (!doc) {
 		return { kind: "unreachable" }; // half-body — retried next session

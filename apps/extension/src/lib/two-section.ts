@@ -46,7 +46,8 @@ export function navbarEntranceVisible(input: {
 	flightDirection: "to-grid" | "to-hero" | null;
 }): boolean {
 	if (!input.enabled) return true;
-	if (input.compactViewport) return input.searchStuck || input.gridSectionActive;
+	if (input.compactViewport)
+		return input.searchStuck || input.gridSectionActive;
 	if (input.flightDirection) return input.flightDirection === "to-grid";
 	return input.gridSectionActive;
 }
@@ -115,11 +116,7 @@ export const SECTION_REVERSE_ZONE_PX = 200;
 
 export type SectionFlightDirection = "to-grid" | "to-hero";
 /** Decision outcome: fly to a rest, capture at the grid rest, or stay native. */
-export type SectionFlightTarget =
-	| "hero"
-	| "grid"
-	| "capture-grid"
-	| "native";
+export type SectionFlightTarget = "hero" | "grid" | "capture-grid" | "native";
 
 export interface WheelAccumulation {
 	sum: number;
@@ -166,7 +163,10 @@ export function projectMomentum(velocityPxS: number): number {
 export const SECTION_FLICK_VELOCITY_PX_S = 900;
 
 export function isFlickVelocity(velocityPxS: number | undefined): boolean {
-	return velocityPxS !== undefined && Math.abs(velocityPxS) >= SECTION_FLICK_VELOCITY_PX_S;
+	return (
+		velocityPxS !== undefined &&
+		Math.abs(velocityPxS) >= SECTION_FLICK_VELOCITY_PX_S
+	);
 }
 
 /**
@@ -290,6 +290,20 @@ export function decideSnapRest(input: {
 	// with deep-born gestures capturing at the grid rest.
 	if (gestureOrigin === "deep") return "capture-grid";
 	return scrollTop < gridThreshold / 2 ? "hero" : "grid";
+}
+
+/**
+ * Composited stage translate (px) for a presented offset. The scroller stays
+ * at `stageScrollTop`, so the stage's translate composes against the live
+ * offset and the visual position is always exactly `presented`; landing
+ * clears the translate while writing `presented` to scrollTop, leaving the
+ * row at the identical pixel (continuity by construction).
+ */
+export function flightStageOffset(input: {
+	stageScrollTop: number;
+	presented: number;
+}): number {
+	return input.stageScrollTop - input.presented;
 }
 
 /** Landing scrollTop for a flight direction (hero parks at the very top). */
@@ -508,18 +522,39 @@ export function sectionGridEntrance(input: {
 }
 
 /**
- * Compact two-section toolbar/badges pose: final position and full opacity
- * the frame it becomes visible. No opacity tween either — the lane mounts
- * with the sticky search and an in-place fade reads as a late arrival.
+ * The visual section state applied directly to the frame's data-* attributes.
+ *
+ * During a flight the React state lags (it syncs after the visual landing),
+ * so the compositor answers to these attributes instead: the toolbar enters
+ * or exits with the travel, the hero dims, and the grid entrance pose keys
+ * off the same derived navbar visibility. At rest (no flight direction) the
+ * result is exactly the logical state React renders after the sync, which
+ * is what makes the landing handoff attribute-for-attribute invisible.
  */
-export function compactToolbarEntrance(visible: boolean): {
-	transform: string;
-	opacity: number;
-	transition: { duration: number };
+export function sectionVisualState(input: {
+	enabled: boolean;
+	compactViewport: boolean;
+	searchStuck: boolean;
+	gridSectionActive: boolean;
+	flightDirection: SectionFlightDirection | null;
+}): {
+	flying: boolean;
+	navbarVisible: boolean;
+	gridEngaged: boolean;
+	heroDim: boolean;
+	gridSection: "grid" | "hero" | null;
 } {
+	const flying = input.enabled && input.flightDirection !== null;
+	const navbarVisible = navbarEntranceVisible(input);
 	return {
-		transform: "translateY(0%) scale(1)",
-		opacity: visible ? 1 : 0,
-		transition: { duration: 0 },
+		flying,
+		navbarVisible,
+		gridEngaged: navbarVisible,
+		heroDim: input.enabled && navbarVisible,
+		gridSection: input.enabled
+			? input.gridSectionActive
+				? "grid"
+				: "hero"
+			: null,
 	};
 }
