@@ -1,4 +1,5 @@
 import { isHistoryEditableTarget } from "../../../lib/history";
+import { TWO_SECTION_TOOLBAR_HEIGHT_PX } from "../../../lib/two-section";
 import type { SearchSettings } from "../../../types";
 
 /**
@@ -10,20 +11,73 @@ import type { SearchSettings } from "../../../types";
  */
 export const MOBILE_SEARCH_STUCK_TOP_PX = 8;
 
+/** Air between a stuck bar and the chrome edge it parks against. */
+export const SEARCH_STUCK_GAP_PX = 4;
+
 /**
- * Whether the main search bar has scrolled to its mobile stuck position.
+ * Desktop two-section lock point: the bar parks right below the app navbar
+ * (toolbar 56 + the same 4px air the mobile stuck lane leaves between the
+ * bar and the badges). Engaging at this top keeps the fixed handoff seamless.
+ */
+export const DESKTOP_SEARCH_STUCK_TOP_PX =
+	TWO_SECTION_TOOLBAR_HEIGHT_PX + SEARCH_STUCK_GAP_PX;
+
+/**
+ * How the stuck search presents for the current layout:
+ *   - "top": classic mobile and two-section compact (phone/tablet) — the
+ *     fixed top bar above the glided folder chips;
+ *   - "under-navbar": two-section desktop — the navbar stays on top and the
+ *     bar fixes right below it at its natural (hero) width;
+ *   - "none": classic desktop — the search simply scrolls away with the page.
+ */
+export type SearchStuckPresentation = "top" | "under-navbar" | "none";
+
+export function searchStuckPresentation(input: {
+	twoSectionLayout: boolean;
+	compactViewport: boolean;
+	twoSectionCompact: boolean;
+}): SearchStuckPresentation {
+	if (input.twoSectionLayout) {
+		return input.twoSectionCompact ? "top" : "under-navbar";
+	}
+	return input.compactViewport ? "top" : "none";
+}
+
+export function searchStuckLockTopPx(
+	presentation: SearchStuckPresentation,
+): number {
+	return presentation === "under-navbar"
+		? DESKTOP_SEARCH_STUCK_TOP_PX
+		: MOBILE_SEARCH_STUCK_TOP_PX;
+}
+
+/**
+ * Whether the main search bar has scrolled to its stuck lock point.
  * A disabled/hidden bar (no laid-out anchor) never sticks.
  */
+export function isSearchStuck(input: {
+	enabled: boolean;
+	anchorTop: number;
+	anchorHeight: number;
+	lockTopPx: number;
+}): boolean {
+	return (
+		input.enabled &&
+		input.anchorHeight > 0 &&
+		input.anchorTop <= input.lockTopPx
+	);
+}
+
+/** Compact/top lock-point helper kept for the mobile contract tests. */
 export function isMobileSearchStuck(input: {
 	enabled: boolean;
 	anchorTop: number;
 	anchorHeight: number;
 }): boolean {
-	return (
-		input.enabled &&
-		input.anchorHeight > 0 &&
-		input.anchorTop <= MOBILE_SEARCH_STUCK_TOP_PX
-	);
+	return isSearchStuck({
+		...input,
+		lockTopPx: MOBILE_SEARCH_STUCK_TOP_PX,
+	});
 }
 
 export function searchAccess(
@@ -44,7 +98,7 @@ export function bindSearchShortcut(
 	document: Document,
 	enabled: boolean,
 	onOpen: () => void,
-) {
+): () => void {
 	if (!enabled) return () => {};
 	const handleKey = (event: KeyboardEvent) => {
 		if (

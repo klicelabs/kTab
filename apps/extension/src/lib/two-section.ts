@@ -13,8 +13,28 @@
  *     the grid section instead of leaving the page at the hero (Q3 obs).
  */
 
+import { BREAKPOINTS } from "@ktab/ui/lib/breakpoints";
+
 /** App toolbar height (h-14) the grid section parks its top edge below. */
 export const TWO_SECTION_TOOLBAR_HEIGHT_PX = 56;
+
+/**
+ * Two-section compact presentation covers phone through tablet widths
+ * (including the 768–1024 tablet band), reusing the mobile stuck-search
+ * layout without moving the global compact breakpoint. Desktop two-section
+ * (>1024) keeps its own presentation; classic is never affected.
+ */
+export const TWO_SECTION_COMPACT_MAX_WIDTH_PX = BREAKPOINTS.desktop;
+
+export function usesCompactTwoSection(input: {
+	twoSectionLayout: boolean;
+	viewportWidth: number;
+}): boolean {
+	return (
+		input.twoSectionLayout &&
+		input.viewportWidth <= TWO_SECTION_COMPACT_MAX_WIDTH_PX
+	);
+}
 
 /** Whether the folder navbar renders interactive in the current section. */
 export function isTwoSectionNavbarVisible(input: {
@@ -48,8 +68,12 @@ export function navbarEntranceVisible(input: {
 	if (!input.enabled) return true;
 	if (input.compactViewport)
 		return input.searchStuck || input.gridSectionActive;
-	if (input.flightDirection) return input.flightDirection === "to-grid";
-	return input.gridSectionActive;
+	// Desktop keeps the flight-direction entrance, but the navbar must stay
+	// with a stuck search bar parked right below it — including on the way
+	// home, until the bar unsticks back into the hero flow.
+	if (input.flightDirection)
+		return input.flightDirection === "to-grid" || input.searchStuck;
+	return input.searchStuck || input.gridSectionActive;
 }
 
 /** Scroll offset that puts the grid section's top right below the toolbar. */

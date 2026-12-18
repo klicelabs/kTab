@@ -59,3 +59,8 @@ export function toolbarLayout(width: number): ToolbarLayout {
 	const compact = isBelowBreakpoint("compact", width);
 	return { ...(compact ? COMPACT : SPACIOUS), compact };
 }
+
+/** Explicit compact tier (two-section compact presentation, tablet included). */
+export function compactToolbarLayout(): ToolbarLayout {
+	return { ...COMPACT, compact: true };
+}

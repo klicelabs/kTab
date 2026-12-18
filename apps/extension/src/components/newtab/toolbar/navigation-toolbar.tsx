@@ -23,7 +23,10 @@ import { useMeasuredWidth } from "../../../hooks/use-measured-width";
 import { useSpringLoad } from "../../../hooks/use-spring-load";
 import { getActiveDrag } from "../../../lib/dnd";
 import type { NavigationDirection } from "../../../lib/navigation";
-import { toolbarLayout } from "../../../lib/responsive";
+import {
+	compactToolbarLayout,
+	toolbarLayout,
+} from "../../../lib/responsive";
 import { cn } from "../../../lib/utils";
 import type { InsertPosition } from "../../../stores/setup-store";
 import type { Folder } from "../../../types";
@@ -31,6 +34,8 @@ import { useAppearance, useGlassAppearance } from "../appearance-provider";
 import { FolderTabs } from "./folder-tabs";
 
 interface NavigationToolbarProps {
+	/** Two-section compact (phone/tablet): same pill-only bar as mobile. */
+	compactLayout?: boolean;
 	rootFolders: Folder[];
 	activeRootId: string;
 	navigationDirection: NavigationDirection;
@@ -79,6 +84,7 @@ interface NavigationToolbarProps {
  * That keeps the Tabbar's center anchor fixed when history or Settings changes.
  */
 export function NavigationToolbar({
+	compactLayout = false,
 	rootFolders,
 	activeRootId,
 	navigationDirection,
@@ -120,8 +126,11 @@ export function NavigationToolbar({
 	// layout with the fewest moving parts, and the layout effect inside the
 	// hook replaces it before the browser paints.
 	const layout = useMemo(
-		() => toolbarLayout(navWidth ?? Number.POSITIVE_INFINITY),
-		[navWidth],
+		() =>
+			compactLayout
+				? compactToolbarLayout()
+				: toolbarLayout(navWidth ?? Number.POSITIVE_INFINITY),
+		[compactLayout, navWidth],
 	);
 
 	const updateOverflow = useCallback(() => {

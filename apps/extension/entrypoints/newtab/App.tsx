@@ -43,9 +43,10 @@ import { RefreshProgressToast } from "../../src/components/newtab/refresh-progre
 import { RestMode } from "../../src/components/newtab/rest-mode";
 import {
 	bindSearchShortcut,
-	isMobileSearchStuck,
-	MOBILE_SEARCH_STUCK_TOP_PX,
+	isSearchStuck,
 	searchAccess,
+	searchStuckLockTopPx,
+	searchStuckPresentation,
 } from "../../src/components/newtab/search/search-access";
 import {
 	UnifiedSearch,
@@ -140,6 +141,7 @@ import {
 	sectionVisualState,
 	shouldOpenGateAfterDecay,
 	shouldOpenGateForWheel,
+	TWO_SECTION_COMPACT_MAX_WIDTH_PX,
 	TWO_SECTION_TOOLBAR_HEIGHT_PX,
 	type SectionFlightDirection,
 	type SectionFlightTarget,
@@ -195,6 +197,33 @@ function useCompactViewport(): boolean {
 	return useSyncExternalStore(
 		subscribeCompactViewport,
 		compactViewportSnapshot,
+		() => false,
+	);
+}
+
+/**
+ * Two-section compact presentation (phone + tablet up to the 1024 desktop
+ * step). Anchored on the two-section mode, never on the global compact tier:
+ * classic layout and desktop two-section keep their own behavior.
+ */
+function subscribeTwoSectionCompactViewport(onChange: () => void): () => void {
+	const query = window.matchMedia(
+		`(max-width: ${TWO_SECTION_COMPACT_MAX_WIDTH_PX}px)`,
+	);
+	query.addEventListener("change", onChange);
+	return () => query.removeEventListener("change", onChange);
+}
+
+function twoSectionCompactViewportSnapshot(): boolean {
+	return window.matchMedia(
+		`(max-width: ${TWO_SECTION_COMPACT_MAX_WIDTH_PX}px)`,
+	).matches;
+}
+
+function useTwoSectionCompactViewport(): boolean {
+	return useSyncExternalStore(
+		subscribeTwoSectionCompactViewport,
+		twoSectionCompactViewportSnapshot,
 		() => false,
 	);
 }
@@ -786,13 +815,14 @@ const SettingsMotionToolbarActions = memo(
 		onSearch,
 		searchEnabled,
 		quickAccessEnabled,
-		compactViewport,
+		searchBarSticks,
 	}: {
 		onSettings: () => void;
 		onSearch: () => void;
 		searchEnabled: boolean;
 		quickAccessEnabled: boolean;
-		compactViewport: boolean;
+		/** The main bar itself sticks, so the compact Search segment stays out. */
+		searchBarSticks: boolean;
 	}) {
 		const open = useSettingsMotionStore((state) => state.phase === "open");
 		// Small subscription: the post-landing boundary sync re-renders only
@@ -803,7 +833,7 @@ const SettingsMotionToolbarActions = memo(
 			compactSearch,
 		);
 		const showCompactSearch =
-			controls.showToolbar && !(compactViewport && searchEnabled);
+			controls.showToolbar && !searchBarSticks;
 		return (
 			<div
 				className={open ? "invisible" : undefined}
@@ -1189,6 +1219,13 @@ export default function App() {
 	/** Live flight direction, managed directly on the DOM during the flight. */
 	const flightDirectionRef = useRef<SectionFlightDirection | null>(null);
 	const compactViewport = useCompactViewport();
+	const twoSectionCompactViewport = useTwoSectionCompactViewport();
+	const twoSectionCompact = twoSectionLayout && twoSectionCompactViewport;
+	const stuckPresentation = searchStuckPresentation({
+		twoSectionLayout,
+		compactViewport,
+		twoSectionCompact,
+	});
 	const shortcutEnabled = searchAccess(
 		{ enabled: searchEnabled, quickAccessEnabled: searchQuickAccessEnabled },
 		false,
@@ -1712,11 +1749,13 @@ export default function App() {
 	 */
 	const sectionGateRef = useRef<SectionGestureGate>(SECTION_GATE_OPEN);
 	const gateEnabledRef = useRef(false);
-	gateEnabledRef.current = twoSectionLayout && compactViewport;
-	const compactViewportRef = useRef(compactViewport);
-	compactViewportRef.current = compactViewport;
+	gateEnabledRef.current = twoSectionCompact;
+	const twoSectionCompactRef = useRef(twoSectionCompact);
+	twoSectionCompactRef.current = twoSectionCompact;
 	const twoSectionLayoutRef = useRef(twoSectionLayout);
 	twoSectionLayoutRef.current = twoSectionLayout;
+	const stuckPresentationRef = useRef(stuckPresentation);
+	stuckPresentationRef.current = stuckPresentation;
 	const gateMotionAtRef = useRef(0);
 
 	/**
@@ -1733,7 +1772,7 @@ export default function App() {
 		const layout = twoSectionLayoutRef.current;
 		const visual = sectionVisualState({
 			enabled: layout,
-			compactViewport: compactViewportRef.current,
+			compactViewport: twoSectionCompactRef.current,
 			searchStuck: searchStuckRef.current,
 			gridSectionActive: gridSectionActiveRef.current,
 			flightDirection: flightDirectionRef.current,
@@ -1808,7 +1847,7 @@ export default function App() {
 	// state or layout mode changes outside a flight.
 	useLayoutEffect(() => {
 		applyFrameVisuals(true);
-	}, [applyFrameVisuals, twoSectionLayout, compactViewport, restMode]);
+	}, [applyFrameVisuals, twoSectionLayout, twoSectionCompact, restMode]);
 	const gateDecayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 	/** Locks/unlocks native scrolling while compact two-section gate is shut. */
@@ -2260,7 +2299,7 @@ export default function App() {
 				// are counter-translated by the presented offset to stay
 				// pinned to the viewport.
 				const pinned =
-					searchStuckRef.current && compactViewportRef.current
+					searchStuckRef.current && stuckPresentationRef.current !== "none"
 						? `translate3d(0, ${clamped}px, 0)`
 						: "";
 				const bar = flightSearchBarRef.current;
@@ -2356,11 +2395,11 @@ export default function App() {
 	// layout or breakpoint turns the gate off mid-crossing, release it so
 	// the scroller can never stay locked.
 	useEffect(() => {
-		if (twoSectionLayout && compactViewport) return;
+		if (twoSectionCompact) return;
 		sectionGateRef.current = openSectionGate();
 		clearGateDecay();
 		syncGateLock();
-	}, [twoSectionLayout, compactViewport, clearGateDecay, syncGateLock]);
+	}, [twoSectionCompact, clearGateDecay, syncGateLock]);
 	useEffect(
 		() => () => {
 			clearGateDecay();
@@ -2449,6 +2488,7 @@ export default function App() {
 		const toolbarElement = appToolbarRef.current;
 		if (!scrollContainer || !toolbarElement) return;
 
+		const lockTopPx = searchStuckLockTopPx(stuckPresentation);
 		let frame = 0;
 		// The toolbar height is fixed chrome (h-14); measuring its bottom on
 		// every scroll frame forced a layout read per frame for a value that
@@ -2506,7 +2546,7 @@ export default function App() {
 				);
 				return;
 			}
-			stuckScrollTop = y + searchRect.top - MOBILE_SEARCH_STUCK_TOP_PX;
+			stuckScrollTop = y + searchRect.top - lockTopPx;
 			compactScrollTop = y + searchRect.bottom - toolbarBottom;
 			// Published for the section flight, which flips the same
 			// boundaries from its presented offset with no layout read.
@@ -2514,10 +2554,11 @@ export default function App() {
 			sectionBoundaryRef.current.compact = compactScrollTop;
 			applyBoundaries(
 				searchRect.bottom <= toolbarBottom,
-				isMobileSearchStuck({
+				isSearchStuck({
 					enabled: true,
 					anchorTop: searchRect.top,
 					anchorHeight: searchRect.height,
+					lockTopPx,
 				}),
 			);
 		};
@@ -2572,7 +2613,13 @@ export default function App() {
 			sectionBoundaryRef.current.compact = null;
 			if (frame !== 0) cancelAnimationFrame(frame);
 		};
-	}, [restMode, searchEnabled, applyFrameVisuals, sectionFlightActiveNow]);
+	}, [
+		restMode,
+		searchEnabled,
+		stuckPresentation,
+		applyFrameVisuals,
+		sectionFlightActiveNow,
+	]);
 
 	// Two-section boundary: the grid section counts as reached once its top
 	// crosses the app toolbar's bottom edge. Same house pattern as the
@@ -3167,6 +3214,7 @@ export default function App() {
 	const toolbarInnerContent = (
 		<>
 			<NavigationToolbar
+				compactLayout={twoSectionCompact}
 				rootFolders={rootFolders}
 				activeRootId={pillActiveRootId}
 				navigationDirection={navigation.direction}
@@ -3229,6 +3277,10 @@ export default function App() {
 								)}
 								data-rest-mode={restMode ? "true" : undefined}
 								data-two-section={twoSectionLayout ? "true" : undefined}
+								data-two-section-compact={
+									twoSectionCompact ? "true" : undefined
+								}
+								data-search-stuck-presentation={stuckPresentation}
 								data-active-folder-id={activeFolderId}
 								data-folder-depth={breadcrumb.length}
 								data-speed-dial-frame="true"
@@ -3296,7 +3348,7 @@ export default function App() {
 										</div>
 										<ToolbarVisibilityGuard
 											enabled={twoSectionLayout}
-											compactViewport={compactViewport}
+											compactViewport={twoSectionCompact}
 											toolbarRef={appToolbarRef}
 											scrollerRef={speedDialScrollRef}
 										/>
@@ -3311,7 +3363,10 @@ export default function App() {
 												onSearch={handleToggleSearch}
 												searchEnabled={searchEnabled}
 												quickAccessEnabled={searchQuickAccessEnabled}
-												compactViewport={compactViewport}
+												searchBarSticks={
+													searchEnabled &&
+													(compactViewport || twoSectionLayout)
+												}
 											/>
 										</div>
 									</>
