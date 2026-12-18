@@ -185,15 +185,17 @@ test("mobile search sticks exactly when its slot reaches the lock point", () => 
 
 test("mobile stuck search fixes the one bar above chips, desktop untouched", () => {
 	// App drives the state from the anchor rect and flags the frame; the
-	// visual engagement (fixed bar + chips gliding below it) is compact-only
-	// CSS, so the spacious tier never moves.
+	// visual engagement (fixed bar + chips gliding below it) is anchored on
+	// the frame's stuck presentation mode, never on a global media query.
 	expect(appEntry).toContain("data-search-stuck");
-	expect(appEntry).toContain("isMobileSearchStuck");
+	expect(appEntry).toContain("data-search-stuck-presentation");
+	expect(appEntry).toContain("isSearchStuck");
+	expect(appEntry).toContain("searchStuckPresentation");
 	expect(productCss).toContain(
-		'[data-speed-dial-frame][data-search-stuck="true"]',
+		'[data-speed-dial-frame][data-search-stuck-presentation="top"][data-search-stuck="true"]',
 	);
 	// The glide distance is one named token (8px chrome + 56px bar + 4px
-	// air) shared with the mobile stage padding that reserves it.
+	// air) shared with the two-section compact stage padding that reserves it.
 	expect(productCss).toContain("--speed-dial-mobile-stuck-drop: 68px");
 	expect(productCss).toContain(
 		"translateY(var(--speed-dial-mobile-stuck-drop))",
@@ -205,16 +207,17 @@ test("mobile stuck search fixes the one bar above chips, desktop untouched", () 
 	expect(productCss).toContain(
 		"z-index: calc(var(--speed-dial-layer-app-toolbar) + 1);",
 	);
-	expect(productCss).toContain(
-		'.speed-dial-search-anchor:has([data-search-open="true"]) {\n\t\tz-index: var(--speed-dial-layer-search);',
-	);
+	expect(productCss).toContain("z-index: var(--speed-dial-layer-search);");
 	expect(productCss).toContain(
 		'[data-settings-sidebar-slot][data-settings-open="true"]',
 	);
-	// No Search button beside Settings on mobile (the sticking bar is the
-	// way in); desktop keeps the offscreen-bar button. The button survives
-	// only where no bar exists to stick (bar disabled + quick access).
-	expect(appEntry).toContain("!(compactViewport && searchEnabled)");
+	// No Search button beside Settings where the bar itself sticks (mobile
+	// and two-section); the compact button survives only in classic desktop
+	// and where the bar is disabled + quick access is on.
+	expect(appEntry).toContain(
+		"const showCompactSearch =\n\t\t\tcontrols.showToolbar && !searchBarSticks;",
+	);
+	expect(appEntry).toContain("searchBarSticks={");
 });
 
 test("continuous folder pager is wired with the own-scroll exclusion", () => {

@@ -20,6 +20,7 @@ import {
 } from "../src/lib/constants";
 import { ToolbarActions } from "../src/components/newtab/toolbar/toolbar-actions";
 import { createSearchIndex } from "../src/lib/search-index";
+import { useSetupStore } from "../src/stores/setup-store";
 import type { Card, Folder } from "../src/types";
 
 const folders: Folder[] = [
@@ -108,6 +109,81 @@ test("compact Search shares one accessible group with Settings and keeps their o
 			expect(searchButton?.disabled).toBe(!compactSearch);
 		}
 	} finally {
+		if (owner) {
+			if (descriptor) Object.defineProperty(owner, "matchMedia", descriptor);
+			else Reflect.deleteProperty(owner, "matchMedia");
+		}
+	}
+});
+
+test("compact Search and Settings share the exact hover face and segment classes in Flat and Glass", () => {
+	const owner = typeof window === "undefined" ? null : window;
+	const descriptor = owner
+		? Object.getOwnPropertyDescriptor(owner, "matchMedia")
+		: undefined;
+	if (owner && typeof owner.matchMedia !== "function")
+		Object.defineProperty(owner, "matchMedia", {
+			configurable: true,
+			value: (media: string) => ({
+				matches: false,
+				media,
+				onchange: null,
+				addListener() {},
+				removeListener() {},
+				addEventListener() {},
+				removeEventListener() {},
+				dispatchEvent() {
+					return true;
+				},
+			}),
+		});
+	const originalMode = useSetupStore.getState().settings.appearanceMode;
+	try {
+		for (const mode of ["classic", "liquid"] as const) {
+			useSetupStore.setState((state) => ({
+				settings: { ...state.settings, appearanceMode: mode },
+			}));
+			const { document } = parseHTML(
+				renderToStaticMarkup(
+					createElement(
+						AppearanceProvider,
+						null,
+						createElement(ToolbarActions, {
+							compactSearch: true,
+							onSettings: () => {},
+							onSearch: () => {},
+						}),
+					),
+				),
+			);
+			const group = document.querySelector('[data-toolbar-actions="true"]');
+			const search = group?.querySelector(
+				'[data-compact-search-control="true"]',
+			);
+			const settings = group?.querySelector("#settings-trigger");
+			if (!group || !search || !settings) {
+				throw new Error(`Expected both toolbar buttons in ${mode}`);
+			}
+			// Same primitive, same segment tokens: the only difference is the
+			// search's popup ARIA, never its material/hover/focus classes.
+			expect(search.className).toBe(settings.className);
+			const searchFace = search.querySelector(".toolbar-action-hover");
+			const settingsFace = settings.querySelector(".toolbar-action-hover");
+			expect(searchFace).not.toBeNull();
+			expect(settingsFace).not.toBeNull();
+			expect(searchFace?.className).toBe(settingsFace?.className);
+			expect(searchFace?.getAttribute("aria-hidden")).toBe("true");
+			// The wash is a direct child of the button on both segments, so
+			// its absolute inset resolves against the same box (nesting it
+			// inside the morphing icon wrapper offset it by a pixel).
+			expect(searchFace?.parentElement).toBe(search);
+			expect(settingsFace?.parentElement).toBe(settings);
+			expect(searchFace?.tagName).toBe(settingsFace?.tagName);
+		}
+	} finally {
+		useSetupStore.setState((state) => ({
+			settings: { ...state.settings, appearanceMode: originalMode },
+		}));
 		if (owner) {
 			if (descriptor) Object.defineProperty(owner, "matchMedia", descriptor);
 			else Reflect.deleteProperty(owner, "matchMedia");

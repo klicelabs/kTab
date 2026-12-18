@@ -555,9 +555,14 @@ test("premium layering: hero push-back dim, toolbar materialize scale, drag hint
 	expect(cssSource).toContain("opacity: 0.55;");
 	expect(cssSource).toContain("transition: opacity 160ms var(--ease-out);");
 	expect(cssSource).toContain("> :not(.speed-dial-search-anchor)");
-	// The stuck bar keeps the search layer, above the grid's content layer.
+	// The stuck bar keeps the search layer, above the grid's content layer,
+	// for both presentation modes (top compact and under-navbar desktop).
 	expect(cssSource).toContain(
-		'[data-speed-dial-frame][data-search-stuck="true"] .speed-dial-search-anchor',
+		'[data-speed-dial-frame][data-search-stuck="true"]:is(',
+	);
+	expect(cssSource).toContain('[data-search-stuck-presentation="top"]');
+	expect(cssSource).toContain(
+		'[data-search-stuck-presentation="under-navbar"]',
 	);
 	// Toolbar materializes with scale from the top chrome edge.
 	expect(cssSource).toContain("transform: translateY(-110%) scale(0.97);");
@@ -622,7 +627,7 @@ test("section flight is composited: frozen base, stage translate, one scrollTop 
 	expect(appSource).toContain("applyFrameVisuals");
 	expect(cssSource).toContain(".speed-dial-stuck-band {");
 	expect(cssSource).toContain(
-		'[data-speed-dial-frame][data-section-flying="true"] .speed-dial-home-stack {',
+		'[data-speed-dial-frame][data-two-section-compact="true"][data-section-flying="true"]',
 	);
 	// Boundaries are cached and observer-invalidated, never measured per frame.
 	expect(appSource).toContain("resizeObserver.observe(grid)");
@@ -719,14 +724,23 @@ test("first-row breathing: stage padding token carries navbar air in both modes"
 	expect(appSource).toContain('data-folder-pager-stage="true"');
 });
 
-test("mobile two-section: stage reserves the badges' glide, desktop keeps the base step", () => {
-	// The stuck pill lane springs down over the stage top on mobile, so
-	// the desktop's air vanished there and the badges landed on row one.
-	// One mobile-only rule widens the stage padding by exactly that glide
-	// plus one space step; the base rule keeps desktop/classic untouched.
+test("mobile two-section: stage glides clear of the stuck chrome with a transform", () => {
+	// Compact two-section glides the pager stage down by the stuck search
+	// drop and desktop glides it below the parked bar. Both are composited
+	// transforms on the shared stage: no taller layout padding, so the first
+	// grid row stays pre-rasterized and the grid rest never moves.
 	expect(cssSource).toContain("--speed-dial-mobile-stuck-drop: 68px");
 	expect(cssSource).toMatch(
-		/@media \(max-width: 760px\) \{\s*\[data-two-section="true"\] \[data-folder-pager-stage="true"\] \{\s*padding-top: calc\(\s*var\(--speed-dial-mobile-stuck-drop\) \+\s*var\(--speed-dial-space-medium\)\s*\);/,
+		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\s*\[data-folder-pager-stage="true"\],[\s\S]*?will-change: transform;\s*transition: transform 180ms/,
+	);
+	expect(cssSource).toMatch(
+		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\[data-search-stuck="true"\]\s*\[data-folder-pager-stage="true"\] \{\s*transform: translateY\(var\(--speed-dial-mobile-stuck-drop\)\);\s*\}/,
+	);
+	expect(cssSource).toMatch(
+		/\[data-speed-dial-frame\]\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)\[data-search-stuck="true"\]\s*\[data-folder-pager-stage="true"\] \{\s*transform: translateY\(var\(--speed-dial-desktop-stuck-clearance\)\);\s*\}/,
+	);
+	expect(cssSource).not.toMatch(
+		/\[data-folder-pager-stage="true"\][^{]*\{\s*padding-top: calc\(/,
 	);
 	// The glide itself reads the same token — one owner for the distance.
 	expect(cssSource).toContain(
@@ -736,7 +750,7 @@ test("mobile two-section: stage reserves the badges' glide, desktop keeps the ba
 	expect(appSource).not.toMatch(/dial-cell[^\n]*mt-|mt-\d[^\n]*dial-cell/);
 });
 
-test("mobile stuck band: one frosted layer behind search + badges, never desktop", () => {
+test("stuck band: one frosted layer behind search + badges, compact and desktop two-section", () => {
 	// Sky: the band sits between grid content (0) and the chrome it
 	// protects (toolbar 60, stuck search 61).
 	expect(cssSource).toMatch(
@@ -755,42 +769,56 @@ test("mobile stuck band: one frosted layer behind search + badges, never desktop
 	expect(cssSource).toContain("calc(100% - var(--speed-dial-space-medium))");
 	// Reduced transparency keeps the falloff but drops the blur.
 	expect(cssSource).toMatch(
-		/@media \(max-width: 760px\) and \(prefers-reduced-transparency: reduce\) \{/,
+		/@media \(prefers-reduced-transparency: reduce\) \{/,
 	);
 	const reducedBlock = cssSource.slice(
-		cssSource.indexOf(
-			"@media (max-width: 760px) and (prefers-reduced-transparency: reduce)",
-		),
+		cssSource.indexOf("@media (prefers-reduced-transparency: reduce)"),
 	);
-	expect(reducedBlock.slice(0, 400)).toContain("backdrop-filter: none;");
+	expect(reducedBlock.slice(0, 500)).toContain("backdrop-filter: none;");
+	// Compact two-section keeps the live frost (same look as the phone).
+	const compactBandAt = cssSource.search(
+		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{/,
+	);
+	const compactBandBlock = cssSource.slice(
+		compactBandAt,
+		cssSource.indexOf("}", compactBandAt),
+	);
+	expect(compactBandBlock).toContain(
+		"backdrop-filter: blur(var(--search-frame-blur))",
+	);
+	expect(compactBandBlock).toContain(
+		"background: color-mix(in srgb, var(--background) 34%, transparent);",
+	);
 	// One unprefixed declaration only. A paired -webkit-backdrop-filter
 	// makes the bundler emit the prefixed form alone, and Chromium (which
 	// supports only the unprefixed property) then drops it: the band ships
 	// as a bare tint with no frost, which is what happened before.
-	const bandAtEarly = cssSource.search(
-		/\[data-speed-dial-frame\]\[data-two-section="true"\]\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{/,
+	const compactDeclarations = compactBandBlock.replace(
+		/\/\*[\s\S]*?\*\//g,
+		"",
 	);
-	const bandBlock = cssSource.slice(
-		bandAtEarly,
-		cssSource.indexOf("}", cssSource.indexOf("mask-image", bandAtEarly)),
+	expect(compactDeclarations).not.toContain("-webkit-backdrop-filter");
+	// Desktop sets its own height (navbar + parked bar) and skips the live
+	// backdrop blur: full-width blur over moving desktop cards re-convolves
+	// every frame and blew the frame budget. It keeps a denser masked tint.
+	expect(cssSource).toMatch(
+		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{[^}]*height: calc\(\s*56px \+\s*var\(--speed-dial-mobile-stuck-drop\) \+\s*var\(--speed-dial-space-medium\)\s*\);/,
 	);
-	expect(bandBlock).toContain(
-		"backdrop-filter: blur(var(--search-frame-blur))",
+	const desktopBandAt = cssSource.search(
+		/\[data-speed-dial-frame\]\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{/,
 	);
-	// Comments explain the failure; only declarations matter here.
-	const bandDeclarations = bandBlock.replace(/\/\*[\s\S]*?\*\//g, "");
-	expect(bandDeclarations).not.toContain("-webkit-backdrop-filter");
-	// The band lives inside the compact media query, so desktop can never
-	// paint it: the last at-rule opened before the band is the 760px block.
-	const bandAt = cssSource.search(
-		/\[data-speed-dial-frame\]\[data-two-section="true"\]\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{/,
+	const desktopBandBlock = cssSource.slice(
+		desktopBandAt,
+		cssSource.indexOf("}", desktopBandAt),
 	);
-	expect(bandAt).toBeGreaterThan(-1);
-	const enclosingQuery = cssSource.lastIndexOf("@media", bandAt);
-	const enclosingRule = cssSource.slice(enclosingQuery, bandAt);
-	expect(enclosingRule.startsWith("@media (max-width: 760px)")).toBe(true);
-	// The enclosing block never closes before the band is declared.
-	expect(enclosingRule).not.toContain("\n}");
+	expect(desktopBandBlock).toContain(
+		"height: calc(\n\t\tvar(--speed-dial-desktop-stuck-top) +\n\t\t56px +\n\t\tvar(--speed-dial-space-medium)\n\t);",
+	);
+	expect(desktopBandBlock).toContain("backdrop-filter: none;");
+	expect(desktopBandBlock).toContain(
+		"background: color-mix(in srgb, var(--background) 56%, transparent);",
+	);
+	expect(desktopBandBlock).not.toContain("-webkit-backdrop-filter");
 });
 
 test("mobile handoff: the landing clamps momentum, the lane mounts already glided", () => {
@@ -819,12 +847,12 @@ test("mobile handoff: the landing clamps momentum, the lane mounts already glide
 	// the transition; every other mode keeps it.
 	expect(appSource).toContain("navbarEntranceVisible({");
 	expect(cssSource).toMatch(
-		/\[data-speed-dial-frame\]\[data-two-section="true"\]\[data-search-stuck="true"\]\s*\[data-speed-dial-app-toolbar\]\s*\{\s*transition: none;/,
+		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\[data-search-stuck="true"\]\s*\[data-speed-dial-app-toolbar\]\s*\{\s*transition: none;/,
 	);
 	// Classic single-section still smooths: the lane is on screen the
 	// whole time there and genuinely travels.
 	const glideRule =
-		/\[data-speed-dial-frame\]\[data-search-stuck="true"\]\s*\[data-speed-dial-app-toolbar\]\s*\{\s*transform: translateY\(var\(--speed-dial-mobile-stuck-drop\)\);/;
+		/\[data-speed-dial-frame\]\[data-search-stuck-presentation="top"\]\[data-search-stuck="true"\]\s*\[data-speed-dial-app-toolbar\]\s*\{\s*transform: translateY\(var\(--speed-dial-mobile-stuck-drop\)\);/;
 	expect(cssSource).toMatch(glideRule);
 });
 
@@ -1044,13 +1072,28 @@ test("flight visual state: DOM attributes match the settled React state at landi
 	expect(desktopLanded.gridEngaged).toBe(desktopMid.gridEngaged);
 	expect(desktopLanded.heroDim).toBe(desktopMid.heroDim);
 
-	// Returning home: the toolbar exits with the travel and the landed hero
-	// derives the same hidden pose.
-	const heroMid = sectionVisualState({
+	// Returning home: while the desktop stuck bar is still parked below the
+	// navbar, the navbar stays with it; once the bar unsticks back into the
+	// hero flow, both exit with the travel and the landed hero stays hidden.
+	const heroMidStuck = sectionVisualState({
 		enabled: true,
 		compactViewport: false,
 		searchStuck: true,
 		gridSectionActive: true,
+		flightDirection: "to-hero",
+	});
+	expect(heroMidStuck).toEqual({
+		flying: true,
+		navbarVisible: true,
+		gridEngaged: true,
+		heroDim: true,
+		gridSection: "grid",
+	});
+	const heroMid = sectionVisualState({
+		enabled: true,
+		compactViewport: false,
+		searchStuck: false,
+		gridSectionActive: false,
 		flightDirection: "to-hero",
 	});
 	expect(heroMid).toEqual({
@@ -1058,7 +1101,7 @@ test("flight visual state: DOM attributes match the settled React state at landi
 		navbarVisible: false,
 		gridEngaged: false,
 		heroDim: false,
-		gridSection: "grid",
+		gridSection: "hero",
 	});
 	const heroLanded = sectionVisualState({
 		enabled: true,
