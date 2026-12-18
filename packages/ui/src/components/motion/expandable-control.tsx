@@ -49,19 +49,20 @@ export function MorphSegment({
 }: MorphSegmentProps) {
 	const reduceMotion = useReducedMotion() ?? false;
 	return (
-		// Footprint track: 0fr ↔ 1fr, toggled INSTANTLY. Animating
-		// grid-template-columns re-runs layout every frame (a 240ms
-		// layout crawl that stalled the section landing under load); the
-		// footprint flips once and the inner content still arrives via
-		// compositor transform/opacity/clip. The cluster is right-anchored,
-		// so the one layout keeps sibling rects stable afterwards.
+		// Footprint track: 0fr ↔ 1fr with the morph transition restored.
+		// The compact segment only toggles outside the section flight (the
+		// desktop grid-scroll handoff and classic scrolling), so the width
+		// travel does not sit on the landing's critical path; the right-
+		// anchored cluster keeps every sibling rect stable.
 		<div
 			data-morph-segment="true"
 			data-slot="button"
 			className="grid h-full shrink-0"
 			style={{
 				gridTemplateColumns: expanded ? "1fr" : "0fr",
-				transition: "none",
+				transition: reduceMotion
+					? "none"
+					: `grid-template-columns ${expanded ? ENTER_MS : EXIT_MS}ms var(--ease-drawer)`,
 			}}
 		>
 			<div className="min-w-0 overflow-hidden">
@@ -91,7 +92,7 @@ export function MorphSegment({
 							transition: reduceMotion
 								? "opacity 120ms var(--ease-out)"
 								: expanded
-									? `transform ${ENTER_MS}ms var(--ease-drawer) 40ms, opacity 180ms var(--ease-out) 40ms, clip-path ${ENTER_MS}ms var(--ease-drawer) 40ms`
+									? `transform ${ENTER_MS}ms var(--ease-drawer), opacity 180ms var(--ease-out), clip-path ${ENTER_MS}ms var(--ease-drawer)`
 									: `transform ${EXIT_MS}ms var(--ease-drawer), opacity 150ms var(--ease-out), clip-path ${EXIT_MS}ms var(--ease-drawer)`,
 						}}
 					>

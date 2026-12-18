@@ -2206,9 +2206,7 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	width: auto !important;
 }
 
-[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-stuck="true"]:not(
-		[data-search-compact="true"]
-	)
+[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-stuck="true"]
 	.speed-dial-search-anchor
 	> [data-unified-search] {
 	position: fixed;
@@ -2216,8 +2214,23 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	left: 0;
 	right: 0;
 	/* Keeps its inline hero width (min(420px, 100%)), centered below the
-	   navbar while the grid sits at its rest. */
+	   navbar while the grid sits at its rest. Transition durations mirror the
+	   compact Search morph per direction: appearing 180ms (compact exit),
+	   disappearing 240ms (compact enter), so bar and icon move as one. */
 	margin-inline: auto;
+	transition:
+		opacity 180ms var(--ease-drawer),
+		transform 180ms var(--ease-drawer);
+}
+[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-stuck="true"][data-search-compact="true"]
+	.speed-dial-search-anchor
+	> [data-unified-search] {
+	opacity: 0;
+	transform: translateY(-4px) scale(0.98);
+	pointer-events: none;
+	transition:
+		opacity 240ms var(--ease-drawer),
+		transform 240ms var(--ease-drawer);
 }
 
 /* Chips lane: 56px toolbar + 12px air below the stuck bar (8 + 56). */

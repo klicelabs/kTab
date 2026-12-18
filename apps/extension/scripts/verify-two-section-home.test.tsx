@@ -516,9 +516,15 @@ test("search segment: persistent morph node, never mounts/unmounts", () => {
 	expect(actionsSource).toContain("MorphSegment");
 	expect(actionsSource).not.toContain("searchRendered");
 	expect(actionsSource).not.toContain("getAnimations");
-	// Footprint via grid track (sanctioned width exception), contents via
-	// transform/opacity/clip only; segment geometry preserved via data-slot.
+	// Footprint via grid track (sanctioned width exception) with the morph
+	// transition restored; contents via transform/opacity/clip only;
+	// segment geometry preserved via data-slot.
 	expect(morphSource).toContain("gridTemplateColumns");
+	expect(morphSource).toContain(
+		"grid-template-columns ${expanded ? ENTER_MS : EXIT_MS}ms var(--ease-drawer)",
+	);
+	expect(morphSource).not.toContain('transition: "none",');
+	expect(morphSource).not.toContain("40ms");
 	expect(morphSource).toContain('data-slot="button"');
 	expect(morphSource).toContain('transformOrigin: "100% 0%"');
 	expect(morphSource).toContain("clipPath");

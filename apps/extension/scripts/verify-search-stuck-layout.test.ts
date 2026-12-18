@@ -255,7 +255,12 @@ test("desktop two-section parks the search under the navbar, then hands it to Se
 		DESKTOP_SEARCH_STUCK_TOP_PX,
 	).toBe(TWO_SECTION_TOOLBAR_HEIGHT_PX + SEARCH_STUCK_GAP_PX);
 	expect(cssNoComments).toMatch(
-		/\[data-speed-dial-frame\]\[data-search-stuck-presentation="under-navbar"\]\[data-search-stuck="true"\]:not\(\s*\[data-search-compact="true"\]\s*\)\s*\.speed-dial-search-anchor\s*> \[data-unified-search\] \{\s*position: fixed;\s*top: var\(--speed-dial-desktop-stuck-top\);\s*left: 0;\s*right: 0;/,
+		/\[data-speed-dial-frame\]\[data-search-stuck-presentation="under-navbar"\]\[data-search-stuck="true"\]\s*\.speed-dial-search-anchor\s*> \[data-unified-search\] \{\s*position: fixed;\s*top: var\(--speed-dial-desktop-stuck-top\);\s*left: 0;\s*right: 0;[\s\S]*?transition:\s*opacity 180ms var\(--ease-drawer\),\s*transform 180ms var\(--ease-drawer\);/,
+	);
+	// The handoff hides the parked bar over the same morph beat instead of
+	// snapping it offscreen: opacity/scale out over the compact enter duration.
+	expect(cssNoComments).toMatch(
+		/\[data-speed-dial-frame\]\[data-search-stuck-presentation="under-navbar"\]\[data-search-stuck="true"\]\[data-search-compact="true"\]\s*\.speed-dial-search-anchor\s*> \[data-unified-search\] \{[^}]*opacity: 0;[^}]*pointer-events: none;[^}]*transition:\s*opacity 240ms var\(--ease-drawer\),\s*transform 240ms var\(--ease-drawer\);/,
 	);
 	// No band or blur on desktop — only the parked bar itself.
 	expect(cssNoComments).not.toMatch(
@@ -335,10 +340,12 @@ test("hover wash uses the same settings face/classes in Flat and Glass", () => {
 	expect(globalsSource).toContain(
 		"border-top-left-radius: var(--ktab-toolbar-radius);",
 	);
-	// Both action segments keep the same transparent border on every side, so
-	// the shared hover wash computes to the exact same box on Search and
-	// Settings (the group seam used to strip Settings' left border).
+	// Both toolbar action segments carry no border box: the ghost Button's
+	// 1px transparent border painted a dark arc on the Liquid Glass capsule
+	// end and offset the Search face from Settings. Stripping it on both keeps
+	// the capsule clean and the shared hover wash on the exact same box.
 	expect(globalsSource).toMatch(
-		/\.ktab-button-group\[data-toolbar-actions="true"\] > \[data-slot="button"\] \{\s*border-left-width: 1px;\s*\}/,
+		/\.ktab-button-group\[data-toolbar-actions="true"\] > button\[data-slot="button"\],[\s\S]*?border: 0;\s*\}/,
 	);
+	expect(globalsSource).not.toContain("border-left-width: 1px;");
 });

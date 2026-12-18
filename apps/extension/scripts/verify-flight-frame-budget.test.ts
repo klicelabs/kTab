@@ -51,12 +51,19 @@ test("folder pager warms neighbours off touchstart and on horizontal intent", ()
 	expect(pagerHook).toContain('window.addEventListener("wheel", postpone');
 });
 
-test("search morph footprint toggles without a per-frame layout crawl", () => {
+test("search morph keeps the grid-track morph outside the section flight", () => {
 	expect(morph).toContain('gridTemplateColumns: expanded ? "1fr" : "0fr"');
-	expect(morph).toContain('transition: "none"');
-	// The old grid-template-columns transition re-ran layout every frame;
-	// content still arrives via compositor transform/opacity/clip.
-	expect(morph).not.toContain("grid-template-columns ${expanded");
+	// Restored beUI morph: the compact footprint travels on the grid track
+	// with the same drawer ease as the icon; the section flight never toggles
+	// the compact segment (the desktop handoff starts past the grid rest), so
+	// this width tween stays off the takeoff/landing critical path.
+	expect(morph).toContain(
+		"grid-template-columns ${expanded ? ENTER_MS : EXIT_MS}ms var(--ease-drawer)",
+	);
+	expect(morph).toContain("transition: reduceMotion");
+	expect(morph).not.toContain('transition: "none"');
+	// Content arrives with the same beat — no staggered 40ms delay.
+	expect(morph).not.toContain("40ms");
 	expect(morph).toContain("transform: expanded");
 	expect(morph).toContain("clipPath: expanded");
 });
