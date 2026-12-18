@@ -524,16 +524,23 @@ test("slower flight tokens: section springs lengthened ~15% at same damping", as
 });
 
 test("premium layering: hero push-back dim, toolbar materialize scale, drag hint", () => {
-	// The dim rides a variable on the hero section and is applied by CSS to
-	// the content groups; the search anchor is explicitly exempt. A section
-	// opacity would create a stacking context and bury the stuck mobile
-	// search under the grid (measured: elementFromPoint hit .dial-grid).
-	expect(appSource).toContain('"--speed-dial-hero-content-opacity"');
-	expect(appSource).toContain("twoSectionLayout && gridEngaged ? 0.55 : 1");
+	// The dim rides discrete state on the hero section (data-hero-dim) and
+	// each content group transitions its OWN opacity — compositor work. The
+	// old animated inherited custom property recalculated style for the whole
+	// hero subtree every flight frame. The search anchor is explicitly exempt.
+	// A section opacity would create a stacking context and bury the stuck
+	// mobile search under the grid (measured: elementFromPoint hit .dial-grid).
+	expect(appSource).toContain("data-hero-dim=");
+	expect(appSource).not.toContain('"--speed-dial-hero-content-opacity"');
+	expect(appSource).not.toContain("twoSectionLayout && gridEngaged ? 0.55 : 1");
 	expect(appSource).not.toContain("opacity: twoSectionLayout && gridEngaged");
+	expect(cssSource).toContain(
+		'.speed-dial-two-section-hero[data-hero-dim="true"]',
+	);
 	expect(cssSource).toContain(
 		"opacity: var(--speed-dial-hero-content-opacity, 1);",
 	);
+	expect(cssSource).toContain("transition: opacity 160ms var(--ease-out);");
 	expect(cssSource).toContain("> :not(.speed-dial-search-anchor)");
 	// The stuck bar keeps the search layer, above the grid's content layer.
 	expect(cssSource).toContain(
@@ -549,20 +556,66 @@ test("premium layering: hero push-back dim, toolbar materialize scale, drag hint
 });
 
 test("flight wiring: spring owns scrollTop, gestures interrupt, reduced lands instant", () => {
-	// Named travel token, shared spring machinery outside React state.
+	// Named travel token, shared spring machinery outside React state. The
+	// spring drives the PRESENTED offset: a composited stage translate while
+	// the scroller stays frozen at the flight base, and scrollTop takes the
+	// landing (or the presented offset on cancel) in ONE write — never per
+	// frame (per-frame scrollTop writes committed and repainted the whole
+	// scrolled document and were the root of the jank).
 	expect(appSource).toContain("SPRING.section");
-	expect(appSource).toContain("scroller.scrollTop = value");
+	expect(appSource).not.toContain("scroller.scrollTop = value");
+	expect(appSource).toContain("stage.style.transform = `translate3d(0, ${stageScrollTop - clamped}px, 0)`");
+	expect(appSource).toContain("const stageScrollTop = scroller.scrollTop;");
+	expect(appSource).toContain("scroller.scrollTop = target;");
+	expect(appSource).toContain("scroller.scrollTop = presented;");
 	// Fresh pointer grab cancels in place; reverse wheel burst retargets.
 	expect(appSource).toContain("headingToGrid");
 	expect(appSource).toMatch(
-		/onPointerDown[\s\S]{0,500}cancelSectionFlight\(\)/,
+		/onPointerDown[\s\S]{0,900}cancelSectionFlight\(\)/,
 	);
 	// Pill landing rides the same flight (Q3 obs, spring-governed now).
 	expect(appSource).toContain("startSectionFlight(gridSectionScrollTop");
 	// Reduced motion: still one gesture, zero travel animation.
 	expect(appSource).toContain('behavior: "auto"');
-	// Native scroll is only ever prevented while a flight owns the scroller.
+	// Native scroll is only prevented by a flight: either the flight already
+	// owns the scroller or this event is the one that launches it.
 	expect(appSource).toContain("event.preventDefault()");
+});
+
+test("section flight is composited: frozen base, stage translate, one scrollTop write", () => {
+	// The scroller stays frozen at the flight base while the stage carries the
+	// presented offset as a translate3d — composite-only, no layout property.
+	// The stage translate composes against the LIVE scroll offset, so a
+	// residual compositor momentum delta right after takeoff cannot drift the
+	// presented position or snap at landing.
+	expect(appSource).toContain("const stageScrollTop = scroller.scrollTop;");
+	expect(appSource).toContain(
+		"stage.style.transform = `translate3d(0, ${stageScrollTop - clamped}px, 0)`",
+	);
+	expect(appSource).not.toMatch(/stage\.style\.(top|left|height|width|margin)\b/);
+	// Stuck mobile chrome counter-translates against the stage's transformed
+	// containing block; the frost band rides the same translate.
+	expect(appSource).toContain("bar.style.transform = pinned;");
+	expect(appSource).toContain("band.style.transform = pinned;");
+	expect(appSource).toContain('className="speed-dial-stuck-band"');
+	// The stacking raise rides the frame's flight state (no :has() recalc);
+	// the band lives inside the stage so it is not trapped above the bar.
+	expect(appSource).toContain("data-section-flying={");
+	expect(cssSource).toContain(".speed-dial-stuck-band {");
+	expect(cssSource).toContain(
+		'[data-speed-dial-frame][data-section-flying="true"] .speed-dial-home-stack {',
+	);
+	// Boundaries are cached and observer-invalidated, never measured per frame.
+	expect(appSource).toContain("resizeObserver.observe(grid)");
+	expect(appSource).toContain("sectionBoundaryRef.current.grid = gridThreshold;");
+	// Landing and cancel hand back to native scroll in ONE write, same frame
+	// the stage transform is dropped.
+	expect(appSource).toMatch(
+		/clearFlightStage\(\);\s*scroller\.scrollTop = target;/,
+	);
+	expect(appSource).toMatch(
+		/clearFlightStage\(\);\s*if \(wasFlying && presented !== null\)/,
+	);
 });
 
 test("wiring: toolbar folder choices land on the grid section (Q3 obs)", () => {
@@ -667,7 +720,7 @@ test("mobile stuck band: one frosted layer behind search + badges, never desktop
 	// Sky: the band sits between grid content (0) and the chrome it
 	// protects (toolbar 60, stuck search 61).
 	expect(cssSource).toMatch(
-		/\[data-speed-dial-frame\]\[data-two-section="true"\]\[data-search-stuck="true"\]::before \{/,
+		/\[data-speed-dial-frame\]\[data-two-section="true"\]\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{/,
 	);
 	expect(cssSource).toContain(
 		"z-index: calc(var(--speed-dial-layer-app-toolbar) - 1);",
@@ -698,8 +751,8 @@ test("mobile stuck band: one frosted layer behind search + badges, never desktop
 	// makes the bundler emit the prefixed form alone, and Chromium (which
 	// supports only the unprefixed property) then drops it: the band ships
 	// as a bare tint with no frost, which is what happened before.
-	const bandAtEarly = cssSource.indexOf(
-		'[data-speed-dial-frame][data-two-section="true"][data-search-stuck="true"]::before',
+	const bandAtEarly = cssSource.search(
+		/\[data-speed-dial-frame\]\[data-two-section="true"\]\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{/,
 	);
 	const bandBlock = cssSource.slice(
 		bandAtEarly,
@@ -711,8 +764,8 @@ test("mobile stuck band: one frosted layer behind search + badges, never desktop
 	expect(bandDeclarations).not.toContain("-webkit-backdrop-filter");
 	// The band lives inside the compact media query, so desktop can never
 	// paint it: the last at-rule opened before the band is the 760px block.
-	const bandAt = cssSource.indexOf(
-		'[data-speed-dial-frame][data-two-section="true"][data-search-stuck="true"]::before',
+	const bandAt = cssSource.search(
+		/\[data-speed-dial-frame\]\[data-two-section="true"\]\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{/,
 	);
 	expect(bandAt).toBeGreaterThan(-1);
 	const enclosingQuery = cssSource.lastIndexOf("@media", bandAt);
@@ -725,18 +778,21 @@ test("mobile stuck band: one frosted layer behind search + badges, never desktop
 test("mobile handoff: the landing clamps momentum, the lane mounts already glided", () => {
 	// A phone's compositor momentum keeps writing scrollTop while the
 	// section spring drives. Unclamped it floated the landing a few px
-	// past the grid rest and the first row hopped. The flight writes the
-	// landing and lets the spring finish into it — never stop(), which
-	// would leave the flight gate shut and swallow the next gesture.
+	// past the grid rest and the first row hopped. The flight clamps the
+	// presented offset to the landing and lets the spring finish into it
+	// — never stop(), which would leave the flight gate shut and swallow
+	// the next gesture.
 	expect(appSource).toMatch(
-		/if \(\(target > 0 && value > target\) \|\| \(target === 0 && value < 0\)\) \{/,
+		/const clamped =\s*\(target > 0 && value > target\) \|\| \(target === 0 && value < 0\)\s*\? target\s*: value;/,
 	);
-	expect(appSource).toMatch(
-		/scroller\.scrollTop = target;\s*return;/,
+	const clampAt = appSource.indexOf("const clamped =");
+	const clampBody = appSource.slice(
+		clampAt,
+		appSource.indexOf("const controls = animate", clampAt),
 	);
-	const clampAt = appSource.indexOf("target > 0 && value > target");
-	const clampBody = appSource.slice(clampAt, clampAt + 400);
 	expect(clampBody).not.toContain("controls.stop()");
+	expect(clampBody).not.toContain(".stop()");
+	expect(appSource).toContain("scroller.scrollTop = target;");
 
 	// Mobile two-section mounts the lane on the sticky flip itself (the
 	// frame the search anchors to the top), so the 160ms glide would

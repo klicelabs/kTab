@@ -7,6 +7,7 @@ import {
 	type MotionValue,
 	useReducedMotion,
 } from "motion/react";
+import { flushSync } from "react-dom";
 import { Toaster } from "@ktab/ui/components/sonner";
 import { belowBreakpointQuery } from "@ktab/ui/lib/breakpoints";
 import {
@@ -252,6 +253,8 @@ interface HomeSurfaceProps {
 	speedDialScrollRef: RefObject<HTMLDivElement | null>;
 	/** Grid section root — the two-section boundary + scroll target. */
 	gridSectionRef: RefObject<HTMLDivElement | null>;
+	/** Composed stage the section flight translates (hero + grid together). */
+	stageRef: RefObject<HTMLDivElement | null>;
 	searchAnchorRef: RefObject<HTMLDivElement | null>;
 	/** Two-section home on: hero/grid split (off renders the classic stack). */
 	twoSectionLayout: boolean;
@@ -338,6 +341,7 @@ const HomeSurface = memo(function HomeSurface({
 	pageIds,
 	speedDialScrollRef,
 	gridSectionRef,
+	stageRef,
 	twoSectionLayout,
 	gridEngaged,
 	searchAnchorRef,
@@ -464,39 +468,38 @@ const HomeSurface = memo(function HomeSurface({
 			>
 				<div className={cn(restMode && "rest-mode-hidden")}>
 					{/* Ambient content remains in the normal page flow. */}
-					<div className="speed-dial-home-stack">
+					<div ref={stageRef} className="speed-dial-home-stack">
+						{/* Frosted protection band behind the crowded mobile top chrome
+						    (stuck search + glided badges). Lives INSIDE the stage so it
+						    shares the stage's stacking context while the flight
+						    transform promotes it — frame-level ::before would paint
+						    above the transformed stage and fog the stuck bar. At rest
+						    the stage is not a stacking context, so the band's z-index
+						    still sits one step below the chrome it protects. */}
+						<div aria-hidden="true" className="speed-dial-stuck-band" />
 						{/* Hero section: clock/greeting, search, quick links and
 						    shelf widgets. In two-section home it owns the first
 						    viewport; off, this wrapper reproduces the stack
 						    rhythm byte-for-byte (see product.css). */}
 						{/* Hero push-back: while the grid section owns the screen
-						    the hero dims a step. The dim rides a CSS variable applied
-						    to the hero's content groups (product.css), never an
-						    opacity on this section: a section-level opacity creates a
-						    stacking context, which trapped the stuck mobile search
-						    beneath the grid's tiles. The search anchor stays out of
-						    the dim so its search-layer z-index wins, as in classic.
-						    Retraces on the way home. */}
-						<motion.section
+						    the hero dims a step. The dim rides the frozen
+						    class state plus one CSS opacity transition on the
+						    hero's content groups (product.css), never an
+						    opacity on this section (a section-level opacity
+						    creates a stacking context, which trapped the stuck
+						    mobile search beneath the grid's tiles) and never
+						    an animated inherited custom property: writing a
+						    variable on this ancestor invalidated style for the
+						    whole hero subtree every frame of the flight. The
+						    search anchor stays out of the dim so its
+						    search-layer z-index wins, as in classic. */}
+						<section
 							data-home-section="hero"
+							data-hero-dim={twoSectionLayout && gridEngaged ? "true" : "false"}
 							className={cn(
 								"speed-dial-home-hero-section",
 								twoSectionLayout && "speed-dial-two-section-hero",
 							)}
-							initial={false}
-							style={
-								{
-									"--speed-dial-hero-content-opacity": 1,
-								} as CSSProperties
-							}
-							animate={{
-								"--speed-dial-hero-content-opacity":
-									twoSectionLayout && gridEngaged ? 0.55 : 1,
-								transition:
-									twoSectionLayout && gridEngaged
-										? { duration: 0.22, ease: EASE.out }
-										: { duration: 0.16, ease: EASE.out },
-							}}
 						>
 						<main className="speed-dial-hero hero">
 							<div className="ktab-ambient-hero" data-ambient-hero="true">
@@ -554,7 +557,7 @@ const HomeSurface = memo(function HomeSurface({
 								onOpenSettings={onOpenSettings}
 							/>
 						</DashboardErrorBoundary>
-						</motion.section>
+						</section>
 
 						{/* Grid section entrance: starts at flight takeoff (gridEngaged),
 						    overlapping the spring travel — 20ms stagger after the
@@ -1584,6 +1587,32 @@ export default function App() {
 	const sectionFlightRef = useRef<ReturnType<typeof animate> | null>(null);
 	const sectionFlightValueRef = useRef<MotionValue<number> | null>(null);
 	const sectionFlightTargetRef = useRef<number | null>(null);
+	/**
+	 * Flight presentation, composited. While a spring runs the home stack is
+	 * translated by (live scrollTop − presented); scrollTop is written ONCE at
+	 * landing (or cancel) to the offset the stage was already showing, so the
+	 * handoff to native scroll is invisible. The old driver wrote scrollTop
+	 * every frame, which committed and repainted the whole scrolled
+	 * document per frame and ran the scroll observers under it. The scroller
+	 * is also overflow-locked for the flight so native momentum cannot keep
+	 * moving it; composing against the live offset keeps the presented
+	 * position exact even if a residual compositor delta slips through.
+	 */
+	const stageRef = useRef<HTMLDivElement>(null);
+	const flightPresentedRef = useRef<number | null>(null);
+	const flightSearchBarRef = useRef<HTMLElement | null>(null);
+	const flightStuckBandRef = useRef<HTMLElement | null>(null);
+	/**
+	 * Boundary thresholds cached by the scroll observers. The flight reads
+	 * them to flip the stuck-search / grid-section state from its presented
+	 * offset without a layout read; the scroll observers themselves only
+	 * re-measure when the layout actually changed.
+	 */
+	const sectionBoundaryRef = useRef<{
+		stuck: number | null;
+		compact: number | null;
+		grid: number | null;
+	}>({ stuck: null, compact: null, grid: null });
 	const sectionPointerDownRef = useRef(false);
 	const inputModalityRef = useRef<{
 		kind: "touch" | "wheel" | "keyboard" | "none";
@@ -1627,6 +1656,8 @@ export default function App() {
 	const sectionGateRef = useRef<SectionGestureGate>(SECTION_GATE_OPEN);
 	const gateEnabledRef = useRef(false);
 	gateEnabledRef.current = twoSectionLayout && compactViewport;
+	const compactViewportRef = useRef(compactViewport);
+	compactViewportRef.current = compactViewport;
 	const gateMotionAtRef = useRef(0);
 	const gateDecayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -1634,7 +1665,14 @@ export default function App() {
 	const syncGateLock = useCallback(() => {
 		const scroller = speedDialScrollRef.current;
 		if (!scroller) return;
-		const locked = gateEnabledRef.current && sectionGateRef.current.shut;
+		// The overflow lock freezes native scroll while the gesture gate is shut
+		// AND while any section flight is presenting: with the scroller held at
+		// the flight base, leftover compositor momentum writing scrollTop under
+		// the stage would drift the base and snap at landing.
+		const locked =
+			(gateEnabledRef.current && sectionGateRef.current.shut) ||
+			sectionFlightRef.current !== null ||
+			flightPresentedRef.current !== null;
 		if (locked) {
 			if (scroller.style.overflowY !== "hidden")
 				scroller.style.overflowY = "hidden";
@@ -1698,14 +1736,104 @@ export default function App() {
 		setSectionFlightDirection(null);
 	}, []);
 
+	/**
+	 * Mirrors the scroll observers' discrete boundary state from an offset
+	 * the flight is presenting (no layout read, no scroll event needed).
+	 * Same flip points as the native scroll path, just driven by the spring.
+	 *
+	 * `sync` commits the flip before this frame paints. That is only needed
+	 * for the compact stuck search: the bar's `position: fixed` is toggled
+	 * by React state, and the flight's counter-translate must land on the
+	 * SAME frame or the bar spends one frame offset by the travel. Every
+	 * other boundary rides a normal scheduled update, exactly like native
+	 * scroll: forcing every flip through flushSync ran two full App renders
+	 * inside one motion frame and turned the takeoff into a 200ms task.
+	 * All flips found at this offset go in ONE commit.
+	 */
+	const applySectionBoundariesAt = useCallback((y: number, sync = false) => {
+		const bounds = sectionBoundaryRef.current;
+		let nextCompact: boolean | null = null;
+		let nextStuck: boolean | null = null;
+		let nextGrid: boolean | null = null;
+		if (bounds.compact !== null) {
+			const next = y >= bounds.compact;
+			if (compactSearchRef.current !== next) {
+				compactSearchRef.current = next;
+				nextCompact = next;
+			}
+		}
+		if (bounds.stuck !== null) {
+			const next = y >= bounds.stuck;
+			if (searchStuckRef.current !== next) {
+				searchStuckRef.current = next;
+				nextStuck = next;
+			}
+		}
+		if (bounds.grid !== null) {
+			const next = y >= bounds.grid;
+			if (gridSectionActiveRef.current !== next) {
+				gridSectionActiveRef.current = next;
+				nextGrid = next;
+			}
+		}
+		if (nextCompact === null && nextStuck === null && nextGrid === null) {
+			return;
+		}
+		const commit = () => {
+			if (nextCompact !== null) setCompactSearch(nextCompact);
+			if (nextStuck !== null) setSearchStuck(nextStuck);
+			if (nextGrid !== null) setGridSectionActive(nextGrid);
+		};
+		if (sync && nextStuck !== null && compactViewportRef.current) {
+			flushSync(commit);
+		} else {
+			commit();
+		}
+	}, []);
+
+	/** Drops the flight transform and hands the stage back to layout. */
+	const clearFlightStage = useCallback(() => {
+		const stage = stageRef.current;
+		if (stage) {
+			stage.style.transform = "";
+			stage.style.willChange = "";
+		}
+		const bar = flightSearchBarRef.current;
+		if (bar) bar.style.transform = "";
+		const band = flightStuckBandRef.current;
+		if (band) band.style.transform = "";
+		flightSearchBarRef.current = null;
+		flightStuckBandRef.current = null;
+		flightPresentedRef.current = null;
+	}, []);
+
 	const cancelSectionFlight = useCallback(() => {
+		const presented = flightPresentedRef.current;
+		const wasFlying =
+			sectionFlightRef.current !== null || presented !== null;
 		stopSectionFlight();
+		clearFlightStage();
+		if (wasFlying && presented !== null) {
+			// The handoff is the offset the stage is already showing — one
+			// write, no layout/paint gap, so the grab never jumps.
+			const scroller = speedDialScrollRef.current;
+			if (scroller) {
+				scroller.scrollTop = presented;
+				applySectionBoundariesAt(presented, true);
+			}
+		}
 		// An interrupted flight hands the section back to the user: the
 		// pin/lock must never fight the hand that grabbed it.
 		sectionGateRef.current = openSectionGate();
 		clearGateDecay();
 		syncGateLock();
-	}, [clearGateDecay, stopSectionFlight, syncGateLock]);
+	}, [
+		applySectionBoundariesAt,
+		clearFlightStage,
+		clearGateDecay,
+		stopSectionFlight,
+		syncGateLock,
+	]);
 
 	const startSectionFlight = useCallback(
 		(
@@ -1744,6 +1872,9 @@ export default function App() {
 			if (reduceMotion) {
 				// Still one gesture, zero travel: land instantly.
 				stopSectionFlight();
+				clearFlightStage();
+				syncGateLock();
+				applySectionBoundariesAt(target, true);
 				scroller.scrollTo({ top: target, behavior: "auto" });
 				if (crossingGate) {
 					sectionGateRef.current = landSectionGate(sectionGateRef.current);
@@ -1758,11 +1889,20 @@ export default function App() {
 			if (!retargeting) {
 				// Fresh flight: sync to where native scroll actually is (the
 				// user may have scrolled since the last flight ended), and
-				// kill any in-flight native momentum at this exact offset. The
-				// overflow lock already cancels the compositor fling on compact
-				// two-section; this write covers the other layouts.
+				// kill any in-flight native momentum at this exact offset before
+				// the flight overflow lock takes over.
 				scroller.scrollTo({ top: scroller.scrollTop, behavior: "instant" });
 				mv.set(scroller.scrollTop);
+				// Promote the stage before the first transformed frame so the
+				// layer is ready at takeoff (dropped again at land/cancel).
+				const stage = stageRef.current;
+				if (stage) stage.style.willChange = "transform";
+				flightSearchBarRef.current = scroller.querySelector<HTMLElement>(
+					"[data-unified-search]",
+				);
+				flightStuckBandRef.current = scroller.querySelector<HTMLElement>(
+					".speed-dial-stuck-band",
+				);
 			}
 			// One gesture, one momentum: seed the spring with the gesture's
 			// velocity (or carry the live flight's velocity on retarget) so
@@ -1773,6 +1913,55 @@ export default function App() {
 			sectionFlightTargetRef.current = target;
 			// Takeoff: entrances/exits start with the travel, not the landing.
 			setSectionFlightDirection(target > 0 ? "to-grid" : "to-hero");
+			/**
+			 * Presents one flight offset. The scroller is overflow-locked, so its
+			 * scrollTop stays at the takeoff base and the stage carries the
+			 * travel as a composited translate; the compact stuck search (and
+			 * its frost band) is fixed inside the stage's transformed containing
+			 * block, so it is counter-translated by the presented offset to stay
+			 * pinned to the viewport. Boundary flips ride the same offset — the
+			 * same discrete flips the scroll observer makes natively, with no
+			 * layout read.
+			 */
+			const present = (value: number) => {
+				// The landing is the far edge of the travel, so a frame past it
+				// is leftover momentum, not the spring: clamp and let the
+				// spring finish into it. Never stop() here: an interrupted
+				// flight would leave the gate shut and swallow the next
+				// gesture entirely.
+				const clamped =
+					(target > 0 && value > target) || (target === 0 && value < 0)
+						? target
+						: value;
+				// Read the live scroll offset BEFORE any state flip this frame.
+				// The scroller is meant to stay frozen at the flight base, but
+				// a compositor momentum delta can still land right after takeoff
+				// (it bypasses the overflow lock for one commit). Composing the
+				// translate against the LIVE offset keeps the presented position
+				// exact even if that happens: scrollTop + (scrollTop − clamped)
+				// is always `clamped`, and landing removes the transform after
+				// writing the same offset, so there is no jump.
+				const stageScrollTop = scroller.scrollTop;
+				applySectionBoundariesAt(clamped, true);
+				flightPresentedRef.current = clamped;
+				const stage = stageRef.current;
+				if (stage) {
+					stage.style.transform = `translate3d(0, ${stageScrollTop - clamped}px, 0)`;
+				}
+				// The compact stuck bar and its frost band are position:fixed
+				// inside the stage's transformed containing block, so both
+				// are counter-translated by the presented offset to stay
+				// pinned to the viewport.
+				const pinned =
+					searchStuckRef.current && compactViewportRef.current
+						? `translate3d(0, ${clamped}px, 0)`
+						: "";
+				const bar = flightSearchBarRef.current;
+				if (bar) bar.style.transform = pinned;
+				const band = flightStuckBandRef.current;
+				if (band) band.style.transform = pinned;
+			};
+			present(mv.get());
 			const controls = animate(mv, target, {
 				// Flicked gestures earn the underdamped settle; calm
 				// transitions (wheel notch, pill click) park critically damped.
@@ -1782,23 +1971,14 @@ export default function App() {
 				...(carriedVelocity !== undefined
 					? { velocity: carriedVelocity }
 					: {}),
-				onUpdate: (value: number) => {
-					// A phone's momentum keeps producing scroll events while the
-					// spring drives (compositor momentum is not interruptible from
-					// script). Left alone it re-applies itself on top of our writes
-					// and floats the landing a few px past the grid rest, which
-					// reads as the row hopping. Clamp: the landing is the far edge
-					// of the travel, so a frame past it is momentum, not the spring
-					// — write the landing and let the spring finish into it. Never
-					// stop() here: an interrupted flight would leave the gate shut
-					// and swallow the next gesture entirely.
-					if ((target > 0 && value > target) || (target === 0 && value < 0)) {
-						scroller.scrollTop = target;
-						return;
-					}
-					scroller.scrollTop = value;
-				},
+				onUpdate: present,
 				onComplete: () => {
+					// Land in one commit: the single source of truth (scrollTop)
+					// takes the final offset in the same frame the stage drops
+					// its transform, so native scroll resumes with no jump and
+					// nothing is painted in between.
+					applySectionBoundariesAt(target, true);
+					clearFlightStage();
 					scroller.scrollTop = target;
 					if (sectionFlightRef.current === controls) {
 						sectionFlightRef.current = null;
@@ -1808,6 +1988,7 @@ export default function App() {
 						// gate's pin takes over so this gesture's leftover
 						// momentum can never move the grid's items.
 						sectionGateRef.current = landSectionGate(sectionGateRef.current);
+						syncGateLock();
 						pinGatedScroll();
 						if (
 							sectionGateRef.current.shut &&
@@ -1821,8 +2002,13 @@ export default function App() {
 				},
 			});
 			sectionFlightRef.current = controls;
+			// Freeze native scroll for the whole flight: the scroller stays at
+			// its takeoff offset until landing hands it back in one write.
+			syncGateLock();
 		},
 		[
+			applySectionBoundariesAt,
+			clearFlightStage,
 			clearGateDecay,
 			pinGatedScroll,
 			reduceMotion,
@@ -1858,12 +2044,13 @@ export default function App() {
 	useEffect(
 		() => () => {
 			clearGateDecay();
+			clearFlightStage();
 			const scroller = speedDialScrollRef.current;
 			if (scroller && scroller.style.overflowY === "hidden") {
 				scroller.style.overflowY = "";
 			}
 		},
-		[clearGateDecay],
+		[clearFlightStage, clearGateDecay],
 	);
 	const appToolbarRef = useRef<HTMLDivElement>(null);
 	/** Toolbar inner layer: scroll-linked hint writes land here (refs only). */
@@ -1975,12 +2162,15 @@ export default function App() {
 		// every scroll frame forced a layout read per frame for a value that
 		// only changes on resize. Cache it and refresh on resize only.
 		let toolbarBottom = toolbarElement.getBoundingClientRect().bottom;
-		// Both boundary conditions are monotone in scrollTop, so outside a
-		// band around the lock point the state is known from scrollTop
-		// alone — no layout read per scroll frame (the read itself forces
-		// layout on slower engines and was part of scroll jank). Inside
-		// the band we measure for real and refresh the thresholds.
-		const BOUNDARY_BAND_PX = 160;
+		// Every boundary is monotone in scrollTop, so its threshold only
+		// moves when the LAYOUT moves — never while scrolling. Measure once
+		// and re-measure only when a resize or a ResizeObserver on the
+		// scroller/content says the boxes changed. The old ±160px band still
+		// re-read the anchor's rect on every scroll frame across the whole
+		// flight range, and that forced layout was the single largest cost
+		// of touch scrolling (765ms of getBoundingClientRect in a 1s window
+		// on tablet at 4x CPU).
+		let layoutDirty = true;
 		let stuckScrollTop: number | null = null;
 		let compactScrollTop: number | null = null;
 		const applyBoundaries = (
@@ -1996,33 +2186,22 @@ export default function App() {
 				setSearchStuck(nextSearchStuck);
 			}
 		};
-		const syncScrollBoundaries = () => {
-			frame = 0;
-			// Disabled search has no laid-out anchor to measure; both stuck
-			// computations are false by definition without it.
-			if (!searchEnabled) {
-				applyBoundaries(false, false);
-				return;
-			}
-			const y = scrollContainer.scrollTop;
-			const nearBoundary =
-				stuckScrollTop === null ||
-				compactScrollTop === null ||
-				Math.abs(y - stuckScrollTop) <= BOUNDARY_BAND_PX ||
-				Math.abs(y - compactScrollTop) <= BOUNDARY_BAND_PX;
-			if (
-				!nearBoundary &&
-				stuckScrollTop !== null &&
-				compactScrollTop !== null
-			) {
-				applyBoundaries(y >= compactScrollTop, y >= stuckScrollTop);
-				return;
-			}
+		// While a flight presents a transformed offset the scroller stays
+		// frozen at the flight base; the visual scroll offset is the
+		// presented value, and the anchor rect already includes the stage
+		// transform — threshold math must use the same offset.
+		const visualScrollTop = () =>
+			flightPresentedRef.current ?? scrollContainer.scrollTop;
+		const measureBoundaries = () => {
+			const y = visualScrollTop();
 			const searchAnchor = searchAnchorRef.current;
 			const searchRect = searchAnchor?.getBoundingClientRect();
+			layoutDirty = false;
 			if (!searchRect || searchRect.height === 0) {
 				stuckScrollTop = null;
 				compactScrollTop = null;
+				sectionBoundaryRef.current.stuck = null;
+				sectionBoundaryRef.current.compact = null;
 				applyBoundaries(
 					Boolean(searchRect && searchRect.bottom <= toolbarBottom),
 					false,
@@ -2031,6 +2210,10 @@ export default function App() {
 			}
 			stuckScrollTop = y + searchRect.top - MOBILE_SEARCH_STUCK_TOP_PX;
 			compactScrollTop = y + searchRect.bottom - toolbarBottom;
+			// Published for the section flight, which flips the same
+			// boundaries from its presented offset with no layout read.
+			sectionBoundaryRef.current.stuck = stuckScrollTop;
+			sectionBoundaryRef.current.compact = compactScrollTop;
 			applyBoundaries(
 				searchRect.bottom <= toolbarBottom,
 				isMobileSearchStuck({
@@ -2040,18 +2223,43 @@ export default function App() {
 				}),
 			);
 		};
+		const syncScrollBoundaries = () => {
+			frame = 0;
+			// Disabled search has no laid-out anchor to measure; both stuck
+			// computations are false by definition without it.
+			if (!searchEnabled) {
+				sectionBoundaryRef.current.stuck = null;
+				sectionBoundaryRef.current.compact = null;
+				applyBoundaries(false, false);
+				return;
+			}
+			if (layoutDirty || stuckScrollTop === null || compactScrollTop === null) {
+				measureBoundaries();
+				return;
+			}
+			const y = visualScrollTop();
+			applyBoundaries(y >= compactScrollTop, y >= stuckScrollTop);
+		};
 
 		const onScroll = () => {
 			if (frame !== 0) return;
 			frame = requestAnimationFrame(syncScrollBoundaries);
+		};
+		const invalidate = () => {
+			layoutDirty = true;
+			onScroll();
 		};
 
 		const onResize = () => {
 			toolbarBottom = toolbarElement.getBoundingClientRect().bottom;
 			stuckScrollTop = null;
 			compactScrollTop = null;
-			onScroll();
+			invalidate();
 		};
+		const resizeObserver = new ResizeObserver(invalidate);
+		resizeObserver.observe(scrollContainer);
+		const content = scrollContainer.firstElementChild;
+		if (content) resizeObserver.observe(content);
 
 		syncScrollBoundaries();
 		scrollContainer.addEventListener("scroll", onScroll, { passive: true });
@@ -2059,6 +2267,9 @@ export default function App() {
 		return () => {
 			scrollContainer.removeEventListener("scroll", onScroll);
 			window.removeEventListener("resize", onResize);
+			resizeObserver.disconnect();
+			sectionBoundaryRef.current.stuck = null;
+			sectionBoundaryRef.current.compact = null;
 			if (frame !== 0) cancelAnimationFrame(frame);
 		};
 	}, [restMode, searchEnabled]);
@@ -2082,7 +2293,7 @@ export default function App() {
 
 		let frame = 0;
 		let gridThreshold: number | null = null;
-		const BOUNDARY_BAND_PX = 160;
+		let thresholdDirty = true;
 		// Momentum velocity for the one-gesture flight decision: delta
 		// between rAF syncs, refs only — never state, never a layout read.
 		let lastY = scroller.scrollTop;
@@ -2091,10 +2302,21 @@ export default function App() {
 		let lastSignificantAt = 0;
 		let lastSignificantModality: "touch" | "wheel" | "keyboard" | "none" =
 			"none";
+		// The grid's layout offset only moves when the layout does (folder
+		// switch, resize, widget change), never while scrolling — so the
+		// threshold is cached and invalidated by a ResizeObserver instead of
+		// being re-measured inside a scroll band on every frame.
 		const measureThreshold = () => {
+			thresholdDirty = false;
 			const offset = gridLayoutOffsetTop();
 			if (offset === null) return gridThreshold ?? Number.POSITIVE_INFINITY;
-			return gridSectionScrollTop({ gridOffsetTop: offset });
+			gridThreshold = gridSectionScrollTop({ gridOffsetTop: offset });
+			sectionBoundaryRef.current.grid = gridThreshold;
+			return gridThreshold;
+		};
+		const ensureThreshold = () => {
+			if (thresholdDirty || gridThreshold === null) measureThreshold();
+			return gridThreshold as number;
 		};
 		// Settle debounce: armed by the last significant motion AND by
 		// contact release (a dead gesture may fire no further scroll
@@ -2138,7 +2360,7 @@ export default function App() {
 				)
 					scheduleGateDecay();
 			}
-			const y = scroller.scrollTop;
+			const y = flightPresentedRef.current ?? scroller.scrollTop;
 			const now = performance.now();
 			const dtMs = now - lastAt;
 			// A single-frame jump >120px is a wheel notch teleporting, not
@@ -2152,17 +2374,19 @@ export default function App() {
 			const prevY = lastY;
 			lastY = y;
 			lastAt = now;
-			if (gridThreshold === null || Math.abs(y - gridThreshold) <= BOUNDARY_BAND_PX) {
-				gridThreshold = measureThreshold();
-			}
+			if (thresholdDirty || gridThreshold === null) measureThreshold();
+			const threshold = ensureThreshold();
 			const next = hasReachedGridSection({
 				scrollTop: y,
-				gridOffsetTop: gridThreshold + TWO_SECTION_TOOLBAR_HEIGHT_PX,
+				gridOffsetTop: threshold + TWO_SECTION_TOOLBAR_HEIGHT_PX,
 			});
 			if (gridSectionActiveRef.current !== next) {
 				gridSectionActiveRef.current = next;
 				setGridSectionActive(next);
 			}
+			// A live flight owns the travel: no gesture decisions ride the
+			// presented offset (a retarget is the wheel/pointer handler's job).
+			if (sectionFlightRef.current !== null) return;
 			// Momentum crossing the decision line: the spring completes the
 			// remaining distance to the landing in this same gesture. Our
 			// own flight writes are excluded by the flightActive gate.
@@ -2179,7 +2403,7 @@ export default function App() {
 				prevScrollTop: prevY,
 				scrollTop: y,
 				velocityPxS,
-				gridThreshold,
+				gridThreshold: threshold,
 				pointerDown: sectionPointerDownRef.current,
 				modality: recentModality,
 				flightActive: sectionFlightRef.current !== null,
@@ -2195,7 +2419,7 @@ export default function App() {
 					? decideGateCrossing({
 							gate: sectionGateRef.current,
 							scrollTop: y,
-							gridThreshold,
+							gridThreshold: threshold,
 							gestureOrigin: gestureOriginRef.current,
 						})
 					: "native";
@@ -2224,8 +2448,8 @@ export default function App() {
 			) {
 				const hintEl = toolbarInnerRef.current;
 				if (hintEl) {
-					const mid = gridThreshold / 2;
-					const span = Math.max(1, gridThreshold - mid);
+					const mid = threshold / 2;
+					const span = Math.max(1, threshold - mid);
 					const progress = Math.min(1, Math.max(0, (y - mid) / span));
 					hintEl.style.opacity = String(progress * 0.5);
 				}
@@ -2244,6 +2468,13 @@ export default function App() {
 			}
 		};
 		const onScroll = () => {
+			// The spring owns the travel while a flight is presenting: never
+			// fold, retarget or re-classify from the frozen scroller base.
+			if (sectionFlightRef.current !== null) {
+				if (frame !== 0) return;
+				frame = requestAnimationFrame(syncGridSection);
+				return;
+			}
 			// Synchronous gate guard (compact two-section): the scroll event runs
 			// before paint, so a hero-born gesture that just crossed the landing
 			// is folded back and handed to the spring HERE — no painted frame
@@ -2254,7 +2485,7 @@ export default function App() {
 					// flight's overshoot) synchronously before the next frame paints.
 					pinGatedScroll();
 				} else if (gestureOriginRef.current === "hero") {
-					const limit = measureThreshold();
+					const limit = ensureThreshold();
 					if (Number.isFinite(limit) && scroller.scrollTop >= limit) {
 						if (scroller.scrollTop > limit) scroller.scrollTop = limit;
 						rideToSection("grid", 0);
@@ -2264,10 +2495,22 @@ export default function App() {
 			if (frame !== 0) return;
 			frame = requestAnimationFrame(syncGridSection);
 		};
+		const invalidateThreshold = () => {
+			thresholdDirty = true;
+			onScroll();
+		};
 		const onResize = () => {
+			thresholdDirty = true;
 			gridThreshold = null;
 			onScroll();
 		};
+		const resizeObserver = new ResizeObserver(invalidateThreshold);
+		resizeObserver.observe(grid);
+		const hero = scroller.querySelector('[data-home-section="hero"]');
+		if (hero) resizeObserver.observe(hero);
+		if (scroller.firstElementChild) {
+			resizeObserver.observe(scroller.firstElementChild);
+		}
 
 		syncGridSection();
 		scroller.addEventListener("scroll", onScroll, { passive: true });
@@ -2279,6 +2522,8 @@ export default function App() {
 			window.removeEventListener("resize", onResize);
 			window.removeEventListener("pointerup", onContactRelease);
 			window.removeEventListener("touchend", onContactRelease);
+			resizeObserver.disconnect();
+			sectionBoundaryRef.current.grid = null;
 			if (frame !== 0) cancelAnimationFrame(frame);
 			if (settleTimer !== null) clearTimeout(settleTimer);
 		};
@@ -2402,6 +2647,11 @@ export default function App() {
 			);
 			if (acc.sum >= SECTION_WHEEL_INTENT_PX && y < threshold) {
 				wheelIntentRef.current = { sum: 0, startedAt: now };
+				// The flight owns the scroller from this event on: without
+				// preventing the default, the same notch natively scrolls the
+				// frozen-base scroller by 120px underneath the stage transform
+				// and the landing snaps back by that leftover.
+				event.preventDefault();
 				rideToSection("grid", burstVelocity);
 			} else if (acc.sum <= -SECTION_WHEEL_INTENT_PX) {
 				if (gestureOriginRef.current === "deep") {
@@ -2410,10 +2660,12 @@ export default function App() {
 					// wheel just rolls natively, notch by notch.
 					if (y <= threshold + SECTION_CORRIDOR_DEPTH_PX) {
 						wheelIntentRef.current = { sum: 0, startedAt: now };
+						event.preventDefault();
 						rideToSection("capture-grid", burstVelocity);
 					}
 				} else if (y <= threshold + SECTION_REVERSE_ZONE_PX) {
 					wheelIntentRef.current = { sum: 0, startedAt: now };
+					event.preventDefault();
 					rideToSection("hero", burstVelocity);
 				}
 			}
@@ -2423,6 +2675,12 @@ export default function App() {
 			sectionPointerDownRef.current = true;
 			const now = performance.now();
 			inputModalityRef.current = { kind: "touch", at: now };
+			// Fresh grab wins instantly, from wherever the spring had
+			// reached — the handoff is the presented offset, no jump. It also
+			// reopens the gate and releases the overflow lock. Before the pin
+			// and the classification: both read scrollTop, and only the
+			// committed presented offset is the truth of where the page is.
+			cancelSectionFlight();
 			// A grab is a new gesture by definition: pin any leftover
 			// overshoot back to the landing FIRST so the origin is
 			// classified from the rest (top-zone / grid-rest), never from
@@ -2431,10 +2689,6 @@ export default function App() {
 			pinGatedScroll();
 			classifyGestureNow();
 			lastMotionAtRef.current = now;
-			// Fresh grab wins instantly, from wherever the spring had
-			// reached — the handoff is the current offset, no jump. It also
-			// reopens the gate and releases the overflow lock.
-			cancelSectionFlight();
 		};
 		const releaseGateContact = () => {
 			sectionGateRef.current = releaseSectionGateContact(
@@ -2628,6 +2882,11 @@ export default function App() {
 								}
 								data-search-stuck={searchStuck ? "true" : "false"}
 								data-two-section={twoSectionLayout ? "true" : undefined}
+								data-section-flying={
+									twoSectionLayout && sectionFlightDirection
+										? "true"
+										: undefined
+								}
 								data-grid-section={
 									twoSectionLayout
 										? gridSectionActive
@@ -2783,6 +3042,7 @@ export default function App() {
 									pageIds={pageIds}
 									speedDialScrollRef={speedDialScrollRef}
 									gridSectionRef={gridSectionRef}
+									stageRef={stageRef}
 									twoSectionLayout={twoSectionLayout}
 									gridEngaged={navbarVisible}
 									searchAnchorRef={searchAnchorRef}

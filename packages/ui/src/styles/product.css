@@ -2190,10 +2190,20 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	   step, so cards dissolve instead of being cut. It paints one step
 	   below the chrome it protects (toolbar 60, stuck search 61) and above
 	   the grid content, and it is gated to two-section home so the
-	   approved single-section layout keeps its own look. */
-	[data-speed-dial-frame][data-two-section="true"][data-search-stuck="true"]::before {
-		content: "";
-		position: absolute;
+	   approved single-section layout keeps its own look.
+
+	   The band is a real element inside the home stage (App), not a frame
+	   pseudo-element: while the section flight translates the stage the
+	   stage becomes a stacking context, and a frame-level ::before would
+	   paint ABOVE it and fog the stuck search bar. Inside the stage it
+	   shares the same stacking context as the grid and the stuck anchor, so
+	   it stays between them (band 59, bar 61) at rest and mid-flight.
+	   Mid-flight it is fixed against the transformed stage, so App
+	   counter-translates it with the bar. */
+	[data-speed-dial-frame][data-two-section="true"][data-search-stuck="true"]
+		.speed-dial-stuck-band {
+		display: block;
+		position: fixed;
 		inset-inline: 0;
 		top: 0;
 		height: calc(56px + var(--speed-dial-mobile-stuck-drop) + var(--speed-dial-space-medium));
@@ -2217,12 +2227,29 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 			transparent 100%
 		);
 	}
+
+	/* Compact two-section flight: the stage carries the travel as a
+	   composited transform, which promotes it to a stacking context. Raise
+	   the stage above the frosted band and chrome so the stuck search bar +
+	   its band stay crisp over the grid, and keep the toolbar and floating
+	   actions one step above the stage. Scoped to the flight on compact so
+	   desktop, tablet and rest keep their exact layering. */
+	[data-speed-dial-frame][data-section-flying="true"]
+		[data-speed-dial-app-toolbar],
+	[data-speed-dial-frame][data-section-flying="true"] .speed-dial-floating-actions {
+		z-index: calc(var(--speed-dial-layer-app-toolbar) + 2);
+	}
+	[data-speed-dial-frame][data-section-flying="true"] .speed-dial-home-stack {
+		position: relative;
+		z-index: calc(var(--speed-dial-layer-app-toolbar) + 1);
+	}
 }
 
 @media (max-width: 760px) and (prefers-reduced-transparency: reduce) {
 	/* No blur: the band becomes an opaque-enough wash that still fades, so
 	   the falloff (the point of the band) survives. */
-	[data-speed-dial-frame][data-two-section="true"][data-search-stuck="true"]::before {
+	[data-speed-dial-frame][data-two-section="true"][data-search-stuck="true"]
+		.speed-dial-stuck-band {
 		background: color-mix(in srgb, var(--background) 96%, transparent);
 		backdrop-filter: none;
 	}
@@ -2250,6 +2277,12 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	gap: var(--speed-dial-home-stack-gap);
 }
 
+/* Mobile stuck protection band: only the compact two-section stuck rule
+   (media query above) turns it on; everywhere else it has no box. */
+.speed-dial-stuck-band {
+	display: none;
+}
+
 /* Hero section wrapper (clock/greeting, search, quick links, shelf
    widgets). Off, it is a plain flex column reproducing the stack's own
    rhythm exactly; on (two-section home), it becomes the first section. */
@@ -2270,19 +2303,33 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	padding-bottom: var(--speed-dial-space-large);
 }
 
-/* Hero push-back dim (App animates the variable with the section state).
-   The dim applies to the hero's content groups, never to the section:
-   opacity on the wrapper creates a stacking context, and the stuck mobile
-   search sits inside this wrapper — its z-index then loses to the grid
-   section that follows in the DOM. Keeping the search anchor out of the
-   dim leaves it in the frame's stacking context, above the grid exactly
-   like the classic (one-section) layout. */
+/* Hero push-back dim. The value is class state (App writes data-hero-dim)
+   and each content group transitions its OWN opacity, which the compositor
+   runs off the main thread. The previous animated inherited custom property
+   recalculated style for the whole hero subtree on every frame of the
+   section flight. The dim applies to the content groups, never to the
+   section: opacity on the wrapper creates a stacking context, and the stuck
+   mobile search sits inside this wrapper — its z-index then loses to the
+   grid section that follows in the DOM. Keeping the search anchor out of
+   the dim leaves it in the frame's stacking context, above the grid
+   exactly like the classic (one-section) layout. 220ms in, 160ms home. */
+.speed-dial-two-section-hero[data-hero-dim="true"] {
+	--speed-dial-hero-content-opacity: 0.55;
+}
 .speed-dial-two-section-hero
 	> .speed-dial-hero
 	> :not(.speed-dial-search-anchor),
 .speed-dial-two-section-hero > .speed-dial-quick-links,
 .speed-dial-two-section-hero > .speed-dial-widget-section {
 	opacity: var(--speed-dial-hero-content-opacity, 1);
+	transition: opacity 160ms var(--ease-out);
+}
+.speed-dial-two-section-hero[data-hero-dim="true"]
+	> .speed-dial-hero
+	> :not(.speed-dial-search-anchor),
+.speed-dial-two-section-hero[data-hero-dim="true"] > .speed-dial-quick-links,
+.speed-dial-two-section-hero[data-hero-dim="true"] > .speed-dial-widget-section {
+	transition-duration: 220ms;
 }
 
 /* The stack gap would push the grid past the peek: in two-section home

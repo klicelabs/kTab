@@ -276,10 +276,15 @@ test("flat-mode hot paths stay off the per-frame paths", () => {
 	// An identity background filter (blur 0 / brightness 100) still forces a
 	// full-screen filter layer on some engines; only apply real filters.
 	expect(backgroundLayer).toContain("(blur ?? 0) > 0");
-	// Stuck-search sync measures layout only inside the lock band; far
-	// from it, scrollTop alone decides (both conditions are monotone).
-	expect(appEntry).toContain("BOUNDARY_BAND_PX");
+	// Stuck-search boundaries are measured once and re-measured only when the
+	// layout changes (window resize or a ResizeObserver on the scroller and
+	// its content) — never inside a scroll band on every frame (the rect read
+	// there forced layout each frame and was the largest touch-scroll cost).
+	expect(appEntry).not.toContain("BOUNDARY_BAND_PX");
 	expect(appEntry).toContain("stuckScrollTop");
+	expect(appEntry).toContain("measureBoundaries");
+	expect(appEntry).toContain("layoutDirty");
+	expect(appEntry).toContain("resizeObserver.observe(scrollContainer)");
 });
 
 test("the pill badge switches mid-gesture at the snap threshold", () => {
