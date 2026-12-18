@@ -2477,10 +2477,10 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
    inner toolbar a backdrop root, so its Liquid Glass descendants lose their
    backdrop-filter and the Glass intensity slider stops changing refraction,
    blur and saturation on the folder navbar. The opacity hint returns only
-   while the toolbar is off screen (hidden at hero) or a flight is presenting,
-   where the entrance tween needs the pre-promoted layer; it drops on landing
-   when opacity is already 1, so the resting glass keeps its backdrop. The
-   grid has no glass child and keeps both hints. */
+   while the toolbar is off screen (hidden at hero), where the entrance tween
+   needs the pre-promoted layer; it drops the moment the toolbar becomes
+   visible, so the glass backdrop paints with the entrance instead of waiting
+   for the flight to land. The grid has no glass child and keeps both hints. */
 [data-speed-dial-frame][data-two-section="true"]:not(
 		[data-two-section-compact="true"]
 	)
@@ -2491,10 +2491,6 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 		[data-two-section-compact="true"]
 	)
 	[data-speed-dial-app-toolbar]:not([data-navbar-visible="true"])
-	.speed-dial-toolbar-inner,
-[data-speed-dial-frame][data-two-section="true"]:not(
-		[data-two-section-compact="true"]
-	)[data-section-flying="true"]
 	.speed-dial-toolbar-inner {
 	will-change: transform, opacity;
 }
@@ -2568,9 +2564,12 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	transform-origin: 50% 0%;
 	transform: translateY(0%) scale(1);
 	opacity: 1;
-	transition:
-		transform 280ms var(--ease-spring),
-		opacity 220ms var(--ease-out);
+	/* Only transform on the way in: opacity < 1 (and will-change: opacity)
+	   makes this wrapper a backdrop root, so the Liquid Glass folder navbar
+	   lost its backdrop until the flight landed. The toolbar starts off
+	   screen at translateY(-110%), so the slide carries the entrance and
+	   the glass paints from the first visible frame. Exit keeps the fade. */
+	transition: transform 280ms var(--ease-spring);
 }
 [data-speed-dial-frame][data-two-section="true"]
 	[data-speed-dial-app-toolbar]:not([data-navbar-visible="true"])
@@ -2623,12 +2622,13 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 		transition: none;
 	}
 	[data-speed-dial-frame][data-two-section="true"] .speed-dial-toolbar-inner {
-		transition: opacity 120ms var(--ease-out);
+		transition: none;
 		transform: none !important;
 	}
 	[data-speed-dial-frame][data-two-section="true"]
 		[data-speed-dial-app-toolbar]:not([data-navbar-visible="true"])
 		.speed-dial-toolbar-inner {
+			transition: opacity 120ms var(--ease-out);
 		transform: none !important;
 		opacity: 0;
 	}

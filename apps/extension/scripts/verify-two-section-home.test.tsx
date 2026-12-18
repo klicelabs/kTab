@@ -926,12 +926,16 @@ test("mobile two-section entrance: grid and toolbar land on the identity pose, n
 });
 
 test("desktop two-section toolbar promotion keeps Liquid Glass backdrop live", () => {
+	// Two-section reuses the one shared NavigationToolbar instance via the same
+	// toolbarInnerContent slot as classic; only the entrance wrapper differs.
+	expect(appSource.match(/<NavigationToolbar\b/g)).toHaveLength(1);
 	const css = cssSource.replace(/\/\*[\s\S]*?\*\//g, "");
 	// will-change: opacity turns the toolbar layer into a backdrop root, which
 	// cuts off the Liquid Glass folder navbar's backdrop-filter and leaves the
 	// Glass intensity slider with no visible effect. The resting toolbar
 	// pre-promotes with transform only; the opacity hint returns only while the
-	// toolbar is hidden at hero or a flight is presenting, and drops on landing.
+	// toolbar is hidden at hero and drops before the entrance flight reaches the
+	// grid, so the backdrop paints with the entrance rather than after landing.
 	const toolbarWillChange = /\.speed-dial-toolbar-inner\s*\{[^}]*will-change:\s*([^;]+);/.exec(
 		css,
 	);
@@ -945,7 +949,27 @@ test("desktop two-section toolbar promotion keeps Liquid Glass backdrop live", (
 	expect(toolbarOpacityHints[0][1]).toContain(
 		'[data-speed-dial-app-toolbar]:not([data-navbar-visible="true"])',
 	);
-	expect(toolbarOpacityHints[0][1]).toContain('[data-section-flying="true"]');
+	expect(toolbarOpacityHints[0][1]).not.toContain("data-section-flying");
+	// Entrance transitions transform only: opacity < 1 also makes the wrapper a
+	// backdrop root during the whole fade, so the glass stayed flat until the
+	// flight landed. The toolbar starts off screen, so the slide carries the
+	// entrance and the glass paints from the first visible frame. Exit keeps
+	// the opacity fade.
+	const toolbarShow =
+		/\[data-speed-dial-frame\]\[data-two-section="true"\] \.speed-dial-toolbar-inner \{([^}]*)\}/.exec(
+			css,
+		);
+	expect(toolbarShow?.[1]).toContain("opacity: 1;");
+	expect(toolbarShow?.[1]).toContain(
+		"transition: transform 280ms var(--ease-spring);",
+	);
+	expect(toolbarShow?.[1]).not.toContain("opacity 220ms");
+	const toolbarHide =
+		/\[data-speed-dial-frame\]\[data-two-section="true"\]\s*\[data-speed-dial-app-toolbar\]:not\(\[data-navbar-visible="true"\]\)\s*\.speed-dial-toolbar-inner \{([^}]*)\}/.exec(
+			css,
+		);
+	expect(toolbarHide?.[1]).toContain("opacity: 0;");
+	expect(toolbarHide?.[1]).toContain("opacity 220ms var(--ease-out)");
 	const gridWillChange = /\.speed-dial-grid-region\s*\{[^}]*will-change:\s*([^;]+);/.exec(
 		css,
 	);
