@@ -268,6 +268,18 @@ test("desktop two-section parks the search under the navbar, then hands it to Se
 	expect(cssNoComments).not.toContain(
 		'[data-search-stuck-presentation="under-navbar"][data-search-stuck="true"][data-search-compact="true"]',
 	);
+	// The compact Search exit rides the frame attribute instead of waiting for
+	// the post-flight React compactSearch sync: the collapsed track, exit glyph,
+	// divider fade and pointer guard all key off data-search-compact="false".
+	expect(cssNoComments).toMatch(
+		/\[data-search-stuck-presentation="under-navbar"\]\[data-search-compact="false"\]\s*\[data-toolbar-actions="true"\]\s*\[data-morph-segment="true"\] \{\s*grid-template-columns: 0fr !important;\s*transition: grid-template-columns 180ms var\(--ease-drawer\) !important;/,
+	);
+	expect(cssNoComments).toMatch(
+		/\[data-search-stuck-presentation="under-navbar"\]\[data-search-compact="false"\][\s\S]*?\[data-compact-search-control="true"\]\s*> span:last-child \{[^}]*opacity: 0 !important;[^}]*clip-path: inset\(0 0 0 100%\) !important;/,
+	);
+	expect(cssNoComments).toMatch(
+		/\[data-search-stuck-presentation="under-navbar"\]\[data-search-compact="false"\][\s\S]*?\[data-toolbar-action-divider="true"\] \{\s*opacity: 0;/,
+	);
 	// No band or blur on desktop — only the parked bar itself.
 	expect(cssNoComments).not.toMatch(
 		/\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)[^{]*\.speed-dial-stuck-band/,

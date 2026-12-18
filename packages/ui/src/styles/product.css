@@ -2225,6 +2225,56 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	margin-inline: auto;
 }
 
+/* Compact Search handoff exit. The frame attr flips data-search-compact=false
+   on the same frame the presented scroll crosses the handoff, but React only
+   syncs compactSearch after the return flight lands. Waiting on that left the
+   expanded Search segment and its divider sitting beside Settings for the
+   whole flight while the page bar was already back. Mirror the collapsed
+   segment and divider in CSS so the exit starts with the handoff; the morph
+   values match MorphSegment's exit so the post-landing sync lands on the
+   exact same pose. */
+[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-compact="false"]
+	[data-toolbar-actions="true"]
+	[data-morph-segment="true"] {
+	grid-template-columns: 0fr !important;
+	transition: grid-template-columns 180ms var(--ease-drawer) !important;
+}
+[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-compact="false"]
+	[data-toolbar-actions="true"]
+	[data-compact-search-control="true"] {
+	pointer-events: none;
+}
+[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-compact="false"]
+	[data-toolbar-actions="true"]
+	[data-compact-search-control="true"]
+	> span:last-child {
+	opacity: 0 !important;
+	transform: translateY(4px) scale(0.95) !important;
+	clip-path: inset(0 0 0 100%) !important;
+	transition:
+		transform 180ms var(--ease-drawer),
+		opacity 150ms var(--ease-out),
+		clip-path 180ms var(--ease-drawer) !important;
+}
+[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-compact="false"]
+	[data-toolbar-actions="true"]
+	[data-toolbar-action-divider="true"] {
+	opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+	[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-compact="false"]
+		[data-toolbar-actions="true"]
+		[data-morph-segment="true"] {
+		transition: none !important;
+	}
+	[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-compact="false"]
+		[data-toolbar-actions="true"]
+		[data-compact-search-control="true"]
+		> span:last-child {
+		transition: opacity 120ms var(--ease-out) !important;
+	}
+}
+
 /* Chips lane: 56px toolbar + 12px air below the stuck bar (8 + 56). */
 [data-speed-dial-frame][data-search-stuck-presentation="top"][data-search-stuck="true"]
 	[data-speed-dial-app-toolbar] {
