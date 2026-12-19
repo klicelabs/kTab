@@ -95,6 +95,15 @@ export function gridSectionScrollTop(input: {
 	return Math.max(0, input.gridOffsetTop - toolbar);
 }
 
+/**
+ * Boundary tolerance (px) for grid-section compares: scrollTop is
+ * quantized to device pixels, so the physical rest can sit up to half a
+ * device pixel (≤0.5 CSS px) below the integer layout threshold
+ * (measured on device: target 655 lands as scrollTop 654.857). Without
+ * this the landed state reads as still-hero until the next nudge.
+ */
+export const SECTION_GRID_BOUNDARY_TOLERANCE_PX = 0.5;
+
 /** True once the scroller has carried the grid top up to the toolbar. */
 export function hasReachedGridSection(input: {
 	scrollTop: number;
@@ -102,7 +111,7 @@ export function hasReachedGridSection(input: {
 	toolbarHeightPx?: number;
 }): boolean {
 	return (
-		input.scrollTop >=
+		input.scrollTop + SECTION_GRID_BOUNDARY_TOLERANCE_PX >=
 		gridSectionScrollTop({
 			gridOffsetTop: input.gridOffsetTop,
 			toolbarHeightPx: input.toolbarHeightPx,
@@ -263,8 +272,18 @@ export function decideBoundaryFlight(input: {
 	modality: "touch" | "wheel" | "keyboard" | "none";
 	flightActive: boolean;
 	gestureOrigin: GestureOrigin;
+	/**
+	 * The gesture gate is shut (compact two-section): the gesture that
+	 * crossed already spent itself landing on the rest. Its leftover
+	 * momentum — including the scrollTop correction dy the landing write
+	 * itself produces — must never launch a fresh flight (a device trace
+	 * showed exactly that misread as a reverse fling and retargeting the
+	 * landed flight back toward the hero for a frame). New gestures
+	 * reopen the gate (contact / wheel quiet) and decide normally.
+	 */
+	gateShut?: boolean;
 }): SectionFlightTarget {
-	if (input.flightActive || input.pointerDown) return "native";
+	if (input.flightActive || input.pointerDown || input.gateShut) return "native";
 	// Momentum projection is a TOUCH-momentum decision. Wheel/trackpad
 	// intent is the accumulator's job (notch bursts, corridor-gated);
 	// feeding wheel velocity here would fake flings out of discrete
@@ -560,7 +579,8 @@ export function decideGateCrossing(input: {
 	// only chase it and land behind the items. Fold it back to the rest.
 	if (scrollTop > gridThreshold + SECTION_CORRIDOR_DEPTH_PX)
 		return "capture-grid";
-	if (scrollTop >= gridThreshold) return "grid";
+	if (scrollTop + SECTION_GRID_BOUNDARY_TOLERANCE_PX >= gridThreshold)
+		return "grid";
 	return "native";
 }
 

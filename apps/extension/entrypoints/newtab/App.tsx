@@ -134,6 +134,7 @@ import {
 	releaseSectionGateContact,
 	SECTION_GATE_DECAY_MS,
 	SECTION_GATE_OPEN,
+	SECTION_GRID_BOUNDARY_TOLERANCE_PX,
 	SECTION_CORRIDOR_DEPTH_PX,
 	SECTION_REVERSE_ZONE_PX,
 	SECTION_WHEEL_INTENT_PX,
@@ -1675,20 +1676,32 @@ export default function App() {
 	const sectionFlightTargetRef = useRef<number | null>(null);
 	/**
 	 * Flight presentation, composited. While a spring runs the home stack is
-	 * translated by (live scrollTop − presented); scrollTop is written ONCE at
-	 * landing (or cancel) to the offset the stage was already showing, so the
-	 * handoff to native scroll is invisible. The old driver wrote scrollTop
-	 * every frame, which committed and repainted the whole scrolled
-	 * document per frame and ran the scroll observers under it. The scroller
-	 * is also overflow-locked for the flight so native momentum cannot keep
-	 * moving it; composing against the live offset keeps the presented
-	 * position exact even if a residual compositor delta slips through.
+	 * translated by (flight base − presented) and present() pins scrollTop
+	 * back to the base every frame; scrollTop is written ONCE more at
+	 * landing (or cancel) to the offset the stage was already showing, so
+	 * the handoff to native scroll is invisible. The old driver wrote
+	 * scrollTop per frame as the travel itself. The scroller is also
+	 * overflow-locked for the flight: on device the lock is what kills a
+	 * compositor fling (within a few ticks of committing), and the pin
+	 * bounds any tick that slips through before it to a single frame.
 	 */
 	const frameRef = useRef<HTMLDivElement>(null);
 	const appToolbarRef = useRef<HTMLDivElement>(null);
 	const heroSectionRef = useRef<HTMLElement>(null);
 	const stageRef = useRef<HTMLDivElement>(null);
 	const flightPresentedRef = useRef<number | null>(null);
+	/**
+	 * Frozen scroller offset for the flight (set at takeoff, pinned in
+	 * present()). A compositor fling keeps writing scrollTop for a few
+	 * ticks after takeoff — the overflow lock kills it only at the next
+	 * commit — so composing against the LIVE offset let that drift
+	 * accumulate into painted overshoot/retreat whenever present frames
+	 * were sparse (measured on device: +143px past the landing, then a
+	 * -143px retreat frame). Pinning the base every present bounds any
+	 * slip to a single fling tick, and the lock ends the fling itself
+	 * within ~2-3 ticks, long before the spring reaches the landing.
+	 */
+	const flightBaseRef = useRef<number | null>(null);
 	const flightSearchBarRef = useRef<HTMLElement | null>(null);
 	const flightStuckBandRef = useRef<HTMLElement | null>(null);
 	const flightPagerStageRef = useRef<HTMLElement | null>(null);
@@ -2157,7 +2170,7 @@ export default function App() {
 				}
 			}
 			if (bounds.grid !== null) {
-				const next = y >= bounds.grid;
+				const next = y + SECTION_GRID_BOUNDARY_TOLERANCE_PX >= bounds.grid;
 				if (gridSectionActiveRef.current !== next) {
 					gridSectionActiveRef.current = next;
 					changed = true;
@@ -2238,6 +2251,7 @@ export default function App() {
 		// function of the offset the scroller now holds, and the native
 		// scroll sync keeps owning it from here.
 		flightPagerStageRef.current = null;
+		flightBaseRef.current = null;
 		barDecayPxRef.current = 0;
 		if (barDecayRafRef.current !== null) {
 			cancelAnimationFrame(barDecayRafRef.current);
@@ -2357,6 +2371,7 @@ export default function App() {
 				// the flight overflow lock takes over.
 				scroller.scrollTo({ top: scroller.scrollTop, behavior: "instant" });
 				mv.set(scroller.scrollTop);
+				flightBaseRef.current = scroller.scrollTop;
 				// Promote the stage before the first transformed frame so the
 				// layer is ready at takeoff (dropped again at land/cancel).
 				const stage = stageRef.current;
@@ -2410,15 +2425,16 @@ export default function App() {
 					(target > 0 && value > target) || (target === 0 && value < 0)
 						? target
 						: value;
-				// Read the live scroll offset BEFORE any state flip this frame.
-				// The scroller is meant to stay frozen at the flight base, but
-				// a compositor momentum delta can still land right after takeoff
-				// (it bypasses the overflow lock for one commit). Composing the
-				// translate against the LIVE offset keeps the presented position
-				// exact even if that happens: scrollTop + (scrollTop − clamped)
-				// is always `clamped`, and landing removes the transform after
-				// writing the same offset, so there is no jump.
-				const stageScrollTop = scroller.scrollTop;
+				// Pin the scroller to the flight base BEFORE composing (see
+				// flightBaseRef): a compositor fling keeps writing scrollTop
+				// for a few ticks after takeoff until the overflow lock
+				// commits. Writing the base back bounds any slip to one
+				// fling tick instead of letting it accumulate across sparse
+				// present frames, and the translate below then composes
+				// against a scrollTop that cannot drift under it.
+				const stageScrollTop = flightBaseRef.current ?? scroller.scrollTop;
+				if (scroller.scrollTop !== stageScrollTop)
+					scroller.scrollTop = stageScrollTop;
 				applyVisualBoundariesAt(clamped);
 				flightPresentedRef.current = clamped;
 				const stage = stageRef.current;
@@ -2833,6 +2849,8 @@ export default function App() {
 		// Momentum velocity for the one-gesture flight decision: delta
 		// between rAF syncs, refs only — never state, never a layout read.
 		let lastY = scroller.scrollTop;
+		/** Previous sync ran mid-flight (velocity baseline reset on landing). */
+		let wasFlying = false;
 		let lastAt = performance.now();
 		let settleTimer: ReturnType<typeof setTimeout> | null = null;
 		let lastSignificantAt = 0;
@@ -2903,7 +2921,7 @@ export default function App() {
 			// momentum — its dy/dt would fake a huge fling velocity and
 			// project captures the user never asked for. Smooth streams
 			// (trackpad/touch momentum) move far less per frame.
-			const velocityPxS =
+			let velocityPxS =
 				dtMs > 0 && dtMs <= 120 && Math.abs(y - lastY) <= 120
 					? ((y - lastY) / dtMs) * 1000
 					: 0;
@@ -2917,6 +2935,12 @@ export default function App() {
 				gridOffsetTop: threshold + TWO_SECTION_TOOLBAR_HEIGHT_PX,
 			});
 			const flying = sectionFlightActiveNow();
+			// The sync right after a flight ends must not read the landing
+			// write (or the cancel handoff) as momentum: that dy is our own
+			// discontinuity, and on device it misread as a reverse fling
+			// and retargeted the just-landed flight for a frame.
+			if (wasFlying && !flying) velocityPxS = 0;
+			wasFlying = flying;
 			if (gridSectionActiveRef.current !== next) {
 				gridSectionActiveRef.current = next;
 				const gestureActive = sectionPointerDownRef.current;
@@ -2949,6 +2973,8 @@ export default function App() {
 				modality: recentModality,
 				flightActive: sectionFlightRef.current !== null,
 				gestureOrigin: gestureOriginRef.current,
+				gateShut:
+					gateEnabledRef.current && sectionGateRef.current.shut,
 			});
 			if (direction !== "native") rideToSection(direction, velocityPxS);
 			else {
@@ -3046,7 +3072,10 @@ export default function App() {
 					// re-measures out of the event; the synchronous fold still
 					// runs on every normal frame once the cache is warm.
 					const limit = sectionBoundaryRef.current.grid;
-					if (limit !== null && scroller.scrollTop >= limit) {
+					if (
+						limit !== null &&
+						scroller.scrollTop + SECTION_GRID_BOUNDARY_TOLERANCE_PX >= limit
+					) {
 						if (scroller.scrollTop > limit) scroller.scrollTop = limit;
 						rideToSection("grid", 0);
 					}

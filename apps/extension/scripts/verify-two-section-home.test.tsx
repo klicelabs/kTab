@@ -208,6 +208,15 @@ test("grid section boundary: top parks right below the toolbar", () => {
 	expect(hasReachedGridSection({ scrollTop: 943, gridOffsetTop: 1000 })).toBe(
 		false,
 	);
+	// scrollTop snaps to device pixels: the physical rest can read up to
+	// half a device pixel below the integer threshold (device: 654.857
+	// vs 655) and still counts as reached — but not a full px below.
+	expect(
+		hasReachedGridSection({ scrollTop: 943.4, gridOffsetTop: 1000 }),
+	).toBe(false);
+	expect(
+		hasReachedGridSection({ scrollTop: 943.6, gridOffsetTop: 1000 }),
+	).toBe(true);
 	expect(hasReachedGridSection({ scrollTop: 944, gridOffsetTop: 1000 })).toBe(
 		true,
 	);
@@ -238,6 +247,28 @@ test("flight decision: momentum projection picks the nearest rest", () => {
 			velocityPxS: 600,
 		}),
 	).toBe("grid");
+	// Spent gesture (gate shut after its crossing landed): leftover
+	// momentum — including the landing write's own dy — never launches a
+	// fresh flight, in either direction (device trace: a correction dy
+	// misread as a reverse fling and retargeted the landed flight).
+	expect(
+		decideBoundaryFlight({
+			...base,
+			prevScrollTop: 290,
+			scrollTop: 300,
+			velocityPxS: 600,
+			gateShut: true,
+		}),
+	).toBe("native");
+	expect(
+		decideBoundaryFlight({
+			...base,
+			prevScrollTop: 810,
+			scrollTop: 700,
+			velocityPxS: -1200,
+			gateShut: true,
+		}),
+	).toBe("native");
 	// Projection short of the midpoint: no flight (settle-to-rest decides).
 	expect(
 		decideBoundaryFlight({
@@ -598,7 +629,12 @@ test("flight wiring: spring owns scrollTop, gestures interrupt, reduced lands in
 	expect(appSource).toContain(
 		"flightStageOffset({ stageScrollTop, presented: clamped })",
 	);
-	expect(appSource).toContain("const stageScrollTop = scroller.scrollTop;");
+	// The base is frozen at takeoff and re-pinned every present(): a
+	// compositor fling may write scrollTop for a few ticks after takeoff
+	// (overflow lock commits later), and pinning bounds that slip to one
+	// tick instead of letting it accumulate (device-measured).
+	expect(appSource).toContain("flightBaseRef.current = scroller.scrollTop;");
+	expect(appSource).toContain("scroller.scrollTop = stageScrollTop;");
 	expect(appSource).toContain("scroller.scrollTop = target;");
 	expect(appSource).toContain("scroller.scrollTop = presented;");
 	// Fresh pointer grab cancels in place; reverse wheel burst retargets.
@@ -618,10 +654,14 @@ test("flight wiring: spring owns scrollTop, gestures interrupt, reduced lands in
 test("section flight is composited: frozen base, stage translate, one scrollTop write", () => {
 	// The scroller stays frozen at the flight base while the stage carries the
 	// presented offset as a translate3d — composite-only, no layout property.
-	// The stage translate composes against the LIVE scroll offset, so a
-	// residual compositor momentum delta right after takeoff cannot drift the
-	// presented position or snap at landing.
-	expect(appSource).toContain("const stageScrollTop = scroller.scrollTop;");
+	// present() PINs scrollTop back to the frozen base before composing:
+	// a compositor fling keeps writing scrollTop for a few ticks after
+	// takeoff (overflow lock kills it at commit; pin/scrollTo writes alone
+	// do not — device-measured), and composing against the live offset let
+	// that drift accumulate into painted overshoot + retreat frames.
+	expect(appSource).toContain(
+		"const stageScrollTop = flightBaseRef.current ?? scroller.scrollTop;",
+	);
 	expect(appSource).toContain(
 		"flightStageOffset({ stageScrollTop, presented: clamped })",
 	);
@@ -1110,6 +1150,14 @@ test("gesture gate: only hero-born gestures owe a crossing; rest-born gestures p
 			gestureOrigin: "hero",
 		}),
 	).toBe("capture-grid");
+	// Device-pixel quantization: the physical rest can read a fraction
+	// below the integer threshold and still owes the crossing.
+	expect(
+		decideGateCrossing({ ...base, scrollTop: 799.6, gestureOrigin: "hero" }),
+	).toBe("grid");
+	expect(
+		decideGateCrossing({ ...base, scrollTop: 799.4, gestureOrigin: "hero" }),
+	).toBe("native");
 	// Shut gate never owes a second crossing.
 	const shut = closeSectionGate({
 		landing: 800,
@@ -1222,6 +1270,16 @@ test("landing lead: the flight launches before the compositor crosses, never pas
 	expect(scrollAt).toBeGreaterThan(-1);
 	expect(glideAt).toBeGreaterThan(scrollAt);
 	expect(syncAt).toBeGreaterThan(glideAt);
+	// Structural fling defense (device-measured): present() pins scrollTop
+	// to the frozen flight base every frame so a compositor fling writing
+	// scrollTop after takeoff (the overflow lock kills it only at commit,
+	// a few ticks later) can never accumulate into painted overshoot, and
+	// the momentum decision respects the shut gate + resets its velocity
+	// baseline when a flight ends.
+	expect(appSource).toContain("flightBaseRef.current = scroller.scrollTop;");
+	expect(appSource).toContain("scroller.scrollTop = stageScrollTop;");
+	expect(appSource).toContain("gateShut:");
+	expect(appSource).toContain("if (wasFlying && !flying) velocityPxS = 0;");
 });
 
 test("flight visual state: DOM attributes match the settled React state at landing", () => {
