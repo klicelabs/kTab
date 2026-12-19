@@ -22,14 +22,18 @@ import { normalizeState } from "../src/lib/storage";
 import {
 	classifyGestureOrigin,
 	closeSectionGate,
+	crossingLeadPx,
 	decideBoundaryFlight,
 	decideGateCrossing,
+	decideLeadCrossing,
 	isFlickVelocity,
 	landSectionGate,
 	openSectionGate,
 	projectMomentum,
 	releaseSectionGateContact,
 	SECTION_CORRIDOR_DEPTH_PX,
+	SECTION_CROSSING_LEAD_MAX_PX,
+	SECTION_CROSSING_LEAD_MS,
 	SECTION_GATE_DECAY_MS,
 	SECTION_GATE_TOLERANCE_PX,
 	SECTION_WHEEL_WINDOW_MS,
@@ -1079,6 +1083,95 @@ test("gesture gate: only hero-born gestures owe a crossing; rest-born gestures p
 			quietMs: SECTION_WHEEL_WINDOW_MS + 1,
 		}),
 	).toBe(true);
+});
+
+test("landing lead: the flight launches before the compositor crosses, never past it", () => {
+	// Touch/momentum offsets paint on the compositor ahead of the scroll
+	// events the at-landing fold rides on, so a fold-ONLY handoff paints
+	// frames past the grid rest and then snaps back (the visible landing
+	// jump). The lead decision owes the SAME hero-born crossing EARLY:
+	// when the gesture's velocity carries the offset across the landing
+	// inside the lead window, the flight (overflow lock + clamped stage)
+	// takes over while every painted frame is still short of the rest.
+	const open = openSectionGate();
+	const base = {
+		gate: open,
+		gridThreshold: 800,
+		gestureOrigin: "hero" as const,
+	};
+	// Lead distance: 40ms of travel, capped.
+	expect(crossingLeadPx(0)).toBe(0);
+	expect(crossingLeadPx(-500)).toBe(0);
+	expect(crossingLeadPx(1000)).toBe(SECTION_CROSSING_LEAD_MS);
+	expect(crossingLeadPx(10_000)).toBe(SECTION_CROSSING_LEAD_MAX_PX);
+	// Inside the window at flick velocity (lead 40px at 1000px/s): launches.
+	expect(
+		decideLeadCrossing({ ...base, scrollTop: 765, velocityPxS: 1000 }),
+	).toBe("grid");
+	// Outside the window: stays native, the fold still owns the crossing.
+	expect(
+		decideLeadCrossing({ ...base, scrollTop: 750, velocityPxS: 1000 }),
+	).toBe("native");
+	// At/past the landing the fold (decideGateCrossing) owns it, not the lead.
+	expect(
+		decideLeadCrossing({ ...base, scrollTop: 800, velocityPxS: 1000 }),
+	).toBe("native");
+	expect(
+		decideLeadCrossing({ ...base, scrollTop: 900, velocityPxS: 1000 }),
+	).toBe("native");
+	// No forward velocity, no lead (slow drags cross invisibly via the fold).
+	expect(
+		decideLeadCrossing({ ...base, scrollTop: 795, velocityPxS: 0 }),
+	).toBe("native");
+	expect(
+		decideLeadCrossing({ ...base, scrollTop: 795, velocityPxS: -800 }),
+	).toBe("native");
+	// Only hero-born gestures owe a crossing: rest-born and deep-born
+	// gestures scroll the items natively and must never lead-launch.
+	for (const origin of ["grid-rest", "top-zone", "deep"] as const) {
+		expect(
+			decideLeadCrossing({
+				...base,
+				scrollTop: 795,
+				velocityPxS: 2000,
+				gestureOrigin: origin,
+			}),
+		).toBe("native");
+	}
+	// A shut gate never owes a second crossing, lead included.
+	const shut = closeSectionGate({
+		landing: 800,
+		direction: "to-grid",
+		contactActive: false,
+	});
+	expect(
+		decideLeadCrossing({
+			...base,
+			gate: shut,
+			scrollTop: 795,
+			velocityPxS: 2000,
+		}),
+	).toBe("native");
+	// Wiring: the rAF decision chain consults the lead after the fold
+	// checks, and the landing completes the pager glide in its own frame
+	// (after the single scrollTop write, before the deferred React sync)
+	// so the first row never paints past its rest and creeps back.
+	expect(appSource).toContain("decideLeadCrossing({");
+	const flightStart = appSource.indexOf(
+		"const startSectionFlight = useCallback(",
+	);
+	const flightEnd = appSource.indexOf(
+		"const rideToSection = useCallback(",
+		flightStart,
+	);
+	const flight = appSource.slice(flightStart, flightEnd);
+	const scrollAt = flight.indexOf("scroller.scrollTop = target;");
+	const snapAt = flight.indexOf("snapPagerGlideAtLanding();");
+	const syncAt = flight.indexOf("scheduleSectionStateSync();");
+	expect(scrollAt).toBeGreaterThan(-1);
+	expect(snapAt).toBeGreaterThan(scrollAt);
+	expect(syncAt).toBeGreaterThan(snapAt);
+	expect(appSource).toContain('stage.style.transition = "none";');
 });
 
 test("flight visual state: DOM attributes match the settled React state at landing", () => {

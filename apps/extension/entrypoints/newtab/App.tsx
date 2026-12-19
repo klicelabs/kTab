@@ -118,6 +118,7 @@ import {
 	closeSectionGate,
 	decideBoundaryFlight,
 	decideGateCrossing,
+	decideLeadCrossing,
 	decideSnapRest,
 	desktopSearchHandoffScrollTop,
 	flightStageOffset,
@@ -2120,6 +2121,29 @@ export default function App() {
 		[applyFrameVisuals, sectionFlightActiveNow],
 	);
 
+	/**
+	 * Completes the pager-stage stuck glide in the landing frame itself.
+	 * The glide is a 180ms CSS transition keyed on the stuck flip; a fast
+	 * flight can land before it finishes, leaving the first row painted
+	 * past its rest (glide incomplete) and creeping back down after the
+	 * landing — the grid visibly passing its limit and returning.
+	 * Dropping the transition inline in the same task as the landing
+	 * scrollTop write makes the computed transform its final value for
+	 * the landing paint; the inline override clears next frame, when the
+	 * value already equals the CSS end state, so later glides animate
+	 * normally again.
+	 */
+	const snapPagerGlideAtLanding = useCallback(() => {
+		const stage = speedDialScrollRef.current?.querySelector<HTMLElement>(
+			'[data-folder-pager-stage="true"]',
+		);
+		if (!stage) return;
+		stage.style.transition = "none";
+		requestAnimationFrame(() => {
+			stage.style.transition = "";
+		});
+	}, []);
+
 	/** Drops the flight transform and hands the stage back to layout. */
 	const clearFlightStage = useCallback(() => {
 		const stage = stageRef.current;
@@ -2228,6 +2252,7 @@ export default function App() {
 				applyVisualBoundariesAt(target);
 				applyFrameVisuals(false);
 				scroller.scrollTo({ top: target, behavior: "auto" });
+				snapPagerGlideAtLanding();
 				if (crossingGate) {
 					sectionGateRef.current = landSectionGate(sectionGateRef.current);
 					if (!sectionPointerDownRef.current) scheduleGateDecay();
@@ -2346,6 +2371,7 @@ export default function App() {
 					applyVisualBoundariesAt(target);
 					clearFlightStage();
 					scroller.scrollTop = target;
+					snapPagerGlideAtLanding();
 					if (sectionFlightRef.current === controls) {
 						sectionFlightRef.current = null;
 						sectionFlightTargetRef.current = null;
@@ -2384,6 +2410,7 @@ export default function App() {
 			reduceMotion,
 			scheduleGateDecay,
 			scheduleSectionStateSync,
+			snapPagerGlideAtLanding,
 			stopSectionFlight,
 			syncGateLock,
 		],
@@ -2819,6 +2846,20 @@ export default function App() {
 					: "native";
 				if (crossing === "capture-grid") rideToSection(crossing);
 				else if (crossing !== "native") rideToSection(crossing, velocityPxS);
+				else if (gateEnabledRef.current) {
+					// Predictive lead: launch while the compositor offset is
+					// still short of the landing, so no painted frame ever
+					// passes it (the at-landing fold above runs behind the
+					// compositor paint on touch/momentum scrolls).
+					const lead = decideLeadCrossing({
+						gate: sectionGateRef.current,
+						scrollTop: y,
+						gridThreshold: threshold,
+						velocityPxS,
+						gestureOrigin: gestureOriginRef.current,
+					});
+					if (lead !== "native") rideToSection(lead, velocityPxS);
+				}
 			}
 			// Continuous hint during the gesture (second half of the hero
 			// travel only): the toolbar starts materializing toward the

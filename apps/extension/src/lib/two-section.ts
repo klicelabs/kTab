@@ -529,6 +529,60 @@ export function decideGateCrossing(input: {
 	return "native";
 }
 
+/**
+ * Predictive crossing lead: how long before the native offset reaches the
+ * landing a hero-born gesture moving to-grid must hand over to the flight.
+ *
+ * The fold at the landing (decideGateCrossing / the synchronous scroll-event
+ * fold) runs on the main thread, but a phone paints touch and momentum
+ * offsets on the compositor AHEAD of the scroll events that feed it — so
+ * the frames between crossing the landing and the fold paint the grid past
+ * its rest, into the items, and the fold then snaps it back: the visible
+ * overshoot-and-return at the landing. Launching the flight this lead
+ * window early keeps every painted frame short of the landing: the
+ * overflow lock engages and the clamped stage owns the presentation while
+ * the compositor offset is still below the rest, so the grid only ever
+ * appears at its exact position. 40ms covers two 120Hz frames plus
+ * main-thread lag; the 160px cap keeps the takeover handoff close to the
+ * landing at extreme flick velocities (the spring is seeded with the
+ * gesture velocity, so the remaining travel is a few frames).
+ */
+export const SECTION_CROSSING_LEAD_MS = 40;
+/** Lead distance cap (px) at extreme velocities. */
+export const SECTION_CROSSING_LEAD_MAX_PX = 160;
+
+export function crossingLeadPx(velocityPxS: number): number {
+	return Math.min(
+		SECTION_CROSSING_LEAD_MAX_PX,
+		Math.max(0, (velocityPxS * SECTION_CROSSING_LEAD_MS) / 1000),
+	);
+}
+
+/**
+ * The predictive twin of decideGateCrossing: same debt (hero-born gestures
+ * only, open gate), owed EARLY — when the gesture's current velocity
+ * carries the offset across the landing inside the lead window. At or past
+ * the landing the fold owns the decision; slow approaches never lead
+ * (their per-frame travel past the landing is sub-pixel and the fold
+ * catches them invisibly).
+ */
+export function decideLeadCrossing(input: {
+	gate: SectionGestureGate;
+	scrollTop: number;
+	gridThreshold: number;
+	velocityPxS: number;
+	gestureOrigin: GestureOrigin;
+}): SectionFlightTarget {
+	if (input.gate.shut) return "native";
+	if (input.gestureOrigin !== "hero") return "native";
+	const { scrollTop, gridThreshold, velocityPxS } = input;
+	if (velocityPxS <= 0) return "native";
+	if (scrollTop >= gridThreshold) return "native";
+	return scrollTop + crossingLeadPx(velocityPxS) >= gridThreshold
+		? "grid"
+		: "native";
+}
+
 // ── Section entrance poses ──────────────────────────────────────────────
 
 /**
