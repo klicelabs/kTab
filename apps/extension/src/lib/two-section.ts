@@ -340,6 +340,41 @@ export function flightStageOffset(input: {
 	return input.stageScrollTop - input.presented;
 }
 
+/**
+ * Stuck clearance drop (px) for compact two-section (phone/tablet): the
+ * pager stage sits this far below its unstuck position so the first row
+ * clears the stuck search bar + pill lane. Mirrors the
+ * `--speed-dial-mobile-stuck-drop` token (8px chrome + 56px bar + 4px air);
+ * the token still drives the chips-lane glide and the protection band.
+ */
+export const STUCK_GLIDE_DROP_PX = 68;
+/**
+ * Scroll distance (px) over which the drop is absorbed: twice the drop,
+ * so while the clearance engages the grid keeps at least half the
+ * finger's speed — it never descends against the scroll, and the drop
+ * is fully absorbed long before the grid landing (~490px past the stuck
+ * threshold on mobile), leaving every rest exactly where it was.
+ */
+export const STUCK_GLIDE_SPAN_PX = STUCK_GLIDE_DROP_PX * 2;
+
+/**
+ * Scroll-linked stuck glide (px) at a presented offset.
+ *
+ * The drop used to be a 180ms CSS transition on the pager stage: on a
+ * slow scroll the grid descended the full drop while the finger barely
+ * moved — and kept creeping while the finger held still — because the
+ * motion was time-based, not position-based. As a pure function of the
+ * offset, the first row's visual position is continuous through the
+ * stuck flip and monotone with the finger at every speed.
+ */
+export function stuckGlidePx(
+	scrollTop: number,
+	stuckThresholdPx: number,
+): number {
+	const t = (scrollTop - stuckThresholdPx) / STUCK_GLIDE_SPAN_PX;
+	return STUCK_GLIDE_DROP_PX * Math.min(1, Math.max(0, t));
+}
+
 /** Landing scrollTop for a flight direction (hero parks at the very top). */
 export function sectionFlightTarget(
 	direction: SectionFlightDirection,

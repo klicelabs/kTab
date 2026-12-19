@@ -2319,10 +2319,18 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 /* Compact two-section only: the phone/tablet stuck search and glided badges
    share one frosted protection band that fades over one space step. Desktop
    parks the search below the navbar and needs no band or blur under its
-   chrome, so the band stays hidden there. */
-[data-speed-dial-frame][data-two-section-compact="true"][data-search-stuck="true"]
+   chrome, so the band stays hidden there. The band is always mounted in
+   compact two-section and fades with the stuck flip (opacity), so the
+   frost never pops in one frame at the top the way display none->block did. */
+[data-speed-dial-frame][data-two-section-compact="true"]
 	.speed-dial-stuck-band {
 	display: block;
+	opacity: 0;
+	transition: opacity 180ms var(--ease-out);
+}
+[data-speed-dial-frame][data-two-section-compact="true"][data-search-stuck="true"]
+	.speed-dial-stuck-band {
+	opacity: 1;
 	position: fixed;
 	inset-inline: 0;
 	top: 0;
@@ -2534,18 +2542,20 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
    (and the hero peek) stays put, the first grid row stays pre-rasterized
    inside the initial viewport, and the rest offset never moves. Transform
    only — no layout read or per-frame work. */
+/* Desktop two-section keeps its CSS clearance glide. Compact two-section
+   instead drives the same drop from JS as a pure function of the scroll
+   offset (stuckGlidePx in App): a time-based transition descended the
+   full drop while the finger barely moved on slow scrolls. */
 [data-speed-dial-frame][data-two-section-compact="true"]
-	[data-folder-pager-stage="true"],
+	[data-folder-pager-stage="true"] {
+	will-change: transform;
+}
 [data-speed-dial-frame][data-two-section="true"]:not(
 		[data-two-section-compact="true"]
 	)
 	[data-folder-pager-stage="true"] {
 	will-change: transform;
 	transition: transform 180ms var(--ease-out);
-}
-[data-speed-dial-frame][data-two-section-compact="true"][data-search-stuck="true"]
-	[data-folder-pager-stage="true"] {
-	transform: translateY(var(--speed-dial-mobile-stuck-drop));
 }
 [data-speed-dial-frame][data-two-section="true"]:not(
 		[data-two-section-compact="true"]

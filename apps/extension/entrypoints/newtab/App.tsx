@@ -141,6 +141,7 @@ import {
 	sectionFlightTarget,
 	sectionGridEntrance,
 	sectionVisualState,
+	stuckGlidePx,
 	shouldOpenGateAfterDecay,
 	shouldOpenGateForWheel,
 	TWO_SECTION_COMPACT_MAX_WIDTH_PX,
@@ -1690,6 +1691,20 @@ export default function App() {
 	const flightPresentedRef = useRef<number | null>(null);
 	const flightSearchBarRef = useRef<HTMLElement | null>(null);
 	const flightStuckBandRef = useRef<HTMLElement | null>(null);
+	const flightPagerStageRef = useRef<HTMLElement | null>(null);
+	/** Last pager-glide transform written (skip redundant style writes). */
+	const pagerGlideTyRef = useRef("");
+	/**
+	 * Stuck-flip bar overshoot decay: at the flip frame the presented
+	 * offset has already travelled up to one frame past the lock point,
+	 * so pinning the bar to its fixed top in that same frame pops it by
+	 * the overshoot. The pin instead starts from the natural position
+	 * (offset by the overshoot) and decays to the lock over ~150ms,
+	 * inside the travel that follows, so neither flip nor landing jumps.
+	 */
+	const barDecayPxRef = useRef(0);
+	const barDecayAtRef = useRef(0);
+	const barDecayRafRef = useRef<number | null>(null);
 	/**
 	 * Boundary thresholds cached by the scroll observers. The flight reads
 	 * them to flip the stuck-search / grid-section state from its presented
@@ -1759,6 +1774,85 @@ export default function App() {
 	const stuckPresentationRef = useRef(stuckPresentation);
 	stuckPresentationRef.current = stuckPresentation;
 	const gateMotionAtRef = useRef(0);
+
+	/**
+	 * Scroll-linked pager glide (compact two-section): writes the stuck
+	 * clearance transform from the presented offset (see stuckGlidePx).
+	 * Called from the flight's present() and from the native scroll sync;
+	 * the landing never touches it — at the landing the value is already
+	 * the full drop and stays (clearing it would snap the row back up).
+	 * Desktop two-section keeps its CSS clearance transition untouched.
+	 */
+	const writePagerGlide = useCallback((presented: number) => {
+		if (!twoSectionCompactRef.current) return;
+		const scroller = speedDialScrollRef.current;
+		if (!scroller) return;
+		let stage = flightPagerStageRef.current;
+		if (!stage || !stage.isConnected) {
+			stage = scroller.querySelector<HTMLElement>(
+				'[data-folder-pager-stage="true"]',
+			);
+			flightPagerStageRef.current = stage;
+		}
+		if (!stage) return;
+		const thr = sectionBoundaryRef.current.stuck;
+		const px = thr === null ? 0 : stuckGlidePx(presented, thr);
+		const ty = px === 0 ? "" : `translate3d(0, ${px}px, 0)`;
+		if (pagerGlideTyRef.current !== ty) {
+			pagerGlideTyRef.current = ty;
+			stage.style.transform = ty;
+		}
+	}, []);
+
+	/** Remaining stick-flip overshoot (px) at now; 0 once settled. */
+	const barDecayOffset = useCallback((): number => {
+		if (barDecayPxRef.current <= 0) return 0;
+		const decay =
+			barDecayPxRef.current *
+			Math.exp(-(performance.now() - barDecayAtRef.current) / 50);
+		return decay < 0.5 ? 0 : decay;
+	}, []);
+
+	/**
+	 * Arms the flip-overshoot decay (see barDecayPxRef). In flight the
+	 * present() pin reads it via barDecayOffset; outside flight a short
+	 * rAF loop decays the fixed bar's inline transform to none so the
+	 * stick handoff never pops. The loop yields instantly to a flight.
+	 */
+	const armBarDecay = useCallback((overshootPx: number) => {
+		if (overshootPx <= 0.5) return;
+		barDecayPxRef.current = overshootPx;
+		barDecayAtRef.current = performance.now();
+		if (flightDirectionRef.current !== null || barDecayRafRef.current !== null)
+			return;
+		const scroller = speedDialScrollRef.current;
+		if (!scroller) return;
+		// First decayed position lands in THIS task, before the flip frame
+		// paints — deferring it to the loop's first tick pops for one frame.
+		const barNow =
+			flightSearchBarRef.current ??
+			scroller.querySelector<HTMLElement>("[data-unified-search]");
+		if (barNow) barNow.style.transform = `translate3d(0, ${-overshootPx}px, 0)`;
+		const tick = () => {
+			barDecayRafRef.current = null;
+			if (flightDirectionRef.current !== null) return;
+			const decay =
+				barDecayPxRef.current *
+				Math.exp(-(performance.now() - barDecayAtRef.current) / 50);
+			const bar =
+				flightSearchBarRef.current ??
+				scroller.querySelector<HTMLElement>("[data-unified-search]");
+			if (!bar) return;
+			if (decay < 0.5) {
+				bar.style.transform = "";
+				barDecayPxRef.current = 0;
+				return;
+			}
+			bar.style.transform = `translate3d(0, ${-decay}px, 0)`;
+			barDecayRafRef.current = requestAnimationFrame(tick);
+		};
+		barDecayRafRef.current = requestAnimationFrame(tick);
+	}, []);
 
 	/**
 	 * One owner for the flight's visual data-* attributes (frame + hero).
@@ -2054,6 +2148,12 @@ export default function App() {
 				if (searchStuckRef.current !== next) {
 					searchStuckRef.current = next;
 					changed = true;
+					// Mid-flight flip: the pin in present() starts from the
+					// natural position (overshoot past the lock point) and
+					// decays to it — no bar pop at the flip or the landing.
+					if (next && flightDirectionRef.current !== null)
+						armBarDecay(y - bounds.stuck);
+					if (!next) barDecayPxRef.current = 0;
 				}
 			}
 			if (bounds.grid !== null) {
@@ -2066,7 +2166,7 @@ export default function App() {
 			if (changed) applyFrameVisuals(false);
 			return changed;
 		},
-		[applyFrameVisuals],
+		[applyFrameVisuals, armBarDecay],
 	);
 
 	/**
@@ -2121,29 +2221,6 @@ export default function App() {
 		[applyFrameVisuals, sectionFlightActiveNow],
 	);
 
-	/**
-	 * Completes the pager-stage stuck glide in the landing frame itself.
-	 * The glide is a 180ms CSS transition keyed on the stuck flip; a fast
-	 * flight can land before it finishes, leaving the first row painted
-	 * past its rest (glide incomplete) and creeping back down after the
-	 * landing — the grid visibly passing its limit and returning.
-	 * Dropping the transition inline in the same task as the landing
-	 * scrollTop write makes the computed transform its final value for
-	 * the landing paint; the inline override clears next frame, when the
-	 * value already equals the CSS end state, so later glides animate
-	 * normally again.
-	 */
-	const snapPagerGlideAtLanding = useCallback(() => {
-		const stage = speedDialScrollRef.current?.querySelector<HTMLElement>(
-			'[data-folder-pager-stage="true"]',
-		);
-		if (!stage) return;
-		stage.style.transition = "none";
-		requestAnimationFrame(() => {
-			stage.style.transition = "";
-		});
-	}, []);
-
 	/** Drops the flight transform and hands the stage back to layout. */
 	const clearFlightStage = useCallback(() => {
 		const stage = stageRef.current;
@@ -2157,6 +2234,15 @@ export default function App() {
 		if (band) band.style.transform = "";
 		flightSearchBarRef.current = null;
 		flightStuckBandRef.current = null;
+		// The pager glide transform intentionally survives: it is a pure
+		// function of the offset the scroller now holds, and the native
+		// scroll sync keeps owning it from here.
+		flightPagerStageRef.current = null;
+		barDecayPxRef.current = 0;
+		if (barDecayRafRef.current !== null) {
+			cancelAnimationFrame(barDecayRafRef.current);
+			barDecayRafRef.current = null;
+		}
 		flightPresentedRef.current = null;
 	}, []);
 
@@ -2252,7 +2338,7 @@ export default function App() {
 				applyVisualBoundariesAt(target);
 				applyFrameVisuals(false);
 				scroller.scrollTo({ top: target, behavior: "auto" });
-				snapPagerGlideAtLanding();
+				writePagerGlide(target);
 				if (crossingGate) {
 					sectionGateRef.current = landSectionGate(sectionGateRef.current);
 					if (!sectionPointerDownRef.current) scheduleGateDecay();
@@ -2281,6 +2367,10 @@ export default function App() {
 				flightStuckBandRef.current = scroller.querySelector<HTMLElement>(
 					".speed-dial-stuck-band",
 				);
+				flightPagerStageRef.current = scroller.querySelector<HTMLElement>(
+					'[data-folder-pager-stage="true"]',
+				);
+				barDecayPxRef.current = 0;
 			}
 			// One gesture, one momentum: seed the spring with the gesture's
 			// velocity (or carry the live flight's velocity on retarget) so
@@ -2338,16 +2428,24 @@ export default function App() {
 				// The compact stuck bar and its frost band are position:fixed
 				// inside the stage's transformed containing block, so both
 				// are counter-translated by the presented offset to stay
-				// pinned to the viewport.
-				const pinned =
-					searchStuckRef.current && stuckPresentationRef.current !== "none"
-						? `translate3d(0, ${clamped}px, 0)`
-						: "";
+				// pinned to the viewport. The bar additionally carries the
+				// stick-flip decay: pinning started from the natural
+				// position at the flip frame and eases to the lock, so the
+				// flip never pops (the band has no natural/fixed mismatch
+				// to absorb — its fade is CSS opacity).
+				const stuckNow =
+					searchStuckRef.current && stuckPresentationRef.current !== "none";
+				const barPinned = stuckNow
+					? `translate3d(0, ${clamped - barDecayOffset()}px, 0)`
+					: "";
+				const bandPinned = stuckNow ? `translate3d(0, ${clamped}px, 0)` : "";
 				const bar = flightSearchBarRef.current;
-				if (bar && bar.style.transform !== pinned) bar.style.transform = pinned;
+				if (bar && bar.style.transform !== barPinned)
+					bar.style.transform = barPinned;
 				const band = flightStuckBandRef.current;
-				if (band && band.style.transform !== pinned)
-					band.style.transform = pinned;
+				if (band && band.style.transform !== bandPinned)
+					band.style.transform = bandPinned;
+				writePagerGlide(clamped);
 			};
 			present(mv.get());
 			// Attrs after the first present: present reads scroller.scrollTop,
@@ -2371,7 +2469,7 @@ export default function App() {
 					applyVisualBoundariesAt(target);
 					clearFlightStage();
 					scroller.scrollTop = target;
-					snapPagerGlideAtLanding();
+					writePagerGlide(target);
 					if (sectionFlightRef.current === controls) {
 						sectionFlightRef.current = null;
 						sectionFlightTargetRef.current = null;
@@ -2407,12 +2505,13 @@ export default function App() {
 			clearGateDecay,
 			clearSectionStateSync,
 			pinGatedScroll,
+			barDecayOffset,
 			reduceMotion,
 			scheduleGateDecay,
 			scheduleSectionStateSync,
-			snapPagerGlideAtLanding,
 			stopSectionFlight,
 			syncGateLock,
+			writePagerGlide,
 		],
 	);
 
@@ -2442,6 +2541,16 @@ export default function App() {
 		sectionGateRef.current = openSectionGate();
 		clearGateDecay();
 		syncGateLock();
+		// Leaving compact two-section: the JS-owned pager glide must not
+		// override the desktop CSS clearance glide.
+		const stage =
+			flightPagerStageRef.current ??
+			speedDialScrollRef.current?.querySelector<HTMLElement>(
+				'[data-folder-pager-stage="true"]',
+			);
+		if (stage) stage.style.transform = "";
+		flightPagerStageRef.current = null;
+		pagerGlideTyRef.current = "";
 	}, [twoSectionCompact, clearGateDecay, syncGateLock]);
 	useEffect(
 		() => () => {
@@ -2560,6 +2669,12 @@ export default function App() {
 			if (!nextCompactChanged && !nextStuckChanged) return;
 			if (nextCompactChanged) compactSearchRef.current = nextCompactSearch;
 			if (nextStuckChanged) searchStuckRef.current = nextSearchStuck;
+			// Native stick flip: decay the bar from its natural position
+			// (overshoot past the lock point this sync) to the fixed top.
+			if (nextStuckChanged && nextSearchStuck && stuckScrollTop !== null) {
+				armBarDecay(visualScrollTop() - stuckScrollTop);
+			}
+			if (nextStuckChanged && !nextSearchStuck) barDecayPxRef.current = 0;
 			const flying = sectionFlightActiveNow();
 			const gestureActive = sectionPointerDownRef.current;
 			applyFrameVisuals(!flying && !gestureActive);
@@ -2633,10 +2748,12 @@ export default function App() {
 				sectionBoundaryRef.current.stuck = null;
 				sectionBoundaryRef.current.compact = null;
 				applyBoundaries(false, false);
+				writePagerGlide(visualScrollTop());
 				return;
 			}
 			if (layoutDirty || stuckScrollTop === null || compactScrollTop === null) {
 				measureBoundaries();
+				writePagerGlide(visualScrollTop());
 				return;
 			}
 			const y = visualScrollTop();
@@ -2644,6 +2761,7 @@ export default function App() {
 				y >= compactScrollTop,
 				stuckEnabled && y >= stuckScrollTop,
 			);
+			writePagerGlide(y);
 		};
 
 		const onScroll = () => {
@@ -2686,7 +2804,9 @@ export default function App() {
 		stuckPresentation,
 		gridLayoutOffsetTop,
 		applyFrameVisuals,
+		armBarDecay,
 		sectionFlightActiveNow,
+		writePagerGlide,
 	]);
 
 	// Two-section boundary: the grid section counts as reached once its top

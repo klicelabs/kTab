@@ -37,7 +37,10 @@ import {
 	SECTION_GATE_DECAY_MS,
 	SECTION_GATE_TOLERANCE_PX,
 	SECTION_WHEEL_WINDOW_MS,
+	STUCK_GLIDE_DROP_PX,
+	STUCK_GLIDE_SPAN_PX,
 	decideSnapRest,
+	stuckGlidePx,
 	flightStageOffset,
 	gateScrollPin,
 	gridSectionScrollTop,
@@ -626,9 +629,11 @@ test("section flight is composited: frozen base, stage translate, one scrollTop 
 		/stage\.style\.(top|left|height|width|margin)\b/,
 	);
 	// Stuck mobile chrome counter-translates against the stage's transformed
-	// containing block; the frost band rides the same translate.
-	expect(appSource).toContain("bar.style.transform = pinned;");
-	expect(appSource).toContain("band.style.transform = pinned;");
+	// containing block; the frost band rides the same translate. The bar pin
+	// carries the stick-flip overshoot decay so the flip never pops.
+	expect(appSource).toContain("bar.style.transform = barPinned;");
+	expect(appSource).toContain("band.style.transform = bandPinned;");
+	expect(appSource).toContain("clamped - barDecayOffset()");
 	expect(appSource).toContain('className="speed-dial-stuck-band"');
 	// The stacking raise rides the frame's flight state (no :has() recalc);
 	// the band lives inside the stage so it is not trapped above the bar.
@@ -735,17 +740,23 @@ test("first-row breathing: stage padding token carries navbar air in both modes"
 });
 
 test("mobile two-section: stage glides clear of the stuck chrome with a transform", () => {
-	// Compact two-section glides the pager stage down by the stuck search
-	// drop, and desktop two-section glides it below the parked bar. Both are
-	// composited transforms on the shared stage: no taller layout padding,
-	// so the first grid row stays pre-rasterized and the grid rest never
-	// moves.
+	// Compact two-section absorbs the stuck drop as a pure function of the
+	// scroll offset (stuckGlidePx, driven from JS in App) — the old 180ms
+	// CSS transition descended the full drop on slow/paused scrolls,
+	// against the finger. Desktop two-section keeps its CSS clearance
+	// glide below the parked bar. Both are composited transforms on the
+	// shared stage: no taller layout padding, so the first grid row stays
+	// pre-rasterized and the grid rest never moves.
 	expect(cssSource).toContain("--speed-dial-mobile-stuck-drop: 68px");
+	// Compact: will-change only — no CSS transform/transition owns the glide.
 	expect(cssSource).toMatch(
-		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\s*\[data-folder-pager-stage="true"\],[\s\S]*?will-change: transform;\s*transition: transform 180ms/,
+		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\s*\[data-folder-pager-stage="true"\] \{\s*will-change: transform;\s*\}/,
+	);
+	expect(cssSource).not.toMatch(
+		/\[data-two-section-compact="true"\]\[data-search-stuck="true"\]\s*\[data-folder-pager-stage="true"\] \{\s*transform:/,
 	);
 	expect(cssSource).toMatch(
-		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\[data-search-stuck="true"\]\s*\[data-folder-pager-stage="true"\] \{\s*transform: translateY\(var\(--speed-dial-mobile-stuck-drop\)\);\s*\}/,
+		/\[data-speed-dial-frame\]\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)\s*\[data-folder-pager-stage="true"\] \{\s*will-change: transform;\s*transition: transform 180ms/,
 	);
 	expect(cssSource).toMatch(
 		/\[data-speed-dial-frame\]\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)\[data-search-stuck="true"\]\s*\[data-folder-pager-stage="true"\] \{\s*transform: translateY\(var\(--speed-dial-desktop-stuck-clearance\)\);\s*\}/,
@@ -753,12 +764,48 @@ test("mobile two-section: stage glides clear of the stuck chrome with a transfor
 	expect(cssSource).not.toMatch(
 		/\[data-folder-pager-stage="true"\][^{]*\{\s*padding-top: calc\(/,
 	);
-	// The glide itself reads the same token — one owner for the distance.
+	// The drop token still drives the chips-lane glide — one owner for the
+	// distance, mirrored by STUCK_GLIDE_DROP_PX for the scroll-linked glide.
 	expect(cssSource).toContain(
 		"transform: translateY(var(--speed-dial-mobile-stuck-drop))",
 	);
+	expect(STUCK_GLIDE_DROP_PX).toBe(68);
 	// No per-card compensation anywhere: the stage stays the only owner.
 	expect(appSource).not.toMatch(/dial-cell[^\n]*mt-|mt-\d[^\n]*dial-cell/);
+});
+
+test("stuck glide: scroll-linked, monotone with the finger, complete before the landing", () => {
+	// The clearance drop absorbs over twice its own height of scroll, so
+	// the first row never descends against the finger (slow scroll, holds)
+	// and is fully absorbed long before the grid landing (~490px past the
+	// stuck threshold on mobile) — every rest stays exact.
+	const thr = 272;
+	expect(stuckGlidePx(thr - 1, thr)).toBe(0);
+	expect(stuckGlidePx(thr, thr)).toBe(0);
+	expect(stuckGlidePx(thr + STUCK_GLIDE_SPAN_PX / 2, thr)).toBe(
+		STUCK_GLIDE_DROP_PX / 2,
+	);
+	expect(stuckGlidePx(thr + STUCK_GLIDE_SPAN_PX, thr)).toBe(
+		STUCK_GLIDE_DROP_PX,
+	);
+	expect(stuckGlidePx(thr + 5000, thr)).toBe(STUCK_GLIDE_DROP_PX);
+	// Row visual = C - scrollTop + glide(scrollTop): never rises vs the
+	// finger, never exceeds the finger's own travel, continuous everywhere.
+	const rowAt = (y: number) => -y + stuckGlidePx(y, thr);
+	for (let y = thr - 10; y < thr + 400; y += 7) {
+		expect(rowAt(y + 7)).toBeLessThanOrEqual(rowAt(y));
+		expect(rowAt(y) - rowAt(y + 7)).toBeLessThanOrEqual(7);
+	}
+	// Wiring: JS owns the compact glide in flight and native scroll alike;
+	// the landing never snaps it (it is already the full drop there).
+	expect(appSource).toContain("writePagerGlide(clamped);");
+	expect(appSource).toContain("writePagerGlide(y);");
+	expect(appSource).toContain("writePagerGlide(target);");
+	expect(appSource).not.toContain("snapPagerGlideAtLanding");
+	// The band fades with the flip instead of popping display none->block.
+	expect(cssSource).toMatch(
+		/\[data-two-section-compact="true"\]\s*\.speed-dial-stuck-band \{\s*display: block;\s*opacity: 0;\s*transition: opacity 180ms/,
+	);
 });
 
 test("stuck band: one frosted layer behind compact search + badges, none on desktop", () => {
@@ -1153,10 +1200,12 @@ test("landing lead: the flight launches before the compositor crosses, never pas
 		}),
 	).toBe("native");
 	// Wiring: the rAF decision chain consults the lead after the fold
-	// checks, and the landing completes the pager glide in its own frame
-	// (after the single scrollTop write, before the deferred React sync)
-	// so the first row never paints past its rest and creeps back.
+	// checks, and the landing re-asserts the scroll-linked pager glide in
+	// its own frame (after the single scrollTop write, before the deferred
+	// React sync) — a no-op write there, since the glide is already the
+	// full drop hundreds of px before the landing. No landing-time snap.
 	expect(appSource).toContain("decideLeadCrossing({");
+	expect(appSource).not.toContain("snapPagerGlideAtLanding");
 	const flightStart = appSource.indexOf(
 		"const startSectionFlight = useCallback(",
 	);
@@ -1165,13 +1214,14 @@ test("landing lead: the flight launches before the compositor crosses, never pas
 		flightStart,
 	);
 	const flight = appSource.slice(flightStart, flightEnd);
-	const scrollAt = flight.indexOf("scroller.scrollTop = target;");
-	const snapAt = flight.indexOf("snapPagerGlideAtLanding();");
-	const syncAt = flight.indexOf("scheduleSectionStateSync();");
+	const landAt = flight.indexOf("onComplete: () => {");
+	const land = flight.slice(landAt);
+	const scrollAt = land.indexOf("scroller.scrollTop = target;");
+	const glideAt = land.indexOf("writePagerGlide(target);");
+	const syncAt = land.indexOf("scheduleSectionStateSync();");
 	expect(scrollAt).toBeGreaterThan(-1);
-	expect(snapAt).toBeGreaterThan(scrollAt);
-	expect(syncAt).toBeGreaterThan(snapAt);
-	expect(appSource).toContain('stage.style.transition = "none";');
+	expect(glideAt).toBeGreaterThan(scrollAt);
+	expect(syncAt).toBeGreaterThan(glideAt);
 });
 
 test("flight visual state: DOM attributes match the settled React state at landing", () => {

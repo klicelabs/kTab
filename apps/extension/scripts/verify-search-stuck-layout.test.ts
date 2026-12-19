@@ -185,7 +185,7 @@ test("two-section compact covers phone through tablet and leaves classic/desktop
 	// Compact two-section rules are attribute-gated, not inside the 760px
 	// global media query, so 820px/tablet gets the same presentation.
 	const markers = [
-		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\s*\[data-folder-pager-stage="true"\],/,
+		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\s*\[data-folder-pager-stage="true"\] \{/,
 		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\s*\.speed-dial-floating-actions\s*\{/,
 		/\[data-speed-dial-frame\]\[data-two-section="true"\]\[data-two-section-compact="true"\]\s*\.speed-dial-toolbar-inner\s*,/,
 		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band\s*\{/,
