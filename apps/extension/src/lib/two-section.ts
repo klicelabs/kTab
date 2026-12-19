@@ -394,6 +394,32 @@ export function stuckGlidePx(
 	return STUCK_GLIDE_DROP_PX * Math.min(1, Math.max(0, t));
 }
 
+/**
+ * Presented offset for one flight frame, fling-aware.
+ *
+ * The spring value is first clamped to the landing (the far edge of the
+ * travel). While a compositor fling is still alive after takeoff it can
+ * paint one more tick (up to `flingDriftPx`, the last observed tick)
+ * past the presented position before the next present() re-pins the
+ * base — so the presented position additionally stays at least that
+ * far short of the landing. The fling dies within a few ticks of the
+ * overflow lock committing, always while the spring is still short of
+ * the landing (lead distance), so the ceiling never binds in practice
+ * once the fling is dead — it only guarantees quantifiably that no
+ * painted frame can pass the rest at any fling intensity.
+ */
+export function clampPresented(
+	value: number,
+	target: number,
+	flingDriftPx: number,
+): number {
+	const clamped = target > 0 ? Math.min(value, target) : Math.max(value, target);
+	if (flingDriftPx <= 0) return clamped;
+	return target > 0
+		? Math.min(clamped, target - flingDriftPx)
+		: Math.max(clamped, flingDriftPx);
+}
+
 /** Landing scrollTop for a flight direction (hero parks at the very top). */
 export function sectionFlightTarget(
 	direction: SectionFlightDirection,
@@ -597,14 +623,17 @@ export function decideGateCrossing(input: {
  * window early keeps every painted frame short of the landing: the
  * overflow lock engages and the clamped stage owns the presentation while
  * the compositor offset is still below the rest, so the grid only ever
- * appears at its exact position. 40ms covers two 120Hz frames plus
- * main-thread lag; the 160px cap keeps the takeover handoff close to the
- * landing at extreme flick velocities (the spring is seeded with the
- * gesture velocity, so the remaining travel is a few frames).
+ * appears at its exact position. 80ms covers the decision lag plus the
+ * lock's commit lag (on device the fling dies ~25-50ms after the lock
+ * request, travelling tens of px meanwhile — the spring must still be
+ * short of the landing when it dies); the 240px cap keeps the takeover
+ * handoff close to the landing at extreme flick velocities (the spring
+ * is seeded with the gesture velocity, so the remaining travel is a
+ * few frames).
  */
-export const SECTION_CROSSING_LEAD_MS = 40;
+export const SECTION_CROSSING_LEAD_MS = 80;
 /** Lead distance cap (px) at extreme velocities. */
-export const SECTION_CROSSING_LEAD_MAX_PX = 160;
+export const SECTION_CROSSING_LEAD_MAX_PX = 240;
 
 export function crossingLeadPx(velocityPxS: number): number {
 	return Math.min(

@@ -114,6 +114,7 @@ import {
 } from "../../src/lib/navigation";
 import { requestMissingRefresh } from "../../src/lib/thumbnail-refresh-client";
 import {
+	clampPresented,
 	classifyGestureOrigin,
 	closeSectionGate,
 	decideBoundaryFlight,
@@ -1708,16 +1709,29 @@ export default function App() {
 	/** Last pager-glide transform written (skip redundant style writes). */
 	const pagerGlideTyRef = useRef("");
 	/**
-	 * Stuck-flip bar overshoot decay: at the flip frame the presented
-	 * offset has already travelled up to one frame past the lock point,
-	 * so pinning the bar to its fixed top in that same frame pops it by
-	 * the overshoot. The pin instead starts from the natural position
-	 * (offset by the overshoot) and decays to the lock over ~150ms,
-	 * inside the travel that follows, so neither flip nor landing jumps.
+	 * Compositor-fling tracking for the flight (see present()): whether a
+	 * fling tick landed since the last pin, and the last tick's size.
+	 * The bar has NO entrance motion by design: it pins to its fixed lock
+	 * from the flip frame onward, exactly like the folder pills mount —
+	 * static, no decay, no slide.
 	 */
-	const barDecayPxRef = useRef(0);
-	const barDecayAtRef = useRef(0);
-	const barDecayRafRef = useRef<number | null>(null);
+	const flingDriftRef = useRef(0);
+	const flingAliveRef = useRef(false);
+	/** Consecutive drift-free presents (fling-dead proof needs two). */
+	const flingCalmFramesRef = useRef(0);
+	const landRafRef = useRef<number | null>(null);
+	/** Last syncGridSection velocity (drift pre-seed for fold takeoffs). */
+	const lastVelocityRef = useRef(0);
+	/**
+	 * Touchmove velocity tracker (px/s, + = toward grid): finger events
+	 * arrive at touch-sample cadence independent of frame cadence, so
+	 * this stays truthful on the strongest flicks where per-frame
+	 * scrollTop deltas exceed the old 120px teleport guard and blinded
+	 * the crossing lead (the native fling then painted deep past the
+	 * landing before any flight engaged — device-measured).
+	 */
+	const touchVelSamplesRef = useRef<Array<{ y: number; t: number }>>([]);
+	const touchVelocityRef = useRef(0);
 	/**
 	 * Boundary thresholds cached by the scroll observers. The flight reads
 	 * them to flip the stuck-search / grid-section state from its presented
@@ -1815,56 +1829,6 @@ export default function App() {
 			pagerGlideTyRef.current = ty;
 			stage.style.transform = ty;
 		}
-	}, []);
-
-	/** Remaining stick-flip overshoot (px) at now; 0 once settled. */
-	const barDecayOffset = useCallback((): number => {
-		if (barDecayPxRef.current <= 0) return 0;
-		const decay =
-			barDecayPxRef.current *
-			Math.exp(-(performance.now() - barDecayAtRef.current) / 50);
-		return decay < 0.5 ? 0 : decay;
-	}, []);
-
-	/**
-	 * Arms the flip-overshoot decay (see barDecayPxRef). In flight the
-	 * present() pin reads it via barDecayOffset; outside flight a short
-	 * rAF loop decays the fixed bar's inline transform to none so the
-	 * stick handoff never pops. The loop yields instantly to a flight.
-	 */
-	const armBarDecay = useCallback((overshootPx: number) => {
-		if (overshootPx <= 0.5) return;
-		barDecayPxRef.current = overshootPx;
-		barDecayAtRef.current = performance.now();
-		if (flightDirectionRef.current !== null || barDecayRafRef.current !== null)
-			return;
-		const scroller = speedDialScrollRef.current;
-		if (!scroller) return;
-		// First decayed position lands in THIS task, before the flip frame
-		// paints — deferring it to the loop's first tick pops for one frame.
-		const barNow =
-			flightSearchBarRef.current ??
-			scroller.querySelector<HTMLElement>("[data-unified-search]");
-		if (barNow) barNow.style.transform = `translate3d(0, ${-overshootPx}px, 0)`;
-		const tick = () => {
-			barDecayRafRef.current = null;
-			if (flightDirectionRef.current !== null) return;
-			const decay =
-				barDecayPxRef.current *
-				Math.exp(-(performance.now() - barDecayAtRef.current) / 50);
-			const bar =
-				flightSearchBarRef.current ??
-				scroller.querySelector<HTMLElement>("[data-unified-search]");
-			if (!bar) return;
-			if (decay < 0.5) {
-				bar.style.transform = "";
-				barDecayPxRef.current = 0;
-				return;
-			}
-			bar.style.transform = `translate3d(0, ${-decay}px, 0)`;
-			barDecayRafRef.current = requestAnimationFrame(tick);
-		};
-		barDecayRafRef.current = requestAnimationFrame(tick);
 	}, []);
 
 	/**
@@ -2161,12 +2125,6 @@ export default function App() {
 				if (searchStuckRef.current !== next) {
 					searchStuckRef.current = next;
 					changed = true;
-					// Mid-flight flip: the pin in present() starts from the
-					// natural position (overshoot past the lock point) and
-					// decays to it — no bar pop at the flip or the landing.
-					if (next && flightDirectionRef.current !== null)
-						armBarDecay(y - bounds.stuck);
-					if (!next) barDecayPxRef.current = 0;
 				}
 			}
 			if (bounds.grid !== null) {
@@ -2179,7 +2137,7 @@ export default function App() {
 			if (changed) applyFrameVisuals(false);
 			return changed;
 		},
-		[applyFrameVisuals, armBarDecay],
+		[applyFrameVisuals],
 	);
 
 	/**
@@ -2252,10 +2210,12 @@ export default function App() {
 		// scroll sync keeps owning it from here.
 		flightPagerStageRef.current = null;
 		flightBaseRef.current = null;
-		barDecayPxRef.current = 0;
-		if (barDecayRafRef.current !== null) {
-			cancelAnimationFrame(barDecayRafRef.current);
-			barDecayRafRef.current = null;
+		flingDriftRef.current = 0;
+		flingAliveRef.current = false;
+		flingCalmFramesRef.current = 0;
+		if (landRafRef.current !== null) {
+			cancelAnimationFrame(landRafRef.current);
+			landRafRef.current = null;
 		}
 		flightPresentedRef.current = null;
 	}, []);
@@ -2385,13 +2345,33 @@ export default function App() {
 				flightPagerStageRef.current = scroller.querySelector<HTMLElement>(
 					'[data-folder-pager-stage="true"]',
 				);
-				barDecayPxRef.current = 0;
+				flingDriftRef.current = 0;
+				flingAliveRef.current = false;
+				flingCalmFramesRef.current = 0;
 			}
 			// One gesture, one momentum: seed the spring with the gesture's
 			// velocity (or carry the live flight's velocity on retarget) so
 			// the spring continues the motion instead of restarting it.
 			const carriedVelocity =
 				initialVelocityPxS ?? (retargeting ? mv.getVelocity() : undefined);
+			if (!retargeting) {
+				// Pre-seed the fling ceiling from the gesture velocity: a
+				// flick-speed takeoff may already have a compositor fling
+				// tick queued that paints before the first drift can be
+				// measured. Holding presented one estimated tick (from the
+				// seeded/last velocity) short of the landing until two
+				// drift-free presents prove the fling dead makes a
+				// past-rest paint impossible at any fling intensity. The
+				// fold path passes velocity 0 — the last sync velocity is
+				// the estimate there.
+				const seedVelocity = Math.abs(
+					carriedVelocity ?? lastVelocityRef.current,
+				);
+				if (isFlickVelocity(seedVelocity)) {
+					flingAliveRef.current = true;
+					flingDriftRef.current = seedVelocity / 60;
+				}
+			}
 			sectionFlightRef.current?.stop();
 			sectionFlightTargetRef.current = target;
 			// Takeoff: visual state rides data-* attributes on the frame, not a
@@ -2415,26 +2395,51 @@ export default function App() {
 			 * same discrete flips the scroll observer makes natively, with no
 			 * layout read, applied directly to the DOM (no React commit).
 			 */
+			/**
+			 * Presented offset for a spring value: clamped to the landing,
+			 * held short of it by the last fling tick while a compositor
+			 * fling is alive, and never painted backwards (a starved frame
+			 * that lets drift accumulate must hold position, not retreat;
+			 * the floor also absorbs the underdamped dip past the landing).
+			 */
+			const presentedFor = (value: number): number => {
+				let clamped = clampPresented(
+					value,
+					target,
+					flingAliveRef.current ? flingDriftRef.current : 0,
+				);
+				const prev = flightPresentedRef.current;
+				if (prev !== null) {
+					clamped =
+						target > 0
+							? Math.max(clamped, Math.min(prev, target))
+							: Math.min(clamped, Math.max(prev, target));
+				}
+				return clamped;
+			};
 			const present = (value: number) => {
-				// The landing is the far edge of the travel, so a frame past it
-				// is leftover momentum, not the spring: clamp and let the
-				// spring finish into it. Never stop() here: an interrupted
-				// flight would leave the gate shut and swallow the next
-				// gesture entirely.
-				const clamped =
-					(target > 0 && value > target) || (target === 0 && value < 0)
-						? target
-						: value;
 				// Pin the scroller to the flight base BEFORE composing (see
 				// flightBaseRef): a compositor fling keeps writing scrollTop
 				// for a few ticks after takeoff until the overflow lock
-				// commits. Writing the base back bounds any slip to one
-				// fling tick instead of letting it accumulate across sparse
-				// present frames, and the translate below then composes
-				// against a scrollTop that cannot drift under it.
+				// commits (only the lock kills it — device-measured). The
+				// drift since the last pin is exactly one fling tick when
+				// present frames land at panel cadence; tracking it feeds
+				// the ceiling in presentedFor so no painted frame can pass
+				// the landing at any fling intensity.
 				const stageScrollTop = flightBaseRef.current ?? scroller.scrollTop;
-				if (scroller.scrollTop !== stageScrollTop)
+				const driftNow = scroller.scrollTop - stageScrollTop;
+				if (driftNow !== 0) {
+					flingAliveRef.current = true;
+					flingDriftRef.current = Math.abs(driftNow);
+					flingCalmFramesRef.current = 0;
 					scroller.scrollTop = stageScrollTop;
+				} else if (flingAliveRef.current) {
+					// Dead only after two consecutive drift-free presents: one
+					// calm frame can still be the gap before the next tick.
+					flingCalmFramesRef.current += 1;
+					if (flingCalmFramesRef.current >= 2) flingAliveRef.current = false;
+				}
+				const clamped = presentedFor(value);
 				applyVisualBoundariesAt(clamped);
 				flightPresentedRef.current = clamped;
 				const stage = stageRef.current;
@@ -2444,23 +2449,17 @@ export default function App() {
 				// The compact stuck bar and its frost band are position:fixed
 				// inside the stage's transformed containing block, so both
 				// are counter-translated by the presented offset to stay
-				// pinned to the viewport. The bar additionally carries the
-				// stick-flip decay: pinning started from the natural
-				// position at the flip frame and eases to the lock, so the
-				// flip never pops (the band has no natural/fixed mismatch
-				// to absorb — its fade is CSS opacity).
+				// pinned to the viewport. The bar has NO entrance motion:
+				// from the flip frame onward it sits at its lock exactly,
+				// static like the folder pills below it.
 				const stuckNow =
 					searchStuckRef.current && stuckPresentationRef.current !== "none";
-				const barPinned = stuckNow
-					? `translate3d(0, ${clamped - barDecayOffset()}px, 0)`
-					: "";
-				const bandPinned = stuckNow ? `translate3d(0, ${clamped}px, 0)` : "";
+				const pinned = stuckNow ? `translate3d(0, ${clamped}px, 0)` : "";
 				const bar = flightSearchBarRef.current;
-				if (bar && bar.style.transform !== barPinned)
-					bar.style.transform = barPinned;
+				if (bar && bar.style.transform !== pinned) bar.style.transform = pinned;
 				const band = flightStuckBandRef.current;
-				if (band && band.style.transform !== bandPinned)
-					band.style.transform = bandPinned;
+				if (band && band.style.transform !== pinned)
+					band.style.transform = pinned;
 				writePagerGlide(clamped);
 			};
 			present(mv.get());
@@ -2477,36 +2476,80 @@ export default function App() {
 				...(carriedVelocity !== undefined ? { velocity: carriedVelocity } : {}),
 				onUpdate: present,
 				onComplete: () => {
-					// Land in one frame: the single source of truth (scrollTop)
-					// takes the final offset in the same frame the stage drops
-					// its transform, with the final visual attributes already in
-					// place. React state syncs after this paint (idle/rAF), so
-					// nothing re-renders on the landing frame.
-					applyVisualBoundariesAt(target);
-					clearFlightStage();
-					scroller.scrollTop = target;
-					writePagerGlide(target);
-					if (sectionFlightRef.current === controls) {
-						sectionFlightRef.current = null;
-						sectionFlightTargetRef.current = null;
-						flightDirectionRef.current = null;
-						applyFrameVisuals(false);
-						// The crossing landed: the spring stops writing, the
-						// gate's pin takes over so this gesture's leftover
-						// momentum can never move the grid's items.
-						sectionGateRef.current = landSectionGate(sectionGateRef.current);
-						syncGateLock();
-						pinGatedScroll();
-						if (sectionGateRef.current.shut && !sectionPointerDownRef.current)
-							scheduleGateDecay();
-						// Landing closes the gesture: leftover inertia must
-						// not cancel the next gesture's intent count.
-						wheelIntentRef.current = {
-							sum: 0,
-							startedAt: performance.now(),
-						};
-						scheduleSectionStateSync();
+					const finishLanding = () => {
+						// Land in one frame: the single source of truth (scrollTop)
+						// takes the final offset in the same frame the stage drops
+						// its transform, with the final visual attributes already in
+						// place. React state syncs after this paint (idle/rAF), so
+						// nothing re-renders on the landing frame.
+						applyVisualBoundariesAt(target);
+						clearFlightStage();
+						scroller.scrollTop = target;
+						writePagerGlide(target);
+						if (sectionFlightRef.current === controls) {
+							sectionFlightRef.current = null;
+							sectionFlightTargetRef.current = null;
+							flightDirectionRef.current = null;
+							applyFrameVisuals(false);
+							// The crossing landed: the spring stops writing, the
+							// gate's pin takes over so this gesture's leftover
+							// momentum can never move the grid's items.
+							sectionGateRef.current = landSectionGate(sectionGateRef.current);
+							syncGateLock();
+							pinGatedScroll();
+							if (sectionGateRef.current.shut && !sectionPointerDownRef.current)
+								scheduleGateDecay();
+							// Landing closes the gesture: leftover inertia must
+							// not cancel the next gesture's intent count.
+							wheelIntentRef.current = {
+								sum: 0,
+								startedAt: performance.now(),
+							};
+							scheduleSectionStateSync();
+						}
+					};
+					if (!flingAliveRef.current) {
+						finishLanding();
+						return;
 					}
+					// Spring settled but a compositor fling is still writing
+					// scrollTop (fold-at-landing takeoffs can settle inside the
+					// lock's commit lag): hold the clamped presentation —
+					// pinned base + ceiling transform — until a frame shows
+					// no drift, then land. The lock kills the fling within a
+					// few ticks; the 400ms cap is a safety net only (the gate
+					// pin bounds any residual after it).
+					const startedAt = performance.now();
+					const waitForCalm = () => {
+						landRafRef.current = null;
+						const base = flightBaseRef.current;
+						if (base === null || sectionFlightRef.current !== controls) return;
+						const driftNow = scroller.scrollTop - base;
+						if (driftNow !== 0) {
+							flingDriftRef.current = Math.abs(driftNow);
+							flingCalmFramesRef.current = 0;
+							scroller.scrollTop = base;
+						} else if (flingAliveRef.current) {
+							flingCalmFramesRef.current += 1;
+							if (flingCalmFramesRef.current >= 2)
+								flingAliveRef.current = false;
+						}
+						if (
+							flingAliveRef.current &&
+							performance.now() - startedAt < 400
+						) {
+							const held = presentedFor(target);
+							flightPresentedRef.current = held;
+							const stage = stageRef.current;
+							if (stage) {
+								stage.style.transform = `translate3d(0, ${flightStageOffset({ stageScrollTop: base, presented: held })}px, 0)`;
+							}
+							landRafRef.current = requestAnimationFrame(waitForCalm);
+							return;
+						}
+						finishLanding();
+					};
+					landRafRef.current = requestAnimationFrame(waitForCalm);
 				},
 			});
 			sectionFlightRef.current = controls;
@@ -2521,7 +2564,6 @@ export default function App() {
 			clearGateDecay,
 			clearSectionStateSync,
 			pinGatedScroll,
-			barDecayOffset,
 			reduceMotion,
 			scheduleGateDecay,
 			scheduleSectionStateSync,
@@ -2685,12 +2727,6 @@ export default function App() {
 			if (!nextCompactChanged && !nextStuckChanged) return;
 			if (nextCompactChanged) compactSearchRef.current = nextCompactSearch;
 			if (nextStuckChanged) searchStuckRef.current = nextSearchStuck;
-			// Native stick flip: decay the bar from its natural position
-			// (overshoot past the lock point this sync) to the fixed top.
-			if (nextStuckChanged && nextSearchStuck && stuckScrollTop !== null) {
-				armBarDecay(visualScrollTop() - stuckScrollTop);
-			}
-			if (nextStuckChanged && !nextSearchStuck) barDecayPxRef.current = 0;
 			const flying = sectionFlightActiveNow();
 			const gestureActive = sectionPointerDownRef.current;
 			applyFrameVisuals(!flying && !gestureActive);
@@ -2820,7 +2856,6 @@ export default function App() {
 		stuckPresentation,
 		gridLayoutOffsetTop,
 		applyFrameVisuals,
-		armBarDecay,
 		sectionFlightActiveNow,
 		writePagerGlide,
 	]);
@@ -2851,6 +2886,8 @@ export default function App() {
 		let lastY = scroller.scrollTop;
 		/** Previous sync ran mid-flight (velocity baseline reset on landing). */
 		let wasFlying = false;
+		/** Windowed (y,t) samples for cadence-independent velocity. */
+		const velSamples: Array<{ y: number; t: number }> = [];
 		let lastAt = performance.now();
 		let settleTimer: ReturnType<typeof setTimeout> | null = null;
 		let lastSignificantAt = 0;
@@ -2916,15 +2953,24 @@ export default function App() {
 			}
 			const y = flightPresentedRef.current ?? scroller.scrollTop;
 			const now = performance.now();
-			const dtMs = now - lastAt;
-			// A single-frame jump >120px is a wheel notch teleporting, not
-			// momentum — its dy/dt would fake a huge fling velocity and
-			// project captures the user never asked for. Smooth streams
-			// (trackpad/touch momentum) move far less per frame.
-			let velocityPxS =
-				dtMs > 0 && dtMs <= 120 && Math.abs(y - lastY) <= 120
-					? ((y - lastY) / dtMs) * 1000
-					: 0;
+			// Windowed velocity (~90ms of presented/scroll deltas): the old
+			// single-frame dy/dt with a 120px teleport guard zeroed the
+			// velocity exactly on the strongest flicks (at 60Hz a
+			// 7200px/s finger moves >120px/frame), blinding the crossing
+			// lead and the momentum decision while the native fling
+			// painted deep past the landing (device-measured). A windowed
+			// delta is cadence-independent; wheel notches never reach
+			// these decisions (touch-modality gated below).
+			velSamples.push({ y, t: now });
+			while (velSamples.length > 1 && now - velSamples[0].t > 90)
+				velSamples.shift();
+			let velocityPxS = 0;
+			if (velSamples.length > 1) {
+				const spanMs = now - velSamples[0].t;
+				if (spanMs > 0)
+					velocityPxS = ((y - velSamples[0].y) / spanMs) * 1000;
+			}
+			velocityPxS = Math.max(-8000, Math.min(8000, velocityPxS));
 			const prevY = lastY;
 			lastY = y;
 			lastAt = now;
@@ -2939,8 +2985,12 @@ export default function App() {
 			// write (or the cancel handoff) as momentum: that dy is our own
 			// discontinuity, and on device it misread as a reverse fling
 			// and retargeted the just-landed flight for a frame.
-			if (wasFlying && !flying) velocityPxS = 0;
+			if (wasFlying && !flying) {
+				velocityPxS = 0;
+				velSamples.length = 0;
+			}
 			wasFlying = flying;
+			lastVelocityRef.current = velocityPxS;
 			if (gridSectionActiveRef.current !== next) {
 				gridSectionActiveRef.current = next;
 				const gestureActive = sectionPointerDownRef.current;
@@ -2976,6 +3026,12 @@ export default function App() {
 				gateShut:
 					gateEnabledRef.current && sectionGateRef.current.shut,
 			});
+			// Crossing/lead decisions while the finger is down read the
+			// touchmove-sampled velocity (panel cadence, immune to frame
+			// clumping); after release the windowed scroll velocity rules.
+			const leadVelocity = sectionPointerDownRef.current
+				? touchVelocityRef.current
+				: velocityPxS;
 			if (direction !== "native") rideToSection(direction, velocityPxS);
 			else {
 				// No flight chosen: the gate still owes this gesture the
@@ -2991,7 +3047,7 @@ export default function App() {
 						})
 					: "native";
 				if (crossing === "capture-grid") rideToSection(crossing);
-				else if (crossing !== "native") rideToSection(crossing, velocityPxS);
+				else if (crossing !== "native") rideToSection(crossing, leadVelocity);
 				else if (gateEnabledRef.current) {
 					// Predictive lead: launch while the compositor offset is
 					// still short of the landing, so no painted frame ever
@@ -3001,10 +3057,10 @@ export default function App() {
 						gate: sectionGateRef.current,
 						scrollTop: y,
 						gridThreshold: threshold,
-						velocityPxS,
+						velocityPxS: leadVelocity,
 						gestureOrigin: gestureOriginRef.current,
 					});
-					if (lead !== "native") rideToSection(lead, velocityPxS);
+					if (lead !== "native") rideToSection(lead, leadVelocity);
 				}
 			}
 			// Continuous hint during the gesture (second half of the hero
@@ -3308,6 +3364,8 @@ export default function App() {
 		};
 		const onTouchStart = () => {
 			sectionPointerDownRef.current = true;
+			touchVelSamplesRef.current.length = 0;
+			touchVelocityRef.current = 0;
 			inputModalityRef.current = { kind: "touch", at: performance.now() };
 			pinGatedScroll();
 			classifyGestureNow();
@@ -3331,11 +3389,32 @@ export default function App() {
 				lastMotionAtRef.current = now;
 			}
 		};
-		const onTouchMove = () => {
+		const onTouchMove = (event: TouchEvent) => {
 			if (sectionPointerDownRef.current) {
 				const now = performance.now();
 				inputModalityRef.current = { kind: "touch", at: now };
 				lastMotionAtRef.current = now;
+				// Panel-cadence velocity (finger up = positive scroll
+				// velocity): windowed over ~90ms like the sync velocity.
+				const touch = event.touches[0];
+				if (touch) {
+					const samples = touchVelSamplesRef.current;
+					samples.push({ y: touch.clientY, t: now });
+					while (samples.length > 1 && now - samples[0].t > 90)
+						samples.shift();
+					if (samples.length > 1) {
+						const spanMs = now - samples[0].t;
+						if (spanMs > 0) {
+							touchVelocityRef.current = Math.max(
+								-8000,
+								Math.min(
+									8000,
+									((samples[0].y - touch.clientY) / spanMs) * 1000,
+								),
+							);
+						}
+					}
+				}
 			}
 		};
 		const onTouchEnd = () => {

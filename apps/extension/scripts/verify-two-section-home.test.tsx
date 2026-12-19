@@ -20,6 +20,7 @@ import {
 } from "../src/lib/first-paint-snapshot";
 import { normalizeState } from "../src/lib/storage";
 import {
+	clampPresented,
 	classifyGestureOrigin,
 	closeSectionGate,
 	crossingLeadPx,
@@ -670,10 +671,12 @@ test("section flight is composited: frozen base, stage translate, one scrollTop 
 	);
 	// Stuck mobile chrome counter-translates against the stage's transformed
 	// containing block; the frost band rides the same translate. The bar pin
-	// carries the stick-flip overshoot decay so the flip never pops.
-	expect(appSource).toContain("bar.style.transform = barPinned;");
-	expect(appSource).toContain("band.style.transform = bandPinned;");
-	expect(appSource).toContain("clamped - barDecayOffset()");
+	// is EXACTLY the presented offset — no entrance decay/slide: from the
+	// flip frame onward the bar sits static at its lock, like the pills.
+	expect(appSource).toContain("bar.style.transform = pinned;");
+	expect(appSource).toContain("band.style.transform = pinned;");
+	expect(appSource).not.toContain("barDecay");
+	expect(appSource).not.toContain("armBarDecay");
 	expect(appSource).toContain('className="speed-dial-stuck-band"');
 	// The stacking raise rides the frame's flight state (no :has() recalc);
 	// the band lives inside the stage so it is not trapped above the bar.
@@ -914,10 +917,10 @@ test("mobile handoff: the landing clamps momentum, the lane mounts already glide
 	// presented offset to the landing and lets the spring finish into it
 	// — never stop(), which would leave the flight gate shut and swallow
 	// the next gesture.
-	expect(appSource).toMatch(
-		/const clamped =\s*\(target > 0 && value > target\) \|\| \(target === 0 && value < 0\)\s*\? target\s*: value;/,
-	);
-	const clampAt = appSource.indexOf("const clamped =");
+	// Presented clamp is the pure clampPresented: landing edge first,
+	// then held short by the live fling tick while a fling is alive.
+	expect(appSource).toContain("clampPresented(");
+	const clampAt = appSource.indexOf("const presentedFor =");
 	const clampBody = appSource.slice(
 		clampAt,
 		appSource.indexOf("const controls = animate", clampAt),
@@ -1194,18 +1197,19 @@ test("landing lead: the flight launches before the compositor crosses, never pas
 		gridThreshold: 800,
 		gestureOrigin: "hero" as const,
 	};
-	// Lead distance: 40ms of travel, capped.
+	// Lead distance: 80ms of travel (decision lag + lock commit lag),
+	// capped.
 	expect(crossingLeadPx(0)).toBe(0);
 	expect(crossingLeadPx(-500)).toBe(0);
 	expect(crossingLeadPx(1000)).toBe(SECTION_CROSSING_LEAD_MS);
 	expect(crossingLeadPx(10_000)).toBe(SECTION_CROSSING_LEAD_MAX_PX);
-	// Inside the window at flick velocity (lead 40px at 1000px/s): launches.
+	// Inside the window at flick velocity (lead 80px at 1000px/s): launches.
 	expect(
-		decideLeadCrossing({ ...base, scrollTop: 765, velocityPxS: 1000 }),
+		decideLeadCrossing({ ...base, scrollTop: 725, velocityPxS: 1000 }),
 	).toBe("grid");
 	// Outside the window: stays native, the fold still owns the crossing.
 	expect(
-		decideLeadCrossing({ ...base, scrollTop: 750, velocityPxS: 1000 }),
+		decideLeadCrossing({ ...base, scrollTop: 715, velocityPxS: 1000 }),
 	).toBe("native");
 	// At/past the landing the fold (decideGateCrossing) owns it, not the lead.
 	expect(
@@ -1279,7 +1283,43 @@ test("landing lead: the flight launches before the compositor crosses, never pas
 	expect(appSource).toContain("flightBaseRef.current = scroller.scrollTop;");
 	expect(appSource).toContain("scroller.scrollTop = stageScrollTop;");
 	expect(appSource).toContain("gateShut:");
-	expect(appSource).toContain("if (wasFlying && !flying) velocityPxS = 0;");
+	expect(appSource).toContain("if (wasFlying && !flying) {");
+	// Strong-flick velocity: windowed scroll velocity + touchmove-sampled
+	// velocity feed the lead (the old per-frame 120px guard zeroed the
+	// velocity exactly on the strongest flicks and the native fling
+	// painted deep past the landing before any flight engaged).
+	expect(appSource).toContain("velSamples.push({ y, t: now });");
+	expect(appSource).toContain("touchVelocityRef.current");
+	expect(appSource).toContain("const leadVelocity =");
+});
+
+test("painted ceiling: a live fling tick can never paint past the landing", () => {
+	// No fling: plain landing clamp both directions.
+	expect(clampPresented(900, 800, 0)).toBe(800);
+	expect(clampPresented(700, 800, 0)).toBe(700);
+	expect(clampPresented(-50, 0, 0)).toBe(0);
+	expect(clampPresented(300, 0, 0)).toBe(300);
+	// Fling alive (drift = last tick): presented stays at least one tick
+	// short of the landing, at ANY spring value — a tick landing after
+	// this present paints at most exactly onto the rest, never past it.
+	expect(clampPresented(900, 800, 33)).toBe(767);
+	expect(clampPresented(800, 800, 33)).toBe(767);
+	expect(clampPresented(700, 800, 33)).toBe(700);
+	expect(clampPresented(-50, 0, 25)).toBe(25);
+	expect(clampPresented(0, 0, 25)).toBe(25);
+	expect(clampPresented(300, 0, 25)).toBe(300);
+	// Search stays static: no decay/entrance machinery remains anywhere.
+	expect(appSource).not.toContain("barDecay");
+	expect(appSource).not.toContain("armBarDecay");
+	// The landing itself waits for a calm frame while a fling is alive.
+	expect(appSource).toContain("waitForCalm");
+	expect(appSource).toContain("flingAliveRef.current");
+	// Takeoff pre-seeds the ceiling from gesture velocity (fold path
+	// included via the last sync velocity), and the fling only counts
+	// dead after two consecutive drift-free presents.
+	expect(appSource).toContain("seedVelocity / 60");
+	expect(appSource).toContain("lastVelocityRef.current");
+	expect(appSource).toContain("flingCalmFramesRef.current >= 2");
 });
 
 test("flight visual state: DOM attributes match the settled React state at landing", () => {
