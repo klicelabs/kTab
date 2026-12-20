@@ -266,6 +266,39 @@ export function isFlickVelocity(velocityPxS: number | undefined): boolean {
 }
 
 /**
+ * Native-momentum velocity (px/s): at/above it the compositor's own fling
+ * owns the traversal and JS must not intercept mid-flight (device-measured
+ * on Galaxy: per-frame spring/scrollTop writes during a strong flick fight
+ * the native momentum and paint as stutter steps and velocity collapses;
+ * slow drags never reach it and keep the assisted landing). The momentum
+ * projection at this speed (~750px) already overshoots a typical
+ * hero→grid distance, so the native fling reaches the landing on its own;
+ * the compact clamp edge (data-grid-clamped) stops it exactly at the rest,
+ * and hero landings stop at scrollTop 0. Below it the landing springs
+ * take over as before.
+ */
+export const SECTION_NATIVE_VELOCITY_PX_S = 1500;
+
+export function isNativeMomentumVelocity(
+	velocityPxS: number | undefined,
+): boolean {
+	return (
+		velocityPxS !== undefined &&
+		Math.abs(velocityPxS) >= SECTION_NATIVE_VELOCITY_PX_S
+	);
+}
+
+/**
+ * Momentum overshoot (px) past the grid rest beyond which a deep-born
+ * strong flick cannot be left to decay into a settle capture: native
+ * momentum that weak crosses the rest still moving fast and paints past
+ * it before any settle decision can fire (measured on device: 185px of
+ * painted overshoot, then a spring return). Past this overshoot a
+ * predictive capture flight engages BEFORE the crossing instead.
+ */
+export const SECTION_CAPTURE_OVERSHOOT_PX = 120;
+
+/**
  * Where a gesture/stream STARTED, classified once at its first event
  * (pointerdown, or the first wheel event after the accumulation window
  * expired). The grid→hero boundary reads this, not the live position:
@@ -348,6 +381,14 @@ export function decideBoundaryFlight(input: {
 	 * reopen the gate (contact / wheel quiet) and decide normally.
 	 */
 	gateShut?: boolean;
+	/**
+	 * Compact native carry (velocity handedness): at native-momentum
+	 * speeds the compositor fling owns the traversal and no decision here
+	 * may launch a spring takeover mid-flight — the landing is guarded by
+	 * the clamp edge / range ends, and decay-time settle decisions assist
+	 * only once the velocity has died below the threshold.
+	 */
+	nativeCarry?: boolean;
 }): SectionFlightTarget {
 	if (input.flightActive || input.pointerDown || input.gateShut)
 		return "native";
@@ -358,7 +399,13 @@ export function decideBoundaryFlight(input: {
 	if (input.modality !== "touch") return "native";
 	const mid = input.gridThreshold / 2;
 	const projected = input.scrollTop + projectMomentum(input.velocityPxS);
+	const nativeSpeed =
+		input.nativeCarry === true &&
+		isNativeMomentumVelocity(input.velocityPxS);
 	if (input.velocityPxS >= SECTION_FLING_VELOCITY_PX_S) {
+		// Native carry: the fling itself reaches the clamp-guarded landing;
+		// a spring takeover mid-traversal is the fast-scroll stutter.
+		if (nativeSpeed) return "native";
 		// Forward eligibility needs the projection inside the corridor:
 		// a hero-side fling that projects deep past the landing keeps it.
 		if (
@@ -372,11 +419,20 @@ export function decideBoundaryFlight(input: {
 	}
 	if (input.velocityPxS <= -SECTION_FLING_VELOCITY_PX_S) {
 		if (input.gestureOrigin === "deep") {
+			// Native carry: a strong deep flick is left to the predictive
+			// capture lead / decay settle (decideCaptureLead) — launching
+			// the capture spring here, mid-momentum, is what painted the
+			// overshoot-and-return on device.
+			if (nativeSpeed) return "native";
 			// Capture only when momentum actually reaches the rest zone;
 			// a projection dying deep in the list stays native mid-list.
 			if (projected <= input.gridThreshold) return "capture-grid";
 			return "native";
 		}
+		// Native carry home only when the momentum truly reaches the top
+		// (range end = hero rest); a projection dying mid-hero stays for
+		// the decay settle to spring the rest of the way.
+		if (nativeSpeed && projected <= 0) return "native";
 		if (projected < mid && input.scrollTop > 0) return "hero";
 		return "native";
 	}
@@ -433,18 +489,25 @@ export function clampPresented(value: number, target: number): number {
 
 /**
  * Monotone presentation clamp: clamp to the landing edge and never paint
- * backwards relative to the previous presented frame.
+ * backwards relative to the previous presented frame. The approach side
+ * comes from the previous presented offset, not the target's sign: from
+ * below (hero→grid flights) the presented offset never passes the target
+ * downward; from above (hero landings and deep capture flights seeding
+ * above the rest) it never passes the target upward — the from-above
+ * branch is what lets a capture spring ease down onto the rest instead
+ * of painting the rest instantly.
  */
 export function clampMonotonePresented(
 	value: number,
 	target: number,
 	prev: number | null,
 ): number {
+	if (prev === null) return clampPresented(value, target);
+	if (prev > target) {
+		return Math.min(Math.max(value, target), prev);
+	}
 	const clamped = clampPresented(value, target);
-	if (prev === null) return clamped;
-	return target > 0
-		? Math.max(clamped, Math.min(prev, target))
-		: Math.min(clamped, Math.max(prev, target));
+	return Math.max(clamped, Math.min(prev, target));
 }
 
 export interface SectionSpringParams {
@@ -714,12 +777,28 @@ export const SECTION_CROSSING_LEAD_MS = 100;
 /** Lead distance cap (px) at extreme velocities. */
 export const SECTION_CROSSING_LEAD_MAX_PX = 300;
 
-export function crossingLeadPx(velocityPxS: number): number {
+export function crossingLeadPx(
+	velocityPxS: number,
+	leadMs: number = SECTION_CROSSING_LEAD_MS,
+	maxPx: number = SECTION_CROSSING_LEAD_MAX_PX,
+): number {
 	return Math.min(
-		SECTION_CROSSING_LEAD_MAX_PX,
-		Math.max(0, (velocityPxS * SECTION_CROSSING_LEAD_MS) / 1000),
+		maxPx,
+		Math.max(0, (velocityPxS * leadMs) / 1000),
 	);
 }
+
+/**
+ * Capture-lead window: longer and deeper than the crossing lead because
+ * the capture takeoff commits an overflow lock + stage promotion on a
+ * deep tree (device-measured ~80ms style/layout stall), and momentum at
+ * native speeds would otherwise paint far past the rest before the lock
+ * commits. 180ms of travel (≤700px) at the measured velocity puts the
+ * takeover point beyond the stall distance.
+ */
+export const SECTION_CAPTURE_LEAD_MS = 180;
+/** Capture lead distance cap (px) at extreme velocities. */
+export const SECTION_CAPTURE_LEAD_MAX_PX = 700;
 
 /**
  * The predictive twin of decideGateCrossing: same debt (hero-born gestures
@@ -735,14 +814,68 @@ export function decideLeadCrossing(input: {
 	gridThreshold: number;
 	velocityPxS: number;
 	gestureOrigin: GestureOrigin;
+	/**
+	 * Compact native carry: at native-momentum speeds the lead must NOT
+	 * take over — the compositor fling reaches the clamp edge on its own
+	 * and the landing gate closes there with zero JS in between.
+	 */
+	nativeCarry?: boolean;
 }): SectionFlightTarget {
 	if (input.gate.shut) return "native";
 	if (input.gestureOrigin !== "hero") return "native";
 	const { scrollTop, gridThreshold, velocityPxS } = input;
 	if (velocityPxS <= 0) return "native";
+	if (
+		input.nativeCarry === true &&
+		isNativeMomentumVelocity(velocityPxS)
+	)
+		return "native";
 	if (scrollTop >= gridThreshold) return "native";
 	return scrollTop + crossingLeadPx(velocityPxS) >= gridThreshold
 		? "grid"
+		: "native";
+}
+
+/**
+ * Predictive capture lead for a deep-born strong flick: the mirror of
+ * decideLeadCrossing for gestures that must stop AT the grid rest from
+ * deep in the list. Native momentum alone cannot stop there (no range
+ * edge guards the rest from above), and a settle-time capture engages
+ * only after the momentum has already painted past the rest (measured:
+ * 185px of overshoot on a strong deep flick). So when a deep-born
+ * gesture moves at native-momentum speed AND its projection overshoots
+ * the rest by more than the capture corridor, the capture spring takes
+ * over BEFORE the crossing — seeded with the measured velocity, it
+ * eases down onto the rest from above (see clampMonotonePresented) and
+ * never paints past it. Weaker deep momentum keeps the decay-settle
+ * capture; rest/top-zone gestures never capture (they may go home).
+ */
+export function decideCaptureLead(input: {
+	gate: SectionGestureGate;
+	scrollTop: number;
+	gridThreshold: number;
+	velocityPxS: number;
+	gestureOrigin: GestureOrigin;
+}): SectionFlightTarget {
+	if (input.gate.shut) return "native";
+	if (input.gestureOrigin !== "deep") return "native";
+	const { scrollTop, gridThreshold, velocityPxS } = input;
+	if (velocityPxS > -SECTION_NATIVE_VELOCITY_PX_S) return "native";
+	if (scrollTop <= gridThreshold) return "native";
+	const projected = scrollTop + projectMomentum(velocityPxS);
+	if (projected >= gridThreshold - SECTION_CAPTURE_OVERSHOOT_PX)
+		return "native";
+	// Within the lead window of the crossing (travel toward smaller
+	// scrollTop): engage before the offset reaches the rest. The capture
+	// window is deeper than the crossing lead (see SECTION_CAPTURE_LEAD_MS).
+	return scrollTop -
+		crossingLeadPx(
+			-velocityPxS,
+			SECTION_CAPTURE_LEAD_MS,
+			SECTION_CAPTURE_LEAD_MAX_PX,
+		) <=
+		gridThreshold
+		? "capture-grid"
 		: "native";
 }
 

@@ -27,6 +27,7 @@ import {
 	closeSectionGate,
 	crossingLeadPx,
 	decideBoundaryFlight,
+	decideCaptureLead,
 	decideGateCrossing,
 	decideLeadCrossing,
 	decideSnapRest,
@@ -36,6 +37,7 @@ import {
 	gridSectionScrollTop,
 	hasReachedGridSection,
 	isFlickVelocity,
+	isNativeMomentumVelocity,
 	isSectionSpringSettled,
 	isTwoSectionNavbarVisible,
 	landedGestureOrigin,
@@ -45,11 +47,15 @@ import {
 	openSectionGate,
 	projectMomentum,
 	releaseSectionGateContact,
+	SECTION_CAPTURE_LEAD_MAX_PX,
+	SECTION_CAPTURE_LEAD_MS,
+	SECTION_CAPTURE_OVERSHOOT_PX,
 	SECTION_CORRIDOR_DEPTH_PX,
 	SECTION_CROSSING_LEAD_MAX_PX,
 	SECTION_CROSSING_LEAD_MS,
 	SECTION_FLING_VELOCITY_PX_S,
 	SECTION_GATE_DECAY_MS,
+	SECTION_NATIVE_VELOCITY_PX_S,
 	SECTION_GATE_TOLERANCE_PX,
 	SECTION_SPRING_MAX_STEP_MS,
 	SECTION_WHEEL_INTENT_PX,
@@ -1427,6 +1433,149 @@ test("landing lead: the flight launches before the compositor crosses, never pas
 	expect(appSource).toContain("velSamples.push({ y, t: now });");
 	expect(appSource).toContain("touchVelocityRef.current");
 	expect(appSource).toContain("const leadVelocity =");
+});
+
+test("velocity handedness: strong flicks stay native, deep capture leads early", () => {
+	// Device-measured (Galaxy, Vivaldi): at native-momentum speeds the
+	// compositor fling owns the traversal — spring/scrollTop writes per
+	// frame paint as stutter steps — while capture engagements that land
+	// after the crossing paint past the rest and spring back (185px on a
+	// strong deep flick). Below the threshold the assisted landing is
+	// unchanged (slow/pause approved behavior).
+	const open = openSectionGate();
+	expect(SECTION_NATIVE_VELOCITY_PX_S).toBe(1500);
+	expect(isNativeMomentumVelocity(1499)).toBe(false);
+	expect(isNativeMomentumVelocity(1500)).toBe(true);
+	expect(isNativeMomentumVelocity(-1500)).toBe(true);
+	expect(isNativeMomentumVelocity(undefined)).toBe(false);
+	// Lead: native carry vetoes the takeover; without it the assisted
+	// landing leads exactly as before.
+	const leadBase = {
+		gate: open,
+		gridThreshold: 800,
+		gestureOrigin: "hero" as const,
+		scrollTop: 700,
+		velocityPxS: 3000,
+	};
+	expect(decideLeadCrossing({ ...leadBase, nativeCarry: true })).toBe("native");
+	expect(decideLeadCrossing(leadBase)).toBe("grid");
+	expect(decideLeadCrossing({ ...leadBase, velocityPxS: 1000, nativeCarry: true })).toBe(
+		"grid",
+	);
+	// Boundary flight: native carry vetoes spring takeovers mid-momentum
+	// in all three directions, but only with the flag (desktop unchanged).
+	const flightBase = {
+		prevScrollTop: 0,
+		gridThreshold: 800,
+		pointerDown: false,
+		modality: "touch" as const,
+		flightActive: false,
+	};
+	expect(
+		decideBoundaryFlight({
+			...flightBase,
+			scrollTop: 400,
+			velocityPxS: 3000,
+			gestureOrigin: "hero",
+			nativeCarry: true,
+		}),
+	).toBe("native");
+	expect(
+		decideBoundaryFlight({
+			...flightBase,
+			scrollTop: 400,
+			velocityPxS: 3000,
+			gestureOrigin: "hero",
+		}),
+	).toBe("native"); // projection past corridor keeps depth, as before
+	expect(
+		decideBoundaryFlight({
+			...flightBase,
+			scrollTop: 600,
+			velocityPxS: 800,
+			gestureOrigin: "hero",
+			nativeCarry: true,
+		}),
+	).toBe("grid"); // below the native threshold the spring still assists
+	// Deep capture lead: deep-born, native speed, projection overshooting
+	// the rest beyond the corridor, inside the lead window BEFORE crossing.
+	const capBase = {
+		gate: open,
+		gridThreshold: 800,
+		gestureOrigin: "deep" as const,
+	};
+	// y=1000, v=-3000: projected = 1000-1497 = -497 (overshoot 1297 > 120);
+	// lead distance = min(300, 3000*100ms)=300 → 1000 - 300 = 700 <= 800 →
+	// engages BEFORE the crossing, spring seeded from above the rest.
+	expect(
+		decideCaptureLead({ ...capBase, scrollTop: 1000, velocityPxS: -3000 }),
+	).toBe("capture-grid");
+	// Too far from the rest for the lead window: stays native for now.
+	expect(
+		decideCaptureLead({ ...capBase, scrollTop: 2000, velocityPxS: -3000 }),
+	).toBe("native");
+	// Just above the native threshold, inside the window: still leads
+	// (y=950, v=-1600 → lead 160 → 790 <= 800).
+	expect(
+		decideCaptureLead({ ...capBase, scrollTop: 950, velocityPxS: -1600 }),
+	).toBe("capture-grid");
+	// Below native speed: no lead (boundary/settle capture as before).
+	expect(
+		decideCaptureLead({ ...capBase, scrollTop: 1000, velocityPxS: -1000 }),
+	).toBe("native");
+	// At/past the rest, non-deep origins, and a shut gate never lead.
+	expect(
+		decideCaptureLead({ ...capBase, scrollTop: 800, velocityPxS: -3000 }),
+	).toBe("native");
+	for (const origin of ["hero", "grid-rest", "top-zone"] as const) {
+		expect(
+			decideCaptureLead({
+				...capBase,
+				scrollTop: 1000,
+				velocityPxS: -3000,
+				gestureOrigin: origin,
+			}),
+		).toBe("native");
+	}
+	const shut = closeSectionGate({
+		landing: 800,
+		direction: "to-grid",
+		contactActive: false,
+	});
+	expect(
+		decideCaptureLead({
+			...capBase,
+			gate: shut,
+			scrollTop: 1000,
+			velocityPxS: -3000,
+		}),
+	).toBe("native");
+	expect(SECTION_CAPTURE_OVERSHOOT_PX).toBe(120);
+	// Capture lead window is deeper than the crossing lead (the takeoff
+	// stall it outruns measured ~80ms on a deep tree).
+	expect(crossingLeadPx(3000, SECTION_CAPTURE_LEAD_MS, SECTION_CAPTURE_LEAD_MAX_PX)).toBe(540);
+	expect(crossingLeadPx(8000, SECTION_CAPTURE_LEAD_MS, SECTION_CAPTURE_LEAD_MAX_PX)).toBe(700);
+	expect(crossingLeadPx(1000)).toBe(SECTION_CROSSING_LEAD_MS);
+	// From-above monotone clamp: a capture spring seeding above the rest
+	// eases down onto it — never below the target, never back up.
+	expect(clampMonotonePresented(850, 800, 1000)).toBe(850);
+	expect(clampMonotonePresented(700, 800, 850)).toBe(800);
+	expect(clampMonotonePresented(900, 800, 850)).toBe(850);
+	// Wiring: native-carry flag reaches the decisions, the capture flight
+	// skips the beyond-landing teleport shortcut and closes the gate at
+	// its landing, and the synchronous fold defers to the native edge.
+	expect(appSource).toContain("nativeCarry: gateEnabledRef.current");
+	expect(appSource).toContain("nativeCarry: true");
+	expect(appSource).toContain("decideCaptureLead({");
+	expect(appSource).toContain("if (beyond && !captureFlight) {");
+	expect(appSource).toContain(
+		"if (!isNativeMomentumVelocity(touchVelocityRef.current)) {",
+	);
+	// Capture flights skip the overflow lock during the approach (the
+	// lock write forced the measured full-tree stall) and pin drift
+	// synchronously in the scroll event instead.
+	expect(appSource).toContain("sectionFlightCaptureRef");
+	expect(appSource).toContain("!sectionFlightCaptureRef.current");
 });
 
 test("painted landing: monotone clamp, clamped-step spring, no stale start velocity", () => {
