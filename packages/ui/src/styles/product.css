@@ -2164,8 +2164,10 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 
 /* Stuck search (Google-Maps order on phone/tablet: search on top, chips
    below it). The ONE existing bar — the same DOM node, never a clone — fixes
-   once its in-flow slot scrolls to the lock point (data-search-stuck, set
-   from the anchor's rect in App). The layout mode is anchored on the frame
+   once its in-flow slot scrolls to the lock point (data-stuck-anchor on
+   the anchor itself, set from the anchor's rect in App — per-element
+   attrs keep the flip's style invalidation scoped to the gated
+   subtrees instead of the whole frame). The layout mode is anchored on the frame
    (data-search-stuck-presentation), never on a global width query:
      - "top": classic mobile and two-section compact (phone + tablet);
      - "under-navbar": two-section desktop — parked right below the navbar
@@ -2174,11 +2176,7 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
        once the grid scrolls past its rest;
      - "none": classic desktop — the search simply scrolls away.
    The anchor slot keeps its 56px in flow, so nothing below jumps. */
-[data-speed-dial-frame][data-search-stuck="true"]:is(
-		[data-search-stuck-presentation="top"],
-		[data-search-stuck-presentation="under-navbar"]
-	)
-	.speed-dial-search-anchor {
+.speed-dial-search-anchor[data-stuck-anchor] {
 	/* Stacking: the anchor lives at the content layer (z-index 0), so even
 	   fixed, everything scrolled later in the DOM (transformed widgets,
 	   cards) painted over the stuck bar. Stuck, the whole anchor subtree
@@ -2186,11 +2184,7 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	   bar; the open overlay keeps its search layer. */
 	z-index: calc(var(--speed-dial-layer-app-toolbar) + 1);
 }
-[data-speed-dial-frame][data-search-stuck="true"]:is(
-		[data-search-stuck-presentation="top"],
-		[data-search-stuck-presentation="under-navbar"]
-	)
-	.speed-dial-search-anchor:has([data-search-open="true"]) {
+.speed-dial-search-anchor[data-stuck-anchor]:has([data-search-open="true"]) {
 	z-index: var(--speed-dial-layer-search);
 }
 /* The Settings panel (same 60 slot) covers Home when open: the stuck bar
@@ -2198,13 +2192,11 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 [data-settings-workspace-panels]:has(
 		[data-settings-sidebar-slot][data-settings-open="true"]
 	)
-	[data-speed-dial-frame][data-search-stuck="true"]
-	.speed-dial-search-anchor {
+	.speed-dial-search-anchor[data-stuck-anchor] {
 	z-index: var(--speed-dial-layer-content);
 }
 
-[data-speed-dial-frame][data-search-stuck-presentation="top"][data-search-stuck="true"]
-	.speed-dial-search-anchor
+.speed-dial-search-anchor[data-stuck-anchor="top"]
 	> [data-unified-search] {
 	position: fixed;
 	top: calc(8px + env(safe-area-inset-top, 0px));
@@ -2215,10 +2207,7 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	width: auto !important;
 }
 
-[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-stuck="true"]:not(
-		[data-search-compact="true"]
-	)
-	.speed-dial-search-anchor
+.speed-dial-search-anchor[data-stuck-anchor="under-navbar"]
 	> [data-unified-search] {
 	position: fixed;
 	top: var(--speed-dial-desktop-stuck-top);
@@ -2233,8 +2222,7 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
    translate) until its bottom met the toolbar bottom; at exactly that
    scroll offset the compact segment takes over and the parked bar is
    hidden — no double-visible frame, no early disappearance. */
-[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-compact="true"]
-	.speed-dial-search-anchor
+.speed-dial-search-anchor[data-stuck-anchor="under-navbar-compact"]
 	> [data-unified-search] {
 	visibility: hidden;
 }
@@ -2247,18 +2235,21 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
    segment and divider in CSS so the exit starts with the handoff; the morph
    values match MorphSegment's exit so the post-landing sync lands on the
    exact same pose. */
-[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-compact="false"]
+[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"]
+	[data-speed-dial-app-toolbar][data-search-compact="false"]
 	[data-toolbar-actions="true"]
 	[data-morph-segment="true"] {
 	grid-template-columns: 0fr !important;
 	transition: grid-template-columns 180ms var(--ease-drawer) !important;
 }
-[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-compact="false"]
+[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"]
+	[data-speed-dial-app-toolbar][data-search-compact="false"]
 	[data-toolbar-actions="true"]
 	[data-compact-search-control="true"] {
 	pointer-events: none;
 }
-[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-compact="false"]
+[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"]
+	[data-speed-dial-app-toolbar][data-search-compact="false"]
 	[data-toolbar-actions="true"]
 	[data-compact-search-control="true"]
 	> span:last-child {
@@ -2270,18 +2261,21 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 		opacity 150ms var(--ease-out),
 		clip-path 180ms var(--ease-drawer) !important;
 }
-[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-compact="false"]
+[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"]
+	[data-speed-dial-app-toolbar][data-search-compact="false"]
 	[data-toolbar-actions="true"]
 	[data-toolbar-action-divider="true"] {
 	opacity: 0;
 }
 @media (prefers-reduced-motion: reduce) {
-	[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-compact="false"]
+	[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"]
+	[data-speed-dial-app-toolbar][data-search-compact="false"]
 		[data-toolbar-actions="true"]
 		[data-morph-segment="true"] {
 		transition: none !important;
 	}
-	[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-compact="false"]
+	[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"]
+	[data-speed-dial-app-toolbar][data-search-compact="false"]
 		[data-toolbar-actions="true"]
 		[data-compact-search-control="true"]
 		> span:last-child {
@@ -2290,8 +2284,8 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 }
 
 /* Chips lane: 56px toolbar + 12px air below the stuck bar (8 + 56). */
-[data-speed-dial-frame][data-search-stuck-presentation="top"][data-search-stuck="true"]
-	[data-speed-dial-app-toolbar] {
+[data-speed-dial-app-toolbar][data-stuck-toolbar="top"],
+[data-speed-dial-app-toolbar][data-stuck-toolbar="top-compact"] {
 	transform: translateY(var(--speed-dial-mobile-stuck-drop));
 }
 
@@ -2302,8 +2296,7 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
    fading in on it, so the glide distance is the mount position, not a
    travel: drop the transition here only. Classic single-section keeps its
    smoothing (the lane is on screen the whole time and genuinely glides). */
-[data-speed-dial-frame][data-two-section-compact="true"][data-search-stuck="true"]
-	[data-speed-dial-app-toolbar] {
+[data-speed-dial-app-toolbar][data-stuck-toolbar="top-compact"] {
 	transition: none;
 }
 
@@ -2335,10 +2328,13 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	.speed-dial-stuck-band {
 	display: block;
 	opacity: 0;
-	transition: opacity 180ms var(--ease-out);
+	/* 90ms, not 180ms: on device the backdrop-filter fade re-filters the
+	   scrolling backdrop every frame, and 180ms of it measured as a
+	   sustained 25-33ms cadence right after the flip (the hitch). */
+	transition: opacity 90ms var(--ease-out);
 }
-[data-speed-dial-frame][data-two-section-compact="true"][data-search-stuck="true"]
-	.speed-dial-stuck-band {
+[data-speed-dial-frame][data-two-section-compact="true"]
+	.speed-dial-stuck-band[data-stuck-band] {
 	opacity: 1;
 	position: fixed;
 	inset-inline: 0;
@@ -2390,8 +2386,8 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 @media (prefers-reduced-transparency: reduce) {
 	/* No blur: the band becomes an opaque-enough wash that still fades, so
 	   the falloff (the point of the band) survives. */
-	[data-speed-dial-frame][data-two-section-compact="true"][data-search-stuck="true"]
-		.speed-dial-stuck-band {
+	[data-speed-dial-frame][data-two-section-compact="true"]
+		.speed-dial-stuck-band[data-stuck-band] {
 		background: color-mix(in srgb, var(--background) 96%, transparent);
 		backdrop-filter: none;
 	}
@@ -2485,10 +2481,8 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
    band inside the scrolled stage (they anchored to the stage top and scrolled
    off-screen on the dashboard). During a flight the inline willChange in App
    keeps the layer promoted regardless. */
-[data-speed-dial-frame][data-two-section="true"]:not(
-		[data-search-stuck="true"]
-	)
-	.speed-dial-home-stack {
+[data-speed-dial-frame][data-two-section="true"]
+	.speed-dial-home-stack:not([data-stuck-stage="true"]) {
 	will-change: transform;
 }
 
@@ -2568,8 +2562,8 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 }
 [data-speed-dial-frame][data-two-section="true"]:not(
 		[data-two-section-compact="true"]
-	)[data-search-stuck="true"]
-	[data-folder-pager-stage="true"] {
+	)
+	[data-folder-pager-stage="true"][data-stuck-pager] {
 	transform: translateY(var(--speed-dial-desktop-stuck-clearance));
 }
 

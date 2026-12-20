@@ -1,6 +1,7 @@
 import { Switch } from "@ktab/ui/components/switch";
 import type { IconName } from "@ktab/ui/icons/icon";
 import { HOVER_EFFECTS, type HoverEffect } from "../../../../lib/hover-effect";
+import { useTwoSectionCompactViewport } from "../../../../hooks/use-two-section-compact-viewport";
 import { useSetupStore } from "../../../../stores/setup-store";
 import type { CardAspect, TitleSource } from "../../../../types";
 import { QuickLinksSettings } from "../../quick-links-settings";
@@ -73,6 +74,10 @@ export function GeneralPane() {
 	);
 	const showTitle = useSetupStore((s) => s.settings.showTitle);
 	const twoSectionLayout = useSetupStore((s) => s.settings.twoSectionLayout);
+	// Phone/tablet viewports always run two-section (derived in App);
+	// the mode selector does not render there — the saved value only
+	// governs desktop widths.
+	const twoSectionCompactViewport = useTwoSectionCompactViewport();
 	const openInNewTab = useSetupStore((s) => s.settings.openInNewTab);
 	const updateSettings = useSetupStore((s) => s.updateSettings);
 
@@ -220,25 +225,24 @@ export function GeneralPane() {
 						</>
 					)}
 
-					<fieldset
-						className="m-0 border-0 p-0"
-						aria-label="Home layout"
-					>
-						<SettingRow
-							label="Two-section home"
-							icon="layout"
-							tooltip="Clock, search and widgets get a full-screen first section; folder navigation and bookmarks start in the section below."
-						>
-							<Switch
-								className={SETTINGS_SWITCH}
-								aria-label="Two-section home"
-								checked={twoSectionLayout}
-								onCheckedChange={(checked: boolean) =>
-									updateSettings({ twoSectionLayout: checked })
-								}
-							/>
-						</SettingRow>
-					</fieldset>
+					{!twoSectionCompactViewport && (
+						<fieldset className="m-0 border-0 p-0" aria-label="Home layout">
+							<SettingRow
+								label="Two-section home"
+								icon="layout"
+								tooltip="Clock, search and widgets get a full-screen first section; folder navigation and bookmarks start in the section below."
+							>
+								<Switch
+									className={SETTINGS_SWITCH}
+									aria-label="Two-section home"
+									checked={twoSectionLayout}
+									onCheckedChange={(checked: boolean) =>
+										updateSettings({ twoSectionLayout: checked })
+									}
+								/>
+							</SettingRow>
+						</fieldset>
+					)}
 
 					<fieldset
 						className="m-0 border-0 p-0"

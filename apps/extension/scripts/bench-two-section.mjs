@@ -259,7 +259,11 @@ async function sectionState(page) {
 		return {
 			twoSection: frame?.getAttribute("data-two-section") ?? null,
 			gridSection: frame?.getAttribute("data-grid-section") ?? null,
-			searchStuck: frame?.getAttribute("data-search-stuck") ?? null,
+			searchStuck: document
+				.querySelector(".speed-dial-search-anchor")
+				?.hasAttribute("data-stuck-anchor")
+				? "true"
+				: "false",
 			toolbarInert: toolbar?.hasAttribute("inert") ?? null,
 			toolbarOpacity:
 				inner instanceof HTMLElement ? getComputedStyle(inner).opacity : null,

@@ -36,6 +36,21 @@ export function usesCompactTwoSection(input: {
 	);
 }
 
+/**
+ * Effective two-section mode: on phone/tablet viewports (≤1024, the
+ * compact-viewport signal) the mode is always on — it IS the
+ * mobile/tablet home — regardless of the saved preference, which stays
+ * untouched for desktop widths. Resizing across the step re-derives
+ * instantly; a saved "classic" never produces classic layout on a
+ * compact viewport.
+ */
+export function effectiveTwoSectionLayout(input: {
+	setting: boolean;
+	compactViewport: boolean;
+}): boolean {
+	return input.setting || input.compactViewport;
+}
+
 /** Whether the folder navbar renders interactive in the current section. */
 export function isTwoSectionNavbarVisible(input: {
 	enabled: boolean;

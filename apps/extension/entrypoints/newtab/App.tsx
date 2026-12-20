@@ -74,6 +74,7 @@ import { MoveToDialog } from "../../src/components/shared/move-to-dialog";
 import { useCrossTabSync } from "../../src/hooks/use-cross-tab-sync";
 import { useFolderPager } from "../../src/hooks/use-folder-pager";
 import { usePersistenceErrorToast } from "../../src/hooks/use-persistence-error-toast";
+import { useTwoSectionCompactViewport } from "../../src/hooks/use-two-section-compact-viewport";
 import { resolveFrozenDragGroup } from "../../src/lib/drag-group";
 import { neighborRootId } from "../../src/lib/folder-swipe";
 import {
@@ -122,6 +123,7 @@ import {
 	decideLeadCrossing,
 	decideSnapRest,
 	desktopSearchHandoffScrollTop,
+	effectiveTwoSectionLayout,
 	flightStageOffset,
 	type GestureOrigin,
 	gateScrollPin,
@@ -147,7 +149,6 @@ import {
 	stuckGlidePx,
 	shouldOpenGateAfterDecay,
 	shouldOpenGateForWheel,
-	TWO_SECTION_COMPACT_MAX_WIDTH_PX,
 	TWO_SECTION_TOOLBAR_HEIGHT_PX,
 	type SectionFlightDirection,
 	type SectionFlightTarget,
@@ -207,32 +208,7 @@ function useCompactViewport(): boolean {
 	);
 }
 
-/**
- * Two-section compact presentation (phone + tablet up to the 1024 desktop
- * step). Anchored on the two-section mode, never on the global compact tier:
- * classic layout and desktop two-section keep their own behavior.
- */
-function subscribeTwoSectionCompactViewport(onChange: () => void): () => void {
-	const query = window.matchMedia(
-		`(max-width: ${TWO_SECTION_COMPACT_MAX_WIDTH_PX}px)`,
-	);
-	query.addEventListener("change", onChange);
-	return () => query.removeEventListener("change", onChange);
-}
 
-function twoSectionCompactViewportSnapshot(): boolean {
-	return window.matchMedia(
-		`(max-width: ${TWO_SECTION_COMPACT_MAX_WIDTH_PX}px)`,
-	).matches;
-}
-
-function useTwoSectionCompactViewport(): boolean {
-	return useSyncExternalStore(
-		subscribeTwoSectionCompactViewport,
-		twoSectionCompactViewportSnapshot,
-		() => false,
-	);
-}
 
 /** Writes a data attribute only when its value actually changes. */
 function setDomAttribute(
@@ -883,7 +859,9 @@ export default function App() {
 		(s) => s.settings.search.quickAccessEnabled,
 	);
 	const appearanceMode = useSetupStore((s) => s.settings.appearanceMode);
-	const twoSectionLayout = useSetupStore((s) => s.settings.twoSectionLayout);
+	const twoSectionLayoutSetting = useSetupStore(
+		(s) => s.settings.twoSectionLayout,
+	);
 
 	const beginRename = useRenameStore((s) => s.begin);
 	const cancelRename = useRenameStore((s) => s.cancel);
@@ -1226,6 +1204,13 @@ export default function App() {
 	const flightDirectionRef = useRef<SectionFlightDirection | null>(null);
 	const compactViewport = useCompactViewport();
 	const twoSectionCompactViewport = useTwoSectionCompactViewport();
+	// Effective mode: always two-section on phone/tablet viewports,
+	// saved preference elsewhere (never overwritten — see
+	// effectiveTwoSectionLayout).
+	const twoSectionLayout = effectiveTwoSectionLayout({
+		setting: twoSectionLayoutSetting,
+		compactViewport: twoSectionCompactViewport,
+	});
 	const twoSectionCompact = twoSectionLayout && twoSectionCompactViewport;
 	const stuckPresentation = searchStuckPresentation({
 		twoSectionLayout,
@@ -1833,6 +1818,193 @@ export default function App() {
 	}, []);
 
 	/**
+	 * Deferred visual writes (toolbar flags, hero dim, pager/engaged
+	 * attrs): flipping every gate in one frame measured a 50-90ms hitch
+	 * on device at the stuck flip (style invalidation across
+	 * anchor/toolbar/band/stage/hero subtrees at once). The essential
+	 * writes (anchor stick, band fade, stage) land in the flip frame;
+	 * the rest land one frame later — invisible during scroll motion
+	 * (pills mount 16ms after the bar sticks, dim/pager transitions are
+	 * 180-220ms anyway). A new applyFrameVisuals flushes a pending
+	 * defer first so state never goes stale.
+	 */
+	const deferredVisualsRafRef = useRef<number | null>(null);
+	const deferred2VisualsRafRef = useRef<number | null>(null);
+	const deferredSyncCompactRef = useRef(false);
+	/**
+	 * Stage 1 of the deferral (one frame after the flip): frost band +
+	 * toolbar flags (pills mount). Stage 2 (applyDeferredVisuals, one
+	 * more frame): grid-engaged/pager (desktop) + hero dim. Splitting
+	 * the flip across three frames keeps each frame's invalidation +
+	 * raster inside budget on device (measured: single-frame flip
+	 * 50-90ms, two-frame split still ~90ms on the deferred frame).
+	 */
+	const applyToolbarVisuals = useCallback(() => {
+		const layout = twoSectionLayoutRef.current;
+		const stuckNow = searchStuckRef.current;
+		const presentation = stuckPresentationRef.current;
+		const stageEl = stageRef.current;
+		if (stageEl) {
+			const bandEl =
+				stageEl.querySelector<HTMLElement>(".speed-dial-stuck-band");
+			if (bandEl) {
+				setDomAttribute(
+					bandEl,
+					"data-stuck-band",
+					layout && twoSectionCompactRef.current && stuckNow
+						? "true"
+						: null,
+				);
+			}
+		}
+		const visual = sectionVisualState({
+			enabled: layout,
+			compactViewport: twoSectionCompactRef.current,
+			searchStuck: searchStuckRef.current,
+			gridSectionActive: gridSectionActiveRef.current,
+			flightDirection: flightDirectionRef.current,
+		});
+		const toolbar = appToolbarRef.current;
+		if (toolbar) {
+			if (deferredSyncCompactRef.current) {
+				deferredSyncCompactRef.current = false;
+				const compactSpan = toolbar.querySelector<HTMLElement>(
+					"[data-speed-dial-navigation] > :first-child > :first-child > span",
+				);
+				if (compactSpan) {
+					setDomAttribute(
+						compactSpan,
+						"data-compact-search",
+						compactSearchRef.current ? "true" : "false",
+					);
+				}
+			}
+			setDomAttribute(
+				toolbar,
+				"data-navbar-visible",
+				layout ? (visual.navbarVisible ? "true" : "false") : null,
+			);
+			setDomAttribute(
+				toolbar,
+				"data-stuck-toolbar",
+				stuckNow && presentation === "top"
+					? twoSectionCompactRef.current
+						? "top-compact"
+						: "top"
+					: null,
+			);
+			const desktopTwoSection = layout && !twoSectionCompactRef.current;
+			setDomAttribute(
+				toolbar,
+				"data-search-compact",
+				desktopTwoSection
+					? compactSearchRef.current
+						? "true"
+						: "false"
+					: null,
+			);
+		}
+	}, []);
+	const applyDeferredVisuals = useCallback(() => {
+		deferred2VisualsRafRef.current = null;
+		const layout = twoSectionLayoutRef.current;
+		const stuckNow = searchStuckRef.current;
+		const visual = sectionVisualState({
+			enabled: layout,
+			compactViewport: twoSectionCompactRef.current,
+			searchStuck: searchStuckRef.current,
+			gridSectionActive: gridSectionActiveRef.current,
+			flightDirection: flightDirectionRef.current,
+		});
+		const grid = gridSectionRef.current;
+		if (grid) {
+			if (!twoSectionCompactRef.current) {
+				setDomAttribute(
+					grid,
+					"data-grid-engaged",
+					layout ? (visual.gridEngaged ? "true" : "false") : null,
+				);
+				const pagerEl = grid.querySelector<HTMLElement>(
+					'[data-folder-pager-stage="true"]',
+				);
+				if (pagerEl) {
+					setDomAttribute(
+						pagerEl,
+						"data-stuck-pager",
+						stuckNow ? "true" : null,
+					);
+				}
+			}
+		}
+		const hero = heroSectionRef.current;
+		if (hero) {
+			const dimValue = visual.heroDim ? "true" : "false";
+			const groups = hero.querySelectorAll<HTMLElement>(
+				":scope > .speed-dial-hero > :not(.speed-dial-search-anchor), :scope > .speed-dial-quick-links, :scope > .speed-dial-widget-section",
+			);
+			for (const group of groups) {
+				setDomAttribute(group, "data-hero-dim", dimValue);
+			}
+		}
+	}, []);
+	const flushDeferredVisuals = useCallback(() => {
+		if (
+			deferredVisualsRafRef.current === null &&
+			deferred2VisualsRafRef.current === null
+		)
+			return;
+		if (deferredVisualsRafRef.current !== null) {
+			cancelAnimationFrame(deferredVisualsRafRef.current);
+			deferredVisualsRafRef.current = null;
+		}
+		if (deferred2VisualsRafRef.current !== null) {
+			cancelAnimationFrame(deferred2VisualsRafRef.current);
+			deferred2VisualsRafRef.current = null;
+		}
+		applyToolbarVisuals();
+		applyDeferredVisuals();
+	}, [applyDeferredVisuals, applyToolbarVisuals]);
+	const scheduleDeferredVisuals = useCallback(
+		(syncCompactSearch: boolean) => {
+			if (syncCompactSearch) deferredSyncCompactRef.current = true;
+			if (deferredVisualsRafRef.current !== null) return;
+			deferredVisualsRafRef.current = requestAnimationFrame(() => {
+				deferredVisualsRafRef.current = null;
+				applyToolbarVisuals();
+				deferred2VisualsRafRef.current = requestAnimationFrame(() => {
+					applyDeferredVisuals();
+				});
+			});
+		},
+		[applyDeferredVisuals, applyToolbarVisuals],
+	);
+	/**
+	 * Pre-warms the pills layer raster at gesture start: the pills mount
+	 * (opacity flip) in the stuck-flip frame, and their first raster
+	 * measured ~25ms of the flip hitch. Rendering the hidden inner at
+	 * 0.1% opacity for the gesture's first frames pays that raster while
+	 * the finger is still near the hero top, far from the flip line; the
+	 * inline value clears as soon as the real mount state takes over.
+	 */
+	const prewarmTokenRef = useRef(0);
+	const prewarmToolbarPills = useCallback(() => {
+		const inner = toolbarInnerRef.current;
+		const toolbar = appToolbarRef.current;
+		if (!inner || !toolbar) return;
+		if (toolbar.getAttribute("data-navbar-visible") === "true") return;
+		const token = ++prewarmTokenRef.current;
+		inner.style.opacity = "0.01";
+		requestAnimationFrame(() => {
+			requestAnimationFrame(() => {
+				if (prewarmTokenRef.current !== token) return;
+				if (toolbar.getAttribute("data-navbar-visible") !== "true") {
+					inner.style.opacity = "";
+				}
+			});
+		});
+	}, []);
+
+	/**
 	 * One owner for the flight's visual data-* attributes (frame + hero).
 	 * Writes are direct and idempotent: no React render, no flush. The
 	 * pure sectionVisualState keeps the attribute truth and the settled
@@ -1840,9 +2012,11 @@ export default function App() {
 	 * syncCompactSearch stays false during flight so the Search morph does
 	 * not run inside the travel.
 	 */
-	const applyFrameVisuals = useCallback((syncCompactSearch = true) => {
-		const frame = frameRef.current;
-		if (!frame) return;
+	const applyFrameVisuals = useCallback(
+		(syncCompactSearch = true) => {
+			flushDeferredVisuals();
+			const frame = frameRef.current;
+			if (!frame) return;
 		const layout = twoSectionLayoutRef.current;
 		const visual = sectionVisualState({
 			enabled: layout,
@@ -1862,75 +2036,41 @@ export default function App() {
 			visual.flying ? flightDirectionRef.current : null,
 		);
 		setDomAttribute(frame, "data-grid-section", visual.gridSection);
-		setDomAttribute(
-			frame,
-			"data-search-stuck",
-			searchStuckRef.current ? "true" : "false",
-		);
-		// Desktop two-section: while the grid scrolls past its rest the parked
-		// search hands off to the compact segment beside Settings. The stuck
-		// flag stays on so the pager stage keeps its clearance; this attribute
-		// only hides the fixed bar and lets the compact search take over.
-		const desktopTwoSection =
-			twoSectionLayoutRef.current && !twoSectionCompactRef.current;
-		setDomAttribute(
-			frame,
-			"data-search-compact",
-			desktopTwoSection
-				? compactSearchRef.current
-					? "true"
-					: "false"
-				: null,
-		);
-		// Localize style invalidation: the toolbar keeps its visibility +
-		// compact-search flags and the grid keeps its entrance flag on their
-		// own elements, so a takeoff flip restyles those boxes instead of the
-		// whole frame subtree.
-		const toolbar = appToolbarRef.current;
-		if (toolbar) {
-			if (syncCompactSearch) {
-				// Flag the exact nav label span: any ancestor attr invalidated
-				// the whole toolbar subtree (~158 elements) on the post-landing
-				// sync frame.
-				const compactSpan = toolbar.querySelector<HTMLElement>(
-					"[data-speed-dial-navigation] > :first-child > :first-child > span",
-				);
-				if (compactSpan) {
-					setDomAttribute(
-						compactSpan,
-						"data-compact-search",
-						compactSearchRef.current ? "true" : "false",
-					);
-				}
-			}
+		// Stuck/compact flags live on the elements they gate — never on the
+		// frame: an ancestor attr flip invalidates style for the whole
+		// frame subtree (measured 50-90ms on device at the flip frame =
+		// the visible scroll hitch). Per-element attrs scope that to the
+		// gated subtrees only.
+		const stuckNow = searchStuckRef.current;
+		const presentation = stuckPresentationRef.current;
+		const anchorEl = searchAnchorRef.current;
+		if (anchorEl) {
 			setDomAttribute(
-				toolbar,
-				"data-navbar-visible",
-				layout ? (visual.navbarVisible ? "true" : "false") : null,
+				anchorEl,
+				"data-stuck-anchor",
+				stuckNow
+					? presentation === "under-navbar" && compactSearchRef.current
+						? "under-navbar-compact"
+						: presentation !== "none"
+							? presentation
+							: null
+					: null,
 			);
 		}
-		const grid = gridSectionRef.current;
-		if (grid) {
-			setDomAttribute(
-				grid,
-				"data-grid-engaged",
-				layout ? (visual.gridEngaged ? "true" : "false") : null,
-			);
+		const stageEl = stageRef.current;
+		if (stageEl) {
+			setDomAttribute(stageEl, "data-stuck-stage", stuckNow ? "true" : null);
 		}
-		// Dim the hero's content groups themselves: an attribute on the hero
-		// ancestor invalidated styles for its whole subtree (~160 elements)
-		// on the takeoff frame. Targeting the four groups restyles only them.
-		const hero = heroSectionRef.current;
-		if (hero) {
-			const dimValue = visual.heroDim ? "true" : "false";
-			const groups = hero.querySelectorAll<HTMLElement>(
-				":scope > .speed-dial-hero > :not(.speed-dial-search-anchor), :scope > .speed-dial-quick-links, :scope > .speed-dial-widget-section",
-			);
-			for (const group of groups) {
-				setDomAttribute(group, "data-hero-dim", dimValue);
-			}
-		}
-	}, []);
+		// Toolbar flags (navbar-visible, chips-lane drop, desktop compact
+		// handoff), grid-engaged (desktop), pager attr and hero dim land
+		// next frame (see applyDeferredVisuals): spreading the flip's
+		// invalidation across two frames keeps either frame inside the
+		// budget on device. Pills mount one frame after the bar sticks —
+		// invisible during scroll motion.
+		scheduleDeferredVisuals(syncCompactSearch);
+		},
+		[flushDeferredVisuals, scheduleDeferredVisuals],
+	);
 
 	// Initial attributes before paint, and whenever the settled logical
 	// state or layout mode changes outside a flight.
@@ -2214,6 +2354,15 @@ export default function App() {
 		flingDriftRef.current = 0;
 		flingAliveRef.current = false;
 		flingCalmFramesRef.current = 0;
+		if (deferredVisualsRafRef.current !== null) {
+			cancelAnimationFrame(deferredVisualsRafRef.current);
+			deferredVisualsRafRef.current = null;
+		}
+		if (deferred2VisualsRafRef.current !== null) {
+			cancelAnimationFrame(deferred2VisualsRafRef.current);
+			deferred2VisualsRafRef.current = null;
+		}
+		deferredSyncCompactRef.current = false;
 		if (landRafRef.current !== null) {
 			cancelAnimationFrame(landRafRef.current);
 			landRafRef.current = null;
@@ -2278,7 +2427,7 @@ export default function App() {
 		) => {
 			const scroller = speedDialScrollRef.current;
 			if (!scroller) return;
-			if (!useSetupStore.getState().settings.twoSectionLayout) return;
+			if (!twoSectionLayoutRef.current) return;
 			clearSectionStateSync();
 			// A crossing spends the gesture: shut the gate before the spring
 			// takes over, so the deltas still streaming from this gesture are
@@ -2761,9 +2910,38 @@ export default function App() {
 			flightPresentedRef.current ?? scrollContainer.scrollTop;
 		const measureBoundaries = () => {
 			const y = visualScrollTop();
+			layoutDirty = false;
+			if (desktopTwoSection) {
+				const gridOffset = gridLayoutOffsetTop();
+				gridThreshold =
+					gridOffset === null
+						? null
+						: gridSectionScrollTop({ gridOffsetTop: gridOffset });
+			}
+			// While stuck, the bar's rect is its FIXED position — it no
+			// longer encodes the natural lock point. Recomputing the stuck
+			// threshold from it would move the threshold to the current
+			// offset (the scroll-linked glide would jump backwards) and
+			// the rect read itself forces a layout in the flip's own frame
+			// (measured 50-90ms hitch on device at the flip). Keep the
+			// cached thresholds until the bar unsticks and remeasures
+			// naturally; a resize while stuck keeps the pre-resize
+			// threshold until then (self-heals on unstick).
+			if (
+				searchStuckRef.current &&
+				stuckScrollTop !== null &&
+				compactScrollTop !== null
+			) {
+				sectionBoundaryRef.current.stuck = stuckEnabled ? stuckScrollTop : null;
+				sectionBoundaryRef.current.compact = compactScrollTop;
+				applyBoundaries(
+					y >= compactScrollTop,
+					stuckEnabled && y >= stuckScrollTop,
+				);
+				return;
+			}
 			const searchAnchor = searchAnchorRef.current;
 			const searchRect = searchAnchor?.getBoundingClientRect();
-			layoutDirty = false;
 			if (!searchRect || searchRect.height === 0) {
 				stuckScrollTop = null;
 				compactScrollTop = null;
@@ -2777,13 +2955,6 @@ export default function App() {
 				return;
 			}
 			stuckScrollTop = y + searchRect.top - lockTopPx;
-			if (desktopTwoSection) {
-				const gridOffset = gridLayoutOffsetTop();
-				gridThreshold =
-					gridOffset === null
-						? null
-						: gridSectionScrollTop({ gridOffsetTop: gridOffset });
-			}
 			compactScrollTop =
 				desktopTwoSection && gridThreshold !== null
 					? desktopSearchHandoffScrollTop(gridThreshold)
@@ -2870,6 +3041,18 @@ export default function App() {
 		};
 
 		const onScroll = () => {
+			// Synchronous glide/exit writes: the rAF sync below runs after
+			// this frame paints, so writing only there lags the glide
+			// 1-3 syncs behind the compositor scroll (measured: painted
+			// row jumping back down a few px on every catch-up frame
+			// through the flip span — the visible stutter). Scroll events
+			// dispatch before paint, so writing here lands first.
+			// Flight-owned frames skip: present() owns the transforms.
+			if (!sectionFlightActiveNow()) {
+				const yNow = visualScrollTop();
+				writePagerGlide(yNow);
+				writeDesktopSearchExit(yNow);
+			}
 			if (frame !== 0) return;
 			frame = requestAnimationFrame(syncScrollBoundaries);
 		};
@@ -3397,6 +3580,7 @@ export default function App() {
 			pinGatedScroll();
 			classifyGestureNow();
 			lastMotionAtRef.current = now;
+			prewarmToolbarPills();
 		};
 		const releaseGateContact = () => {
 			sectionGateRef.current = releaseSectionGateContact(
@@ -3423,6 +3607,7 @@ export default function App() {
 			pinGatedScroll();
 			classifyGestureNow();
 			lastMotionAtRef.current = performance.now();
+			prewarmToolbarPills();
 			// Same new-gesture rule as pointerdown, for engines that do not
 			// deliver it (the gate would otherwise stay shut under the finger).
 			sectionGateRef.current = openSectionGate();
@@ -3528,6 +3713,7 @@ export default function App() {
 		clearGateDecay,
 		syncGateLock,
 		pinGatedScroll,
+		prewarmToolbarPills,
 		scheduleGateDecay,
 	]);
 

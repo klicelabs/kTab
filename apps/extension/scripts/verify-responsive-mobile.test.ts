@@ -187,12 +187,12 @@ test("mobile stuck search fixes the one bar above chips, desktop untouched", () 
 	// App drives the state from the anchor rect and flags the frame; the
 	// visual engagement (fixed bar + chips gliding below it) is anchored on
 	// the frame's stuck presentation mode, never on a global media query.
-	expect(appEntry).toContain("data-search-stuck");
+	expect(appEntry).toContain("data-stuck-anchor");
 	expect(appEntry).toContain("data-search-stuck-presentation");
 	expect(appEntry).toContain("isSearchStuck");
 	expect(appEntry).toContain("searchStuckPresentation");
 	expect(productCss).toContain(
-		'[data-speed-dial-frame][data-search-stuck-presentation="top"][data-search-stuck="true"]',
+		'.speed-dial-search-anchor[data-stuck-anchor="top"]',
 	);
 	// The glide distance is one named token (8px chrome + 56px bar + 4px
 	// air) shared with the two-section compact stage padding that reserves it.

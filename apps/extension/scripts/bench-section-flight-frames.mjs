@@ -148,8 +148,10 @@ const TRACE_RECORDER = () => {
 				.querySelector("[data-speed-dial-frame]")
 				?.getAttribute("data-grid-section"),
 			stuck: document
-				.querySelector("[data-speed-dial-frame]")
-				?.getAttribute("data-search-stuck"),
+				.querySelector(".speed-dial-search-anchor")
+				?.hasAttribute("data-stuck-anchor")
+				? "true"
+				: "false",
 			y: document.querySelector("[data-speed-dial-scroll]")?.scrollTop ?? null,
 		});
 		rec.raf = requestAnimationFrame(loop);
@@ -278,7 +280,11 @@ const stateNow = (page) =>
 			heroTop: hero ? Math.round(hero.getBoundingClientRect().top) : null,
 			rowTop: cell ? Math.round(cell.getBoundingClientRect().top) : null,
 			gridSection: frame?.getAttribute("data-grid-section"),
-			stuck: frame?.getAttribute("data-search-stuck"),
+			stuck: document
+				.querySelector(".speed-dial-search-anchor")
+				?.hasAttribute("data-stuck-anchor")
+				? "true"
+				: "false",
 			toolbarOpacity: inner ? getComputedStyle(inner).opacity : null,
 			viewport: { w: innerWidth, h: innerHeight, dpr: devicePixelRatio },
 		};

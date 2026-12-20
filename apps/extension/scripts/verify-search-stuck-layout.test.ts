@@ -158,7 +158,7 @@ test("stuck presentation and lock point follow the layout mode, not a global bre
 	expect(appSource).toContain("writeDesktopSearchExit");
 	expect(appSource).toContain("SECTION_DESKTOP_SEARCH_EXIT_PX");
 	expect(cssNoComments).toMatch(
-		/\[data-search-stuck-presentation="under-navbar"\]\[data-search-compact="true"\][\s\S]*?visibility: hidden;/,
+		/\[data-stuck-anchor="under-navbar-compact"\][\s\S]*?visibility: hidden;/,
 	);
 
 	// App writes the presentation as a frame attribute and keeps the flight
@@ -197,7 +197,7 @@ test("two-section compact covers phone through tablet and leaves classic/desktop
 		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\s*\[data-folder-pager-stage="true"\] \{/,
 		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\s*\.speed-dial-floating-actions\s*\{/,
 		/\[data-speed-dial-frame\]\[data-two-section="true"\]\[data-two-section-compact="true"\]\s*\.speed-dial-toolbar-inner\s*,/,
-		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band\s*\{/,
+		/\[data-two-section-compact="true"\]\s*\.speed-dial-stuck-band\[data-stuck-band\]\s*\{/,
 	];
 	for (const marker of markers) {
 		const match = marker.exec(cssNoComments);
@@ -216,12 +216,12 @@ test("dashboard mobile/tablet keeps the fixed search and frost band visible at r
 	// The top stuck rules are presentation-gated, not hidden inside the 760px
 	// media query, so tablet two-section gets the exact same fixed search.
 	const topRule = cssNoComments.indexOf(
-		'[data-speed-dial-frame][data-search-stuck-presentation="top"][data-search-stuck="true"]',
+		'.speed-dial-search-anchor[data-stuck-anchor="top"]',
 	);
 	expect(topRule).toBeGreaterThan(-1);
 	expect(enclosingMedia(cssNoComments, topRule)).toBeNull();
 	expect(cssNoComments).toMatch(
-		/\[data-speed-dial-frame\]\[data-search-stuck-presentation="top"\]\[data-search-stuck="true"\]\s*\.speed-dial-search-anchor\s*> \[data-unified-search\] \{\s*position: fixed;\s*top: calc\(8px \+ env\(safe-area-inset-top, 0px\)\);/,
+		/\.speed-dial-search-anchor\[data-stuck-anchor="top"\]\s*> \[data-unified-search\] \{\s*position: fixed;\s*top: calc\(8px \+ env\(safe-area-inset-top, 0px\)\);/,
 	);
 
 	// Regression root cause: an idle will-change: transform on the home stack
@@ -239,10 +239,10 @@ test("dashboard mobile/tablet keeps the fixed search and frost band visible at r
 	// the live frost over the gliding badges: same treatment as the phone had.
 	expect(appSource).toContain('className="speed-dial-stuck-band"');
 	expect(cssNoComments).toMatch(
-		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{[^}]*height: calc\(\s*56px \+\s*var\(--speed-dial-mobile-stuck-drop\) \+\s*var\(--speed-dial-space-medium\)\s*\);/,
+		/\[data-two-section-compact="true"\]\s*\.speed-dial-stuck-band\[data-stuck-band\] \{[^}]*height: calc\(\s*56px \+\s*var\(--speed-dial-mobile-stuck-drop\) \+\s*var\(--speed-dial-space-medium\)\s*\);/,
 	);
 	expect(cssNoComments).toMatch(
-		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{[^}]*backdrop-filter: blur\(var\(--search-frame-blur\)\)/,
+		/\[data-two-section-compact="true"\]\s*\.speed-dial-stuck-band\[data-stuck-band\] \{[^}]*backdrop-filter: blur\(var\(--search-frame-blur\)\)/,
 	);
 	expect(appSource).toContain(
 		"searchStuckRef.current && stuckPresentationRef.current !== \"none\"",
@@ -270,28 +270,28 @@ test("desktop two-section parks the search under the navbar, then hands it to Se
 		DESKTOP_FOLDER_TABS_BOTTOM_PX + DESKTOP_SEARCH_STUCK_GAP_PX,
 	);
 	expect(cssNoComments).toMatch(
-		/\[data-speed-dial-frame\]\[data-search-stuck-presentation="under-navbar"\]\[data-search-stuck="true"\]:not\(\s*\[data-search-compact="true"\]\s*\)\s*\.speed-dial-search-anchor\s*> \[data-unified-search\] \{\s*position: fixed;\s*top: var\(--speed-dial-desktop-stuck-top\);\s*left: 0;\s*right: 0;/,
+		/\.speed-dial-search-anchor\[data-stuck-anchor="under-navbar"\]\s*> \[data-unified-search\] \{\s*position: fixed;\s*top: var\(--speed-dial-desktop-stuck-top\);\s*left: 0;\s*right: 0;/,
 	);
 	// The page search stays instant; only the toolbar compact Search carries
-	// the restored morph. No opacity/transform tween or hidden-state rule on
-	// the parked page bar.
+	// the restored morph. No opacity/transform tween on the parked page bar.
 	expect(cssNoComments).not.toMatch(
-		/\[data-search-stuck-presentation="under-navbar"\][^{]*\[data-unified-search\] \{[^}]*transition:/,
+		/\.speed-dial-search-anchor\[data-stuck-anchor="under-navbar"\][^{]*\{[^}]*transition:/,
 	);
-	expect(cssNoComments).not.toContain(
-		'[data-search-stuck-presentation="under-navbar"][data-search-stuck="true"][data-search-compact="true"]',
-	);
+	// No frame-level stuck attr remains anywhere in the stylesheet: every
+	// stuck-gated rule is scoped to the element it styles, so the flip
+	// invalidates only those subtrees (device hitch measured 50-90ms).
+	expect(cssNoComments).not.toContain('[data-search-stuck="true"]');
 	// The compact Search exit rides the frame attribute instead of waiting for
 	// the post-flight React compactSearch sync: the collapsed track, exit glyph,
 	// divider fade and pointer guard all key off data-search-compact="false".
 	expect(cssNoComments).toMatch(
-		/\[data-search-stuck-presentation="under-navbar"\]\[data-search-compact="false"\]\s*\[data-toolbar-actions="true"\]\s*\[data-morph-segment="true"\] \{\s*grid-template-columns: 0fr !important;\s*transition: grid-template-columns 180ms var\(--ease-drawer\) !important;/,
+		/\[data-search-stuck-presentation="under-navbar"\]\s*\[data-speed-dial-app-toolbar\]\[data-search-compact="false"\]\s*\[data-toolbar-actions="true"\]\s*\[data-morph-segment="true"\] \{\s*grid-template-columns: 0fr !important;\s*transition: grid-template-columns 180ms var\(--ease-drawer\) !important;/,
 	);
 	expect(cssNoComments).toMatch(
-		/\[data-search-stuck-presentation="under-navbar"\]\[data-search-compact="false"\][\s\S]*?\[data-compact-search-control="true"\]\s*> span:last-child \{[^}]*opacity: 0 !important;[^}]*clip-path: inset\(0 0 0 100%\) !important;/,
+		/\[data-speed-dial-app-toolbar\]\[data-search-compact="false"\][\s\S]*?\[data-compact-search-control="true"\]\s*> span:last-child \{[^}]*opacity: 0 !important;[^}]*clip-path: inset\(0 0 0 100%\) !important;/,
 	);
 	expect(cssNoComments).toMatch(
-		/\[data-search-stuck-presentation="under-navbar"\]\[data-search-compact="false"\][\s\S]*?\[data-toolbar-action-divider="true"\] \{\s*opacity: 0;/,
+		/\[data-speed-dial-app-toolbar\]\[data-search-compact="false"\][\s\S]*?\[data-toolbar-action-divider="true"\] \{\s*opacity: 0;/,
 	);
 	// No band or blur on desktop — only the parked bar itself.
 	expect(cssNoComments).not.toMatch(
@@ -301,7 +301,7 @@ test("desktop two-section parks the search under the navbar, then hands it to Se
 	// the bar hands off to the compact icon, because the stuck flag stays on)
 	// so the grid never jumps mid-scroll.
 	expect(cssNoComments).toMatch(
-		/\[data-speed-dial-frame\]\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)\[data-search-stuck="true"\]\s*\[data-folder-pager-stage="true"\] \{\s*transform: translateY\(var\(--speed-dial-desktop-stuck-clearance\)\);\s*\}/,
+		/\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)\s*\[data-folder-pager-stage="true"\]\[data-stuck-pager\] \{\s*transform: translateY\(var\(--speed-dial-desktop-stuck-clearance\)\);/,
 	);
 	expect(cssSource).toContain(
 		"--speed-dial-desktop-folder-tabs-bottom: 46px;",

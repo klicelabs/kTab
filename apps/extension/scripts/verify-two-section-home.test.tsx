@@ -41,6 +41,7 @@ import {
 	STUCK_GLIDE_DROP_PX,
 	STUCK_GLIDE_SPAN_PX,
 	decideSnapRest,
+	effectiveTwoSectionLayout,
 	stuckGlidePx,
 	flightStageOffset,
 	gateScrollPin,
@@ -111,6 +112,31 @@ test("the first-paint mirror round-trips the flag (no layout flash)", () => {
 	expect(patched.settings?.twoSectionLayout).toBe(true);
 	const unpatched = snapshotPatch(structuredClone(DEFAULT_SETUP), {});
 	expect(unpatched.settings?.twoSectionLayout).toBe(false);
+});
+
+test("effective mode: two-section is derived on phone/tablet, saved value governs desktop", () => {
+	// Compact viewport (≤1024): always two-section, whatever was saved —
+	// a saved "classic" must never produce classic there.
+	expect(
+		effectiveTwoSectionLayout({ setting: false, compactViewport: true }),
+	).toBe(true);
+	expect(
+		effectiveTwoSectionLayout({ setting: true, compactViewport: true }),
+	).toBe(true);
+	// Desktop widths: the saved preference decides, untouched.
+	expect(
+		effectiveTwoSectionLayout({ setting: false, compactViewport: false }),
+	).toBe(false);
+	expect(
+		effectiveTwoSectionLayout({ setting: true, compactViewport: false }),
+	).toBe(true);
+	// Wiring: App derives it live from the viewport signal (resize across
+	// the step re-derives) and the settings pane does not render the mode
+	// selector at compact widths at all.
+	expect(appSource).toContain("effectiveTwoSectionLayout({");
+	expect(appSource).toContain("useTwoSectionCompactViewport");
+	expect(paneSource).toContain("useTwoSectionCompactViewport");
+	expect(paneSource).toContain("!twoSectionCompactViewport && (");
 });
 
 test("navbar visibility: classic layout always, two-section only on the grid", () => {
@@ -602,10 +628,8 @@ test("premium layering: hero push-back dim, toolbar materialize scale, drag hint
 	expect(cssSource).toContain("> :not(.speed-dial-search-anchor)");
 	// The stuck bar keeps the search layer, above the grid's content layer,
 	// for both presentation modes (top compact and under-navbar desktop).
-	expect(cssSource).toContain(
-		'[data-speed-dial-frame][data-search-stuck="true"]:is(',
-	);
-	expect(cssSource).toContain('[data-search-stuck-presentation="top"]');
+	expect(cssSource).toContain(".speed-dial-search-anchor[data-stuck-anchor]");
+	expect(cssSource).toContain('[data-stuck-anchor="top"]');
 	expect(cssSource).toContain(
 		'[data-search-stuck-presentation="under-navbar"]',
 	);
@@ -802,7 +826,7 @@ test("mobile two-section: stage glides clear of the stuck chrome with a transfor
 		/\[data-speed-dial-frame\]\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)\s*\[data-folder-pager-stage="true"\] \{\s*will-change: transform;\s*transition: transform 180ms/,
 	);
 	expect(cssSource).toMatch(
-		/\[data-speed-dial-frame\]\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)\[data-search-stuck="true"\]\s*\[data-folder-pager-stage="true"\] \{\s*transform: translateY\(var\(--speed-dial-desktop-stuck-clearance\)\);\s*\}/,
+		/\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)\s*\[data-folder-pager-stage="true"\]\[data-stuck-pager\] \{\s*transform: translateY\(var\(--speed-dial-desktop-stuck-clearance\)\);/,
 	);
 	expect(cssSource).not.toMatch(
 		/\[data-folder-pager-stage="true"\][^{]*\{\s*padding-top: calc\(/,
@@ -845,9 +869,21 @@ test("stuck glide: scroll-linked, monotone with the finger, complete before the 
 	expect(appSource).toContain("writePagerGlide(y);");
 	expect(appSource).toContain("writePagerGlide(target);");
 	expect(appSource).not.toContain("snapPagerGlideAtLanding");
+	// Flip-frame continuity: thresholds are NOT remeasured from the fixed
+	// bar's rect while stuck (that moved the lock point to the current
+	// offset and forced a layout in the flip frame — device hitch +
+	// painted down-regression), and the glide/exit transforms are written
+	// synchronously in the scroll event (before paint), not only from
+	// the rAF sync (which lagged 1-3 syncs behind the compositor).
+	expect(appSource).toContain("writePagerGlide(yNow);");
+	expect(appSource).toContain("writeDesktopSearchExit(yNow);");
+	expect(appSource).toContain("searchStuckRef.current &&");
 	// The band fades with the flip instead of popping display none->block.
+	// 90ms (not 180ms): the backdrop-filter fade re-filters the scrolling
+	// backdrop every frame, and 180ms measured as a sustained hitch on
+	// device right after the flip.
 	expect(cssSource).toMatch(
-		/\[data-two-section-compact="true"\]\s*\.speed-dial-stuck-band \{\s*display: block;\s*opacity: 0;\s*transition: opacity 180ms/,
+		/\[data-two-section-compact="true"\]\s*\.speed-dial-stuck-band \{\s*display: block;\s*opacity: 0;[\s\S]*?transition: opacity 90ms/,
 	);
 });
 
@@ -855,7 +891,7 @@ test("stuck band: one frosted layer behind compact search + badges, none on desk
 	// Sky: the band sits between grid content (0) and the chrome it
 	// protects (toolbar 60, stuck search 61).
 	expect(cssSource).toMatch(
-		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{/,
+		/\[data-two-section-compact="true"\]\s*\.speed-dial-stuck-band\[data-stuck-band\] \{/,
 	);
 	expect(cssSource).toContain(
 		"z-index: calc(var(--speed-dial-layer-app-toolbar) - 1);",
@@ -878,7 +914,7 @@ test("stuck band: one frosted layer behind compact search + badges, none on desk
 	expect(reducedBlock.slice(0, 500)).toContain("backdrop-filter: none;");
 	// Compact two-section keeps the live frost (same look as the phone).
 	const compactBandAt = cssSource.search(
-		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\[data-search-stuck="true"\]\s*\.speed-dial-stuck-band \{/,
+		/\[data-two-section-compact="true"\]\s*\.speed-dial-stuck-band\[data-stuck-band\] \{/,
 	);
 	const compactBandBlock = cssSource.slice(
 		compactBandAt,
@@ -936,12 +972,12 @@ test("mobile handoff: the landing clamps momentum, the lane mounts already glide
 	// the transition; every other mode keeps it.
 	expect(appSource).toContain("navbarEntranceVisible({");
 	expect(cssSource).toMatch(
-		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\[data-search-stuck="true"\]\s*\[data-speed-dial-app-toolbar\]\s*\{\s*transition: none;/,
+		/\[data-speed-dial-app-toolbar\]\[data-stuck-toolbar="top-compact"\] \{\s*transition: none;/,
 	);
 	// Classic single-section still smooths: the lane is on screen the
 	// whole time there and genuinely travels.
 	const glideRule =
-		/\[data-speed-dial-frame\]\[data-search-stuck-presentation="top"\]\[data-search-stuck="true"\]\s*\[data-speed-dial-app-toolbar\]\s*\{\s*transform: translateY\(var\(--speed-dial-mobile-stuck-drop\)\);/;
+		/\[data-stuck-toolbar="top"\],[\s\S]*?\[data-stuck-toolbar="top-compact"\] \{\s*transform: translateY\(var\(--speed-dial-mobile-stuck-drop\)\);/;
 	expect(cssSource).toMatch(glideRule);
 });
 
@@ -964,7 +1000,7 @@ test("layout CSS: hero is one viewport minus the grid peek, focus clears toolbar
 	expect(cssSource).toContain("scroll-padding-top: 56px");
 	// Mobile stuck search survives untouched (its chrome offset composes
 	// under the navbar on the grid section).
-	expect(cssSource).toContain('[data-search-stuck="true"]');
+	expect(cssSource).toContain("[data-stuck-anchor]");
 });
 
 test("mobile two-section entrance: grid and toolbar land on the identity pose, no tween", () => {
