@@ -1576,9 +1576,10 @@ test("velocity handedness: strong flicks stay native, deep capture leads early",
 	).toBe("native");
 	expect(SECTION_CAPTURE_OVERSHOOT_PX).toBe(24);
 	// Capture lead window is deeper than the crossing lead (the takeoff
-	// stall it outruns measured ~80ms on a deep tree).
-	expect(crossingLeadPx(3000, SECTION_CAPTURE_LEAD_MS, SECTION_CAPTURE_LEAD_MAX_PX)).toBe(540);
-	expect(crossingLeadPx(8000, SECTION_CAPTURE_LEAD_MS, SECTION_CAPTURE_LEAD_MAX_PX)).toBe(700);
+	// stall it outruns measured ~80ms on a deep tree; rework 10 widened
+	// it to outrun the ~108ms approach stall measured on a long folder).
+	expect(crossingLeadPx(3000, SECTION_CAPTURE_LEAD_MS, SECTION_CAPTURE_LEAD_MAX_PX)).toBe(960);
+	expect(crossingLeadPx(8000, SECTION_CAPTURE_LEAD_MS, SECTION_CAPTURE_LEAD_MAX_PX)).toBe(1100);
 	expect(crossingLeadPx(1000)).toBe(SECTION_CROSSING_LEAD_MS);
 	// From-above monotone clamp: a capture spring seeding above the rest
 	// eases down onto it — never below the target, never back up.
@@ -1609,6 +1610,9 @@ test("velocity handedness: strong flicks stay native, deep capture leads early",
 	);
 	expect(appSource).toContain("scroller.scrollTop < presented");
 	expect(appSource).toContain("Mirror fold (return to the grid rest)");
+	// Rework 10: the sync twin fold backstops a lead window missed under
+	// a main-thread stall on deep folders (first resumed sync folds).
+	expect(appSource).toContain("Deep-return fold backstop (sync twin");
 });
 
 test("painted landing: monotone clamp, clamped-step spring, no stale start velocity", () => {

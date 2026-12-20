@@ -3415,6 +3415,39 @@ export default function App() {
 					if (!sectionPointerDownRef.current) scheduleGateDecay();
 				}
 			}
+			// Deep-return fold backstop (sync twin of the scroll-event
+			// fold): if the lead window was missed — a main-thread stall
+			// straddling the engagement point is the measured case on
+			// deep folders — the first sync that resumes with the offset
+			// already past the rest folds it back synchronously and
+			// closes the gate there, instead of launching a boundary
+			// capture spring from below the rest (the painted
+			// overshoot-and-return bounce). Touch streams only.
+			if (
+				gateEnabledRef.current &&
+				!sectionGateRef.current.shut &&
+				gestureOriginRef.current === "deep" &&
+				y < threshold - SECTION_GRID_BOUNDARY_TOLERANCE_PX
+			) {
+				const modalityNow = inputModalityRef.current;
+				const touchStream =
+					sectionPointerDownRef.current ||
+					(modalityNow.kind === "touch" &&
+						now - modalityNow.at <= 600);
+				if (touchStream) {
+					scroller.scrollTop = threshold;
+					sectionGateRef.current = closeSectionGate({
+						landing: threshold,
+						direction: "to-grid",
+						flying: false,
+						contactActive: sectionPointerDownRef.current,
+					});
+					gestureOriginRef.current = landedGestureOrigin("to-grid");
+					syncGateLock();
+					if (!sectionPointerDownRef.current) scheduleGateDecay();
+					return;
+				}
+			}
 			// Momentum crossing the decision line: the spring completes the
 			// remaining distance to the landing in this same gesture. Our
 			// own flight writes are excluded by the flightActive gate.

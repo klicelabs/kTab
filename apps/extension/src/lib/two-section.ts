@@ -788,10 +788,17 @@ export function crossingLeadPx(
  * native speeds would otherwise paint far past the rest before the lock
  * commits. 180ms of travel (≤700px) at the measured velocity puts the
  * takeover point beyond the stall distance.
+ *
+ * Rework 9 measured the deeper failure on a long folder: a ~108ms
+ * main-thread stall during the approach let the compositor drift
+ * ~490px while no decision could run — engagement must therefore sit
+ * beyond velocity × worst observed stall, not merely beyond the
+ * takeoff commit. 320ms (≤1100px) at the measured velocity covers the
+ * measured stall drift with margin at every fling speed.
  */
-export const SECTION_CAPTURE_LEAD_MS = 180;
+export const SECTION_CAPTURE_LEAD_MS = 320;
 /** Capture lead distance cap (px) at extreme velocities. */
-export const SECTION_CAPTURE_LEAD_MAX_PX = 700;
+export const SECTION_CAPTURE_LEAD_MAX_PX = 1100;
 
 /**
  * The predictive twin of decideGateCrossing: same debt (hero-born gestures
