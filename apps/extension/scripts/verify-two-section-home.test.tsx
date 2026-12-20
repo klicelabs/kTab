@@ -419,6 +419,20 @@ test("gesture origin: deep streams capture at the grid rest, rest-born go home",
 			velocityPxS: -1200,
 		}),
 	).toBe("capture-grid");
+	// Rework 11: on compact (nativeCarry), deep-return capture belongs to
+	// the capture lead at every speed — never the lock-based boundary
+	// flight, whose commit lag painted 7px past the rest on a released
+	// moderate drag before the pin could apply.
+	expect(
+		decideBoundaryFlight({
+			...base,
+			gestureOrigin: "deep",
+			prevScrollTop: 910,
+			scrollTop: 900,
+			velocityPxS: -1200,
+			nativeCarry: true,
+		}),
+	).toBe("native");
 	// The same fling born at the settled rest flies home.
 	expect(
 		decideBoundaryFlight({
@@ -1515,7 +1529,31 @@ test("velocity handedness: strong flicks stay native, deep capture leads early",
 		gate: open,
 		gridThreshold: 800,
 		gestureOrigin: "deep" as const,
+		pointerDown: false,
 	};
+	// Rework 11: a held finger (drag/creep) is NEVER intercepted by the
+	// predictive capture spring — engaging it mid-drag pulled the row to
+	// the rest ahead of the finger ("puxão") and fought native touchmove
+	// writes on moderate drags (device frames: y 841→587 in one frame
+	// while the finger was still dragging). With contact active the
+	// finger owns the presentation 1:1; the synchronous deep fold stops
+	// the stream at the rest at the edge. The lead is post-release only.
+	expect(
+		decideCaptureLead({
+			...capBase,
+			pointerDown: true,
+			scrollTop: 950,
+			velocityPxS: -3000,
+		}),
+	).toBe("native");
+	expect(
+		decideCaptureLead({
+			...capBase,
+			pointerDown: true,
+			scrollTop: 700,
+			velocityPxS: -1000,
+		}),
+	).toBe("native");
 	// y=1000, v=-3000: projected = 1000-1497 = -497 (overshoot 1297 > 24);
 	// lead distance = min(700, 3000*180ms)=540 → 1000 - 540 = 460 <= 800 →
 	// engages BEFORE the crossing, spring seeded from above the rest.
@@ -1613,6 +1651,9 @@ test("velocity handedness: strong flicks stay native, deep capture leads early",
 	// Rework 10: the sync twin fold backstops a lead window missed under
 	// a main-thread stall on deep folders (first resumed sync folds).
 	expect(appSource).toContain("Deep-return fold backstop (sync twin");
+	// Rework 11: the capture lead receives the contact flag (held drags
+	// and creeps never get spring-intercepted; fold stops at the edge).
+	expect(appSource).toContain("pointerDown: sectionPointerDownRef.current,");
 	// Rework 10 (Bug 2): cells carry no content-visibility:auto — offscreen
 	// cells were skipped entirely and entered fast deep scrolls
 	// unrendered (whole rows blank until the scroll stopped, screencast

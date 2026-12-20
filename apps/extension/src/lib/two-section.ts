@@ -412,10 +412,14 @@ export function decideBoundaryFlight(input: {
 	}
 	if (input.velocityPxS <= -SECTION_FLING_VELOCITY_PX_S) {
 		if (input.gestureOrigin === "deep") {
-			// Native carry: a strong deep flick is left to the predictive
-			// capture lead / decay settle (decideCaptureLead) — launching
-			// the capture spring here, mid-momentum, is what painted the
-			// overshoot-and-return on device.
+			// Compact (nativeCarry): deep-return capture is owned by the
+			// predictive capture lead at EVERY momentum speed — it
+			// presents via scrollTop without the overflow lock, so the
+			// lock's commit lag (measured: 7px painted past the rest on a
+			// released moderate drag) can never paint before the pin.
+			// This boundary path is the crossing-style flight used at
+			// native carry speeds and painted the overshoot-and-return.
+			if (input.nativeCarry === true) return "native";
 			if (nativeSpeed) return "native";
 			// Capture only when momentum actually reaches the rest zone;
 			// a projection dying deep in the list stays native mid-list.
@@ -859,8 +863,22 @@ export function decideCaptureLead(input: {
 	gridThreshold: number;
 	velocityPxS: number;
 	gestureOrigin: GestureOrigin;
+	/**
+	 * Finger still down (rework 11): a held drag/creep is NEVER
+	 * intercepted by a predictive spring. While contact is active the
+	 * finger owns the presentation 1:1; the synchronous deep fold stops
+	 * the stream at the rest when it reaches the edge, and a fresh
+	 * gesture from the rest may cross home. The capture lead exists for
+	 * post-release momentum (the compositor fling / decay the finger no
+	 * longer drives) — engaging it mid-drag pulled the row to the rest
+	 * ahead of the finger ("puxão") and fought native touchmove writes
+	 * on moderate drags (device frames: y 841→587 in one frame while
+	 * the finger was still dragging).
+	 */
+	pointerDown: boolean;
 }): SectionFlightTarget {
 	if (input.gate.shut) return "native";
+	if (input.pointerDown) return "native";
 	if (input.gestureOrigin !== "deep") return "native";
 	const { scrollTop, gridThreshold, velocityPxS } = input;
 	if (velocityPxS > -SECTION_FLING_VELOCITY_PX_S) return "native";

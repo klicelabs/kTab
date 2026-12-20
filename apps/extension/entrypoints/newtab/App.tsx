@@ -3514,6 +3514,7 @@ export default function App() {
 						gridThreshold: threshold,
 						velocityPxS,
 						gestureOrigin: gestureOriginRef.current,
+						pointerDown: sectionPointerDownRef.current,
 					});
 					if (captureLead !== "native") {
 						rideToSection(captureLead, velocityPxS, { capture: true });
