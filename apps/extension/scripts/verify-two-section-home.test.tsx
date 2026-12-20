@@ -27,7 +27,6 @@ import {
 	closeSectionGate,
 	crossingLeadPx,
 	decideBoundaryFlight,
-	decideCaptureLead,
 	decideGateCrossing,
 	decideLeadCrossing,
 	decideSnapRest,
@@ -47,9 +46,6 @@ import {
 	openSectionGate,
 	projectMomentum,
 	releaseSectionGateContact,
-	SECTION_CAPTURE_LEAD_MAX_PX,
-	SECTION_CAPTURE_LEAD_MS,
-	SECTION_CAPTURE_OVERSHOOT_PX,
 	SECTION_CORRIDOR_DEPTH_PX,
 	SECTION_CROSSING_LEAD_MAX_PX,
 	SECTION_CROSSING_LEAD_MS,
@@ -419,10 +415,10 @@ test("gesture origin: deep streams capture at the grid rest, rest-born go home",
 			velocityPxS: -1200,
 		}),
 	).toBe("capture-grid");
-	// Rework 11: on compact (nativeCarry), deep-return capture belongs to
-	// the capture lead at every speed — never the lock-based boundary
-	// flight, whose commit lag painted 7px past the rest on a released
-	// moderate drag before the pin could apply.
+	// Rework 12: on compact (nativeCarry), deep returns are never
+	// spring-intercepted at any speed — the synchronous fold + lock stops
+	// them at the rest. Non-compact (no nativeCarry) keeps the old
+	// boundary capture-grid contract.
 	expect(
 		decideBoundaryFlight({
 			...base,
@@ -697,13 +693,9 @@ test("flight wiring: spring owns scrollTop, gestures interrupt, reduced lands in
 	// frozen at the flight base, and scrollTop takes the landing (or the
 	// presented offset on cancel) in ONE write — never per frame.
 	expect(appSource).toContain("SPRING.section");
-	// Crossing flights present via the stage translate (scrollTop written
-	// once at landing); predictive CAPTURE flights are the documented
-	// exception since rework 9 — they write scrollTop per frame so the
-	// takeoff commits no transform-promotion stall (see writeFrame).
-	expect(appSource).toContain(
-		"if (scroller.scrollTop !== value) scroller.scrollTop = value;",
-	);
+	// Every flight presents via the composited stage translate; scrollTop
+	// is written only at landing/cancel — never per frame.
+	expect(appSource).not.toContain("scroller.scrollTop = value");
 	expect(appSource).toContain(
 		"flightStageOffset({ stageScrollTop, presented: value })",
 	);
@@ -1519,141 +1511,48 @@ test("velocity handedness: strong flicks stay native, deep capture leads early",
 			nativeCarry: true,
 		}),
 	).toBe("grid"); // below the native threshold the spring still assists
-	// Deep capture lead: deep-born, fling speed or faster, projection
-	// overshooting the rest beyond the corridor, inside the lead window
-	// BEFORE crossing. Applies at EVERY momentum speed (rework 9): the
-	// old native-speed gate left moderate velocities to a post-release
-	// boundary capture that fired after the compositor had already
-	// painted past the rest (quick links + spring return).
-	const capBase = {
-		gate: open,
-		gridThreshold: 800,
-		gestureOrigin: "deep" as const,
-		pointerDown: false,
-	};
-	// Rework 11: a held finger (drag/creep) is NEVER intercepted by the
-	// predictive capture spring — engaging it mid-drag pulled the row to
-	// the rest ahead of the finger ("puxão") and fought native touchmove
-	// writes on moderate drags (device frames: y 841→587 in one frame
-	// while the finger was still dragging). With contact active the
-	// finger owns the presentation 1:1; the synchronous deep fold stops
-	// the stream at the rest at the edge. The lead is post-release only.
+	// Rework 12: no predictive capture lead and no spring takeover for
+	// deep returns. A real-finger fling (compositor-driven) keeps moving
+	// while a JS spring presentation writes scrollTop; painted together
+	// the grid content jumped between offsets on arrival ("sobe e desce").
+	// Deep returns now run natively (finger/momentum 1:1) and stop at the
+	// rest with the synchronous fold + overflow lock — a hard stop at the
+	// edge. Compact (nativeCarry) deep boundary flight stays native at
+	// every speed; only the hero-born crossing keeps its lead.
 	expect(
-		decideCaptureLead({
-			...capBase,
-			pointerDown: true,
-			scrollTop: 950,
-			velocityPxS: -3000,
+		decideBoundaryFlight({
+			...flightBase,
+			gestureOrigin: "deep",
+			prevScrollTop: 910,
+			scrollTop: 900,
+			velocityPxS: -1200,
+			nativeCarry: true,
 		}),
 	).toBe("native");
-	expect(
-		decideCaptureLead({
-			...capBase,
-			pointerDown: true,
-			scrollTop: 700,
-			velocityPxS: -1000,
-		}),
-	).toBe("native");
-	// y=1000, v=-3000: projected = 1000-1497 = -497 (overshoot 1297 > 24);
-	// lead distance = min(700, 3000*180ms)=540 → 1000 - 540 = 460 <= 800 →
-	// engages BEFORE the crossing, spring seeded from above the rest.
-	expect(
-		decideCaptureLead({ ...capBase, scrollTop: 1000, velocityPxS: -3000 }),
-	).toBe("capture-grid");
-	// Too far from the rest for the lead window: stays native for now.
-	expect(
-		decideCaptureLead({ ...capBase, scrollTop: 2000, velocityPxS: -3000 }),
-	).toBe("native");
-	// Just above the native threshold, inside the window: still leads
-	// (y=950, v=-1600 → lead 288 → 662 <= 800).
-	expect(
-		decideCaptureLead({ ...capBase, scrollTop: 950, velocityPxS: -1600 }),
-	).toBe("capture-grid");
-	// Moderate momentum leads too (y=950, v=-1000 → lead 180 → 770 <= 800):
-	// post-release boundary capture was the late engagement behind the
-	// painted overshoot on moderate returns.
-	expect(
-		decideCaptureLead({ ...capBase, scrollTop: 950, velocityPxS: -1000 }),
-	).toBe("capture-grid");
-	// Below fling velocity: no lead (slow drags are held by the
-	// synchronous scroll fold; settle capture owns the rest).
-	expect(
-		decideCaptureLead({ ...capBase, scrollTop: 950, velocityPxS: -200 }),
-	).toBe("native");
-	// Projection dying essentially AT the rest (inside the corridor):
-	// no lead — the momentum dies on the edge and settle owns it.
-	expect(
-		decideCaptureLead({ ...capBase, scrollTop: 940, velocityPxS: -300 }),
-	).toBe("native");
-	// At/past the rest, non-deep origins, and a shut gate never lead.
-	expect(
-		decideCaptureLead({ ...capBase, scrollTop: 800, velocityPxS: -3000 }),
-	).toBe("native");
-	for (const origin of ["hero", "grid-rest", "top-zone"] as const) {
-		expect(
-			decideCaptureLead({
-				...capBase,
-				scrollTop: 1000,
-				velocityPxS: -3000,
-				gestureOrigin: origin,
-			}),
-		).toBe("native");
-	}
-	const shut = closeSectionGate({
-		landing: 800,
-		direction: "to-grid",
-		contactActive: false,
-	});
-	expect(
-		decideCaptureLead({
-			...capBase,
-			gate: shut,
-			scrollTop: 1000,
-			velocityPxS: -3000,
-		}),
-	).toBe("native");
-	expect(SECTION_CAPTURE_OVERSHOOT_PX).toBe(24);
-	// Capture lead window is deeper than the crossing lead (the takeoff
-	// stall it outruns measured ~80ms on a deep tree; rework 10 widened
-	// it to outrun the ~108ms approach stall measured on a long folder).
-	expect(crossingLeadPx(3000, SECTION_CAPTURE_LEAD_MS, SECTION_CAPTURE_LEAD_MAX_PX)).toBe(960);
-	expect(crossingLeadPx(8000, SECTION_CAPTURE_LEAD_MS, SECTION_CAPTURE_LEAD_MAX_PX)).toBe(1100);
 	expect(crossingLeadPx(1000)).toBe(SECTION_CROSSING_LEAD_MS);
 	// From-above monotone clamp: a capture spring seeding above the rest
 	// eases down onto it — never below the target, never back up.
 	expect(clampMonotonePresented(850, 800, 1000)).toBe(850);
 	expect(clampMonotonePresented(700, 800, 850)).toBe(800);
 	expect(clampMonotonePresented(900, 800, 850)).toBe(850);
-	// Wiring: native-carry flag reaches the decisions, the capture flight
-	// skips the beyond-landing teleport shortcut and closes the gate at
-	// its landing, and the synchronous fold defers to the native edge.
+	// Wiring: body never receives a predictive capture lead / capture
+	// flight; the deep-origin mirror fold and its sync twin stop the
+	// stream at the rest (scroll event + sync), and the touch modality
+	// never expires inside the fold (a fling tail can outlive 600ms).
 	expect(appSource).toContain("nativeCarry: gateEnabledRef.current");
 	expect(appSource).toContain("nativeCarry: true");
-	expect(appSource).toContain("decideCaptureLead({");
-	expect(appSource).toContain("if (beyond && !captureFlight) {");
-	expect(appSource).toContain(
-		"if (!isNativeMomentumVelocity(touchVelocityRef.current)) {",
-	);
-	// Capture flights skip the overflow lock during the approach (the
-	// lock write forced the measured full-tree stall) and pin drift
-	// synchronously in the scroll event instead.
-	expect(appSource).toContain("sectionFlightCaptureRef");
-	expect(appSource).toContain("!sectionFlightCaptureRef.current");
-	// Rework 9: capture presents by writing scrollTop directly (no stage
-	// promotion stall at takeoff), the scroll pin holds the presented
-	// spring value, and the deep-origin mirror fold stops slow/moderate
-	// returns at the rest synchronously in the scroll event.
-	expect(appSource).toContain(
-		"Capture presents by writing scrollTop directly",
-	);
-	expect(appSource).toContain("scroller.scrollTop < presented");
+	expect(appSource).not.toContain("decideCaptureLead");
+	expect(appSource).not.toContain("sectionFlightCaptureRef");
+	expect(appSource).not.toContain("captureFlight");
 	expect(appSource).toContain("Mirror fold (return to the grid rest)");
-	// Rework 10: the sync twin fold backstops a lead window missed under
-	// a main-thread stall on deep folders (first resumed sync folds).
-	expect(appSource).toContain("Deep-return fold backstop (sync twin");
-	// Rework 11: the capture lead receives the contact flag (held drags
-	// and creeps never get spring-intercepted; fold stops at the edge).
-	expect(appSource).toContain("pointerDown: sectionPointerDownRef.current,");
+	expect(appSource).toContain("Deep-return fold (sync twin of the scroll-event");
+	expect(appSource).toContain(
+		'inputModalityRef.current.kind === "touch"',
+);
+	// The fold closes the gate and locks the scroller at the rest: that
+	// overflow lock is what cancels the native compositor fling.
+	expect(appSource).toContain("scroller.scrollTop = limit;");
+	expect(appSource).toContain("flying: false,");
 	// Rework 10 (Bug 2): cells carry no content-visibility:auto — offscreen
 	// cells were skipped entirely and entered fast deep scrolls
 	// unrendered (whole rows blank until the scroll stopped, screencast
@@ -1940,12 +1839,9 @@ test("landing continuity: the cleared stage translate matches the landing scroll
 		// Pouso: transform cleared and scrollTop takes the same offset.
 		expect(rowBaseTop - target).toBe(rowTop);
 	}
-	// Crossing flights never write scrollTop per frame (land/cancel only);
-	// capture flights write it per tick by design (rework 9 presentation).
+	// scrollTop is never written per flight frame; only at land/cancel.
 	expect(appSource).not.toContain("scroller.scrollTop = clamped");
-	expect(appSource).toContain(
-		"if (scroller.scrollTop !== value) scroller.scrollTop = value;",
-	);
+	expect(appSource).not.toContain("scroller.scrollTop = value");
 	expect(appSource).toMatch(
 		/applyVisualBoundariesAt\(target\);\s*clearFlightStage\(\);\s*scroller\.scrollTop = target;/,
 	);

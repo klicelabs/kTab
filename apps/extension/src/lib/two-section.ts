@@ -278,20 +278,6 @@ export function isNativeMomentumVelocity(
 }
 
 /**
- * Momentum overshoot (px) past the grid rest beyond which a deep-born
- * flick cannot be left to decay into a settle capture: momentum that
- * weak crosses the rest still moving and paints past it (quick links
- * visible) before any settle decision can fire (measured on device:
- * 185px of painted overshoot on a strong deep flick, ~46px on a
- * moderate one, then a spring return). Past this overshoot a predictive
- * capture flight engages BEFORE the crossing instead. The corridor is
- * small because the lead must also cover moderate velocities whose
- * post-release boundary capture fires after the compositor has already
- * painted past the rest.
- */
-export const SECTION_CAPTURE_OVERSHOOT_PX = 24;
-
-/**
  * Where a gesture/stream STARTED, classified once at its first event
  * (pointerdown, or the first wheel event after the accumulation window
  * expired). The grid→hero boundary reads this, not the live position:
@@ -412,13 +398,13 @@ export function decideBoundaryFlight(input: {
 	}
 	if (input.velocityPxS <= -SECTION_FLING_VELOCITY_PX_S) {
 		if (input.gestureOrigin === "deep") {
-			// Compact (nativeCarry): deep-return capture is owned by the
-			// predictive capture lead at EVERY momentum speed — it
-			// presents via scrollTop without the overflow lock, so the
-			// lock's commit lag (measured: 7px painted past the rest on a
-			// released moderate drag) can never paint before the pin.
-			// This boundary path is the crossing-style flight used at
-			// native carry speeds and painted the overshoot-and-return.
+			// Compact (nativeCarry): deep returns are never spring-
+			// intercepted. The finger/momentum runs natively and the
+			// synchronous deep fold stops it AT the rest (gate closes +
+			// overflow lock) — no spring presentation, no predictive lead,
+			// no takeover mid-momentum (rework 12: a JS spring writing
+			// scrollTop while the compositor fling was still alive painted
+			// a visible up/down wobble at arrival on real-finger flings).
 			if (input.nativeCarry === true) return "native";
 			if (nativeSpeed) return "native";
 			// Capture only when momentum actually reaches the rest zone;
@@ -786,25 +772,6 @@ export function crossingLeadPx(
 }
 
 /**
- * Capture-lead window: longer and deeper than the crossing lead because
- * the capture takeoff commits an overflow lock + stage promotion on a
- * deep tree (device-measured ~80ms style/layout stall), and momentum at
- * native speeds would otherwise paint far past the rest before the lock
- * commits. 180ms of travel (≤700px) at the measured velocity puts the
- * takeover point beyond the stall distance.
- *
- * Rework 9 measured the deeper failure on a long folder: a ~108ms
- * main-thread stall during the approach let the compositor drift
- * ~490px while no decision could run — engagement must therefore sit
- * beyond velocity × worst observed stall, not merely beyond the
- * takeoff commit. 320ms (≤1100px) at the measured velocity covers the
- * measured stall drift with margin at every fling speed.
- */
-export const SECTION_CAPTURE_LEAD_MS = 320;
-/** Capture lead distance cap (px) at extreme velocities. */
-export const SECTION_CAPTURE_LEAD_MAX_PX = 1100;
-
-/**
  * The predictive twin of decideGateCrossing: same debt (hero-born gestures
  * only, open gate), owed EARLY — when the gesture's current velocity
  * carries the offset across the landing inside the lead window. At or past
@@ -837,66 +804,6 @@ export function decideLeadCrossing(input: {
 	if (scrollTop >= gridThreshold) return "native";
 	return scrollTop + crossingLeadPx(velocityPxS) >= gridThreshold
 		? "grid"
-		: "native";
-}
-
-/**
- * Predictive capture lead for a deep-born flick returning to the grid
- * rest: the mirror of decideLeadCrossing for gestures that must stop AT
- * the rest from deep in the list. Momentum alone cannot stop there (no
- * range edge guards the rest from above), and a settle/boundary capture
- * engages only after the compositor has painted past the rest (measured:
- * 185px overshoot on a strong deep flick, ~46px on a moderate one —
- * quick links flash, then the spring returns). So when a deep-born
- * gesture moves at fling velocity AND its projection overshoots the
- * rest by more than the capture corridor, the capture spring takes over
- * BEFORE the crossing — seeded with the measured velocity, it eases
- * down onto the rest from above (see clampMonotonePresented) and never
- * paints past it. This applies at every momentum speed, not only native
- * speed: moderate velocities are exactly where post-release boundary
- * capture fires late. Rest/top-zone gestures never capture (they may
- * go home); sub-fling drags are held by the synchronous scroll fold.
- */
-export function decideCaptureLead(input: {
-	gate: SectionGestureGate;
-	scrollTop: number;
-	gridThreshold: number;
-	velocityPxS: number;
-	gestureOrigin: GestureOrigin;
-	/**
-	 * Finger still down (rework 11): a held drag/creep is NEVER
-	 * intercepted by a predictive spring. While contact is active the
-	 * finger owns the presentation 1:1; the synchronous deep fold stops
-	 * the stream at the rest when it reaches the edge, and a fresh
-	 * gesture from the rest may cross home. The capture lead exists for
-	 * post-release momentum (the compositor fling / decay the finger no
-	 * longer drives) — engaging it mid-drag pulled the row to the rest
-	 * ahead of the finger ("puxão") and fought native touchmove writes
-	 * on moderate drags (device frames: y 841→587 in one frame while
-	 * the finger was still dragging).
-	 */
-	pointerDown: boolean;
-}): SectionFlightTarget {
-	if (input.gate.shut) return "native";
-	if (input.pointerDown) return "native";
-	if (input.gestureOrigin !== "deep") return "native";
-	const { scrollTop, gridThreshold, velocityPxS } = input;
-	if (velocityPxS > -SECTION_FLING_VELOCITY_PX_S) return "native";
-	if (scrollTop <= gridThreshold) return "native";
-	const projected = scrollTop + projectMomentum(velocityPxS);
-	if (projected >= gridThreshold - SECTION_CAPTURE_OVERSHOOT_PX)
-		return "native";
-	// Within the lead window of the crossing (travel toward smaller
-	// scrollTop): engage before the offset reaches the rest. The capture
-	// window is deeper than the crossing lead (see SECTION_CAPTURE_LEAD_MS).
-	return scrollTop -
-		crossingLeadPx(
-			-velocityPxS,
-			SECTION_CAPTURE_LEAD_MS,
-			SECTION_CAPTURE_LEAD_MAX_PX,
-		) <=
-		gridThreshold
-		? "capture-grid"
 		: "native";
 }
 
