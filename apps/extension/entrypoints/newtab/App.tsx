@@ -133,6 +133,7 @@ import {
 	nextWheelAccumulation,
 	openSectionGate,
 	releaseSectionGateContact,
+	SECTION_DESKTOP_SEARCH_EXIT_PX,
 	SECTION_GATE_DECAY_MS,
 	SECTION_GATE_OPEN,
 	SECTION_GRID_BOUNDARY_TOLERANCE_PX,
@@ -2364,8 +2365,12 @@ export default function App() {
 				// past-rest paint impossible at any fling intensity. The
 				// fold path passes velocity 0 — the last sync velocity is
 				// the estimate there.
+				// Fold takeoffs pass velocity 0 (position-triggered) — the
+				// last sync velocity is the fling estimate there.
 				const seedVelocity = Math.abs(
-					carriedVelocity ?? lastVelocityRef.current,
+					carriedVelocity && Math.abs(carriedVelocity) >= 900
+						? carriedVelocity
+						: lastVelocityRef.current,
 				);
 				if (isFlickVelocity(seedVelocity)) {
 					flingAliveRef.current = true;
@@ -2454,7 +2459,18 @@ export default function App() {
 				// static like the folder pills below it.
 				const stuckNow =
 					searchStuckRef.current && stuckPresentationRef.current !== "none";
-				const pinned = stuckNow ? `translate3d(0, ${clamped}px, 0)` : "";
+				// Desktop two-section: the parked bar rides up with the scroll
+				// from the grid rest (pin capped at the threshold) until the
+				// geometric swap point, then the compact segment takes over.
+				// Mobile/tablet: pin is exactly the presented offset — the
+				// bar sits static at its lock from the flip frame onward.
+				const desktopPinCap =
+					twoSectionLayoutRef.current && !twoSectionCompactRef.current
+						? sectionBoundaryRef.current.grid
+						: null;
+				const pinValue =
+					desktopPinCap !== null ? Math.min(clamped, desktopPinCap) : clamped;
+				const pinned = stuckNow ? `translate3d(0, ${pinValue}px, 0)` : "";
 				const bar = flightSearchBarRef.current;
 				if (bar && bar.style.transform !== pinned) bar.style.transform = pinned;
 				const band = flightStuckBandRef.current;
@@ -2790,6 +2806,40 @@ export default function App() {
 					}),
 			);
 		};
+		// Desktop parked-search exit: from the grid rest the fixed bar rides
+		// up with the scroll (translateY by the overshoot past the rest)
+		// until its bottom meets the toolbar bottom at the handoff point,
+		// where the compact segment takes over (parked bar hidden by CSS).
+		// Same geometric point on the way back. Never touches the bar in
+		// compact/classic modes (their pin is the flight's or plain CSS).
+		let desktopBarEl: HTMLElement | null = null;
+		let desktopBarTy = "";
+		const writeDesktopSearchExit = (y: number) => {
+			if (!desktopTwoSection) {
+				if (desktopBarEl && desktopBarEl.style.transform) {
+					desktopBarEl.style.transform = "";
+					desktopBarTy = "";
+				}
+				return;
+			}
+			if (gridThreshold === null) return;
+			if (!desktopBarEl || !desktopBarEl.isConnected) {
+				desktopBarEl = scrollContainer.querySelector<HTMLElement>(
+					"[data-unified-search]",
+				);
+				desktopBarTy = desktopBarEl?.style.transform ?? "";
+			}
+			if (!desktopBarEl) return;
+			const exit = Math.min(
+				SECTION_DESKTOP_SEARCH_EXIT_PX,
+				Math.max(0, y - gridThreshold),
+			);
+			const ty = exit <= 0 ? "" : `translate3d(0, ${-exit}px, 0)`;
+			if (desktopBarTy !== ty) {
+				desktopBarTy = ty;
+				desktopBarEl.style.transform = ty;
+			}
+		};
 		const syncScrollBoundaries = () => {
 			frame = 0;
 			// The flight owns the boundaries directly while it presents.
@@ -2801,11 +2851,13 @@ export default function App() {
 				sectionBoundaryRef.current.compact = null;
 				applyBoundaries(false, false);
 				writePagerGlide(visualScrollTop());
+				writeDesktopSearchExit(visualScrollTop());
 				return;
 			}
 			if (layoutDirty || stuckScrollTop === null || compactScrollTop === null) {
 				measureBoundaries();
 				writePagerGlide(visualScrollTop());
+				writeDesktopSearchExit(visualScrollTop());
 				return;
 			}
 			const y = visualScrollTop();
@@ -2814,6 +2866,7 @@ export default function App() {
 				stuckEnabled && y >= stuckScrollTop,
 			);
 			writePagerGlide(y);
+			writeDesktopSearchExit(y);
 		};
 
 		const onScroll = () => {
@@ -3395,7 +3448,10 @@ export default function App() {
 				inputModalityRef.current = { kind: "touch", at: now };
 				lastMotionAtRef.current = now;
 				// Panel-cadence velocity (finger up = positive scroll
-				// velocity): windowed over ~90ms like the sync velocity.
+				// velocity): max of a 90ms window and a 32ms window — the
+				// long window lags during flick acceleration and would
+				// under-read the release velocity exactly when the lead
+				// decision needs it most.
 				const touch = event.touches[0];
 				if (touch) {
 					const samples = touchVelSamplesRef.current;
@@ -3403,16 +3459,25 @@ export default function App() {
 					while (samples.length > 1 && now - samples[0].t > 90)
 						samples.shift();
 					if (samples.length > 1) {
-						const spanMs = now - samples[0].t;
-						if (spanMs > 0) {
-							touchVelocityRef.current = Math.max(
-								-8000,
-								Math.min(
-									8000,
-									((samples[0].y - touch.clientY) / spanMs) * 1000,
-								),
-							);
-						}
+						const velOver = (winMs: number) => {
+							let oldest = samples[samples.length - 1];
+							for (let i = samples.length - 1; i >= 0; i--) {
+								oldest = samples[i];
+								if (now - samples[i].t > winMs) break;
+							}
+							const spanMs = now - oldest.t;
+							return spanMs > 0
+								? ((oldest.y - touch.clientY) / spanMs) * 1000
+								: 0;
+						};
+						const vLong = velOver(90);
+						const vShort = velOver(32);
+						const v =
+							Math.sign(vShort) === Math.sign(vLong) &&
+							Math.abs(vShort) > Math.abs(vLong)
+								? vShort
+								: vLong;
+						touchVelocityRef.current = Math.max(-8000, Math.min(8000, v));
 					}
 				}
 			}

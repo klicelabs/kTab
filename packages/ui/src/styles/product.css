@@ -2229,6 +2229,15 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	   instant hide/show; only the toolbar compact Search carries the morph. */
 	margin-inline: auto;
 }
+/* Handoff point: the parked bar rode up under the toolbar (JS exit
+   translate) until its bottom met the toolbar bottom; at exactly that
+   scroll offset the compact segment takes over and the parked bar is
+   hidden — no double-visible frame, no early disappearance. */
+[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"][data-search-compact="true"]
+	.speed-dial-search-anchor
+	> [data-unified-search] {
+	visibility: hidden;
+}
 
 /* Compact Search handoff exit. The frame attr flips data-search-compact=false
    on the same frame the presented scroll crosses the handoff, but React only

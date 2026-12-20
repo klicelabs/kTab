@@ -59,13 +59,24 @@ export function isTwoSectionNavbarVisible(input: {
  * arrives with the spring travel instead of after it.
  */
 /**
- * Desktop two-section handoff: while the grid sits at its landing the parked
- * search stays fixed below the navbar; the moment the grid scrolls past its
- * rest the bar hands off to the compact Search segment beside Settings. The
- * tolerance keeps tiny jitter around the rest from toggling the handoff.
+ * Desktop parked-search exit travel (px): the parked bar (top at the
+ * 46px pill bottom + 44px gap = 90, height 56, bottom at 146) rides up
+ * with the scroll from the grid rest until its bottom meets the toolbar
+ * bottom (56) — exactly 90px of travel — and only then hands off to the
+ * compact Search segment beside Settings. Mirrors the
+ * `--speed-dial-desktop-stuck-top` token geometry.
+ */
+export const SECTION_DESKTOP_SEARCH_EXIT_PX = 90;
+
+/**
+ * Desktop two-section handoff: the parked search stays visible, riding
+ * up under the toolbar, until the grid has scrolled one exit travel past
+ * its rest — the geometric swap point where the parked bar's bottom
+ * meets the toolbar's bottom. No tolerance band: the return crossing
+ * restores at the same point.
  */
 export function desktopSearchHandoffScrollTop(gridThreshold: number): number {
-	return gridThreshold + SECTION_REST_TOLERANCE_PX;
+	return gridThreshold + SECTION_DESKTOP_SEARCH_EXIT_PX;
 }
 
 export function navbarEntranceVisible(input: {
@@ -623,17 +634,17 @@ export function decideGateCrossing(input: {
  * window early keeps every painted frame short of the landing: the
  * overflow lock engages and the clamped stage owns the presentation while
  * the compositor offset is still below the rest, so the grid only ever
- * appears at its exact position. 80ms covers the decision lag plus the
+ * appears at its exact position. 100ms covers the decision lag plus the
  * lock's commit lag (on device the fling dies ~25-50ms after the lock
  * request, travelling tens of px meanwhile — the spring must still be
- * short of the landing when it dies); the 240px cap keeps the takeover
+ * short of the landing when it dies); the 300px cap keeps the takeover
  * handoff close to the landing at extreme flick velocities (the spring
  * is seeded with the gesture velocity, so the remaining travel is a
  * few frames).
  */
-export const SECTION_CROSSING_LEAD_MS = 80;
+export const SECTION_CROSSING_LEAD_MS = 100;
 /** Lead distance cap (px) at extreme velocities. */
-export const SECTION_CROSSING_LEAD_MAX_PX = 240;
+export const SECTION_CROSSING_LEAD_MAX_PX = 300;
 
 export function crossingLeadPx(velocityPxS: number): number {
 	return Math.min(

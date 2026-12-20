@@ -144,13 +144,22 @@ test("stuck presentation and lock point follow the layout mode, not a global bre
 	).toBe(true);
 
 	// Desktop two-section handoff: at the grid rest the parked bar stays
-	// stuck; once the grid scrolls past the rest tolerance it hands off to
-	// the compact Search segment beside Settings.
+	// stuck and rides up under the toolbar as the grid scrolls; it hands
+	// off to the compact Search segment beside Settings only at the
+	// geometric swap point — one exit travel (90px: parked top) past the
+	// rest, where the parked bar's bottom meets the toolbar's bottom.
 	const gridRest = 772;
 	const handoff = desktopSearchHandoffScrollTop(gridRest);
-	expect(handoff).toBe(gridRest + 4);
+	expect(handoff).toBe(gridRest + 90);
 	expect(gridRest >= handoff).toBe(false);
 	expect(handoff + 1 >= handoff).toBe(true);
+	// The parked bar slides out with the scroll (JS exit translate in
+	// native sync + capped flight pin) and is hidden exactly at the swap.
+	expect(appSource).toContain("writeDesktopSearchExit");
+	expect(appSource).toContain("SECTION_DESKTOP_SEARCH_EXIT_PX");
+	expect(cssNoComments).toMatch(
+		/\[data-search-stuck-presentation="under-navbar"\]\[data-search-compact="true"\][\s\S]*?visibility: hidden;/,
+	);
 
 	// App writes the presentation as a frame attribute and keeps the flight
 	// counter-translation active for desktop stuck bars too.

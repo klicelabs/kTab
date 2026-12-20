@@ -1203,13 +1203,13 @@ test("landing lead: the flight launches before the compositor crosses, never pas
 	expect(crossingLeadPx(-500)).toBe(0);
 	expect(crossingLeadPx(1000)).toBe(SECTION_CROSSING_LEAD_MS);
 	expect(crossingLeadPx(10_000)).toBe(SECTION_CROSSING_LEAD_MAX_PX);
-	// Inside the window at flick velocity (lead 80px at 1000px/s): launches.
+	// Inside the window at flick velocity (lead 100px at 1000px/s): launches.
 	expect(
 		decideLeadCrossing({ ...base, scrollTop: 725, velocityPxS: 1000 }),
 	).toBe("grid");
 	// Outside the window: stays native, the fold still owns the crossing.
 	expect(
-		decideLeadCrossing({ ...base, scrollTop: 715, velocityPxS: 1000 }),
+		decideLeadCrossing({ ...base, scrollTop: 695, velocityPxS: 1000 }),
 	).toBe("native");
 	// At/past the landing the fold (decideGateCrossing) owns it, not the lead.
 	expect(
