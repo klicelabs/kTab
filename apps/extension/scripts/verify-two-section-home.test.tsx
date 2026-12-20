@@ -695,7 +695,7 @@ test("flight wiring: spring owns scrollTop, gestures interrupt, reduced lands in
 	expect(appSource).toContain("SPRING.section");
 	// Every flight presents via the composited stage translate; scrollTop
 	// is written only at landing/cancel — never per frame.
-	expect(appSource).not.toContain("scroller.scrollTop = value");
+	expect(appSource).not.toContain("writeScrollTop(value");
 	expect(appSource).toContain(
 		"flightStageOffset({ stageScrollTop, presented: value })",
 	);
@@ -722,9 +722,9 @@ test("flight wiring: spring owns scrollTop, gestures interrupt, reduced lands in
 	// pin); drift away from the travel is pinned back to the frozen base.
 	expect(appSource).toContain("flightBaseRef.current = from;");
 	expect(appSource).toContain("flightBaseRef.current = live;");
-	expect(appSource).toContain("scroller.scrollTop = base;");
-	expect(appSource).toContain("scroller.scrollTop = target;");
-	expect(appSource).toContain("scroller.scrollTop = presented;");
+	expect(appSource).toContain("writeScrollTop(base, scroller);");
+	expect(appSource).toContain("writeScrollTop(target, scroller);");
+	expect(appSource).toContain("if (scroller) writeScrollTop(presented, scroller);");
 	// Fresh pointer grab cancels in place; reverse wheel burst retargets.
 	expect(appSource).toContain("headingToGrid");
 	expect(appSource).toMatch(
@@ -735,7 +735,9 @@ test("flight wiring: spring owns scrollTop, gestures interrupt, reduced lands in
 		"startSectionFlight(\n\t\t\tgridSectionScrollTop({",
 	);
 	// Reduced motion: still one gesture, zero travel animation.
-	expect(appSource).toContain('behavior: "auto"');
+	expect(appSource).toMatch(
+		/if \(reduceMotion\) \{[\s\S]{0,600}writeScrollTop\(target, scroller\);/,
+	);
 	// Native scroll is only prevented by a flight: either the flight already
 	// owns the scroller or this event is the one that launches it.
 	expect(appSource).toContain("event.preventDefault()");
@@ -750,7 +752,7 @@ test("section flight is composited: frozen base, stage translate, one scrollTop 
 	// do not — device-measured), and composing against the live offset let
 	// that drift accumulate into painted overshoot + retreat frames.
 	expect(appSource).toContain(
-		"const stageScrollTop = flightBaseRef.current ?? scroller.scrollTop;",
+		"flightBaseRef.current ?? readScrollTop(scroller);",
 	);
 	expect(appSource).toContain(
 		"flightStageOffset({ stageScrollTop, presented: value })",
@@ -784,7 +786,7 @@ test("section flight is composited: frozen base, stage translate, one scrollTop 
 	// Landing and cancel hand back to native scroll in ONE write, same frame
 	// the stage transform is dropped.
 	expect(appSource).toMatch(
-		/clearFlightStage\(\);\s*scroller\.scrollTop = target;/,
+		/clearFlightStage\(\);\s*writeScrollTop\(target, scroller\);/,
 	);
 	expect(appSource).toMatch(
 		/cancelSectionFlight[\s\S]*stopSectionFlight\(\);\s*clearFlightStage\(\);[\s\S]*applyVisualBoundariesAt\(presented\);/,
@@ -1076,7 +1078,7 @@ test("mobile handoff: the landing clamps momentum, the lane mounts already glide
 	);
 	expect(clampBody).not.toContain("controls.stop()");
 	expect(clampBody).not.toContain(".stop()");
-	expect(appSource).toContain("scroller.scrollTop = target;");
+	expect(appSource).toContain("writeScrollTop(target, scroller);");
 
 	// Mobile two-section mounts the lane on the sticky flip itself (the
 	// frame the search anchors to the top), so the 160ms glide would
@@ -1419,7 +1421,7 @@ test("landing lead: the flight launches before the compositor crosses, never pas
 	);
 	const boundariesAt = land.indexOf("applyVisualBoundariesAt(target)");
 	const clearAt = land.indexOf("clearFlightStage()");
-	const scrollAt = land.indexOf("scroller.scrollTop = target;");
+	const scrollAt = land.indexOf("writeScrollTop(target, scroller);");
 	const syncAt = land.indexOf("scheduleSectionStateSync();");
 	expect(boundariesAt).toBeGreaterThan(-1);
 	expect(clearAt).toBeGreaterThan(boundariesAt);
@@ -1549,10 +1551,58 @@ test("velocity handedness: strong flicks stay native, deep capture leads early",
 	expect(appSource).toContain(
 		'inputModalityRef.current.kind === "touch"',
 );
-	// The fold closes the gate and locks the scroller at the rest: that
-	// overflow lock is what cancels the native compositor fling.
-	expect(appSource).toContain("scroller.scrollTop = limit;");
+	// Rework 13: the fold's overflow lock cannot bound a compositor drag or
+	// fling (overflow hidden only pauses a fling and the gate-decay unlock
+	// resumes it into the hero; the compositor keeps painting drag/fling
+	// offsets under pin writes while the main thread lags). Deep-born touch
+	// gestures therefore run inside a return-clamp window: the hero's layout
+	// box is shifted up by the grid rest and the scroller offset is reduced
+	// by the same amount, so the scroller's native minimum (0) IS the grid
+	// rest. The compositor physically stops there — zero painted frames past
+	// it, even across a main-thread stall. App scroll math stays in logical
+	// coordinates via readScrollTop/writeScrollTop; the fold closes the gate
+	// + locks when the logical offset reaches the rest from above, and gate
+	// decay restores normal coordinates while static at rest.
 	expect(appSource).toContain("flying: false,");
+	expect(appSource).toContain("const returnClampRef = useRef(0);");
+	expect(appSource).toContain("hero.style.marginTop = `${-offset}px`;");
+	expect(appSource).toContain("scroller.scrollTop = logicalY - offset;");
+	expect(appSource).toContain("if (scroller) scroller.scrollTop = logicalY;");
+	expect(appSource).toContain("writeScrollTop(threshold, scroller);");
+	expect(appSource).toContain("writeScrollTop(limit, scroller);");
+	expect(appSource).toContain("enterReturnClamp(limit);");
+	expect(appSource).toContain("exitReturnClamp();");
+	expect(appSource).toMatch(
+		/returnClampRef\.current > 0 &&\s*y <= threshold \+ SECTION_GRID_BOUNDARY_TOLERANCE_PX/,
+	);
+	expect(appSource).toMatch(
+		/returnClampRef\.current > 0 &&\s*yNow <= limit \+ SECTION_GRID_BOUNDARY_TOLERANCE_PX/,
+	);
+	expect(appSource).toContain(
+		"scroller.dataset.returnClampOffset = String(offset);",
+	);
+	expect(appSource).not.toContain("smoothReturnRef");
+	expect(appSource).not.toContain("deepReturnSmoothTarget");
+	expect(appSource).toContain("onClampScrollEnd");
+	expect(appSource).toContain("scheduleReturnClampExit");
+	// The virtualizer reads logical offset (raw + returnClampOffset) so the
+	// windowed rows stay stable while a deep gesture runs in shifted coords.
+	const dialSource = readFileSync(
+		new URL("../src/components/newtab/dial-grid.tsx", import.meta.url),
+		"utf8",
+	);
+	expect(dialSource).toContain("observeReturnClampOffset");
+	expect(dialSource).toContain("returnClampOffset");
+	expect(dialSource).toContain("observeElementOffset: observeReturnClampOffset");
+	expect(dialSource).toContain(
+		"element.scrollTop + (Number.isFinite(clamp) ? clamp : 0)",
+	);
+	// Chrome's edge overscroll effect would paint past the clamp's native
+	// minimum even with scrollTop pinned — disabled on the compact home
+	// scroller so the physical boundary is pixel-exact.
+	expect(cssSource).toMatch(
+		/\[data-speed-dial-frame\]\[data-two-section="true"\]\[data-two-section-compact="true"\]\s*\[data-speed-dial-scroll="true"\]\s*\{\s*overscroll-behavior-y: none;/,
+	);
 	// Rework 10 (Bug 2): cells carry no content-visibility:auto — offscreen
 	// cells were skipped entirely and entered fast deep scrolls
 	// unrendered (whole rows blank until the scroll stopped, screencast
@@ -1795,7 +1845,7 @@ test("flight path: takeoff and landing write DOM only; React syncs after pouso",
 	);
 	const boundariesAt = land.indexOf("applyVisualBoundariesAt(target)");
 	const clearAt = land.indexOf("clearFlightStage()");
-	const scrollAt = land.indexOf("scroller.scrollTop = target;");
+	const scrollAt = land.indexOf("writeScrollTop(target, scroller);");
 	const syncAt = land.indexOf("scheduleSectionStateSync()");
 	expect(boundariesAt).toBeGreaterThan(-1);
 	expect(clearAt).toBeGreaterThan(boundariesAt);
@@ -1840,10 +1890,12 @@ test("landing continuity: the cleared stage translate matches the landing scroll
 		expect(rowBaseTop - target).toBe(rowTop);
 	}
 	// scrollTop is never written per flight frame; only at land/cancel.
-	expect(appSource).not.toContain("scroller.scrollTop = clamped");
-	expect(appSource).not.toContain("scroller.scrollTop = value");
+	expect(appSource).not.toContain("writeScrollTop(clamped");
+	expect(appSource).not.toMatch(
+		/function writeFrame\([\s\S]{0,900}writeScrollTop\(/,
+	);
 	expect(appSource).toMatch(
-		/applyVisualBoundariesAt\(target\);\s*clearFlightStage\(\);\s*scroller\.scrollTop = target;/,
+		/applyVisualBoundariesAt\(target\);\s*clearFlightStage\(\);\s*writeScrollTop\(target, scroller\);/,
 	);
 });
 

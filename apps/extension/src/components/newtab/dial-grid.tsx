@@ -4,7 +4,11 @@ import {
 	isBelowBreakpoint,
 } from "@ktab/ui/lib/breakpoints";
 import { REORDER_TWEEN } from "@ktab/ui/lib/ease";
-import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
+import {
+	defaultRangeExtractor,
+	type Virtualizer,
+	useVirtualizer,
+} from "@tanstack/react-virtual";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
 	type CSSProperties,
@@ -79,6 +83,54 @@ const REDUCED_GRID_TRANSITION = { duration: 0.08 } as const;
 // window after a scroll, a reload, or a folder navigation.
 const VIRTUALIZE_AFTER = 250;
 const VIRTUAL_OVERSCAN_ROWS = 3;
+
+/**
+ * Rework 13: during a deep-born touch return on compact two-section the
+ * scroller runs inside the return-clamp window (hero layout box shifted up
+ * by the grid rest, raw offset reduced by the same amount; the
+ * data-return-clamp-offset attribute carries that amount). The physical
+ * minimum then IS the grid rest, so the compositor can never paint past it.
+ * The virtualizer must keep reading logical coordinates so the same rows
+ * stay rendered across the window's enter/exit: offset = raw + clamp.
+ */
+const observeReturnClampOffset = (
+	instance: Virtualizer<HTMLElement, Element>,
+	cb: (offset: number, isScrolling: boolean) => void,
+): (() => void) | undefined => {
+	const element = instance.scrollElement;
+	if (!element) return;
+	const readOffset = () => {
+		if (instance.options.horizontal) return element.scrollLeft;
+		const clamp = Number(element.dataset.returnClampOffset || 0);
+		return element.scrollTop + (Number.isFinite(clamp) ? clamp : 0);
+	};
+	let fallback: ReturnType<typeof setTimeout> | null = null;
+	const clearFallback = () => {
+		if (fallback !== null) {
+			clearTimeout(fallback);
+			fallback = null;
+		}
+	};
+	const createHandler = (isScrolling: boolean) => () => {
+		cb(readOffset(), isScrolling);
+		clearFallback();
+		if (isScrolling) {
+			fallback = setTimeout(() => {
+				fallback = null;
+				cb(readOffset(), false);
+			}, instance.options.isScrollingResetDelay);
+		}
+	};
+	const handler = createHandler(true);
+	const endHandler = createHandler(false);
+	element.addEventListener("scroll", handler, { passive: true });
+	element.addEventListener("scrollend", endHandler, { passive: true });
+	return () => {
+		element.removeEventListener("scroll", handler);
+		element.removeEventListener("scrollend", endHandler);
+		clearFallback();
+	};
+};
 
 interface CardGridMetrics {
 	width: number;
@@ -455,10 +507,14 @@ function DialGridImpl({
 			const scrollElement = grid.closest<HTMLElement>(
 				"[data-speed-dial-scroll]",
 			);
+			const clampOffset = scrollElement
+				? Number(scrollElement.dataset.returnClampOffset || 0)
+				: 0;
 			const scrollMargin = scrollElement
 				? rect.top -
 					scrollElement.getBoundingClientRect().top +
-					scrollElement.scrollTop
+					scrollElement.scrollTop +
+					(Number.isFinite(clampOffset) ? clampOffset : 0)
 				: rect.top + window.scrollY;
 			// Fit mode hugs the VISIBLE icon tile: the cell is wider than the
 			// tile by design (launcher breathing room), so the fit edges must
@@ -1178,6 +1234,7 @@ function DialGridImpl({
 		enabled: virtualized,
 		scrollMargin: gridMetrics.scrollMargin,
 		initialRect: { width: gridMetrics.width, height: 720 },
+		observeElementOffset: observeReturnClampOffset,
 		rangeExtractor,
 	});
 	const virtualRows = virtualized ? virtualizer.getVirtualItems() : [];

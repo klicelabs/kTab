@@ -2610,6 +2610,16 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	scroll-padding-top: 56px;
 }
 
+/* Rework 13: while a deep return runs inside the return-clamp window, the
+   scroller's native minimum (0) IS the grid rest. Android Chrome's edge
+   overscroll effect (stretch/glow) would still paint content past that
+   boundary toward the hero even though scrollTop is clamped — disable it on
+   the compact home scroller so the physical boundary is pixel-exact. */
+[data-speed-dial-frame][data-two-section="true"][data-two-section-compact="true"]
+	[data-speed-dial-scroll="true"] {
+	overscroll-behavior-y: none;
+}
+
 /* Two-section navbar + grid entrance: attribute-driven CSS transitions.
    App writes data-navbar-visible / data-grid-engaged directly on the frame
    at takeoff, boundary flips and landing, and React syncs its logical

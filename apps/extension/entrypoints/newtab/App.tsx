@@ -1645,6 +1645,21 @@ export default function App() {
 	// discrete boundary that changes the compact Search affordance.
 	const speedDialScrollRef = useRef<HTMLDivElement>(null);
 	const gridSectionRef = useRef<HTMLDivElement>(null);
+	/**
+	 * Return-clamp physical boundary (rework 13). While a deep-born touch
+	 * gesture runs, the hero's layout box above the grid is shifted up by
+	 * the grid rest (`offset`) and the scroller offset is reduced by the
+	 * same amount: every pixel stays where it was, but the scroller's
+	 * native minimum (0) now IS the grid rest. The compositor's drag and
+	 * fling physically stop there — no painted frame can pass the rest
+	 * toward the hero, even under a main-thread stall. 0 = normal coords.
+	 * App scroll math stays in logical coordinates through read/write
+	 * helpers; the raw scroller offset is logical − returnClampRef.
+	 */
+	const returnClampRef = useRef(0);
+	const returnClampIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+		null,
+	);
 	const reduceMotion = useReducedMotion() ?? false;
 	/**
 	 * Layout offset of the grid section inside the scroller. The offsetTop
@@ -1662,7 +1677,7 @@ export default function App() {
 			top += node.offsetTop;
 			node = node.offsetParent as HTMLElement | null;
 		}
-		return node === scroller ? top : null;
+		return node === scroller ? top + returnClampRef.current : null;
 	}, []);
 	/**
 	 * One-gesture section flight: a spring stepped per presented frame
@@ -1716,6 +1731,56 @@ export default function App() {
 	const appToolbarRef = useRef<HTMLDivElement>(null);
 	const heroSectionRef = useRef<HTMLElement>(null);
 	const stageRef = useRef<HTMLDivElement>(null);
+	/** Logical scroller offset helpers (see returnClampRef). */
+	const readScrollTop = useCallback(
+		(scroller: HTMLElement | null = speedDialScrollRef.current) =>
+			scroller ? scroller.scrollTop + returnClampRef.current : 0,
+		[],
+	);
+	const writeScrollTop = useCallback(
+		(value: number, scroller: HTMLElement | null = speedDialScrollRef.current) => {
+			if (scroller) scroller.scrollTop = value - returnClampRef.current;
+		},
+		[],
+	);
+	const enterReturnClamp = useCallback((offset: number) => {
+		const scroller = speedDialScrollRef.current;
+		const hero = heroSectionRef.current;
+		if (!scroller || !hero || offset <= 0) return;
+		if (returnClampRef.current === offset) return;
+		const logicalY = scroller.scrollTop + returnClampRef.current;
+		if (logicalY <= offset) return;
+		returnClampRef.current = offset;
+		scroller.dataset.returnClampOffset = String(offset);
+		hero.style.marginTop = `${-offset}px`;
+		scroller.scrollTop = logicalY - offset;
+	}, []);
+	const exitReturnClamp = useCallback(() => {
+		const offset = returnClampRef.current;
+		if (!offset) return;
+		const scroller = speedDialScrollRef.current;
+		const hero = heroSectionRef.current;
+		if (returnClampIdleTimerRef.current !== null) {
+			clearTimeout(returnClampIdleTimerRef.current);
+			returnClampIdleTimerRef.current = null;
+		}
+		const logicalY = scroller ? scroller.scrollTop + offset : 0;
+		returnClampRef.current = 0;
+		if (scroller) delete scroller.dataset.returnClampOffset;
+		if (hero) hero.style.marginTop = "";
+		if (scroller) scroller.scrollTop = logicalY;
+	}, []);
+	const scheduleReturnClampExit = useCallback(() => {
+		if (returnClampIdleTimerRef.current !== null)
+			clearTimeout(returnClampIdleTimerRef.current);
+		returnClampIdleTimerRef.current = setTimeout(() => {
+			returnClampIdleTimerRef.current = null;
+			if (!returnClampRef.current) return;
+			if (sectionPointerDownRef.current) return;
+			if (gateEnabledRef.current && sectionGateRef.current.shut) return;
+			exitReturnClamp();
+		}, 160);
+	}, [exitReturnClamp]);
 	const flightPresentedRef = useRef<number | null>(null);
 	/** Frozen scroller offset for the flight (re-based on adopted drift). */
 	const flightBaseRef = useRef<number | null>(null);
@@ -1779,11 +1844,11 @@ export default function App() {
 			});
 		}
 		gestureOriginRef.current = classifyGestureOrigin({
-			scrollTop: scroller.scrollTop,
+			scrollTop: readScrollTop(scroller),
 			gridThreshold,
 			quietMs: performance.now() - lastMotionAtRef.current,
 		});
-	}, [gridLayoutOffsetTop]);
+	}, [gridLayoutOffsetTop, readScrollTop]);
 
 	/**
 	 * Gesture gate (see lib/two-section): a crossing consumes its gesture.
@@ -2146,23 +2211,24 @@ export default function App() {
 				);
 				return;
 			}
+			if (returnClampRef.current > 0) exitReturnClamp();
 			sectionGateRef.current = openSectionGate();
 			syncGateLock();
 		};
 		gateDecayTimerRef.current = setTimeout(tick, SECTION_GATE_DECAY_MS);
-	}, [syncGateLock]);
+	}, [exitReturnClamp, syncGateLock]);
 
 	/** Clamps scrollTop back to the gate landing when the spent gesture drifts. */
 	const pinGatedScroll = useCallback(() => {
 		if (!sectionGateRef.current.shut) return;
 		const scroller = speedDialScrollRef.current;
 		if (!scroller) return;
-		const pin = gateScrollPin(sectionGateRef.current, scroller.scrollTop);
+		const pin = gateScrollPin(sectionGateRef.current, readScrollTop(scroller));
 		if (pin !== null) {
-			scroller.scrollTop = pin;
+			writeScrollTop(pin, scroller);
 			gateMotionAtRef.current = performance.now();
 		}
-	}, []);
+	}, [readScrollTop, writeScrollTop]);
 
 	const stopSectionFlight = useCallback(() => {
 		const flight = sectionFlightRef.current;
@@ -2408,7 +2474,7 @@ export default function App() {
 			// write, no layout/paint gap, so the grab never jumps.
 			applyVisualBoundariesAt(presented);
 			const scroller = speedDialScrollRef.current;
-			if (scroller) scroller.scrollTop = presented;
+			if (scroller) writeScrollTop(presented, scroller);
 		}
 		applyFrameVisuals(false);
 		scheduleSectionStateSync();
@@ -2490,7 +2556,7 @@ export default function App() {
 			// Read the live offset ONCE before any style write (the overflow
 			// lock / transform writes would dirty style; reading after them
 			// forces a synchronous layout on the takeoff frame).
-			let from = scroller.scrollTop;
+			let from = readScrollTop(scroller);
 			// A crossing spends the gesture: shut the gate before the spring
 			// takes over, so the deltas still streaming from this gesture are
 			// pinned at the landing instead of scrolling the grid's items.
@@ -2513,7 +2579,7 @@ export default function App() {
 				const overshoot = target > 0 ? from - target : target - from;
 				if (overshoot > 0) {
 					from = target;
-					scroller.scrollTop = target;
+					writeScrollTop(target, scroller);
 				}
 			}
 			if (reduceMotion) {
@@ -2523,7 +2589,7 @@ export default function App() {
 				syncGateLock();
 				applyVisualBoundariesAt(target);
 				applyFrameVisuals(false);
-				scroller.scrollTo({ top: target, behavior: "auto" });
+				writeScrollTop(target, scroller);
 				if (crossingGate) {
 					sectionGateRef.current = landSectionGate(sectionGateRef.current);
 					if (!sectionPointerDownRef.current) scheduleGateDecay();
@@ -2618,7 +2684,8 @@ export default function App() {
 			 * layout read, applied directly to the DOM (no React commit).
 			 */
 			const writeFrame = (value: number) => {
-				const stageScrollTop = flightBaseRef.current ?? scroller.scrollTop;
+				const stageScrollTop =
+					flightBaseRef.current ?? readScrollTop(scroller);
 				applyVisualBoundariesAt(value);
 				flightPresentedRef.current = value;
 				const stage = stageRef.current;
@@ -2659,7 +2726,7 @@ export default function App() {
 				// nothing re-renders on the landing frame.
 				applyVisualBoundariesAt(target);
 				clearFlightStage();
-				scroller.scrollTop = target;
+				writeScrollTop(target, scroller);
 				if (sectionFlightRef.current === state) {
 					sectionFlightRef.current = null;
 					sectionFlightTargetRef.current = null;
@@ -2698,7 +2765,7 @@ export default function App() {
 				if (!s || s !== state || s.stopped) return;
 				s.raf = null;
 				const base = flightBaseRef.current ?? s.position;
-				const live = scroller.scrollTop;
+				const live = readScrollTop(scroller);
 				const dir = s.target > 0 ? 1 : -1;
 				const drift = live - base;
 				if (drift !== 0) {
@@ -2709,7 +2776,7 @@ export default function App() {
 						// not clamped): stop it at the landing and land — never
 						// keep the flight pulling against a past-rest offset.
 						flightBaseRef.current = s.target;
-						scroller.scrollTop = s.target;
+						writeScrollTop(s.target, scroller);
 						s.position = s.target;
 						s.floor = s.target;
 						s.velocity = 0;
@@ -2737,7 +2804,7 @@ export default function App() {
 					} else {
 						// Drift away from the travel (residual momentum): pin
 						// the scroller back to the frozen base.
-						scroller.scrollTop = base;
+						writeScrollTop(base, scroller);
 					}
 				}
 				const dtMs = now - s.lastTime;
@@ -2817,10 +2884,11 @@ export default function App() {
 	// the scroller can never stay locked.
 	useEffect(() => {
 		if (twoSectionCompact) return;
+		exitReturnClamp();
 		sectionGateRef.current = openSectionGate();
 		clearGateDecay();
 		syncGateLock();
-	}, [twoSectionCompact, clearGateDecay, syncGateLock]);
+	}, [twoSectionCompact, clearGateDecay, exitReturnClamp, syncGateLock]);
 	useEffect(
 		() => () => {
 			clearGateDecay();
@@ -2953,7 +3021,7 @@ export default function App() {
 		// presented value, and the anchor rect already includes the stage
 		// transform — threshold math must use the same offset.
 		const visualScrollTop = () =>
-			flightPresentedRef.current ?? scrollContainer.scrollTop;
+			flightPresentedRef.current ?? readScrollTop(scrollContainer);
 		const measureBoundaries = () => {
 			const y = visualScrollTop();
 			layoutDirty = false;
@@ -3158,7 +3226,7 @@ export default function App() {
 		let thresholdDirty = true;
 		// Momentum velocity for the one-gesture flight decision: delta
 		// between rAF syncs, refs only — never state, never a layout read.
-		let lastY = scroller.scrollTop;
+		let lastY = readScrollTop(scroller);
 		/** Previous sync ran mid-flight (velocity baseline reset on landing). */
 		let wasFlying = false;
 		/** Windowed (y,t) samples for cadence-independent velocity. */
@@ -3203,7 +3271,7 @@ export default function App() {
 				)
 					return;
 				const rest = decideSnapRest({
-					scrollTop: scroller.scrollTop,
+					scrollTop: readScrollTop(scroller),
 					gridThreshold: measureThreshold(),
 					gestureOrigin: gestureOriginRef.current,
 				});
@@ -3212,7 +3280,18 @@ export default function App() {
 		};
 		const onContactRelease = () => {
 			scheduleSettleCheck();
+			if (returnClampRef.current > 0) scheduleReturnClampExit();
 			if (!sectionFlightActiveNow()) scheduleSectionStateSync();
+		};
+		// A clamped deep gesture that parks in the grid content leaves the
+		// physical return boundary active only while the scroll is moving;
+		// once the compositor reports the scroll ended (or the idle fallback
+		// fires), restore normal coordinates at the identical pixels.
+		const onClampScrollEnd = () => {
+			if (!returnClampRef.current) return;
+			if (sectionPointerDownRef.current) return;
+			if (gateEnabledRef.current && sectionGateRef.current.shut) return;
+			exitReturnClamp();
 		};
 		const syncGridSection = () => {
 			frame = 0;
@@ -3221,15 +3300,18 @@ export default function App() {
 			// grid's own offset stays exactly 0 until a new gesture. Write
 			// first and continue: the boundary below must read the pinned
 			// position, or the pin would look like reversed momentum.
-			const gatePin = gateScrollPin(sectionGateRef.current, scroller.scrollTop);
+			const gatePin = gateScrollPin(
+				sectionGateRef.current,
+				readScrollTop(scroller),
+			);
 			if (gatePin !== null) {
-				scroller.scrollTop = gatePin;
+				writeScrollTop(gatePin, scroller);
 				lastY = gatePin;
 				gateMotionAtRef.current = performance.now();
 				if (!sectionGateRef.current.flying && !sectionPointerDownRef.current)
 					scheduleGateDecay();
 			}
-			const y = flightPresentedRef.current ?? scroller.scrollTop;
+			const y = flightPresentedRef.current ?? readScrollTop(scroller);
 			const now = performance.now();
 			// Windowed velocity (~90ms of presented/scroll deltas): the old
 			// single-frame dy/dt with a 120px teleport guard zeroed the
@@ -3320,17 +3402,22 @@ export default function App() {
 			// fold runs on the first frame the offset is observed past
 			// the rest. Touch streams only; the window is the gesture,
 			// not a 600ms recency (a fling tail can outlive it).
+			// Rework 13: a deep gesture runs inside the return-clamp
+			// window, whose native minimum IS the grid rest, so arrival
+			// is the offset reaching the rest from above (never below).
 			if (
 				gateEnabledRef.current &&
 				!sectionGateRef.current.shut &&
 				gestureOriginRef.current === "deep" &&
-				y < threshold - SECTION_GRID_BOUNDARY_TOLERANCE_PX
+				(y < threshold - SECTION_GRID_BOUNDARY_TOLERANCE_PX ||
+					(returnClampRef.current > 0 &&
+						y <= threshold + SECTION_GRID_BOUNDARY_TOLERANCE_PX))
 			) {
 				const touchStream =
 					sectionPointerDownRef.current ||
 					inputModalityRef.current.kind === "touch";
 				if (touchStream) {
-					scroller.scrollTop = threshold;
+					writeScrollTop(threshold, scroller);
 					sectionGateRef.current = closeSectionGate({
 						landing: threshold,
 						direction: "to-grid",
@@ -3477,11 +3564,12 @@ export default function App() {
 					// re-measures out of the event; the synchronous fold still
 					// runs on every normal frame once the cache is warm.
 					const limit = sectionBoundaryRef.current.grid;
+					const yNow = readScrollTop(scroller);
 					if (
 						limit !== null &&
-						scroller.scrollTop + SECTION_GRID_BOUNDARY_TOLERANCE_PX >= limit
+						yNow + SECTION_GRID_BOUNDARY_TOLERANCE_PX >= limit
 					) {
-						if (scroller.scrollTop > limit) scroller.scrollTop = limit;
+						if (yNow > limit) writeScrollTop(limit, scroller);
 						// Native carry: a strong flick stops at the clamp
 						// edge itself; the rAF sync closes the landing gate
 						// there. Launching the spring here is exactly the
@@ -3504,17 +3592,21 @@ export default function App() {
 					// last finger move, and it is still the same action —
 					// only a different modality or a new gesture takes
 					// over the stream.
+					// Rework 13: a deep gesture runs inside the return-clamp
+					// window, whose native minimum IS the grid rest, so the
+					// offset arrives at the rest from above and never below.
 					const touchStream =
 						sectionPointerDownRef.current ||
 						inputModalityRef.current.kind === "touch";
 					const limit = sectionBoundaryRef.current.grid;
-					if (
-						touchStream &&
+					const yNow = readScrollTop(scroller);
+					const reachedRest =
 						limit !== null &&
-						scroller.scrollTop <
-							limit - SECTION_GRID_BOUNDARY_TOLERANCE_PX
-					) {
-						scroller.scrollTop = limit;
+						(yNow < limit - SECTION_GRID_BOUNDARY_TOLERANCE_PX ||
+							(returnClampRef.current > 0 &&
+								yNow <= limit + SECTION_GRID_BOUNDARY_TOLERANCE_PX));
+					if (touchStream && limit !== null && reachedRest) {
+						writeScrollTop(limit, scroller);
 						sectionGateRef.current = closeSectionGate({
 							landing: limit,
 							direction: "to-grid",
@@ -3528,6 +3620,7 @@ export default function App() {
 					}
 				}
 			}
+			if (returnClampRef.current > 0) scheduleReturnClampExit();
 			if (frame !== 0) return;
 			frame = requestAnimationFrame(syncGridSection);
 		};
@@ -3536,6 +3629,7 @@ export default function App() {
 			onScroll();
 		};
 		const onResize = () => {
+			exitReturnClamp();
 			thresholdDirty = true;
 			gridThreshold = null;
 			onScroll();
@@ -3550,11 +3644,13 @@ export default function App() {
 
 		syncGridSection();
 		scroller.addEventListener("scroll", onScroll, { passive: true });
+		scroller.addEventListener("scrollend", onClampScrollEnd, { passive: true });
 		window.addEventListener("resize", onResize);
 		window.addEventListener("pointerup", onContactRelease);
 		window.addEventListener("touchend", onContactRelease, { passive: true });
 		return () => {
 			scroller.removeEventListener("scroll", onScroll);
+			scroller.removeEventListener("scrollend", onClampScrollEnd);
 			window.removeEventListener("resize", onResize);
 			window.removeEventListener("pointerup", onContactRelease);
 			window.removeEventListener("touchend", onContactRelease);
@@ -3574,6 +3670,10 @@ export default function App() {
 		scheduleSectionStateSync,
 		scheduleGateDecay,
 		syncGateLock,
+		readScrollTop,
+		writeScrollTop,
+		exitReturnClamp,
+		scheduleReturnClampExit,
 	]);
 
 	/**
@@ -3626,6 +3726,7 @@ export default function App() {
 		};
 
 		const onWheel = (event: WheelEvent) => {
+			if (returnClampRef.current > 0) exitReturnClamp();
 			const now = performance.now();
 			inputModalityRef.current = { kind: "wheel", at: now };
 			// Gesture-stream restart (a real quiet gap in the event stream,
@@ -3697,7 +3798,7 @@ export default function App() {
 			wheelIntentRef.current = acc;
 			const threshold = thresholdNow();
 			if (threshold === null) return;
-			const y = scroller.scrollTop;
+			const y = readScrollTop(scroller);
 			const burstVelocity = Math.max(
 				-2400,
 				Math.min(2400, acc.sum / (SECTION_WHEEL_WINDOW_MS / 1000)),
@@ -3772,6 +3873,25 @@ export default function App() {
 			inputModalityRef.current = { kind: "touch", at: performance.now() };
 			pinGatedScroll();
 			classifyGestureNow();
+			// Return-clamp physical boundary (rework 13): a deep-born touch
+			// gesture runs with the grid rest as the scroller's native
+			// minimum, so drag and fling physically stop there (zero painted
+			// frames past it on the compositor, even across a main-thread
+			// stall). Any other fresh origin restores normal coordinates so a
+			// rest / top-zone gesture can cross home natively.
+			if (gateEnabledRef.current) {
+				const limit = thresholdNow();
+				if (limit !== null) {
+					if (
+						!sectionGateRef.current.shut &&
+						gestureOriginRef.current === "deep"
+					) {
+						enterReturnClamp(limit);
+					} else if (returnClampRef.current > 0) {
+						exitReturnClamp();
+					}
+				}
+			}
 			lastMotionAtRef.current = performance.now();
 			prewarmToolbarPills();
 			// Same new-gesture rule as pointerdown, for engines that do not
@@ -3835,6 +3955,7 @@ export default function App() {
 		};
 		const onTouchEnd = () => {
 			sectionPointerDownRef.current = false;
+			if (returnClampRef.current > 0) scheduleReturnClampExit();
 			releaseGateContact();
 		};
 		const onKeyDown = () => {
@@ -3866,6 +3987,7 @@ export default function App() {
 			window.removeEventListener("touchend", onTouchEnd);
 			window.removeEventListener("touchcancel", onTouchEnd);
 			document.removeEventListener("keydown", onKeyDown, true);
+			if (returnClampRef.current > 0) exitReturnClamp();
 			cancelSectionFlight();
 		};
 	}, [
@@ -3881,6 +4003,12 @@ export default function App() {
 		pinGatedScroll,
 		prewarmToolbarPills,
 		scheduleGateDecay,
+		sectionFlightActiveNow,
+		readScrollTop,
+		writeScrollTop,
+		enterReturnClamp,
+		exitReturnClamp,
+		scheduleReturnClampExit,
 	]);
 
 	const handleToolbarSelectFolder = useCallback(
