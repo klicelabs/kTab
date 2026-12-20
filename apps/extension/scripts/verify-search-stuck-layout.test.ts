@@ -163,8 +163,10 @@ test("stuck presentation and lock point follow the layout mode, not a global bre
 
 	// App writes the presentation as a frame attribute and keeps the flight
 	// counter-translation active for desktop stuck bars too.
-	expect(appSource).toContain("data-search-stuck-presentation={stuckPresentation}");
-	expect(appSource).toContain("stuckPresentationRef.current !== \"none\"");
+	expect(appSource).toContain(
+		"data-search-stuck-presentation={stuckPresentation}",
+	);
+	expect(appSource).toContain('stuckPresentationRef.current !== "none"');
 	expect(appSource).toContain('"data-search-compact"');
 	expect(appSource).toContain("desktopSearchHandoffScrollTop(gridThreshold)");
 });
@@ -194,7 +196,7 @@ test("two-section compact covers phone through tablet and leaves classic/desktop
 	// Compact two-section rules are attribute-gated, not inside the 760px
 	// global media query, so 820px/tablet gets the same presentation.
 	const markers = [
-		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\s*\[data-folder-pager-stage="true"\] \{/,
+		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\[data-grid-clamped="true"\]\s*\.speed-dial-two-section-grid\s*\{/,
 		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\s*\.speed-dial-floating-actions\s*\{/,
 		/\[data-speed-dial-frame\]\[data-two-section="true"\]\[data-two-section-compact="true"\]\s*\.speed-dial-toolbar-inner\s*,/,
 		/\[data-two-section-compact="true"\]\s*\.speed-dial-stuck-band\[data-stuck-band\]\s*\{/,
@@ -254,7 +256,7 @@ test("dashboard mobile/tablet keeps the fixed search and frost band visible at r
 	expect(appSource).toContain("scheduleBandFrost");
 	expect(appSource).toContain('"data-band-frost"');
 	expect(appSource).toContain(
-		"searchStuckRef.current && stuckPresentationRef.current !== \"none\"",
+		'searchStuckRef.current && stuckPresentationRef.current !== "none"',
 	);
 
 	// Compact two-section hides the compact Search button: the sticking bar is
@@ -312,9 +314,7 @@ test("desktop two-section parks the search under the navbar, then hands it to Se
 	expect(cssNoComments).toMatch(
 		/\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)\s*\[data-folder-pager-stage="true"\]\[data-stuck-pager\] \{\s*transform: translateY\(var\(--speed-dial-desktop-stuck-clearance\)\);/,
 	);
-	expect(cssSource).toContain(
-		"--speed-dial-desktop-folder-tabs-bottom: 46px;",
-	);
+	expect(cssSource).toContain("--speed-dial-desktop-folder-tabs-bottom: 46px;");
 	expect(cssSource).toContain("--speed-dial-desktop-stuck-gap: 44px;");
 	expect(cssSource).toContain(
 		"--speed-dial-desktop-stuck-top: calc(\n\t\t\tvar(--speed-dial-desktop-folder-tabs-bottom) +\n\t\t\t\tvar(--speed-dial-desktop-stuck-gap)\n\t\t);",

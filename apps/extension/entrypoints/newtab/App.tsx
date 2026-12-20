@@ -1,12 +1,6 @@
 import { SidebarInset } from "@ktab/ui/components/sidebar";
 import { DURATION, EASE, SPRING } from "@ktab/ui/lib/motion";
-import {
-	animate,
-	motion,
-	motionValue,
-	type MotionValue,
-	useReducedMotion,
-} from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { Toaster } from "@ktab/ui/components/sonner";
 import { belowBreakpointQuery } from "@ktab/ui/lib/breakpoints";
 import {
@@ -115,6 +109,7 @@ import {
 } from "../../src/lib/navigation";
 import { requestMissingRefresh } from "../../src/lib/thumbnail-refresh-client";
 import {
+	clampMonotonePresented,
 	clampPresented,
 	classifyGestureOrigin,
 	closeSectionGate,
@@ -129,7 +124,8 @@ import {
 	gateScrollPin,
 	gridSectionScrollTop,
 	isFlickVelocity,
-	hasReachedGridSection,
+	isSectionSpringSettled,
+	landedGestureOrigin,
 	landSectionGate,
 	navbarEntranceVisible,
 	nextWheelAccumulation,
@@ -146,11 +142,11 @@ import {
 	sectionFlightTarget,
 	sectionGridEntrance,
 	sectionVisualState,
-	stuckGlidePx,
+	type SectionSpringParams,
+	stepSectionSpring,
 	shouldOpenGateAfterDecay,
 	shouldOpenGateForWheel,
 	STUCK_BAND_FROST_IDLE_MS,
-	TWO_SECTION_TOOLBAR_HEIGHT_PX,
 	type SectionFlightDirection,
 	type SectionFlightTarget,
 	type SectionGestureGate,
@@ -208,7 +204,6 @@ function useCompactViewport(): boolean {
 		() => false,
 	);
 }
-
 
 
 /** Writes a data attribute only when its value actually changes. */
@@ -832,6 +827,24 @@ const SettingsMotionToolbarActions = memo(
 		);
 	},
 );
+
+/** One in-flight section spring (owned outside React, stepped per rAF). */
+interface SectionFlightState {
+	direction: SectionFlightDirection;
+	target: number;
+	/** Last presented offset (what the stage transform currently shows). */
+	position: number;
+	/** Monotone guard: presentation never paints backwards from here. */
+	floor: number;
+	/** Spring velocity (px/s, + = toward larger scrollTop). */
+	velocity: number;
+	/** Previous rAF timestamp (ms) feeding the clamped step. */
+	lastTime: number;
+	/** Scheduled rAF id, or null when stopped/landed. */
+	raf: number | null;
+	params: SectionSpringParams;
+	stopped: boolean;
+}
 
 export default function App() {
 	useCrossTabSync();
@@ -1652,63 +1665,62 @@ export default function App() {
 		return node === scroller ? top : null;
 	}, []);
 	/**
-	 * One-gesture section flight: a spring over scrollTop, driven outside
-	 * React (MotionValue → direct write per frame, never setState). Native
-	 * scroll starts every gesture; the flight only completes the remaining
-	 * distance to the section landing. A new pointer grab cancels it in
-	 * place (the last written offset is the handoff — no jump), and a
-	 * reverse wheel burst retargets the same spring with its velocity.
+	 * One-gesture section flight: a spring stepped per presented frame
+	 * outside React (direct writes, never setState). Native scroll starts
+	 * every gesture; the flight only completes the remaining distance to
+	 * the section landing. A new pointer grab cancels it in place (the last
+	 * written offset is the handoff — no jump), and a reverse wheel burst
+	 * retargets the same spring with its velocity.
 	 */
-	const sectionFlightRef = useRef<ReturnType<typeof animate> | null>(null);
-	const sectionFlightValueRef = useRef<MotionValue<number> | null>(null);
+	const sectionFlightRef = useRef<SectionFlightState | null>(null);
 	const sectionFlightTargetRef = useRef<number | null>(null);
+	/** Self-reference for the deferred-takeoff retry (see startSectionFlight). */
+	const startSectionFlightRef = useRef<
+		| ((
+				target: number,
+				velocityPxS?: number,
+				options?: { crossing?: boolean },
+		  ) => void)
+		| null
+	>(null);
+	/**
+	 * Takeoff must never commit in the same frame as flip / chrome visual
+	 * work (the stuck-flip deferred toolbar paint is a long raster frame on
+	 * device): a flight transform committed at the tail of that frame would
+	 * paint the takeoff offset negotiated 80-100ms earlier, rewinding the
+	 * compositor frames that kept scrolling natively meanwhile. Requests that
+	 * arrive during such a frame are parked and launched on the first quiet
+	 * frame with a fresh live offset.
+	 */
+	const heavyVisualAtRef = useRef(0);
+	const pendingFlightRef = useRef<{
+		target: number;
+		velocityPxS?: number;
+		crossing: boolean;
+	} | null>(null);
+	const pendingFlightRafRef = useRef<number | null>(null);
 	/**
 	 * Flight presentation, composited. While a spring runs the home stack is
-	 * translated by (flight base − presented) and present() pins scrollTop
-	 * back to the base every frame; scrollTop is written ONCE more at
-	 * landing (or cancel) to the offset the stage was already showing, so
-	 * the handoff to native scroll is invisible. The old driver wrote
-	 * scrollTop per frame as the travel itself. The scroller is also
-	 * overflow-locked for the flight: on device the lock is what kills a
-	 * compositor fling (within a few ticks of committing), and the pin
-	 * bounds any tick that slips through before it to a single frame.
+	 * translated by (flight base − presented) and the scroller stays frozen
+	 * at the base; scrollTop is written ONCE more at landing (or cancel) to
+	 * the offset the stage was already showing, so the handoff to native
+	 * scroll is invisible. The scroller is overflow-locked for the flight.
+	 * A compositor fling tick that lands before the lock commits (or during
+	 * a long main-thread frame) is ADOPTED as the new base + presented
+	 * position while it moves toward the landing — never rewound by a pin,
+	 * which painted a backwards jump on device. The compact scroll range is
+	 * clamped at the landing while crossing, so the compositor can never
+	 * paint past the rest either.
 	 */
 	const frameRef = useRef<HTMLDivElement>(null);
 	const appToolbarRef = useRef<HTMLDivElement>(null);
 	const heroSectionRef = useRef<HTMLElement>(null);
 	const stageRef = useRef<HTMLDivElement>(null);
 	const flightPresentedRef = useRef<number | null>(null);
-	/**
-	 * Frozen scroller offset for the flight (set at takeoff, pinned in
-	 * present()). A compositor fling keeps writing scrollTop for a few
-	 * ticks after takeoff — the overflow lock kills it only at the next
-	 * commit — so composing against the LIVE offset let that drift
-	 * accumulate into painted overshoot/retreat whenever present frames
-	 * were sparse (measured on device: +143px past the landing, then a
-	 * -143px retreat frame). Pinning the base every present bounds any
-	 * slip to a single fling tick, and the lock ends the fling itself
-	 * within ~2-3 ticks, long before the spring reaches the landing.
-	 */
+	/** Frozen scroller offset for the flight (re-based on adopted drift). */
 	const flightBaseRef = useRef<number | null>(null);
 	const flightSearchBarRef = useRef<HTMLElement | null>(null);
 	const flightStuckBandRef = useRef<HTMLElement | null>(null);
-	const flightPagerStageRef = useRef<HTMLElement | null>(null);
-	/** Last pager-glide transform written (skip redundant style writes). */
-	const pagerGlideTyRef = useRef("");
-	/**
-	 * Compositor-fling tracking for the flight (see present()): whether a
-	 * fling tick landed since the last pin, and the last tick's size.
-	 * The bar has NO entrance motion by design: it pins to its fixed lock
-	 * from the flip frame onward, exactly like the folder pills mount —
-	 * static, no decay, no slide.
-	 */
-	const flingDriftRef = useRef(0);
-	const flingAliveRef = useRef(false);
-	/** Consecutive drift-free presents (fling-dead proof needs two). */
-	const flingCalmFramesRef = useRef(0);
-	const landRafRef = useRef<number | null>(null);
-	/** Last syncGridSection velocity (drift pre-seed for fold takeoffs). */
-	const lastVelocityRef = useRef(0);
 	/**
 	 * Touchmove velocity tracker (px/s, + = toward grid): finger events
 	 * arrive at touch-sample cadence independent of frame cadence, so
@@ -1761,7 +1773,10 @@ export default function App() {
 		if (gridThreshold === null) {
 			const offset = gridLayoutOffsetTop();
 			if (offset === null) return;
-			gridThreshold = gridSectionScrollTop({ gridOffsetTop: offset });
+			gridThreshold = gridSectionScrollTop({
+				gridOffsetTop: offset,
+				compact: twoSectionCompactRef.current,
+			});
 		}
 		gestureOriginRef.current = classifyGestureOrigin({
 			scrollTop: scroller.scrollTop,
@@ -1790,32 +1805,25 @@ export default function App() {
 	const gateMotionAtRef = useRef(0);
 
 	/**
-	 * Scroll-linked pager glide (compact two-section): writes the stuck
-	 * clearance transform from the presented offset (see stuckGlidePx).
-	 * Called from the flight's present() and from the native scroll sync;
-	 * the landing never touches it — at the landing the value is already
-	 * the full drop and stays (clearing it would snap the row back up).
-	 * Desktop two-section keeps its CSS clearance transition untouched.
+	 * Compact landing clamp: while the page is on the hero side of the grid
+	 * (hero active, crossing flight in progress, or the spent gesture's gate
+	 * still shut after landing) the grid section's box ends exactly at the
+	 * compact landing, so the scroller's native range stops there. The
+	 * compositor fling — including frames the main thread cannot service
+	 * during the stuck-flip raster — physically cannot paint past the rest.
+	 * The clip edge sits at/below the viewport bottom until the landing, so
+	 * nothing visible is hidden and both rests keep their exact geometry.
 	 */
-	const writePagerGlide = useCallback((presented: number) => {
-		if (!twoSectionCompactRef.current) return;
-		const scroller = speedDialScrollRef.current;
-		if (!scroller) return;
-		let stage = flightPagerStageRef.current;
-		if (!stage || !stage.isConnected) {
-			stage = scroller.querySelector<HTMLElement>(
-				'[data-folder-pager-stage="true"]',
-			);
-			flightPagerStageRef.current = stage;
-		}
-		if (!stage) return;
-		const thr = sectionBoundaryRef.current.stuck;
-		const px = thr === null ? 0 : stuckGlidePx(presented, thr);
-		const ty = px === 0 ? "" : `translate3d(0, ${px}px, 0)`;
-		if (pagerGlideTyRef.current !== ty) {
-			pagerGlideTyRef.current = ty;
-			stage.style.transform = ty;
-		}
+	const syncGridClamp = useCallback(() => {
+		const frame = frameRef.current;
+		if (!frame) return;
+		const clamped =
+			twoSectionCompactRef.current &&
+			(!gridSectionActiveRef.current ||
+				flightDirectionRef.current !== null ||
+				flightPresentedRef.current !== null ||
+				sectionGateRef.current.shut);
+		setDomAttribute(frame, "data-grid-clamped", clamped ? "true" : null);
 	}, []);
 
 	/**
@@ -1853,9 +1861,8 @@ export default function App() {
 	const bandFrostScrollTopRef = useRef<number | null>(null);
 	const bandElement = useCallback(
 		() =>
-			stageRef.current?.querySelector<HTMLElement>(
-				".speed-dial-stuck-band",
-			) ?? null,
+			stageRef.current?.querySelector<HTMLElement>(".speed-dial-stuck-band") ??
+			null,
 		[],
 	);
 	const clearBandFrostTimer = useCallback(() => {
@@ -1896,21 +1903,23 @@ export default function App() {
 			const bandEl = bandElement();
 			if (!bandEl) return;
 			setDomAttribute(bandEl, "data-band-frost", "true");
-			bandFrostScrollTopRef.current = speedDialScrollRef.current?.scrollTop ?? null;
+			bandFrostScrollTopRef.current =
+				speedDialScrollRef.current?.scrollTop ?? null;
 		};
 		bandFrostTimerRef.current = setTimeout(check, STUCK_BAND_FROST_IDLE_MS);
 	}, [bandElement, clearBandFrostTimer, removeBandFrost]);
 	const applyToolbarVisuals = useCallback(() => {
+		heavyVisualAtRef.current = performance.now();
 		const layout = twoSectionLayoutRef.current;
 		const stuckNow = searchStuckRef.current;
 		const presentation = stuckPresentationRef.current;
 		const stageEl = stageRef.current;
 		if (stageEl) {
-			const bandEl =
-				stageEl.querySelector<HTMLElement>(".speed-dial-stuck-band");
+			const bandEl = stageEl.querySelector<HTMLElement>(
+				".speed-dial-stuck-band",
+			);
 			if (bandEl) {
-				const bandOn =
-					layout && twoSectionCompactRef.current && stuckNow;
+				const bandOn = layout && twoSectionCompactRef.current && stuckNow;
 				setDomAttribute(bandEl, "data-stuck-band", bandOn ? "true" : null);
 				if (!bandOn) {
 					// Unstuck: frost leaves with the band, timer included.
@@ -1972,6 +1981,7 @@ export default function App() {
 	}, [clearBandFrostTimer, scheduleBandFrost]);
 	const applyDeferredVisuals = useCallback(() => {
 		deferred2VisualsRafRef.current = null;
+		heavyVisualAtRef.current = performance.now();
 		const layout = twoSectionLayoutRef.current;
 		const stuckNow = searchStuckRef.current;
 		const visual = sectionVisualState({
@@ -2079,62 +2089,64 @@ export default function App() {
 	 */
 	const applyFrameVisuals = useCallback(
 		(syncCompactSearch = true) => {
+			heavyVisualAtRef.current = performance.now();
 			flushDeferredVisuals();
 			const frame = frameRef.current;
 			if (!frame) return;
-		const layout = twoSectionLayoutRef.current;
-		const visual = sectionVisualState({
-			enabled: layout,
-			compactViewport: twoSectionCompactRef.current,
-			searchStuck: searchStuckRef.current,
-			gridSectionActive: gridSectionActiveRef.current,
-			flightDirection: flightDirectionRef.current,
-		});
-		setDomAttribute(
-			frame,
-			"data-section-flying",
-			visual.flying ? "true" : null,
-		);
-		setDomAttribute(
-			frame,
-			"data-flight-direction",
-			visual.flying ? flightDirectionRef.current : null,
-		);
-		setDomAttribute(frame, "data-grid-section", visual.gridSection);
-		// Stuck/compact flags live on the elements they gate — never on the
-		// frame: an ancestor attr flip invalidates style for the whole
-		// frame subtree (measured 50-90ms on device at the flip frame =
-		// the visible scroll hitch). Per-element attrs scope that to the
-		// gated subtrees only.
-		const stuckNow = searchStuckRef.current;
-		const presentation = stuckPresentationRef.current;
-		const anchorEl = searchAnchorRef.current;
-		if (anchorEl) {
+			const layout = twoSectionLayoutRef.current;
+			const visual = sectionVisualState({
+				enabled: layout,
+				compactViewport: twoSectionCompactRef.current,
+				searchStuck: searchStuckRef.current,
+				gridSectionActive: gridSectionActiveRef.current,
+				flightDirection: flightDirectionRef.current,
+			});
 			setDomAttribute(
-				anchorEl,
-				"data-stuck-anchor",
-				stuckNow
-					? presentation === "under-navbar" && compactSearchRef.current
-						? "under-navbar-compact"
-						: presentation !== "none"
-							? presentation
-							: null
-					: null,
+				frame,
+				"data-section-flying",
+				visual.flying ? "true" : null,
 			);
-		}
-		const stageEl = stageRef.current;
-		if (stageEl) {
-			setDomAttribute(stageEl, "data-stuck-stage", stuckNow ? "true" : null);
-		}
-		// Toolbar flags (navbar-visible, chips-lane drop, desktop compact
-		// handoff), grid-engaged (desktop), pager attr and hero dim land
-		// next frame (see applyDeferredVisuals): spreading the flip's
-		// invalidation across two frames keeps either frame inside the
-		// budget on device. Pills mount one frame after the bar sticks —
-		// invisible during scroll motion.
-		scheduleDeferredVisuals(syncCompactSearch);
+			setDomAttribute(
+				frame,
+				"data-flight-direction",
+				visual.flying ? flightDirectionRef.current : null,
+			);
+			setDomAttribute(frame, "data-grid-section", visual.gridSection);
+			// Stuck/compact flags live on the elements they gate — never on the
+			// frame: an ancestor attr flip invalidates style for the whole
+			// frame subtree (measured 50-90ms on device at the flip frame =
+			// the visible scroll hitch). Per-element attrs scope that to the
+			// gated subtrees only.
+			const stuckNow = searchStuckRef.current;
+			const presentation = stuckPresentationRef.current;
+			const anchorEl = searchAnchorRef.current;
+			if (anchorEl) {
+				setDomAttribute(
+					anchorEl,
+					"data-stuck-anchor",
+					stuckNow
+						? presentation === "under-navbar" && compactSearchRef.current
+							? "under-navbar-compact"
+							: presentation !== "none"
+								? presentation
+								: null
+						: null,
+				);
+			}
+			const stageEl = stageRef.current;
+			if (stageEl) {
+				setDomAttribute(stageEl, "data-stuck-stage", stuckNow ? "true" : null);
+			}
+			syncGridClamp();
+			// Toolbar flags (navbar-visible, chips-lane drop, desktop compact
+			// handoff), grid-engaged (desktop), pager attr and hero dim land
+			// next frame (see applyDeferredVisuals): spreading the flip's
+			// invalidation across two frames keeps either frame inside the
+			// budget on device. Pills mount one frame after the bar sticks —
+			// invisible during scroll motion.
+			scheduleDeferredVisuals(syncCompactSearch);
 		},
-		[flushDeferredVisuals, scheduleDeferredVisuals],
+		[flushDeferredVisuals, scheduleDeferredVisuals, syncGridClamp],
 	);
 
 	// Initial attributes before paint, and whenever the settled logical
@@ -2162,7 +2174,8 @@ export default function App() {
 		} else if (scroller.style.overflowY === "hidden") {
 			scroller.style.overflowY = "";
 		}
-	}, []);
+		syncGridClamp();
+	}, [syncGridClamp]);
 
 	const clearGateDecay = useCallback(() => {
 		if (gateDecayTimerRef.current !== null) {
@@ -2214,7 +2227,12 @@ export default function App() {
 	}, []);
 
 	const stopSectionFlight = useCallback(() => {
-		sectionFlightRef.current?.stop();
+		const flight = sectionFlightRef.current;
+		if (flight) {
+			flight.stopped = true;
+			if (flight.raf !== null) cancelAnimationFrame(flight.raf);
+			flight.raf = null;
+		}
 		sectionFlightRef.current = null;
 		sectionFlightTargetRef.current = null;
 		flightDirectionRef.current = null;
@@ -2411,14 +2429,7 @@ export default function App() {
 		if (band) band.style.transform = "";
 		flightSearchBarRef.current = null;
 		flightStuckBandRef.current = null;
-		// The pager glide transform intentionally survives: it is a pure
-		// function of the offset the scroller now holds, and the native
-		// scroll sync keeps owning it from here.
-		flightPagerStageRef.current = null;
 		flightBaseRef.current = null;
-		flingDriftRef.current = 0;
-		flingAliveRef.current = false;
-		flingCalmFramesRef.current = 0;
 		if (deferredVisualsRafRef.current !== null) {
 			cancelAnimationFrame(deferredVisualsRafRef.current);
 			deferredVisualsRafRef.current = null;
@@ -2429,14 +2440,15 @@ export default function App() {
 		}
 		deferredSyncCompactRef.current = false;
 		clearBandFrostTimer();
-		if (landRafRef.current !== null) {
-			cancelAnimationFrame(landRafRef.current);
-			landRafRef.current = null;
-		}
 		flightPresentedRef.current = null;
-	}, []);
+	}, [clearBandFrostTimer]);
 
 	const cancelSectionFlight = useCallback(() => {
+		pendingFlightRef.current = null;
+		if (pendingFlightRafRef.current !== null) {
+			cancelAnimationFrame(pendingFlightRafRef.current);
+			pendingFlightRafRef.current = null;
+		}
 		const presented = flightPresentedRef.current;
 		const wasFlying =
 			sectionFlightRef.current !== null ||
@@ -2494,12 +2506,56 @@ export default function App() {
 			const scroller = speedDialScrollRef.current;
 			if (!scroller) return;
 			if (!twoSectionLayoutRef.current) return;
+			const retargetingNow = sectionFlightRef.current !== null;
+			const visualBusy = () =>
+				deferredVisualsRafRef.current !== null ||
+				deferred2VisualsRafRef.current !== null ||
+				performance.now() - heavyVisualAtRef.current < 12;
+			if (!reduceMotion && !retargetingNow && visualBusy()) {
+				// Park the takeoff for the next quiet frame (see pendingFlightRef):
+				// the flip/deferred chrome paint is a long frame on device, and a
+				// flight transform committed with it would rewind the native
+				// compositor frames painted while that frame was stalled.
+				pendingFlightRef.current = {
+					target,
+					velocityPxS: initialVelocityPxS,
+					crossing: Boolean(options?.crossing),
+				};
+				if (pendingFlightRafRef.current === null) {
+					const retry = () => {
+						pendingFlightRafRef.current = null;
+						const pending = pendingFlightRef.current;
+						if (!pending) return;
+						if (
+							deferredVisualsRafRef.current !== null ||
+							deferred2VisualsRafRef.current !== null ||
+							performance.now() - heavyVisualAtRef.current < 12
+						) {
+							pendingFlightRafRef.current = requestAnimationFrame(retry);
+							return;
+						}
+						pendingFlightRef.current = null;
+						startSectionFlightRef.current?.(
+							pending.target,
+							pending.velocityPxS,
+							{ crossing: pending.crossing },
+						);
+					};
+					pendingFlightRafRef.current = requestAnimationFrame(retry);
+				}
+				return;
+			}
+			pendingFlightRef.current = null;
 			// The stage transforms for the whole flight: a live frost would
 			// re-filter its scrolling backdrop on every spring frame. It
 			// leaves at takeoff and re-materializes after the landing.
 			removeBandFrost();
 			clearBandFrostTimer();
 			clearSectionStateSync();
+			// Read the live offset ONCE before any style write (the overflow
+			// lock / transform writes would dirty style; reading after them
+			// forces a synchronous layout on the takeoff frame).
+			let from = scroller.scrollTop;
 			// A crossing spends the gesture: shut the gate before the spring
 			// takes over, so the deltas still streaming from this gesture are
 			// pinned at the landing instead of scrolling the grid's items.
@@ -2514,16 +2570,15 @@ export default function App() {
 				});
 				gateMotionAtRef.current = performance.now();
 				clearGateDecay();
-				syncGateLock();
 				// The scrollTop that tripped the crossing may already sit past
 				// the landing (a fast drag clears the last px in one frame).
 				// Fold it back BEFORE the spring starts so no paint shows the
 				// grid's items scrolled even one pixel.
-				const overshoot =
-					target > 0
-						? scroller.scrollTop - target
-						: target - scroller.scrollTop;
-				if (overshoot > 0) scroller.scrollTop = target;
+				const overshoot = target > 0 ? from - target : target - from;
+				if (overshoot > 0) {
+					from = target;
+					scroller.scrollTop = target;
+				}
 			}
 			if (reduceMotion) {
 				// Still one gesture, zero travel: land instantly.
@@ -2533,7 +2588,6 @@ export default function App() {
 				applyVisualBoundariesAt(target);
 				applyFrameVisuals(false);
 				scroller.scrollTo({ top: target, behavior: "auto" });
-				writePagerGlide(target);
 				if (crossingGate) {
 					sectionGateRef.current = landSectionGate(sectionGateRef.current);
 					if (!sectionPointerDownRef.current) scheduleGateDecay();
@@ -2541,18 +2595,21 @@ export default function App() {
 				scheduleSectionStateSync();
 				return;
 			}
-			const retargeting = sectionFlightRef.current !== null;
-			const mv =
-				sectionFlightValueRef.current ?? motionValue(scroller.scrollTop);
-			sectionFlightValueRef.current = mv;
+			const existing = sectionFlightRef.current;
+			const retargeting = existing !== null;
+			if (retargeting && existing) {
+				if (existing.raf !== null) cancelAnimationFrame(existing.raf);
+				existing.raf = null;
+			}
+			// One gesture, one momentum: seed the spring with the gesture's
+			// velocity (or carry the live flight's velocity on retarget) so
+			// the spring continues the motion instead of restarting it. A
+			// position-triggered / settle flight starts from rest (velocity 0)
+			// — explicit, never inherited from a previous flight's tracker.
+			const carriedVelocity =
+				initialVelocityPxS ?? (retargeting && existing ? existing.velocity : 0);
 			if (!retargeting) {
-				// Fresh flight: sync to where native scroll actually is (the
-				// user may have scrolled since the last flight ended), and
-				// kill any in-flight native momentum at this exact offset before
-				// the flight overflow lock takes over.
-				scroller.scrollTo({ top: scroller.scrollTop, behavior: "instant" });
-				mv.set(scroller.scrollTop);
-				flightBaseRef.current = scroller.scrollTop;
+				flightBaseRef.current = from;
 				// Promote the stage before the first transformed frame so the
 				// layer is ready at takeoff (dropped again at land/cancel).
 				const stage = stageRef.current;
@@ -2563,41 +2620,7 @@ export default function App() {
 				flightStuckBandRef.current = scroller.querySelector<HTMLElement>(
 					".speed-dial-stuck-band",
 				);
-				flightPagerStageRef.current = scroller.querySelector<HTMLElement>(
-					'[data-folder-pager-stage="true"]',
-				);
-				flingDriftRef.current = 0;
-				flingAliveRef.current = false;
-				flingCalmFramesRef.current = 0;
 			}
-			// One gesture, one momentum: seed the spring with the gesture's
-			// velocity (or carry the live flight's velocity on retarget) so
-			// the spring continues the motion instead of restarting it.
-			const carriedVelocity =
-				initialVelocityPxS ?? (retargeting ? mv.getVelocity() : undefined);
-			if (!retargeting) {
-				// Pre-seed the fling ceiling from the gesture velocity: a
-				// flick-speed takeoff may already have a compositor fling
-				// tick queued that paints before the first drift can be
-				// measured. Holding presented one estimated tick (from the
-				// seeded/last velocity) short of the landing until two
-				// drift-free presents prove the fling dead makes a
-				// past-rest paint impossible at any fling intensity. The
-				// fold path passes velocity 0 — the last sync velocity is
-				// the estimate there.
-				// Fold takeoffs pass velocity 0 (position-triggered) — the
-				// last sync velocity is the fling estimate there.
-				const seedVelocity = Math.abs(
-					carriedVelocity && Math.abs(carriedVelocity) >= 900
-						? carriedVelocity
-						: lastVelocityRef.current,
-				);
-				if (isFlickVelocity(seedVelocity)) {
-					flingAliveRef.current = true;
-					flingDriftRef.current = seedVelocity / 60;
-				}
-			}
-			sectionFlightRef.current?.stop();
 			sectionFlightTargetRef.current = target;
 			// Takeoff: visual state rides data-* attributes on the frame, not a
 			// React commit. Toolbar entrance, hero dim and grid entrance all key
@@ -2610,9 +2633,47 @@ export default function App() {
 				}
 			}
 			flightDirectionRef.current = target > 0 ? "to-grid" : "to-hero";
+			const spring = isFlickVelocity(carriedVelocity)
+				? SPRING.sectionFlick
+				: SPRING.section;
+			const direction: SectionFlightDirection =
+				target > 0 ? "to-grid" : "to-hero";
+			const state: SectionFlightState =
+				retargeting && existing
+					? {
+							...existing,
+							direction,
+							target,
+							floor: existing.position,
+							velocity: carriedVelocity,
+							lastTime: performance.now(),
+							raf: null,
+							stopped: false,
+							params: {
+								stiffness: spring.stiffness,
+								damping: spring.damping,
+								mass: spring.mass,
+							},
+						}
+					: {
+							direction,
+							target,
+							position: from,
+							floor: from,
+							velocity: carriedVelocity,
+							lastTime: performance.now(),
+							raf: null,
+							stopped: false,
+							params: {
+								stiffness: spring.stiffness,
+								damping: spring.damping,
+								mass: spring.mass,
+							},
+						};
+			sectionFlightRef.current = state;
 			/**
-			 * Presents one flight offset. The scroller is overflow-locked, so its
-			 * scrollTop stays at the takeoff base and the stage carries the
+			 * Writes one presented offset. The scroller is overflow-locked, so
+			 * its scrollTop stays at the flight base and the stage carries the
 			 * travel as a composited translate; the compact stuck search (and
 			 * its frost band) is fixed inside the stage's transformed containing
 			 * block, so it is counter-translated by the presented offset to stay
@@ -2620,56 +2681,13 @@ export default function App() {
 			 * same discrete flips the scroll observer makes natively, with no
 			 * layout read, applied directly to the DOM (no React commit).
 			 */
-			/**
-			 * Presented offset for a spring value: clamped to the landing,
-			 * held short of it by the last fling tick while a compositor
-			 * fling is alive, and never painted backwards (a starved frame
-			 * that lets drift accumulate must hold position, not retreat;
-			 * the floor also absorbs the underdamped dip past the landing).
-			 */
-			const presentedFor = (value: number): number => {
-				let clamped = clampPresented(
-					value,
-					target,
-					flingAliveRef.current ? flingDriftRef.current : 0,
-				);
-				const prev = flightPresentedRef.current;
-				if (prev !== null) {
-					clamped =
-						target > 0
-							? Math.max(clamped, Math.min(prev, target))
-							: Math.min(clamped, Math.max(prev, target));
-				}
-				return clamped;
-			};
-			const present = (value: number) => {
-				// Pin the scroller to the flight base BEFORE composing (see
-				// flightBaseRef): a compositor fling keeps writing scrollTop
-				// for a few ticks after takeoff until the overflow lock
-				// commits (only the lock kills it — device-measured). The
-				// drift since the last pin is exactly one fling tick when
-				// present frames land at panel cadence; tracking it feeds
-				// the ceiling in presentedFor so no painted frame can pass
-				// the landing at any fling intensity.
+			const writeFrame = (value: number) => {
 				const stageScrollTop = flightBaseRef.current ?? scroller.scrollTop;
-				const driftNow = scroller.scrollTop - stageScrollTop;
-				if (driftNow !== 0) {
-					flingAliveRef.current = true;
-					flingDriftRef.current = Math.abs(driftNow);
-					flingCalmFramesRef.current = 0;
-					scroller.scrollTop = stageScrollTop;
-				} else if (flingAliveRef.current) {
-					// Dead only after two consecutive drift-free presents: one
-					// calm frame can still be the gap before the next tick.
-					flingCalmFramesRef.current += 1;
-					if (flingCalmFramesRef.current >= 2) flingAliveRef.current = false;
-				}
-				const clamped = presentedFor(value);
-				applyVisualBoundariesAt(clamped);
-				flightPresentedRef.current = clamped;
+				applyVisualBoundariesAt(value);
+				flightPresentedRef.current = value;
 				const stage = stageRef.current;
 				if (stage) {
-					stage.style.transform = `translate3d(0, ${flightStageOffset({ stageScrollTop, presented: clamped })}px, 0)`;
+					stage.style.transform = `translate3d(0, ${flightStageOffset({ stageScrollTop, presented: value })}px, 0)`;
 				}
 				// The compact stuck bar and its frost band are position:fixed
 				// inside the stage's transformed containing block, so both
@@ -2689,106 +2707,134 @@ export default function App() {
 						? sectionBoundaryRef.current.grid
 						: null;
 				const pinValue =
-					desktopPinCap !== null ? Math.min(clamped, desktopPinCap) : clamped;
+					desktopPinCap !== null ? Math.min(value, desktopPinCap) : value;
 				const pinned = stuckNow ? `translate3d(0, ${pinValue}px, 0)` : "";
 				const bar = flightSearchBarRef.current;
 				if (bar && bar.style.transform !== pinned) bar.style.transform = pinned;
 				const band = flightStuckBandRef.current;
 				if (band && band.style.transform !== pinned)
 					band.style.transform = pinned;
-				writePagerGlide(clamped);
 			};
-			present(mv.get());
-			// Attrs after the first present: present reads scroller.scrollTop,
-			// and mutating frame attributes first would force a synchronous
-			// style recalc on that read (the takeoff long frame).
-			applyFrameVisuals(false);
-			const controls = animate(mv, target, {
-				// Flicked gestures earn the underdamped settle; calm
-				// transitions (wheel notch, pill click) park critically damped.
-				...(isFlickVelocity(carriedVelocity)
-					? SPRING.sectionFlick
-					: SPRING.section),
-				...(carriedVelocity !== undefined ? { velocity: carriedVelocity } : {}),
-				onUpdate: present,
-				onComplete: () => {
-					const finishLanding = () => {
-						// Land in one frame: the single source of truth (scrollTop)
-						// takes the final offset in the same frame the stage drops
-						// its transform, with the final visual attributes already in
-						// place. React state syncs after this paint (idle/rAF), so
-						// nothing re-renders on the landing frame.
-						applyVisualBoundariesAt(target);
-						clearFlightStage();
-						scroller.scrollTop = target;
-						writePagerGlide(target);
-						if (sectionFlightRef.current === controls) {
-							sectionFlightRef.current = null;
-							sectionFlightTargetRef.current = null;
-							flightDirectionRef.current = null;
-							applyFrameVisuals(false);
-							// The crossing landed: the spring stops writing, the
-							// gate's pin takes over so this gesture's leftover
-							// momentum can never move the grid's items.
-							sectionGateRef.current = landSectionGate(sectionGateRef.current);
-							syncGateLock();
-							pinGatedScroll();
-							if (sectionGateRef.current.shut && !sectionPointerDownRef.current)
-								scheduleGateDecay();
-							// Landing closes the gesture: leftover inertia must
-							// not cancel the next gesture's intent count.
-							wheelIntentRef.current = {
-								sum: 0,
-								startedAt: performance.now(),
-							};
-							scheduleSectionStateSync();
-						}
+			const finishLanding = () => {
+				// Land in one frame: the single source of truth (scrollTop)
+				// takes the final offset in the same frame the stage drops
+				// its transform, with the final visual attributes already in
+				// place. React state syncs after this paint (idle/rAF), so
+				// nothing re-renders on the landing frame.
+				applyVisualBoundariesAt(target);
+				clearFlightStage();
+				scroller.scrollTop = target;
+				if (sectionFlightRef.current === state) {
+					sectionFlightRef.current = null;
+					sectionFlightTargetRef.current = null;
+					flightDirectionRef.current = null;
+					// Landing spends the gesture: a stale hero origin here made
+					// the observer's threshold invalidation (compact clamp
+					// releasing the grid box) re-enter the capture fold at rest
+					// and launch a zero-distance flight every gate decay.
+					gestureOriginRef.current = landedGestureOrigin(state.direction);
+					applyFrameVisuals(false);
+					// The crossing landed: the spring stops writing, the
+					// gate's pin takes over so this gesture's leftover
+					// momentum can never move the grid's items.
+					sectionGateRef.current = landSectionGate(sectionGateRef.current);
+					syncGateLock();
+					pinGatedScroll();
+					if (sectionGateRef.current.shut && !sectionPointerDownRef.current)
+						scheduleGateDecay();
+					// Landing closes the gesture: leftover inertia must
+					// not cancel the next gesture's intent count.
+					wheelIntentRef.current = {
+						sum: 0,
+						startedAt: performance.now(),
 					};
-					if (!flingAliveRef.current) {
+					scheduleSectionStateSync();
+				}
+			};
+			// Takeoff presents the live offset itself — no clamp away from what
+			// the native frame already painted (the old fling ceiling could pull
+			// the presented offset BACKWARDS at takeoff when the remaining
+			// distance was shorter than a fling tick).
+			writeFrame(state.position);
+			applyFrameVisuals(false);
+			const tick = (now: number) => {
+				const s = sectionFlightRef.current;
+				if (!s || s !== state || s.stopped) return;
+				s.raf = null;
+				const base = flightBaseRef.current ?? s.position;
+				const live = scroller.scrollTop;
+				const dir = s.target > 0 ? 1 : -1;
+				const drift = live - base;
+				if (drift !== 0) {
+					const beyond = (live - s.target) * dir > 0;
+					if (beyond) {
+						// The native offset already passed the rest while the
+						// lock was pending (desktop, where the scroll range is
+						// not clamped): stop it at the landing and land — never
+						// keep the flight pulling against a past-rest offset.
+						flightBaseRef.current = s.target;
+						scroller.scrollTop = s.target;
+						s.position = s.target;
+						s.floor = s.target;
+						s.velocity = 0;
+						writeFrame(s.target);
 						finishLanding();
 						return;
 					}
-					// Spring settled but a compositor fling is still writing
-					// scrollTop (fold-at-landing takeoffs can settle inside the
-					// lock's commit lag): hold the clamped presentation —
-					// pinned base + ceiling transform — until a frame shows
-					// no drift, then land. The lock kills the fling within a
-					// few ticks; the 400ms cap is a safety net only (the gate
-					// pin bounds any residual after it).
-					const startedAt = performance.now();
-					const waitForCalm = () => {
-						landRafRef.current = null;
-						const base = flightBaseRef.current;
-						if (base === null || sectionFlightRef.current !== controls) return;
-						const driftNow = scroller.scrollTop - base;
-						if (driftNow !== 0) {
-							flingDriftRef.current = Math.abs(driftNow);
-							flingCalmFramesRef.current = 0;
-							scroller.scrollTop = base;
-						} else if (flingAliveRef.current) {
-							flingCalmFramesRef.current += 1;
-							if (flingCalmFramesRef.current >= 2)
-								flingAliveRef.current = false;
+					if (drift * dir > 0) {
+						// The compositor fling advanced TOWARD the landing while
+						// the overflow lock was still committing (a long frame).
+						// Adopt the live offset as the new base + presented
+						// position: the flight continues from what was actually
+						// painted instead of rewinding it (the old pin painted a
+						// single backwards jump of up to ~170px on device).
+						const dtSec = Math.max(0.004, (now - s.lastTime) / 1000);
+						const driftSpeed = Math.min(Math.abs(drift) / dtSec, 8000);
+						flightBaseRef.current = live;
+						if ((live - s.position) * dir > 0) {
+							s.position = live;
+							s.floor = live;
 						}
-						if (
-							flingAliveRef.current &&
-							performance.now() - startedAt < 400
-						) {
-							const held = presentedFor(target);
-							flightPresentedRef.current = held;
-							const stage = stageRef.current;
-							if (stage) {
-								stage.style.transform = `translate3d(0, ${flightStageOffset({ stageScrollTop: base, presented: held })}px, 0)`;
-							}
-							landRafRef.current = requestAnimationFrame(waitForCalm);
-							return;
+						if (driftSpeed > Math.abs(s.velocity)) {
+							s.velocity = dir * driftSpeed;
 						}
-						finishLanding();
-					};
-					landRafRef.current = requestAnimationFrame(waitForCalm);
-				},
-			});
-			sectionFlightRef.current = controls;
+					} else {
+						// Drift away from the travel (residual momentum): pin
+						// the scroller back to the frozen base.
+						scroller.scrollTop = base;
+					}
+				}
+				const dtMs = now - s.lastTime;
+				s.lastTime = now;
+				const stepped = stepSectionSpring(
+					{ position: s.position, velocity: s.velocity },
+					s.target,
+					dtMs,
+					s.params,
+				);
+				// Clamp to the landing edge and never paint backwards; the
+				// floor also absorbs the underdamped dip past the landing.
+				const clamped = clampMonotonePresented(
+					stepped.position,
+					s.target,
+					s.floor,
+				);
+				s.position = clampPresented(clamped, s.target);
+				s.floor = s.position;
+				s.velocity = stepped.velocity;
+				writeFrame(s.position);
+				if (
+					isSectionSpringSettled(
+						{ position: s.position, velocity: s.velocity },
+						s.target,
+					)
+				) {
+					finishLanding();
+					return;
+				}
+				s.raf = requestAnimationFrame(tick);
+			};
+			state.raf = requestAnimationFrame(tick);
 			// Freeze native scroll for the whole flight: the scroller stays at
 			// its takeoff offset until landing hands it back in one write.
 			syncGateLock();
@@ -2807,16 +2853,19 @@ export default function App() {
 			scheduleSectionStateSync,
 			stopSectionFlight,
 			syncGateLock,
-			writePagerGlide,
 		],
 	);
+	startSectionFlightRef.current = startSectionFlight;
 
 	const rideToSection = useCallback(
 		(target: SectionFlightTarget, velocityPxS?: number) => {
 			if (target === "native") return;
 			const offset = gridLayoutOffsetTop();
 			if (offset === null) return;
-			const threshold = gridSectionScrollTop({ gridOffsetTop: offset });
+			const threshold = gridSectionScrollTop({
+				gridOffsetTop: offset,
+				compact: twoSectionCompactRef.current,
+			});
 			const direction: SectionFlightDirection =
 				target === "hero" ? "to-hero" : "to-grid";
 			startSectionFlight(
@@ -2837,16 +2886,6 @@ export default function App() {
 		sectionGateRef.current = openSectionGate();
 		clearGateDecay();
 		syncGateLock();
-		// Leaving compact two-section: the JS-owned pager glide must not
-		// override the desktop CSS clearance glide.
-		const stage =
-			flightPagerStageRef.current ??
-			speedDialScrollRef.current?.querySelector<HTMLElement>(
-				'[data-folder-pager-stage="true"]',
-			);
-		if (stage) stage.style.transform = "";
-		flightPagerStageRef.current = null;
-		pagerGlideTyRef.current = "";
 	}, [twoSectionCompact, clearGateDecay, syncGateLock]);
 	useEffect(
 		() => () => {
@@ -3094,13 +3133,11 @@ export default function App() {
 				sectionBoundaryRef.current.stuck = null;
 				sectionBoundaryRef.current.compact = null;
 				applyBoundaries(false, false);
-				writePagerGlide(visualScrollTop());
 				writeDesktopSearchExit(visualScrollTop());
 				return;
 			}
 			if (layoutDirty || stuckScrollTop === null || compactScrollTop === null) {
 				measureBoundaries();
-				writePagerGlide(visualScrollTop());
 				writeDesktopSearchExit(visualScrollTop());
 				return;
 			}
@@ -3109,21 +3146,17 @@ export default function App() {
 				y >= compactScrollTop,
 				stuckEnabled && y >= stuckScrollTop,
 			);
-			writePagerGlide(y);
 			writeDesktopSearchExit(y);
 		};
 
 		const onScroll = () => {
-			// Synchronous glide/exit writes: the rAF sync below runs after
-			// this frame paints, so writing only there lags the glide
-			// 1-3 syncs behind the compositor scroll (measured: painted
-			// row jumping back down a few px on every catch-up frame
-			// through the flip span — the visible stutter). Scroll events
+			// Synchronous exit write: the rAF sync below runs after this
+			// frame paints, so writing only there lags the compositor scroll
+			// 1-3 syncs behind (desktop parked-search exit). Scroll events
 			// dispatch before paint, so writing here lands first.
-			// Flight-owned frames skip: present() owns the transforms.
+			// Flight-owned frames skip: the flight owns the transforms.
 			if (!sectionFlightActiveNow()) {
 				const yNow = visualScrollTop();
-				writePagerGlide(yNow);
 				writeDesktopSearchExit(yNow);
 				// Band frost rides the scroll state: moving again drops the
 				// blur (its backdrop would re-filter every frame), and the
@@ -3180,7 +3213,6 @@ export default function App() {
 		removeBandFrost,
 		scheduleBandFrost,
 		sectionFlightActiveNow,
-		writePagerGlide,
 	]);
 
 	// Two-section boundary: the grid section counts as reached once its top
@@ -3224,7 +3256,10 @@ export default function App() {
 			thresholdDirty = false;
 			const offset = gridLayoutOffsetTop();
 			if (offset === null) return gridThreshold ?? Number.POSITIVE_INFINITY;
-			gridThreshold = gridSectionScrollTop({ gridOffsetTop: offset });
+			gridThreshold = gridSectionScrollTop({
+				gridOffsetTop: offset,
+				compact: twoSectionCompactRef.current,
+			});
 			sectionBoundaryRef.current.grid = gridThreshold;
 			return gridThreshold;
 		};
@@ -3299,10 +3334,7 @@ export default function App() {
 			lastAt = now;
 			if (thresholdDirty || gridThreshold === null) measureThreshold();
 			const threshold = ensureThreshold();
-			const next = hasReachedGridSection({
-				scrollTop: y,
-				gridOffsetTop: threshold + TWO_SECTION_TOOLBAR_HEIGHT_PX,
-			});
+			const next = y + SECTION_GRID_BOUNDARY_TOLERANCE_PX >= threshold;
 			const flying = sectionFlightActiveNow();
 			// The sync right after a flight ends must not read the landing
 			// write (or the cancel handoff) as momentum: that dy is our own
@@ -3313,7 +3345,6 @@ export default function App() {
 				velSamples.length = 0;
 			}
 			wasFlying = flying;
-			lastVelocityRef.current = velocityPxS;
 			if (gridSectionActiveRef.current !== next) {
 				gridSectionActiveRef.current = next;
 				const gestureActive = sectionPointerDownRef.current;
@@ -3497,6 +3528,7 @@ export default function App() {
 		};
 	}, [
 		twoSectionLayout,
+		twoSectionCompact,
 		restMode,
 		gridLayoutOffsetTop,
 		rideToSection,
@@ -3515,7 +3547,12 @@ export default function App() {
 		if (!twoSectionLayout) return;
 		const gridOffsetTop = gridLayoutOffsetTop();
 		if (gridOffsetTop === null) return;
-		startSectionFlight(gridSectionScrollTop({ gridOffsetTop }));
+		startSectionFlight(
+			gridSectionScrollTop({
+				gridOffsetTop,
+				compact: twoSectionCompactRef.current,
+			}),
+		);
 	}, [twoSectionLayout, gridLayoutOffsetTop, startSectionFlight]);
 
 	// Gesture intent for one-gesture section flights. Native scroll is
@@ -3543,7 +3580,10 @@ export default function App() {
 			const offset = gridLayoutOffsetTop();
 			return offset === null
 				? null
-				: gridSectionScrollTop({ gridOffsetTop: offset });
+				: gridSectionScrollTop({
+						gridOffsetTop: offset,
+						compact: twoSectionCompactRef.current,
+					});
 		};
 
 		const onWheel = (event: WheelEvent) => {

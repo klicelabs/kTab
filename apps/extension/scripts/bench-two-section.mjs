@@ -128,9 +128,14 @@ async function waitForSection(page, predicate, timeoutMs = 3000) {
 const AT_GRID_TOP = () => {
 	const frame = document.querySelector("[data-speed-dial-frame]");
 	const grid = document.querySelector('[data-home-section="grid"]');
+	// Compact two-section lands 68px earlier (grid top at 56 + clearance) so
+	// the first row clears the stuck chrome without a pager transform.
+	const compact = frame?.getAttribute("data-two-section-compact") === "true";
 	return (
 		frame?.getAttribute("data-grid-section") === "grid" &&
-		Math.abs((grid?.getBoundingClientRect().top ?? 999) - 56) <= 8
+		Math.abs(
+			(grid?.getBoundingClientRect().top ?? 999) - (compact ? 124 : 56),
+		) <= 8
 	);
 };
 
@@ -206,7 +211,11 @@ async function setFlightTarget(page) {
 			node =
 				node.offsetParent instanceof HTMLElement ? node.offsetParent : null;
 		}
-		window.__flightTarget = Math.max(0, top - 56);
+		const compact =
+			document
+				.querySelector("[data-speed-dial-frame]")
+				?.getAttribute("data-two-section-compact") === "true";
+		window.__flightTarget = Math.max(0, top - 56 - (compact ? 68 : 0));
 	});
 }
 
@@ -225,7 +234,11 @@ async function scrollToGridTop(page) {
 		const top =
 			el.scrollTop +
 			(grid.getBoundingClientRect().top - el.getBoundingClientRect().top);
-		el.scrollTo({ top: Math.max(0, top - 56) });
+		const compact =
+			document
+				.querySelector("[data-speed-dial-frame]")
+				?.getAttribute("data-two-section-compact") === "true";
+		el.scrollTo({ top: Math.max(0, top - 56 - (compact ? 68 : 0)) });
 	});
 	await page.waitForTimeout(600);
 }
@@ -356,7 +369,11 @@ async function main() {
 		const top =
 			el.scrollTop +
 			(grid.getBoundingClientRect().top - el.getBoundingClientRect().top);
-		el.scrollTo({ top: Math.max(0, top - 56) });
+		const compact =
+			document
+				.querySelector("[data-speed-dial-frame]")
+				?.getAttribute("data-two-section-compact") === "true";
+		el.scrollTo({ top: Math.max(0, top - 56 - (compact ? 68 : 0)) });
 	});
 	await page.waitForTimeout(700);
 	result.backOnGrid = await sectionState(page);

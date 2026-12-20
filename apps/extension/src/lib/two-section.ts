@@ -123,13 +123,27 @@ export function navbarEntranceVisible(input: {
 	return input.searchStuck || input.gridSectionActive;
 }
 
+/**
+ * Compact two-section grid clearance (px): the grid section lands this far
+ * higher in the scroll range so the first row clears the stuck search bar +
+ * pill lane without translating the pager stage. Mirrors the
+ * `--speed-dial-mobile-stuck-drop` token (8px chrome + 56px bar + 4px air).
+ * The hero peek and the rest geometry stay identical; only the scroll-to-
+ * visual mapping changes: the grid now moves rigidly 1:1 with scroll from
+ * the very first pixel (no scroll-linked JS transform that can lag a
+ * compositor frame and snap back during a long main-thread frame).
+ */
+export const COMPACT_GRID_CLEARANCE_PX = 68;
+
 /** Scroll offset that puts the grid section's top right below the toolbar. */
 export function gridSectionScrollTop(input: {
 	gridOffsetTop: number;
 	toolbarHeightPx?: number;
+	compact?: boolean;
 }): number {
 	const toolbar = input.toolbarHeightPx ?? TWO_SECTION_TOOLBAR_HEIGHT_PX;
-	return Math.max(0, input.gridOffsetTop - toolbar);
+	const clearance = input.compact ? COMPACT_GRID_CLEARANCE_PX : 0;
+	return Math.max(0, input.gridOffsetTop - toolbar - clearance);
 }
 
 /**
@@ -146,12 +160,14 @@ export function hasReachedGridSection(input: {
 	scrollTop: number;
 	gridOffsetTop: number;
 	toolbarHeightPx?: number;
+	compact?: boolean;
 }): boolean {
 	return (
 		input.scrollTop + SECTION_GRID_BOUNDARY_TOLERANCE_PX >=
 		gridSectionScrollTop({
 			gridOffsetTop: input.gridOffsetTop,
 			toolbarHeightPx: input.toolbarHeightPx,
+			compact: input.compact,
 		})
 	);
 }
@@ -288,6 +304,19 @@ export function classifyGestureOrigin(input: {
 }
 
 /**
+ * Gesture origin once a crossing has landed: the gesture is spent, so it no
+ * longer owes a crossing. Keeping the stale "hero" origin after landing on
+ * the grid let a layout observer (the compact landing clamp releasing the
+ * grid box) re-enter the capture fold at rest and launch a zero-distance
+ * flight on every gate decay.
+ */
+export function landedGestureOrigin(
+	direction: SectionFlightDirection,
+): GestureOrigin {
+	return direction === "to-grid" ? "grid-rest" : "hero";
+}
+
+/**
  * Momentum decision: project where the gesture is GOING, then fly to the
  * rest nearest the projected endpoint. Fires only for pointer/wheel
  * momentum (never keyboard jumps or programmatic focus scrolls), only
@@ -320,7 +349,8 @@ export function decideBoundaryFlight(input: {
 	 */
 	gateShut?: boolean;
 }): SectionFlightTarget {
-	if (input.flightActive || input.pointerDown || input.gateShut) return "native";
+	if (input.flightActive || input.pointerDown || input.gateShut)
+		return "native";
 	// Momentum projection is a TOUCH-momentum decision. Wheel/trackpad
 	// intent is the accumulator's job (notch bursts, corridor-gated);
 	// feeding wheel velocity here would fake flings out of discrete
@@ -396,65 +426,77 @@ export function flightStageOffset(input: {
 	return input.stageScrollTop - input.presented;
 }
 
-/**
- * Stuck clearance drop (px) for compact two-section (phone/tablet): the
- * pager stage sits this far below its unstuck position so the first row
- * clears the stuck search bar + pill lane. Mirrors the
- * `--speed-dial-mobile-stuck-drop` token (8px chrome + 56px bar + 4px air);
- * the token still drives the chips-lane glide and the protection band.
- */
-export const STUCK_GLIDE_DROP_PX = 68;
-/**
- * Scroll distance (px) over which the drop is absorbed: twice the drop,
- * so while the clearance engages the grid keeps at least half the
- * finger's speed — it never descends against the scroll, and the drop
- * is fully absorbed long before the grid landing (~490px past the stuck
- * threshold on mobile), leaving every rest exactly where it was.
- */
-export const STUCK_GLIDE_SPAN_PX = STUCK_GLIDE_DROP_PX * 2;
-
-/**
- * Scroll-linked stuck glide (px) at a presented offset.
- *
- * The drop used to be a 180ms CSS transition on the pager stage: on a
- * slow scroll the grid descended the full drop while the finger barely
- * moved — and kept creeping while the finger held still — because the
- * motion was time-based, not position-based. As a pure function of the
- * offset, the first row's visual position is continuous through the
- * stuck flip and monotone with the finger at every speed.
- */
-export function stuckGlidePx(
-	scrollTop: number,
-	stuckThresholdPx: number,
-): number {
-	const t = (scrollTop - stuckThresholdPx) / STUCK_GLIDE_SPAN_PX;
-	return STUCK_GLIDE_DROP_PX * Math.min(1, Math.max(0, t));
+/** Landing edge clamp: a presented offset never passes its rest. */
+export function clampPresented(value: number, target: number): number {
+	return target > 0 ? Math.min(value, target) : Math.max(value, target);
 }
 
 /**
- * Presented offset for one flight frame, fling-aware.
- *
- * The spring value is first clamped to the landing (the far edge of the
- * travel). While a compositor fling is still alive after takeoff it can
- * paint one more tick (up to `flingDriftPx`, the last observed tick)
- * past the presented position before the next present() re-pins the
- * base — so the presented position additionally stays at least that
- * far short of the landing. The fling dies within a few ticks of the
- * overflow lock committing, always while the spring is still short of
- * the landing (lead distance), so the ceiling never binds in practice
- * once the fling is dead — it only guarantees quantifiably that no
- * painted frame can pass the rest at any fling intensity.
+ * Monotone presentation clamp: clamp to the landing edge and never paint
+ * backwards relative to the previous presented frame.
  */
-export function clampPresented(
+export function clampMonotonePresented(
 	value: number,
 	target: number,
-	flingDriftPx: number,
+	prev: number | null,
 ): number {
-	const clamped = target > 0 ? Math.min(value, target) : Math.max(value, target);
-	if (flingDriftPx <= 0) return clamped;
+	const clamped = clampPresented(value, target);
+	if (prev === null) return clamped;
 	return target > 0
-		? Math.min(clamped, target - flingDriftPx)
-		: Math.max(clamped, flingDriftPx);
+		? Math.max(clamped, Math.min(prev, target))
+		: Math.min(clamped, Math.max(prev, target));
+}
+
+export interface SectionSpringParams {
+	stiffness: number;
+	damping: number;
+	mass: number;
+}
+
+export interface SectionSpringState {
+	position: number;
+	velocity: number;
+}
+
+/**
+ * Largest integration step (ms) consumed in one presented frame. A long
+ * main-thread frame (e.g. the stuck-flip raster) must never teleport the
+ * spring forward by the whole wall-clock gap: the travel advances at most
+ * one panel frame per presented frame, so the painted curve stays
+ * continuous even while a frame is late.
+ */
+export const SECTION_SPRING_MAX_STEP_MS = 20;
+
+/** One spring integration step (sub-stepped semi-implicit Euler). */
+export function stepSectionSpring(
+	state: SectionSpringState,
+	target: number,
+	dtMs: number,
+	params: SectionSpringParams,
+): SectionSpringState {
+	const dt = Math.min(Math.max(dtMs, 0), SECTION_SPRING_MAX_STEP_MS);
+	if (dt <= 0) return state;
+	const subSteps = Math.max(1, Math.ceil(dt / 4));
+	const h = dt / 1000 / subSteps;
+	let { position, velocity } = state;
+	for (let i = 0; i < subSteps; i += 1) {
+		const acceleration =
+			(-params.stiffness * (position - target) - params.damping * velocity) /
+			params.mass;
+		velocity += acceleration * h;
+		position += velocity * h;
+	}
+	return { position, velocity };
+}
+
+/** The spring has settled into its rest (parks without painted overshoot). */
+export function isSectionSpringSettled(
+	state: SectionSpringState,
+	target: number,
+): boolean {
+	return (
+		Math.abs(target - state.position) <= 0.5 && Math.abs(state.velocity) <= 20
+	);
 }
 
 /** Landing scrollTop for a flight direction (hero parks at the very top). */

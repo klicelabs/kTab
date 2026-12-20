@@ -20,6 +20,8 @@ import {
 } from "../src/lib/first-paint-snapshot";
 import { normalizeState } from "../src/lib/storage";
 import {
+	COMPACT_GRID_CLEARANCE_PX,
+	clampMonotonePresented,
 	clampPresented,
 	classifyGestureOrigin,
 	closeSectionGate,
@@ -27,37 +29,38 @@ import {
 	decideBoundaryFlight,
 	decideGateCrossing,
 	decideLeadCrossing,
+	decideSnapRest,
+	effectiveTwoSectionLayout,
+	flightStageOffset,
+	gateScrollPin,
+	gridSectionScrollTop,
+	hasReachedGridSection,
 	isFlickVelocity,
+	isSectionSpringSettled,
+	isTwoSectionNavbarVisible,
+	landedGestureOrigin,
 	landSectionGate,
+	navbarEntranceVisible,
+	nextWheelAccumulation,
 	openSectionGate,
 	projectMomentum,
 	releaseSectionGateContact,
 	SECTION_CORRIDOR_DEPTH_PX,
 	SECTION_CROSSING_LEAD_MAX_PX,
 	SECTION_CROSSING_LEAD_MS,
+	SECTION_FLING_VELOCITY_PX_S,
 	SECTION_GATE_DECAY_MS,
 	SECTION_GATE_TOLERANCE_PX,
+	SECTION_SPRING_MAX_STEP_MS,
+	SECTION_WHEEL_INTENT_PX,
 	SECTION_WHEEL_WINDOW_MS,
 	STUCK_BAND_FROST_IDLE_MS,
-	STUCK_GLIDE_DROP_PX,
-	STUCK_GLIDE_SPAN_PX,
-	decideSnapRest,
-	effectiveTwoSectionLayout,
-	stuckGlidePx,
-	flightStageOffset,
-	gateScrollPin,
-	gridSectionScrollTop,
-	hasReachedGridSection,
-	isTwoSectionNavbarVisible,
-	navbarEntranceVisible,
-	nextWheelAccumulation,
-	SECTION_FLING_VELOCITY_PX_S,
-	SECTION_WHEEL_INTENT_PX,
 	sectionFlightTarget,
 	sectionGridEntrance,
 	sectionVisualState,
 	shouldOpenGateAfterDecay,
 	shouldOpenGateForWheel,
+	stepSectionSpring,
 	TWO_SECTION_TOOLBAR_HEIGHT_PX,
 	wheelDeltaPx,
 } from "../src/lib/two-section";
@@ -239,12 +242,12 @@ test("grid section boundary: top parks right below the toolbar", () => {
 	// scrollTop snaps to device pixels: the physical rest can read up to
 	// half a device pixel below the integer threshold (device: 654.857
 	// vs 655) and still counts as reached — but not a full px below.
-	expect(
-		hasReachedGridSection({ scrollTop: 943.4, gridOffsetTop: 1000 }),
-	).toBe(false);
-	expect(
-		hasReachedGridSection({ scrollTop: 943.6, gridOffsetTop: 1000 }),
-	).toBe(true);
+	expect(hasReachedGridSection({ scrollTop: 943.4, gridOffsetTop: 1000 })).toBe(
+		false,
+	);
+	expect(hasReachedGridSection({ scrollTop: 943.6, gridOffsetTop: 1000 })).toBe(
+		true,
+	);
 	expect(hasReachedGridSection({ scrollTop: 944, gridOffsetTop: 1000 })).toBe(
 		true,
 	);
@@ -469,6 +472,31 @@ test("gesture origin: deep streams capture at the grid rest, rest-born go home",
 	).toBe("hero");
 });
 
+test("a landed crossing spends its origin (no zero-distance re-capture at rest)", () => {
+	// The compact landing clamp releasing the grid box re-runs the threshold
+	// observer at rest; a stale "hero" origin made that invalidation re-enter
+	// the capture fold and launch a zero-distance flight every gate decay.
+	expect(landedGestureOrigin("to-grid")).toBe("grid-rest");
+	expect(landedGestureOrigin("to-hero")).toBe("hero");
+	expect(
+		decideGateCrossing({
+			gate: openSectionGate(),
+			scrollTop: 800,
+			gridThreshold: 800,
+			gestureOrigin: landedGestureOrigin("to-grid"),
+		}),
+	).toBe("native");
+	expect(
+		decideGateCrossing({
+			gate: openSectionGate(),
+			scrollTop: 800,
+			gridThreshold: 800,
+			gestureOrigin: "hero",
+		}),
+	).toBe("grid");
+	expect(appSource).toContain("landedGestureOrigin(state.direction)");
+});
+
 test("no per-item parallax/zoom remains (section motion only)", () => {
 	expect(appSource).not.toContain("parallaxPose");
 	expect(appSource).not.toContain("getParallaxItems");
@@ -645,22 +673,39 @@ test("premium layering: hero push-back dim, toolbar materialize scale, drag hint
 
 test("flight wiring: spring owns scrollTop, gestures interrupt, reduced lands instant", () => {
 	// Named travel token, shared spring machinery outside React state. The
-	// spring drives the PRESENTED offset: a composited stage translate while
-	// the scroller stays frozen at the flight base, and scrollTop takes the
-	// landing (or the presented offset on cancel) in ONE write — never per
-	// frame (per-frame scrollTop writes committed and repainted the whole
-	// scrolled document and were the root of the jank).
+	// spring drives the PRESENTED offset per presented frame (own integrator,
+	// clamped step): a composited stage translate while the scroller stays
+	// frozen at the flight base, and scrollTop takes the landing (or the
+	// presented offset on cancel) in ONE write — never per frame.
 	expect(appSource).toContain("SPRING.section");
 	expect(appSource).not.toContain("scroller.scrollTop = value");
 	expect(appSource).toContain(
-		"flightStageOffset({ stageScrollTop, presented: clamped })",
+		"flightStageOffset({ stageScrollTop, presented: value })",
 	);
-	// The base is frozen at takeoff and re-pinned every present(): a
-	// compositor fling may write scrollTop for a few ticks after takeoff
-	// (overflow lock commits later), and pinning bounds that slip to one
-	// tick instead of letting it accumulate (device-measured).
-	expect(appSource).toContain("flightBaseRef.current = scroller.scrollTop;");
-	expect(appSource).toContain("scroller.scrollTop = stageScrollTop;");
+	// The flight owns its spring explicitly: no Motion animate() tracker
+	// (which seeded fresh flights from a previous flight's end-value velocity
+	// and teleported settle flights to their rest), and a calm/settle flight
+	// starts from rest velocity 0.
+	expect(appSource).not.toContain("motionValue(");
+	expect(appSource).not.toContain("animate(mv");
+	expect(appSource).toContain(
+		"initialVelocityPxS ?? (retargeting && existing ? existing.velocity : 0)",
+	);
+	expect(appSource).toContain("stepSectionSpring(");
+	expect(appSource).toContain("clampMonotonePresented(");
+	expect(appSource).toContain("isSectionSpringSettled(");
+	// Takeoff is parked out of flip/deferred chrome paint frames so its
+	// commit never lands a stale takeoff offset after the compositor kept
+	// scrolling natively through the long frame; it retries on a quiet frame.
+	expect(appSource).toContain("pendingFlightRef");
+	expect(appSource).toContain("heavyVisualAtRef");
+	expect(appSource).toContain("pendingFlightRafRef");
+	// Compositor drift toward the landing during a long frame is ADOPTED
+	// (base + presented continue from the live offset, never rewound by a
+	// pin); drift away from the travel is pinned back to the frozen base.
+	expect(appSource).toContain("flightBaseRef.current = from;");
+	expect(appSource).toContain("flightBaseRef.current = live;");
+	expect(appSource).toContain("scroller.scrollTop = base;");
 	expect(appSource).toContain("scroller.scrollTop = target;");
 	expect(appSource).toContain("scroller.scrollTop = presented;");
 	// Fresh pointer grab cancels in place; reverse wheel burst retargets.
@@ -669,7 +714,9 @@ test("flight wiring: spring owns scrollTop, gestures interrupt, reduced lands in
 		/onPointerDown[\s\S]{0,900}cancelSectionFlight\(\)/,
 	);
 	// Pill landing rides the same flight (Q3 obs, spring-governed now).
-	expect(appSource).toContain("startSectionFlight(gridSectionScrollTop");
+	expect(appSource).toContain(
+		"startSectionFlight(\n\t\t\tgridSectionScrollTop({",
+	);
 	// Reduced motion: still one gesture, zero travel animation.
 	expect(appSource).toContain('behavior: "auto"');
 	// Native scroll is only prevented by a flight: either the flight already
@@ -689,7 +736,7 @@ test("section flight is composited: frozen base, stage translate, one scrollTop 
 		"const stageScrollTop = flightBaseRef.current ?? scroller.scrollTop;",
 	);
 	expect(appSource).toContain(
-		"flightStageOffset({ stageScrollTop, presented: clamped })",
+		"flightStageOffset({ stageScrollTop, presented: value })",
 	);
 	expect(appSource).not.toMatch(
 		/stage\.style\.(top|left|height|width|margin)\b/,
@@ -807,22 +854,24 @@ test("first-row breathing: stage padding token carries navbar air in both modes"
 	expect(appSource).toContain('data-folder-pager-stage="true"');
 });
 
-test("mobile two-section: stage glides clear of the stuck chrome with a transform", () => {
-	// Compact two-section absorbs the stuck drop as a pure function of the
-	// scroll offset (stuckGlidePx, driven from JS in App) — the old 180ms
-	// CSS transition descended the full drop on slow/paused scrolls,
-	// against the finger. Desktop two-section keeps its CSS clearance
-	// glide below the parked bar. Both are composited transforms on the
-	// shared stage: no taller layout padding, so the first grid row stays
-	// pre-rasterized and the grid rest never moves.
+test("mobile two-section: compact lands clear of the stuck chrome without a pager transform", () => {
+	// Compact two-section lands COMPACT_GRID_CLEARANCE_PX earlier in the
+	// scroll range (grid top at toolbar 56 + clearance 68; the first row
+	// rest and the hero peek keep their exact geometry) instead of writing
+	// a scroll-linked JS transform on the pager stage. The grid therefore
+	// moves rigidly 1:1 with scroll from the first pixel: a stale JS glide
+	// can no longer lag a compositor frame and snap the row back on the
+	// landing frame. Desktop two-section keeps its CSS clearance glide.
 	expect(cssSource).toContain("--speed-dial-mobile-stuck-drop: 68px");
-	// Compact: will-change only — no CSS transform/transition owns the glide.
-	expect(cssSource).toMatch(
-		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\s*\[data-folder-pager-stage="true"\] \{\s*will-change: transform;\s*\}/,
+	expect(COMPACT_GRID_CLEARANCE_PX).toBe(68);
+	// Compact: no pager transform/transition rule at all.
+	expect(cssSource).not.toMatch(
+		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\s*\[data-folder-pager-stage="true"\]\s*\{/,
 	);
 	expect(cssSource).not.toMatch(
 		/\[data-two-section-compact="true"\]\[data-search-stuck="true"\]\s*\[data-folder-pager-stage="true"\] \{\s*transform:/,
 	);
+	// Desktop keeps its CSS clearance transition.
 	expect(cssSource).toMatch(
 		/\[data-speed-dial-frame\]\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)\s*\[data-folder-pager-stage="true"\] \{\s*will-change: transform;\s*transition: transform 180ms/,
 	);
@@ -832,51 +881,66 @@ test("mobile two-section: stage glides clear of the stuck chrome with a transfor
 	expect(cssSource).not.toMatch(
 		/\[data-folder-pager-stage="true"\][^{]*\{\s*padding-top: calc\(/,
 	);
-	// The drop token still drives the chips-lane glide — one owner for the
-	// distance, mirrored by STUCK_GLIDE_DROP_PX for the scroll-linked glide.
+	// The clearance token still drives the chips-lane glide and the band.
 	expect(cssSource).toContain(
 		"transform: translateY(var(--speed-dial-mobile-stuck-drop))",
 	);
-	expect(STUCK_GLIDE_DROP_PX).toBe(68);
+	// The compact landing clamp lives on the grid box while crossing and is
+	// attribute-gated to compact two-section, with the box ending exactly at
+	// the landing (viewport − toolbar − clearance).
+	expect(cssSource).toMatch(
+		/\[data-speed-dial-frame\]\[data-two-section-compact="true"\]\[data-grid-clamped="true"\]\s*\.speed-dial-two-section-grid \{[^}]*height: calc\(\s*100dvh - 56px - var\(--speed-dial-mobile-stuck-drop\)\s*\);[^}]*overflow: hidden;/,
+	);
+	expect(appSource).toContain("syncGridClamp");
+	expect(appSource).toContain('"data-grid-clamped"');
 	// No per-card compensation anywhere: the stage stays the only owner.
 	expect(appSource).not.toMatch(/dial-cell[^\n]*mt-|mt-\d[^\n]*dial-cell/);
 });
 
-test("stuck glide: scroll-linked, monotone with the finger, complete before the landing", () => {
-	// The clearance drop absorbs over twice its own height of scroll, so
-	// the first row never descends against the finger (slow scroll, holds)
-	// and is fully absorbed long before the grid landing (~490px past the
-	// stuck threshold on mobile) — every rest stays exact.
-	const thr = 272;
-	expect(stuckGlidePx(thr - 1, thr)).toBe(0);
-	expect(stuckGlidePx(thr, thr)).toBe(0);
-	expect(stuckGlidePx(thr + STUCK_GLIDE_SPAN_PX / 2, thr)).toBe(
-		STUCK_GLIDE_DROP_PX / 2,
-	);
-	expect(stuckGlidePx(thr + STUCK_GLIDE_SPAN_PX, thr)).toBe(
-		STUCK_GLIDE_DROP_PX,
-	);
-	expect(stuckGlidePx(thr + 5000, thr)).toBe(STUCK_GLIDE_DROP_PX);
-	// Row visual = C - scrollTop + glide(scrollTop): never rises vs the
-	// finger, never exceeds the finger's own travel, continuous everywhere.
-	const rowAt = (y: number) => -y + stuckGlidePx(y, thr);
-	for (let y = thr - 10; y < thr + 400; y += 7) {
-		expect(rowAt(y + 7)).toBeLessThanOrEqual(rowAt(y));
-		expect(rowAt(y) - rowAt(y + 7)).toBeLessThanOrEqual(7);
+test("compact landing: rigid scroll travel, no JS glide, exact rests", () => {
+	// Compact landing = default landing − clearance; default (desktop/classic
+	// math) stays untouched.
+	const gridOffset = 1000;
+	const desktopLanding = gridSectionScrollTop({ gridOffsetTop: gridOffset });
+	expect(desktopLanding).toBe(944);
+	expect(
+		gridSectionScrollTop({ gridOffsetTop: gridOffset, compact: true }),
+	).toBe(944 - COMPACT_GRID_CLEARANCE_PX);
+	expect(gridSectionScrollTop({ gridOffsetTop: 30, compact: true })).toBe(0);
+	expect(
+		hasReachedGridSection({
+			scrollTop: 876,
+			gridOffsetTop: gridOffset,
+			compact: true,
+		}),
+	).toBe(true);
+	expect(
+		hasReachedGridSection({
+			scrollTop: 875,
+			gridOffsetTop: gridOffset,
+			compact: true,
+		}),
+	).toBe(false);
+	// Row visual = C − scrollTop on compact (no glide): exactly 1px of row
+	// travel per scroll pixel everywhere, monotone with the finger, and the
+	// rest sits at the same row top the old drop produced (clearance below
+	// the toolbar line).
+	const rowAt = (y: number) => 1000 - y;
+	for (let y = 0; y < 1200; y += 37) {
+		expect(rowAt(y + 1)).toBe(rowAt(y) - 1);
 	}
-	// Wiring: JS owns the compact glide in flight and native scroll alike;
-	// the landing never snaps it (it is already the full drop there).
-	expect(appSource).toContain("writePagerGlide(clamped);");
-	expect(appSource).toContain("writePagerGlide(y);");
-	expect(appSource).toContain("writePagerGlide(target);");
+	const compactLanding = gridSectionScrollTop({
+		gridOffsetTop: gridOffset,
+		compact: true,
+	});
+	expect(compactLanding).toBe(1000 - 56 - COMPACT_GRID_CLEARANCE_PX);
+	expect(compactLanding - desktopLanding).toBe(-COMPACT_GRID_CLEARANCE_PX);
+	// Wiring: the JS pager glide is gone; thresholds are compact-aware; the
+	// desktop exit transform still writes synchronously in the scroll event.
+	expect(appSource).not.toContain("writePagerGlide");
+	expect(appSource).not.toContain("stuckGlidePx");
 	expect(appSource).not.toContain("snapPagerGlideAtLanding");
-	// Flip-frame continuity: thresholds are NOT remeasured from the fixed
-	// bar's rect while stuck (that moved the lock point to the current
-	// offset and forced a layout in the flip frame — device hitch +
-	// painted down-regression), and the glide/exit transforms are written
-	// synchronously in the scroll event (before paint), not only from
-	// the rAF sync (which lagged 1-3 syncs behind the compositor).
-	expect(appSource).toContain("writePagerGlide(yNow);");
+	expect(appSource).toContain("compact: twoSectionCompactRef.current");
 	expect(appSource).toContain("writeDesktopSearchExit(yNow);");
 	expect(appSource).toContain("searchStuckRef.current &&");
 	// The band fades with the flip instead of popping display none->block.
@@ -932,10 +996,7 @@ test("stuck band: one frosted layer behind compact search + badges, none on desk
 		/\.speed-dial-stuck-band\[data-stuck-band\]\[data-band-frost\] \{/,
 	);
 	expect(frostAt).toBeGreaterThanOrEqual(0);
-	const frostBlock = cssSource.slice(
-		frostAt,
-		cssSource.indexOf("}", frostAt),
-	);
+	const frostBlock = cssSource.slice(frostAt, cssSource.indexOf("}", frostAt));
 	expect(frostBlock).toContain(
 		"backdrop-filter: blur(var(--search-frame-blur))",
 	);
@@ -1098,9 +1159,8 @@ test("desktop two-section toolbar promotion keeps Liquid Glass backdrop live", (
 	// pre-promotes with transform only; the opacity hint returns only while the
 	// toolbar is hidden at hero and drops before the entrance flight reaches the
 	// grid, so the backdrop paints with the entrance rather than after landing.
-	const toolbarWillChange = /\.speed-dial-toolbar-inner\s*\{[^}]*will-change:\s*([^;]+);/.exec(
-		css,
-	);
+	const toolbarWillChange =
+		/\.speed-dial-toolbar-inner\s*\{[^}]*will-change:\s*([^;]+);/.exec(css);
 	expect(toolbarWillChange?.[1].trim()).toBe("transform");
 	const toolbarOpacityHints = [
 		...css.matchAll(
@@ -1132,9 +1192,8 @@ test("desktop two-section toolbar promotion keeps Liquid Glass backdrop live", (
 		);
 	expect(toolbarHide?.[1]).toContain("opacity: 0;");
 	expect(toolbarHide?.[1]).toContain("opacity 220ms var(--ease-out)");
-	const gridWillChange = /\.speed-dial-grid-region\s*\{[^}]*will-change:\s*([^;]+);/.exec(
-		css,
-	);
+	const gridWillChange =
+		/\.speed-dial-grid-region\s*\{[^}]*will-change:\s*([^;]+);/.exec(css);
 	expect(gridWillChange?.[1].trim()).toBe("transform, opacity");
 });
 
@@ -1287,9 +1346,9 @@ test("landing lead: the flight launches before the compositor crosses, never pas
 		decideLeadCrossing({ ...base, scrollTop: 900, velocityPxS: 1000 }),
 	).toBe("native");
 	// No forward velocity, no lead (slow drags cross invisibly via the fold).
-	expect(
-		decideLeadCrossing({ ...base, scrollTop: 795, velocityPxS: 0 }),
-	).toBe("native");
+	expect(decideLeadCrossing({ ...base, scrollTop: 795, velocityPxS: 0 })).toBe(
+		"native",
+	);
 	expect(
 		decideLeadCrossing({ ...base, scrollTop: 795, velocityPxS: -800 }),
 	).toBe("native");
@@ -1320,10 +1379,8 @@ test("landing lead: the flight launches before the compositor crosses, never pas
 		}),
 	).toBe("native");
 	// Wiring: the rAF decision chain consults the lead after the fold
-	// checks, and the landing re-asserts the scroll-linked pager glide in
-	// its own frame (after the single scrollTop write, before the deferred
-	// React sync) — a no-op write there, since the glide is already the
-	// full drop hundreds of px before the landing. No landing-time snap.
+	// checks, and the landing applies the final boundaries, clears the
+	// stage, writes scrollTop once and then defers the React sync.
 	expect(appSource).toContain("decideLeadCrossing({");
 	expect(appSource).not.toContain("snapPagerGlideAtLanding");
 	const flightStart = appSource.indexOf(
@@ -1334,22 +1391,33 @@ test("landing lead: the flight launches before the compositor crosses, never pas
 		flightStart,
 	);
 	const flight = appSource.slice(flightStart, flightEnd);
-	const landAt = flight.indexOf("onComplete: () => {");
-	const land = flight.slice(landAt);
+	const landAt = flight.indexOf("const finishLanding = () => {");
+	expect(landAt).toBeGreaterThan(-1);
+	const land = flight.slice(
+		landAt,
+		flight.indexOf("const tick = (now", landAt),
+	);
+	const boundariesAt = land.indexOf("applyVisualBoundariesAt(target)");
+	const clearAt = land.indexOf("clearFlightStage()");
 	const scrollAt = land.indexOf("scroller.scrollTop = target;");
-	const glideAt = land.indexOf("writePagerGlide(target);");
 	const syncAt = land.indexOf("scheduleSectionStateSync();");
-	expect(scrollAt).toBeGreaterThan(-1);
-	expect(glideAt).toBeGreaterThan(scrollAt);
-	expect(syncAt).toBeGreaterThan(glideAt);
-	// Structural fling defense (device-measured): present() pins scrollTop
-	// to the frozen flight base every frame so a compositor fling writing
-	// scrollTop after takeoff (the overflow lock kills it only at commit,
-	// a few ticks later) can never accumulate into painted overshoot, and
-	// the momentum decision respects the shut gate + resets its velocity
-	// baseline when a flight ends.
-	expect(appSource).toContain("flightBaseRef.current = scroller.scrollTop;");
-	expect(appSource).toContain("scroller.scrollTop = stageScrollTop;");
+	expect(boundariesAt).toBeGreaterThan(-1);
+	expect(clearAt).toBeGreaterThan(boundariesAt);
+	expect(scrollAt).toBeGreaterThan(clearAt);
+	expect(syncAt).toBeGreaterThan(scrollAt);
+	// Structural landing defense (device-measured): takeoff is parked out of
+	// heavy flip/deferred visual frames and retried on a quiet frame, so its
+	// commit never paints a stale takeoff offset; compositor drift toward
+	// the landing is adopted (never rewound), and the spring integrates a
+	// clamped step per presented frame (no wall-clock teleport across a long
+	// frame). The momentum decision respects the shut gate and resets its
+	// velocity baseline when a flight ends.
+	expect(appSource).toContain("const visualBusy = () =>");
+	expect(appSource).toContain(
+		"pendingFlightRafRef.current = requestAnimationFrame(retry);",
+	);
+	expect(appSource).toContain("stepSectionSpring(");
+	expect(appSource).toContain("flightBaseRef.current = live;");
 	expect(appSource).toContain("gateShut:");
 	expect(appSource).toContain("if (wasFlying && !flying) {");
 	// Strong-flick velocity: windowed scroll velocity + touchmove-sampled
@@ -1361,33 +1429,65 @@ test("landing lead: the flight launches before the compositor crosses, never pas
 	expect(appSource).toContain("const leadVelocity =");
 });
 
-test("painted ceiling: a live fling tick can never paint past the landing", () => {
-	// No fling: plain landing clamp both directions.
-	expect(clampPresented(900, 800, 0)).toBe(800);
-	expect(clampPresented(700, 800, 0)).toBe(700);
-	expect(clampPresented(-50, 0, 0)).toBe(0);
-	expect(clampPresented(300, 0, 0)).toBe(300);
-	// Fling alive (drift = last tick): presented stays at least one tick
-	// short of the landing, at ANY spring value — a tick landing after
-	// this present paints at most exactly onto the rest, never past it.
-	expect(clampPresented(900, 800, 33)).toBe(767);
-	expect(clampPresented(800, 800, 33)).toBe(767);
-	expect(clampPresented(700, 800, 33)).toBe(700);
-	expect(clampPresented(-50, 0, 25)).toBe(25);
-	expect(clampPresented(0, 0, 25)).toBe(25);
-	expect(clampPresented(300, 0, 25)).toBe(300);
+test("painted landing: monotone clamp, clamped-step spring, no stale start velocity", () => {
+	// Landing edge clamp both directions.
+	expect(clampPresented(900, 800)).toBe(800);
+	expect(clampPresented(700, 800)).toBe(700);
+	expect(clampPresented(-50, 0)).toBe(0);
+	expect(clampPresented(300, 0)).toBe(300);
+	// Monotone presentation: never paints backwards, never past the rest.
+	expect(clampMonotonePresented(760, 800, 780)).toBe(780);
+	expect(clampMonotonePresented(820, 800, 780)).toBe(800);
+	expect(clampMonotonePresented(420, 800, 380)).toBe(420);
+	expect(clampMonotonePresented(420, 0, 380)).toBe(380);
+	expect(clampMonotonePresented(-30, 0, 20)).toBe(0);
+	expect(clampMonotonePresented(60, 0, 20)).toBe(20);
+	// Clamped-step spring: one long frame (200ms gap) consumes no more than
+	// SECTION_SPRING_MAX_STEP_MS worth of travel, so a stalled frame can
+	// never teleport the painted position; the settle check is exact.
+	const params = { stiffness: 240, damping: 30, mass: 0.9 };
+	const stepLong = stepSectionSpring(
+		{ position: 0, velocity: 0 },
+		200,
+		200,
+		params,
+	);
+	const stepCapped = stepSectionSpring(
+		{ position: 0, velocity: 0 },
+		200,
+		SECTION_SPRING_MAX_STEP_MS,
+		params,
+	);
+	expect(stepLong.position).toBe(stepCapped.position);
+	expect(stepLong.velocity).toBe(stepCapped.velocity);
+	expect(stepLong.position).toBeGreaterThan(0);
+	expect(stepLong.position).toBeLessThan(200);
+	let st = { position: 0, velocity: 0 };
+	let prev = 0;
+	for (let i = 0; i < 400; i += 1) {
+		st = stepSectionSpring(st, 200, 16.7, params);
+		expect(st.position).toBeGreaterThanOrEqual(prev - 1e-9);
+		prev = st.position;
+	}
+	expect(isSectionSpringSettled(st, 200)).toBe(true);
+	expect(isSectionSpringSettled({ position: 120, velocity: 0 }, 200)).toBe(
+		false,
+	);
+	expect(isSectionSpringSettled({ position: 200, velocity: 900 }, 200)).toBe(
+		false,
+	);
 	// Search stays static: no decay/entrance machinery remains anywhere.
 	expect(appSource).not.toContain("barDecay");
 	expect(appSource).not.toContain("armBarDecay");
-	// The landing itself waits for a calm frame while a fling is alive.
-	expect(appSource).toContain("waitForCalm");
-	expect(appSource).toContain("flingAliveRef.current");
-	// Takeoff pre-seeds the ceiling from gesture velocity (fold path
-	// included via the last sync velocity), and the fling only counts
-	// dead after two consecutive drift-free presents.
-	expect(appSource).toContain("seedVelocity / 60");
-	expect(appSource).toContain("lastVelocityRef.current");
-	expect(appSource).toContain("flingCalmFramesRef.current >= 2");
+	// The old MotionValue flight (stale velocity + fling ceiling hold/leap)
+	// is gone — no waitForCalm, no fling pre-seed ceiling, no Motion animate.
+	expect(appSource).not.toContain("waitForCalm");
+	expect(appSource).not.toContain("flingAliveRef");
+	expect(appSource).not.toContain("seedVelocity / 60");
+	expect(appSource).not.toContain("lastVelocityRef");
+	expect(appSource).not.toContain("motionValue(");
+	expect(appSource).toContain("pendingFlightRef");
+	expect(appSource).toContain("heavyVisualAtRef");
 });
 
 test("flight visual state: DOM attributes match the settled React state at landing", () => {
@@ -1549,12 +1649,13 @@ test("flight path: takeoff and landing write DOM only; React syncs after pouso",
 	// frames update visual boundaries directly; landing applies final
 	// boundaries then clears the stage and writes scrollTop in one frame.
 	expect(flight).toContain("applyFrameVisuals(false)");
-	expect(flight).toContain("applyVisualBoundariesAt(clamped)");
+	expect(flight).toContain("applyVisualBoundariesAt(value)");
 	expect(flight).toContain("applyVisualBoundariesAt(target)");
-	const landAt = flight.indexOf("onComplete: () => {");
+	const landAt = flight.indexOf("const finishLanding = () => {");
+	expect(landAt).toBeGreaterThan(-1);
 	const land = flight.slice(
 		landAt,
-		flight.indexOf("sectionFlightRef.current = controls;", landAt),
+		flight.indexOf("const tick = (now", landAt),
 	);
 	const boundariesAt = land.indexOf("applyVisualBoundariesAt(target)");
 	const clearAt = land.indexOf("clearFlightStage()");

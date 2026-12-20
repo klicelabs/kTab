@@ -2574,14 +2574,10 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
    (and the hero peek) stays put, the first grid row stays pre-rasterized
    inside the initial viewport, and the rest offset never moves. Transform
    only — no layout read or per-frame work. */
-/* Desktop two-section keeps its CSS clearance glide. Compact two-section
-   instead drives the same drop from JS as a pure function of the scroll
-   offset (stuckGlidePx in App): a time-based transition descended the
-   full drop while the finger barely moved on slow scrolls. */
-[data-speed-dial-frame][data-two-section-compact="true"]
-	[data-folder-pager-stage="true"] {
-	will-change: transform;
-}
+/* Desktop two-section keeps its CSS clearance glide. Compact two-section has
+   no pager transform at all: the grid lands COMPACT_GRID_CLEARANCE_PX earlier
+   in the scroll range (same first-row rest, same hero peek), so the travel is
+   rigid 1:1 with scroll and nothing can lag a compositor frame. */
 [data-speed-dial-frame][data-two-section="true"]:not(
 		[data-two-section-compact="true"]
 	)
@@ -2667,6 +2663,26 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	transition: none;
 	transform: none !important;
 	opacity: 1;
+}
+
+/* Compact two-section landing clamp (App sets data-grid-clamped while the
+   grid section is not the active section): the grid box ends at the compact
+   landing (viewport − toolbar 56 − clearance 68), so the scroller's native
+   range stops exactly at the rest while crossing. The compositor fling can
+   therefore never paint past the grid rest during a long main-thread frame
+   (the stuck-flip raster). The clip edge sits at/below the viewport bottom
+   until the landing, so nothing visible is hidden; the first-row rest and
+   the hero peek keep their exact geometry. */
+[data-speed-dial-frame][data-two-section-compact="true"][data-grid-clamped="true"]
+	.speed-dial-two-section-grid {
+	height: calc(
+		100dvh - 56px - var(--speed-dial-mobile-stuck-drop)
+	);
+	min-height: 0;
+	max-height: calc(
+		100dvh - 56px - var(--speed-dial-mobile-stuck-drop)
+	);
+	overflow: hidden;
 }
 
 @media (prefers-reduced-motion: reduce) {
