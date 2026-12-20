@@ -149,6 +149,7 @@ import {
 	stuckGlidePx,
 	shouldOpenGateAfterDecay,
 	shouldOpenGateForWheel,
+	STUCK_BAND_FROST_IDLE_MS,
 	TWO_SECTION_TOOLBAR_HEIGHT_PX,
 	type SectionFlightDirection,
 	type SectionFlightTarget,
@@ -1839,6 +1840,66 @@ export default function App() {
 	 * raster inside budget on device (measured: single-frame flip
 	 * 50-90ms, two-frame split still ~90ms on the deferred frame).
 	 */
+	/**
+	 * Band frost materialization: the band's tint+mask land with the flip
+	 * (stage 1), but its backdrop-filter blur is the expensive raster on
+	 * device (~12ms first filter of the strip in the flip window, then a
+	 * re-filter per frame while the backdrop scrolls). The blur therefore
+	 * joins only once the scroll has been quiet
+	 * (STUCK_BAND_FROST_IDLE_MS), and leaves again as soon as the scroll
+	 * moves past a couple of px from where it materialized.
+	 */
+	const bandFrostTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const bandFrostScrollTopRef = useRef<number | null>(null);
+	const bandElement = useCallback(
+		() =>
+			stageRef.current?.querySelector<HTMLElement>(
+				".speed-dial-stuck-band",
+			) ?? null,
+		[],
+	);
+	const clearBandFrostTimer = useCallback(() => {
+		if (bandFrostTimerRef.current !== null) {
+			clearTimeout(bandFrostTimerRef.current);
+			bandFrostTimerRef.current = null;
+		}
+	}, []);
+	const removeBandFrost = useCallback(() => {
+		bandFrostScrollTopRef.current = null;
+		const bandEl = bandElement();
+		if (bandEl) setDomAttribute(bandEl, "data-band-frost", null);
+	}, [bandElement]);
+	const scheduleBandFrost = useCallback(() => {
+		// Already materialized: re-arming would only churn timers on every
+		// scroll event while the frost rides along within the 2px band.
+		if (bandFrostScrollTopRef.current !== null) return;
+		clearBandFrostTimer();
+		const check = () => {
+			bandFrostTimerRef.current = null;
+			if (!searchStuckRef.current || !twoSectionCompactRef.current) {
+				removeBandFrost();
+				return;
+			}
+			if (sectionFlightRef.current !== null) {
+				// Mid-flight the stage is transformed; frost lands after.
+				bandFrostTimerRef.current = setTimeout(check, 100);
+				return;
+			}
+			const quietMs = performance.now() - lastMotionAtRef.current;
+			if (quietMs < STUCK_BAND_FROST_IDLE_MS) {
+				bandFrostTimerRef.current = setTimeout(
+					check,
+					STUCK_BAND_FROST_IDLE_MS - quietMs + 20,
+				);
+				return;
+			}
+			const bandEl = bandElement();
+			if (!bandEl) return;
+			setDomAttribute(bandEl, "data-band-frost", "true");
+			bandFrostScrollTopRef.current = speedDialScrollRef.current?.scrollTop ?? null;
+		};
+		bandFrostTimerRef.current = setTimeout(check, STUCK_BAND_FROST_IDLE_MS);
+	}, [bandElement, clearBandFrostTimer, removeBandFrost]);
 	const applyToolbarVisuals = useCallback(() => {
 		const layout = twoSectionLayoutRef.current;
 		const stuckNow = searchStuckRef.current;
@@ -1848,13 +1909,17 @@ export default function App() {
 			const bandEl =
 				stageEl.querySelector<HTMLElement>(".speed-dial-stuck-band");
 			if (bandEl) {
-				setDomAttribute(
-					bandEl,
-					"data-stuck-band",
-					layout && twoSectionCompactRef.current && stuckNow
-						? "true"
-						: null,
-				);
+				const bandOn =
+					layout && twoSectionCompactRef.current && stuckNow;
+				setDomAttribute(bandEl, "data-stuck-band", bandOn ? "true" : null);
+				if (!bandOn) {
+					// Unstuck: frost leaves with the band, timer included.
+					clearBandFrostTimer();
+					bandFrostScrollTopRef.current = null;
+					setDomAttribute(bandEl, "data-band-frost", null);
+				} else {
+					scheduleBandFrost();
+				}
 			}
 		}
 		const visual = sectionVisualState({
@@ -1904,7 +1969,7 @@ export default function App() {
 					: null,
 			);
 		}
-	}, []);
+	}, [clearBandFrostTimer, scheduleBandFrost]);
 	const applyDeferredVisuals = useCallback(() => {
 		deferred2VisualsRafRef.current = null;
 		const layout = twoSectionLayoutRef.current;
@@ -2363,6 +2428,7 @@ export default function App() {
 			deferred2VisualsRafRef.current = null;
 		}
 		deferredSyncCompactRef.current = false;
+		clearBandFrostTimer();
 		if (landRafRef.current !== null) {
 			cancelAnimationFrame(landRafRef.current);
 			landRafRef.current = null;
@@ -2428,6 +2494,11 @@ export default function App() {
 			const scroller = speedDialScrollRef.current;
 			if (!scroller) return;
 			if (!twoSectionLayoutRef.current) return;
+			// The stage transforms for the whole flight: a live frost would
+			// re-filter its scrolling backdrop on every spring frame. It
+			// leaves at takeoff and re-materializes after the landing.
+			removeBandFrost();
+			clearBandFrostTimer();
 			clearSectionStateSync();
 			// A crossing spends the gesture: shut the gate before the spring
 			// takes over, so the deltas still streaming from this gesture are
@@ -2725,10 +2796,12 @@ export default function App() {
 		[
 			applyFrameVisuals,
 			applyVisualBoundariesAt,
+			clearBandFrostTimer,
 			clearFlightStage,
 			clearGateDecay,
 			clearSectionStateSync,
 			pinGatedScroll,
+			removeBandFrost,
 			reduceMotion,
 			scheduleGateDecay,
 			scheduleSectionStateSync,
@@ -3052,6 +3125,16 @@ export default function App() {
 				const yNow = visualScrollTop();
 				writePagerGlide(yNow);
 				writeDesktopSearchExit(yNow);
+				// Band frost rides the scroll state: moving again drops the
+				// blur (its backdrop would re-filter every frame), and the
+				// idle timer re-arms from this motion.
+				if (
+					bandFrostScrollTopRef.current !== null &&
+					Math.abs(yNow - bandFrostScrollTopRef.current) > 2
+				) {
+					removeBandFrost();
+				}
+				if (searchStuckRef.current) scheduleBandFrost();
 			}
 			if (frame !== 0) return;
 			frame = requestAnimationFrame(syncScrollBoundaries);
@@ -3082,6 +3165,7 @@ export default function App() {
 			resizeObserver.disconnect();
 			sectionBoundaryRef.current.stuck = null;
 			sectionBoundaryRef.current.compact = null;
+			clearBandFrostTimer();
 			if (frame !== 0) cancelAnimationFrame(frame);
 		};
 	}, [
@@ -3092,6 +3176,9 @@ export default function App() {
 		stuckPresentation,
 		gridLayoutOffsetTop,
 		applyFrameVisuals,
+		clearBandFrostTimer,
+		removeBandFrost,
+		scheduleBandFrost,
 		sectionFlightActiveNow,
 		writePagerGlide,
 	]);

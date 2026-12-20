@@ -38,6 +38,7 @@ import {
 	SECTION_GATE_DECAY_MS,
 	SECTION_GATE_TOLERANCE_PX,
 	SECTION_WHEEL_WINDOW_MS,
+	STUCK_BAND_FROST_IDLE_MS,
 	STUCK_GLIDE_DROP_PX,
 	STUCK_GLIDE_SPAN_PX,
 	decideSnapRest,
@@ -911,8 +912,11 @@ test("stuck band: one frosted layer behind compact search + badges, none on desk
 	const reducedBlock = cssSource.slice(
 		cssSource.indexOf("@media (prefers-reduced-transparency: reduce)"),
 	);
-	expect(reducedBlock.slice(0, 500)).toContain("backdrop-filter: none;");
-	// Compact two-section keeps the live frost (same look as the phone).
+	expect(reducedBlock.slice(0, 900)).toContain("backdrop-filter: none;");
+	// Compact two-section: tint+mask land with the flip; the blur joins
+	// only under [data-band-frost] once the scroll is quiet (App owns the
+	// idle timing) — filtering a scrolling backdrop every frame measured
+	// as the flip-window hitch on device.
 	const compactBandAt = cssSource.search(
 		/\[data-two-section-compact="true"\]\s*\.speed-dial-stuck-band\[data-stuck-band\] \{/,
 	);
@@ -920,21 +924,29 @@ test("stuck band: one frosted layer behind compact search + badges, none on desk
 		compactBandAt,
 		cssSource.indexOf("}", compactBandAt),
 	);
-	expect(compactBandBlock).toContain(
-		"backdrop-filter: blur(var(--search-frame-blur))",
-	);
+	expect(compactBandBlock).not.toContain("backdrop-filter: blur(");
 	expect(compactBandBlock).toContain(
 		"background: color-mix(in srgb, var(--background) 34%, transparent);",
+	);
+	const frostAt = cssSource.search(
+		/\.speed-dial-stuck-band\[data-stuck-band\]\[data-band-frost\] \{/,
+	);
+	expect(frostAt).toBeGreaterThanOrEqual(0);
+	const frostBlock = cssSource.slice(
+		frostAt,
+		cssSource.indexOf("}", frostAt),
+	);
+	expect(frostBlock).toContain(
+		"backdrop-filter: blur(var(--search-frame-blur))",
 	);
 	// One unprefixed declaration only. A paired -webkit-backdrop-filter
 	// makes the bundler emit the prefixed form alone, and Chromium (which
 	// supports only the unprefixed property) then drops it: the band ships
 	// as a bare tint with no frost, which is what happened before.
-	const compactDeclarations = compactBandBlock.replace(
-		/\/\*[\s\S]*?\*\//g,
-		"",
-	);
-	expect(compactDeclarations).not.toContain("-webkit-backdrop-filter");
+	const frostDeclarations = frostBlock.replace(/\/\*[\s\S]*?\*\//g, "");
+	expect(frostDeclarations).not.toContain("-webkit-backdrop-filter");
+	// Reduced transparency also wins over the frost selector.
+	expect(reducedBlock).toContain("[data-band-frost]");
 	expect(compactBandBlock).toContain(
 		"height: calc(\n\t\t56px +\n\t\tvar(--speed-dial-mobile-stuck-drop) +\n\t\tvar(--speed-dial-space-medium)\n\t);",
 	);
@@ -944,6 +956,26 @@ test("stuck band: one frosted layer behind compact search + badges, none on desk
 		/\[data-two-section="true"\]:not\(\s*\[data-two-section-compact="true"\]\s*\)[^{]*\.speed-dial-stuck-band/,
 	);
 	expect(cssSource).toMatch(/\.speed-dial-stuck-band \{\s*display: none;\s*\}/);
+});
+
+test("flip window: compact dim is instant and the pills surface stays promoted", () => {
+	// Device traces (Galaxy, slow drag): the post-flip cadence ramp came
+	// from overlapping per-frame re-rasters — the 220ms hero-dim tween
+	// over glass children and the pills' first raster at mount. Compact
+	// kills the dim tween (groups are already leaving the viewport) and
+	// keeps a transform hint on the toolbar inner so the instant mount
+	// composites an existing layer. Desktop keeps both tweens.
+	expect(cssSource).toMatch(
+		/\[data-two-section-compact="true"\][\s\S]{0,400}transition: none;/,
+	);
+	expect(cssSource).toMatch(
+		/\[data-two-section-compact="true"\][\s\S]{0,300}will-change: transform;/,
+	);
+	// The frost idle contract: blur joins only after quiet scroll, and
+	// leaves again when the scroll moves (App-side wiring).
+	expect(STUCK_BAND_FROST_IDLE_MS).toBe(140);
+	expect(appSource).toContain("bandFrostScrollTopRef");
+	expect(appSource).toContain("removeBandFrost()");
 });
 
 test("mobile handoff: the landing clamps momentum, the lane mounts already glided", () => {

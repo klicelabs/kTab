@@ -2347,14 +2347,11 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 		var(--speed-dial-space-medium)
 	);
 	background: color-mix(in srgb, var(--background) 34%, transparent);
-	/* Unprefixed only: the bundler collapses a paired
-	   -webkit-backdrop-filter + backdrop-filter down to the prefixed one
-	   alone, which Chromium treats as an unknown property and drops
-	   — the band then shipped as a bare tint with no frost at all.
-	   backdrop-filter is supported unprefixed everywhere the extension
-	   runs, so declaring it once is both correct and what survives. */
-	backdrop-filter: blur(var(--search-frame-blur))
-		saturate(var(--ktab-glass-saturation-clear));
+	/* No backdrop-filter here yet: the blur is the expensive raster on
+	   device (first filter of the strip measured ~12ms of GPU work in the
+	   flip window, then a re-filter per frame while the backdrop scrolls
+	   under it). The tint+mask land with the flip; the frost joins under
+	   [data-band-frost] once the scroll is quiet (App owns that timing). */
 	/* The mask fades the frost itself, not just the tint: the blur has to die
 	   out with the tint or the band still ends on a line. */
 	mask-image: linear-gradient(
@@ -2363,6 +2360,18 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 		#000 calc(100% - var(--speed-dial-space-medium)),
 		transparent 100%
 	);
+}
+/* The frost arrives only once the scroll is quiet (App sets
+   [data-band-frost] after STUCK_BAND_FROST_IDLE_MS without motion, and
+   removes it when scrolling resumes): filtering a scrolling backdrop
+   every frame is what hitched the flip window on device. Unprefixed
+   only — the bundler collapses a paired -webkit-backdrop-filter +
+   backdrop-filter down to the prefixed one alone, which Chromium
+   treats as unknown and drops. */
+[data-speed-dial-frame][data-two-section-compact="true"]
+	.speed-dial-stuck-band[data-stuck-band][data-band-frost] {
+	backdrop-filter: blur(var(--search-frame-blur))
+		saturate(var(--ktab-glass-saturation-clear));
 }
 
 /* Two-section compact flight (phone + tablet): the stage carries the travel
@@ -2385,9 +2394,13 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 
 @media (prefers-reduced-transparency: reduce) {
 	/* No blur: the band becomes an opaque-enough wash that still fades, so
-	   the falloff (the point of the band) survives. */
+	   the falloff (the point of the band) survives. The frost selector is
+	   spelled out too: [data-band-frost] outranks the plain stuck rule on
+	   specificity, so it needs its own none. */
 	[data-speed-dial-frame][data-two-section-compact="true"]
-		.speed-dial-stuck-band[data-stuck-band] {
+		.speed-dial-stuck-band[data-stuck-band],
+	[data-speed-dial-frame][data-two-section-compact="true"]
+		.speed-dial-stuck-band[data-stuck-band][data-band-frost] {
 		background: color-mix(in srgb, var(--background) 96%, transparent);
 		backdrop-filter: none;
 	}
@@ -2465,6 +2478,22 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	> .speed-dial-widget-section[data-hero-dim="true"] {
 	opacity: 0.55;
 	transition-duration: 220ms;
+}
+/* Compact: the dim lands instantly. At the stuck flip the groups are
+   already scrolling out of the viewport, and a 220ms opacity tween over
+   glass children re-rastered the flip window on device — the pop is
+   invisible mid-motion. Desktop keeps its flight dim tween. */
+[data-speed-dial-frame][data-two-section-compact="true"]
+	.speed-dial-two-section-hero
+	> .speed-dial-hero
+	> :not(.speed-dial-search-anchor),
+[data-speed-dial-frame][data-two-section-compact="true"]
+	.speed-dial-two-section-hero
+	> .speed-dial-quick-links,
+[data-speed-dial-frame][data-two-section-compact="true"]
+	.speed-dial-two-section-hero
+	> .speed-dial-widget-section {
+	transition: none;
 }
 
 /* The stack gap would push the grid past the peek: in two-section home
@@ -2625,6 +2654,11 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	.speed-dial-toolbar-inner {
 	transition: none;
 	transform: translateY(0%) scale(1);
+	/* Transform hint only (never opacity — that makes the wrapper a
+	   backdrop root and kills the glass below it): the pills surface
+	   keeps its own layer from load, so the instant mount at the flip
+	   is a composite change, not a first raster of the strip. */
+	will-change: transform;
 }
 [data-speed-dial-frame][data-two-section="true"][data-two-section-compact="true"]
 	.speed-dial-grid-region,

@@ -241,9 +241,18 @@ test("dashboard mobile/tablet keeps the fixed search and frost band visible at r
 	expect(cssNoComments).toMatch(
 		/\[data-two-section-compact="true"\]\s*\.speed-dial-stuck-band\[data-stuck-band\] \{[^}]*height: calc\(\s*56px \+\s*var\(--speed-dial-mobile-stuck-drop\) \+\s*var\(--speed-dial-space-medium\)\s*\);/,
 	);
-	expect(cssNoComments).toMatch(
-		/\[data-two-section-compact="true"\]\s*\.speed-dial-stuck-band\[data-stuck-band\] \{[^}]*backdrop-filter: blur\(var\(--search-frame-blur\)\)/,
+	// The blur is NOT on the stuck rule: tint+mask land with the flip and
+	// the frost (backdrop-filter) joins only under [data-band-frost] once
+	// the scroll is quiet — filtering a scrolling backdrop every frame
+	// was the flip-window hitch on device.
+	expect(cssNoComments).not.toMatch(
+		/\[data-two-section-compact="true"\]\s*\.speed-dial-stuck-band\[data-stuck-band\] \{[^}]*backdrop-filter:/,
 	);
+	expect(cssNoComments).toMatch(
+		/\.speed-dial-stuck-band\[data-stuck-band\]\[data-band-frost\] \{[^}]*backdrop-filter: blur\(var\(--search-frame-blur\)\)/,
+	);
+	expect(appSource).toContain("scheduleBandFrost");
+	expect(appSource).toContain('"data-band-frost"');
 	expect(appSource).toContain(
 		"searchStuckRef.current && stuckPresentationRef.current !== \"none\"",
 	);
