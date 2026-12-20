@@ -243,18 +243,20 @@ test("dashboard mobile/tablet keeps the fixed search and frost band visible at r
 	expect(cssNoComments).toMatch(
 		/\[data-two-section-compact="true"\]\s*\.speed-dial-stuck-band\[data-stuck-band\] \{[^}]*height: calc\(\s*56px \+\s*var\(--speed-dial-mobile-stuck-drop\) \+\s*var\(--speed-dial-space-medium\)\s*\);/,
 	);
-	// The blur is NOT on the stuck rule: tint+mask land with the flip and
-	// the frost (backdrop-filter) joins only under [data-band-frost] once
-	// the scroll is quiet — filtering a scrolling backdrop every frame
-	// was the flip-window hitch on device.
-	expect(cssNoComments).not.toMatch(
-		/\[data-two-section-compact="true"\]\s*\.speed-dial-stuck-band\[data-stuck-band\] \{[^}]*backdrop-filter:/,
-	);
+	// Permanent frost: the blur is ON the stuck rule itself (from the flip
+	// frame, every stuck frame) at the measured band radius. Device
+	// traces showed the idle-gated frost arriving ~1s late and vanishing
+	// mid-scroll; the smaller band radius + brightness keeps the
+	// permanent re-filter cadence-neutral, and no JS timer lifecycle
+	// remains to churn per scroll event.
 	expect(cssNoComments).toMatch(
-		/\.speed-dial-stuck-band\[data-stuck-band\]\[data-band-frost\] \{[^}]*backdrop-filter: blur\(var\(--search-frame-blur\)\)/,
+		/\[data-two-section-compact="true"\]\s*\.speed-dial-stuck-band\[data-stuck-band\] \{[^}]*backdrop-filter: blur\(var\(--stuck-band-blur\)\)\s*brightness\(var\(--stuck-band-brightness\)\)/,
 	);
-	expect(appSource).toContain("scheduleBandFrost");
-	expect(appSource).toContain('"data-band-frost"');
+	expect(cssNoComments).not.toMatch(
+		/\.speed-dial-stuck-band\[data-stuck-band\]\[data-band-frost\] \{/,
+	);
+	expect(appSource).not.toContain("scheduleBandFrost");
+	expect(appSource).not.toContain("data-band-frost");
 	expect(appSource).toContain(
 		'searchStuckRef.current && stuckPresentationRef.current !== "none"',
 	);

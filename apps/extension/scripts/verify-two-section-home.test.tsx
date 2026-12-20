@@ -60,7 +60,6 @@ import {
 	SECTION_SPRING_MAX_STEP_MS,
 	SECTION_WHEEL_INTENT_PX,
 	SECTION_WHEEL_WINDOW_MS,
-	STUCK_BAND_FROST_IDLE_MS,
 	sectionFlightTarget,
 	sectionGridEntrance,
 	sectionVisualState,
@@ -983,10 +982,10 @@ test("stuck band: one frosted layer behind compact search + badges, none on desk
 		cssSource.indexOf("@media (prefers-reduced-transparency: reduce)"),
 	);
 	expect(reducedBlock.slice(0, 900)).toContain("backdrop-filter: none;");
-	// Compact two-section: tint+mask land with the flip; the blur joins
-	// only under [data-band-frost] once the scroll is quiet (App owns the
-	// idle timing) — filtering a scrolling backdrop every frame measured
-	// as the flip-window hitch on device.
+	// Compact two-section: tint+mask+blur land together with the flip and
+	// the frost is permanent on the stuck rule (device-measured radius:
+	// 8px + brightness, cadence-neutral re-filter per frame). The blur
+	// never waits for idle and never leaves mid-scroll.
 	const compactBandAt = cssSource.search(
 		/\[data-two-section-compact="true"\]\s*\.speed-dial-stuck-band\[data-stuck-band\] \{/,
 	);
@@ -994,26 +993,27 @@ test("stuck band: one frosted layer behind compact search + badges, none on desk
 		compactBandAt,
 		cssSource.indexOf("}", compactBandAt),
 	);
-	expect(compactBandBlock).not.toContain("backdrop-filter: blur(");
+	expect(compactBandBlock).toContain(
+		"backdrop-filter: blur(var(--stuck-band-blur))",
+	);
+	expect(compactBandBlock).toContain(
+		"brightness(var(--stuck-band-brightness))",
+	);
 	expect(compactBandBlock).toContain(
 		"background: color-mix(in srgb, var(--background) 34%, transparent);",
 	);
-	const frostAt = cssSource.search(
+	// No idle-gated frost selector remains anywhere.
+	expect(cssSource).not.toMatch(
 		/\.speed-dial-stuck-band\[data-stuck-band\]\[data-band-frost\] \{/,
-	);
-	expect(frostAt).toBeGreaterThanOrEqual(0);
-	const frostBlock = cssSource.slice(frostAt, cssSource.indexOf("}", frostAt));
-	expect(frostBlock).toContain(
-		"backdrop-filter: blur(var(--search-frame-blur))",
 	);
 	// One unprefixed declaration only. A paired -webkit-backdrop-filter
 	// makes the bundler emit the prefixed form alone, and Chromium (which
 	// supports only the unprefixed property) then drops it: the band ships
 	// as a bare tint with no frost, which is what happened before.
-	const frostDeclarations = frostBlock.replace(/\/\*[\s\S]*?\*\//g, "");
+	const frostDeclarations = compactBandBlock.replace(/\/\*[\s\S]*?\*\//g, "");
 	expect(frostDeclarations).not.toContain("-webkit-backdrop-filter");
-	// Reduced transparency also wins over the frost selector.
-	expect(reducedBlock).toContain("[data-band-frost]");
+	// Reduced transparency drops the permanent blur too.
+	expect(reducedBlock).not.toContain("[data-band-frost]");
 	expect(compactBandBlock).toContain(
 		"height: calc(\n\t\t56px +\n\t\tvar(--speed-dial-mobile-stuck-drop) +\n\t\tvar(--speed-dial-space-medium)\n\t);",
 	);
@@ -1038,11 +1038,13 @@ test("flip window: compact dim is instant and the pills surface stays promoted",
 	expect(cssSource).toMatch(
 		/\[data-two-section-compact="true"\][\s\S]{0,300}will-change: transform;/,
 	);
-	// The frost idle contract: blur joins only after quiet scroll, and
-	// leaves again when the scroll moves (App-side wiring).
-	expect(STUCK_BAND_FROST_IDLE_MS).toBe(140);
-	expect(appSource).toContain("bandFrostScrollTopRef");
-	expect(appSource).toContain("removeBandFrost()");
+	// Permanent frost contract: no idle timing machinery remains in App —
+	// the blur is pure CSS on the stuck rule at the measured band radius.
+	expect(cssSource).toContain("--stuck-band-blur: 8px;");
+	expect(cssSource).toContain("--stuck-band-brightness: 1.08;");
+	expect(appSource).not.toContain("bandFrostScrollTopRef");
+	expect(appSource).not.toContain("removeBandFrost");
+	expect(appSource).not.toContain("scheduleBandFrost");
 });
 
 test("mobile handoff: the landing clamps momentum, the lane mounts already glided", () => {

@@ -51,17 +51,6 @@ export function effectiveTwoSectionLayout(input: {
 	return input.setting || input.compactViewport;
 }
 
-/**
- * Idle time before the stuck band's frost (backdrop-filter) materializes.
- * The band shows its tint+mask immediately at the stuck flip; the blur is
- * the expensive part (measured ~12ms of GPU raster for the strip, then a
- * re-filter every frame the backdrop scrolls), so on device it lands only
- * once the scroll has been quiet this long — a dropped frame while the
- * finger is stationary is invisible, the same frame mid-gesture is the
- * flip hitch. Any further scroll past a couple of px removes it again.
- */
-export const STUCK_BAND_FROST_IDLE_MS = 140;
-
 /** Whether the folder navbar renders interactive in the current section. */
 export function isTwoSectionNavbarVisible(input: {
 	enabled: boolean;

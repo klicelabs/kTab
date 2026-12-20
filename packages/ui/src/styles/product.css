@@ -338,6 +338,18 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		--speed-dial-desktop-folder-tabs-bottom: 46px;
 		--speed-dial-desktop-stuck-gap: 44px;
 		--speed-dial-mobile-stuck-drop: 68px;
+		/* Stuck protection-band frost (compact two-section): PERMANENT blur
+		   under the stuck search + pill lane, present from the flip frame
+		   through every scroll frame. Sized by device measurement (Galaxy
+		   Vivaldi, fast scroll while stuck): at this strip area the
+		   8px radius loses ~30% of the GPU raster vs the 10px
+		   --search-frame-blur it replaces, and the brightness lift keeps
+		   the frost reading identical (the 16px→8px + brightness recipe
+		   from backdrop-filter performance literature). Trace-measured
+		   whole-run raster: +9% at 10px vs no filter, +6% at 8px +
+		   brightness, painted cadence unchanged either way. */
+		--stuck-band-blur: 8px;
+		--stuck-band-brightness: 1.08;
 		--speed-dial-desktop-stuck-top: calc(
 			var(--speed-dial-desktop-folder-tabs-bottom) +
 				var(--speed-dial-desktop-stuck-gap)
@@ -2347,11 +2359,21 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 		var(--speed-dial-space-medium)
 	);
 	background: color-mix(in srgb, var(--background) 34%, transparent);
-	/* No backdrop-filter here yet: the blur is the expensive raster on
-	   device (first filter of the strip measured ~12ms of GPU work in the
-	   flip window, then a re-filter per frame while the backdrop scrolls
-	   under it). The tint+mask land with the flip; the frost joins under
-	   [data-band-frost] once the scroll is quiet (App owns that timing). */
+	/* Permanent frost: the blur is ON from the flip frame and stays on
+	   for every stuck frame — it never waits for idle and never leaves
+	   while scrolling (the idle-gated frost read as a ~1s-late blur that
+	   vanished mid-scroll). The cost is the re-filter every frame the
+	   backdrop scrolls under the strip, bounded by the --stuck-band-*
+	   tokens above (device-traced: cadence-neutral at 8px + brightness).
+	   The band element itself is always mounted in compact two-section
+	   (opacity-gated), so the flip only fades it in — no first-filter
+	   mount lands in the flip frame beyond the filter itself. */
+	/* Unprefixed only — the bundler collapses a paired
+	   -webkit-backdrop-filter + backdrop-filter down to the prefixed one
+	   alone, which Chromium treats as unknown and drops. */
+	backdrop-filter: blur(var(--stuck-band-blur))
+		brightness(var(--stuck-band-brightness))
+		saturate(var(--ktab-glass-saturation-clear));
 	/* The mask fades the frost itself, not just the tint: the blur has to die
 	   out with the tint or the band still ends on a line. */
 	mask-image: linear-gradient(
@@ -2361,18 +2383,8 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 		transparent 100%
 	);
 }
-/* The frost arrives only once the scroll is quiet (App sets
-   [data-band-frost] after STUCK_BAND_FROST_IDLE_MS without motion, and
-   removes it when scrolling resumes): filtering a scrolling backdrop
-   every frame is what hitched the flip window on device. Unprefixed
-   only — the bundler collapses a paired -webkit-backdrop-filter +
-   backdrop-filter down to the prefixed one alone, which Chromium
-   treats as unknown and drops. */
-[data-speed-dial-frame][data-two-section-compact="true"]
-	.speed-dial-stuck-band[data-stuck-band][data-band-frost] {
-	backdrop-filter: blur(var(--search-frame-blur))
-		saturate(var(--ktab-glass-saturation-clear));
-}
+/* (The frost used to join late under a separate idle-gated attribute;
+   it is permanent on the stuck rule above now — see --stuck-band-blur.) */
 
 /* Two-section compact flight (phone + tablet): the stage carries the travel
    as a composited transform, which promotes it to a stacking context. Raise
@@ -2394,13 +2406,9 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 
 @media (prefers-reduced-transparency: reduce) {
 	/* No blur: the band becomes an opaque-enough wash that still fades, so
-	   the falloff (the point of the band) survives. The frost selector is
-	   spelled out too: [data-band-frost] outranks the plain stuck rule on
-	   specificity, so it needs its own none. */
+	   the falloff (the point of the band) survives. */
 	[data-speed-dial-frame][data-two-section-compact="true"]
-		.speed-dial-stuck-band[data-stuck-band],
-	[data-speed-dial-frame][data-two-section-compact="true"]
-		.speed-dial-stuck-band[data-stuck-band][data-band-frost] {
+		.speed-dial-stuck-band[data-stuck-band] {
 		background: color-mix(in srgb, var(--background) 96%, transparent);
 		backdrop-filter: none;
 	}
