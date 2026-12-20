@@ -472,10 +472,13 @@ body {
 	height: var(--icon-cell-h);
 	min-width: var(--icon-cell-w);
 	min-height: var(--icon-cell-h);
-	/* Keep Chromium from laying out offscreen launcher cells. DialGrid also
-	   windows large grids by row, and restores the full DOM during gestures. */
-	content-visibility: auto;
-	contain-intrinsic-size: var(--icon-cell-w) var(--icon-cell-h);
+	/* No content-visibility here (rework 10): with `auto`, offscreen cells
+	   are skipped entirely and only render when the browser deems them
+	   relevant — during a fast fling inside a deep grid they enter the
+	   viewport unrendered and whole rows read as missing until the scroll
+	   stops (device screencast). Large grids are already bounded by the
+	   row virtualizer (>250), so full rendering here costs layout once at
+	   mount and keeps every tile's display list resident for the raster. */
 }
 
 /* A glass tile nearly fills its icon cell; its selected outline and hover
@@ -673,8 +676,9 @@ body {
    Backdrop-root ancestry contract (research §4.3): no painted ancestor of an
    icon-mode tile may carry opacity<1, filter, or mask — wallpaper opacity
    must stay on a dedicated layer for the pane's backdrop-filter to sample
-   through. content-visibility:auto on cells keeps paint deferred; the pane
-   renders on first visibility. */
+   through. Cells render eagerly since rework 10 (content-visibility off
+   hid whole rows during fast deep scrolls); the pane renders with its
+   cell. */
 .icon-glass-tile {
 	display: flex;
 	flex-direction: column;
@@ -1399,9 +1403,9 @@ body {
 	height: calc(var(--card-cell-w) * var(--card-height-ratio, 1.12));
 	min-width: var(--card-cell-w);
 	min-height: calc(var(--card-cell-w) * var(--card-height-ratio, 1.12));
-	/* P4 (see icon-layout note): skip offscreen layout/paint; intrinsic
+	/* P4 (see icon-layout note): cells stay fully rendered (rework 10, see icon-cell note): skip-offscreen hid whole rows during fast deep scrolls; intrinsic
    size keeps scrollbar geometry stable before first paint. */
-	content-visibility: auto;
+	content-visibility: visible;
 	contain-intrinsic-size: var(--card-cell-w)
 		calc(var(--card-cell-w) * var(--card-height-ratio, 1.12));
 }

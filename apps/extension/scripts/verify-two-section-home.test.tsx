@@ -1613,6 +1613,16 @@ test("velocity handedness: strong flicks stay native, deep capture leads early",
 	// Rework 10: the sync twin fold backstops a lead window missed under
 	// a main-thread stall on deep folders (first resumed sync folds).
 	expect(appSource).toContain("Deep-return fold backstop (sync twin");
+	// Rework 10 (Bug 2): cells carry no content-visibility:auto — offscreen
+	// cells were skipped entirely and entered fast deep scrolls
+	// unrendered (whole rows blank until the scroll stopped, screencast
+	// on device). Rows are bounded by the >250 virtualizer instead.
+	expect(cssSource).not.toMatch(
+		/\.dial-cell \{[^}]*content-visibility: auto/,
+	);
+	expect(cssSource).toMatch(
+		/\.dial-grid\[data-layout="card"\] \.dial-cell \{[^}]*content-visibility: visible;/s,
+	);
 });
 
 test("painted landing: monotone clamp, clamped-step spring, no stale start velocity", () => {
