@@ -279,13 +279,17 @@ export function isNativeMomentumVelocity(
 
 /**
  * Momentum overshoot (px) past the grid rest beyond which a deep-born
- * strong flick cannot be left to decay into a settle capture: native
- * momentum that weak crosses the rest still moving fast and paints past
- * it before any settle decision can fire (measured on device: 185px of
- * painted overshoot, then a spring return). Past this overshoot a
- * predictive capture flight engages BEFORE the crossing instead.
+ * flick cannot be left to decay into a settle capture: momentum that
+ * weak crosses the rest still moving and paints past it (quick links
+ * visible) before any settle decision can fire (measured on device:
+ * 185px of painted overshoot on a strong deep flick, ~46px on a
+ * moderate one, then a spring return). Past this overshoot a predictive
+ * capture flight engages BEFORE the crossing instead. The corridor is
+ * small because the lead must also cover moderate velocities whose
+ * post-release boundary capture fires after the compositor has already
+ * painted past the rest.
  */
-export const SECTION_CAPTURE_OVERSHOOT_PX = 120;
+export const SECTION_CAPTURE_OVERSHOOT_PX = 24;
 
 /**
  * Where a gesture/stream STARTED, classified once at its first event
@@ -826,18 +830,21 @@ export function decideLeadCrossing(input: {
 }
 
 /**
- * Predictive capture lead for a deep-born strong flick: the mirror of
- * decideLeadCrossing for gestures that must stop AT the grid rest from
- * deep in the list. Native momentum alone cannot stop there (no range
- * edge guards the rest from above), and a settle-time capture engages
- * only after the momentum has already painted past the rest (measured:
- * 185px of overshoot on a strong deep flick). So when a deep-born
- * gesture moves at native-momentum speed AND its projection overshoots
- * the rest by more than the capture corridor, the capture spring takes
- * over BEFORE the crossing — seeded with the measured velocity, it
- * eases down onto the rest from above (see clampMonotonePresented) and
- * never paints past it. Weaker deep momentum keeps the decay-settle
- * capture; rest/top-zone gestures never capture (they may go home).
+ * Predictive capture lead for a deep-born flick returning to the grid
+ * rest: the mirror of decideLeadCrossing for gestures that must stop AT
+ * the rest from deep in the list. Momentum alone cannot stop there (no
+ * range edge guards the rest from above), and a settle/boundary capture
+ * engages only after the compositor has painted past the rest (measured:
+ * 185px overshoot on a strong deep flick, ~46px on a moderate one —
+ * quick links flash, then the spring returns). So when a deep-born
+ * gesture moves at fling velocity AND its projection overshoots the
+ * rest by more than the capture corridor, the capture spring takes over
+ * BEFORE the crossing — seeded with the measured velocity, it eases
+ * down onto the rest from above (see clampMonotonePresented) and never
+ * paints past it. This applies at every momentum speed, not only native
+ * speed: moderate velocities are exactly where post-release boundary
+ * capture fires late. Rest/top-zone gestures never capture (they may
+ * go home); sub-fling drags are held by the synchronous scroll fold.
  */
 export function decideCaptureLead(input: {
 	gate: SectionGestureGate;
@@ -849,7 +856,7 @@ export function decideCaptureLead(input: {
 	if (input.gate.shut) return "native";
 	if (input.gestureOrigin !== "deep") return "native";
 	const { scrollTop, gridThreshold, velocityPxS } = input;
-	if (velocityPxS > -SECTION_NATIVE_VELOCITY_PX_S) return "native";
+	if (velocityPxS > -SECTION_FLING_VELOCITY_PX_S) return "native";
 	if (scrollTop <= gridThreshold) return "native";
 	const projected = scrollTop + projectMomentum(velocityPxS);
 	if (projected >= gridThreshold - SECTION_CAPTURE_OVERSHOOT_PX)

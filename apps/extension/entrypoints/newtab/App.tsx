@@ -2581,14 +2581,29 @@ export default function App() {
 				flightBaseRef.current = from;
 				// Promote the stage before the first transformed frame so the
 				// layer is ready at takeoff (dropped again at land/cancel).
+				// Capture flights skip promotion entirely: they present by
+				// writing scrollTop directly (see writeFrame), so the
+				// takeoff frame writes no style at all — the promotion +
+				// first-transform commit is part of the measured stall
+				// during which compositor momentum paints past the rest.
 				const stage = stageRef.current;
-				if (stage) stage.style.willChange = "transform";
-				flightSearchBarRef.current = scroller.querySelector<HTMLElement>(
-					"[data-unified-search]",
-				);
-				flightStuckBandRef.current = scroller.querySelector<HTMLElement>(
-					".speed-dial-stuck-band",
-				);
+				if (stage && !captureFlight) stage.style.willChange = "transform";
+				flightSearchBarRef.current = captureFlight
+					? null
+					: scroller.querySelector<HTMLElement>("[data-unified-search]");
+				flightStuckBandRef.current = captureFlight
+					? null
+					: scroller.querySelector<HTMLElement>(".speed-dial-stuck-band");
+			}
+			if (captureFlight && retargeting) {
+				// A capture retargeting onto a transformed stage must drop
+				// the transform before scrollTop becomes the presentation,
+				// or the two would double-count.
+				const stage = stageRef.current;
+				if (stage && stage.style.transform) {
+					stage.style.transform = "";
+					stage.style.willChange = "";
+				}
 			}
 			sectionFlightTargetRef.current = target;
 			// Takeoff: visual state rides data-* attributes on the frame, not a
@@ -2655,6 +2670,17 @@ export default function App() {
 				const stageScrollTop = flightBaseRef.current ?? scroller.scrollTop;
 				applyVisualBoundariesAt(value);
 				flightPresentedRef.current = value;
+				if (captureFlight) {
+					// Capture presents by writing scrollTop directly: the
+					// painted offset IS the spring value (clamped to the
+					// rest edge by the caller), with no stage transform to
+					// promote and no lock to commit at takeoff — the two
+					// writes behind the measured takeoff stall. Between
+					// ticks the scroll-event pin holds the same value
+					// against compositor drift (see onScroll).
+					if (scroller.scrollTop !== value) scroller.scrollTop = value;
+					return;
+				}
 				const stage = stageRef.current;
 				if (stage) {
 					stage.style.transform = `translate3d(0, ${flightStageOffset({ stageScrollTop, presented: value })}px, 0)`;
@@ -2749,7 +2775,21 @@ export default function App() {
 				const live = scroller.scrollTop;
 				const dir = s.target > 0 ? 1 : -1;
 				const drift = live - base;
-				if (drift !== 0) {
+				if (captureFlight) {
+					// scrollTop is the presentation (see writeFrame): the
+					// drift adoption/pin below is transform-mode plumbing.
+					// The only live offset that matters is the finger
+					// dragging DEEPER than the presented spring value
+					// (reversed intent mid-capture): adopt it as the new
+					// spring position so the flight re-approaches the rest
+					// from there instead of fighting the hand. Drift toward
+					// the hero is held by the scroll-event pin + the write
+					// below (painted value is clamped at the rest edge).
+					if (live > s.position + 8) {
+						s.position = live;
+						s.floor = live;
+					}
+				} else if (drift !== 0) {
 					const beyond = (live - s.target) * dir > 0;
 					// A capture flight starts past its target by construction
 					// (approach from above): the beyond-landing shortcut
@@ -2806,7 +2846,13 @@ export default function App() {
 					s.target,
 					s.floor,
 				);
-				s.position = clampPresented(clamped, s.target);
+				// Capture approaches from above: the monotone clamp already
+				// holds the value at/above the target — the generic
+				// clampPresented (min with the target) would snap it ONTO
+				// the rest in one frame instead of easing down onto it.
+				s.position = captureFlight
+					? clamped
+					: clampPresented(clamped, s.target);
 				s.floor = s.position;
 				s.velocity = stepped.velocity;
 				writeFrame(s.position);
@@ -3417,19 +3463,27 @@ export default function App() {
 				if (crossing === "capture-grid") rideToSection(crossing);
 				else if (crossing !== "native") rideToSection(crossing, leadVelocity);
 				else if (gateEnabledRef.current) {
-					// Predictive capture lead (deep-born strong flicks):
-					// engage BEFORE the crossing so the spring eases onto
-					// the rest from above instead of springing back from a
-					// painted overshoot (device-measured 185px past rest).
+					// Predictive capture lead (deep-born flicks returning
+					// to the rest): engage BEFORE the crossing so the spring
+					// eases onto the rest from above instead of springing
+					// back from a painted overshoot (device-measured 185px
+					// past rest on strong flicks, ~46px on moderate ones).
+					// Velocity source is the presented-scroll windowed
+					// velocity, NOT the touchmove spike window: during a
+					// drag the 32ms touch window can spike on sparse move
+					// cadence and false-trigger a capture on a moderate
+					// drag that should stop mid-list (bench-measured); the
+					// 90ms presented velocity is the sustained truth at
+					// every cadence, and it is also the honest seed.
 					const captureLead = decideCaptureLead({
 						gate: sectionGateRef.current,
 						scrollTop: y,
 						gridThreshold: threshold,
-						velocityPxS: leadVelocity,
+						velocityPxS,
 						gestureOrigin: gestureOriginRef.current,
 					});
 					if (captureLead !== "native") {
-						rideToSection(captureLead, leadVelocity, { capture: true });
+						rideToSection(captureLead, velocityPxS, { capture: true });
 					} else {
 						// Predictive lead: launch while the compositor offset is
 						// still short of the landing, so no painted frame ever
@@ -3493,16 +3547,18 @@ export default function App() {
 			// The spring owns the travel while a flight is presenting: never
 			// fold, retarget or re-classify from the frozen scroller base.
 			if (sectionFlightRef.current !== null) {
-				// Predictive capture pin: the capture flight presents without
-				// the overflow lock, so compositor momentum toward/past the
-				// rest is written back to the flight base HERE (scroll events
-				// run before paint) — lock-pending drift never paints past
-				// the rest. Deeper drift (live past the base) is the tick's
-				// adoption case and stays untouched.
+				// Predictive capture pin: the capture flight presents by
+				// writing scrollTop directly (no overflow lock), so
+				// compositor momentum toward/past the rest is written back
+				// to the presented spring value HERE (scroll events run
+				// before paint) — drift never paints past the presented
+				// position, which is itself clamped at the rest edge.
+				// Deeper drift (live past the presented value) is the
+				// tick's adoption case and stays untouched.
 				if (sectionFlightCaptureRef.current) {
-					const base = flightBaseRef.current;
-					if (base !== null && scroller.scrollTop < base) {
-						scroller.scrollTop = base;
+					const presented = flightPresentedRef.current;
+					if (presented !== null && scroller.scrollTop < presented) {
+						scroller.scrollTop = presented;
 					}
 				}
 				if (frame !== 0) return;
@@ -3537,6 +3593,42 @@ export default function App() {
 						if (!isNativeMomentumVelocity(touchVelocityRef.current)) {
 							rideToSection("grid", 0);
 						}
+					}
+				} else if (gestureOriginRef.current === "deep") {
+					// Mirror fold (return to the grid rest): a deep-born
+					// touch stream that reaches the rest is stopped AT it
+					// synchronously here (scroll event runs before paint),
+					// and the gate closes there — the same momentum stream
+					// never crosses to the hero (quick links stay hidden);
+					// a fresh gesture from the rest crosses normally.
+					// The predictive capture lead springs the approach when
+					// momentum is detected early; this fold is the backstop
+					// for slow/moderate approaches the lead window misses.
+					// Touch streams only: wheel capture and programmatic
+					// scrolls keep their own paths.
+					const modality = inputModalityRef.current;
+					const touchStream =
+						sectionPointerDownRef.current ||
+						(modality.kind === "touch" &&
+							performance.now() - modality.at <= 600);
+					const limit = sectionBoundaryRef.current.grid;
+					if (
+						touchStream &&
+						limit !== null &&
+						scroller.scrollTop <
+							limit - SECTION_GRID_BOUNDARY_TOLERANCE_PX
+					) {
+						scroller.scrollTop = limit;
+						sectionGateRef.current = closeSectionGate({
+							landing: limit,
+							direction: "to-grid",
+							flying: false,
+							contactActive: sectionPointerDownRef.current,
+						});
+						gestureOriginRef.current =
+							landedGestureOrigin("to-grid");
+						syncGateLock();
+						if (!sectionPointerDownRef.current) scheduleGateDecay();
 					}
 				}
 			}
