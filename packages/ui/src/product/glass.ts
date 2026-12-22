@@ -128,6 +128,8 @@ export function glassLensVeil(
  * never animate them (animate transform/opacity only).
  */
 export interface GlassIntensityParams {
+	/** The clamped slider value (0…100) this recipe was derived from. */
+	intensity: number;
 	/** Backdrop blur for clear/refractive controls, px. */
 	blurHero: number;
 	/** Backdrop blur for dense/text-heavy surfaces, px. */
@@ -172,6 +174,7 @@ export function glassIntensityParams(
 ): GlassIntensityParams {
 	const t = clampGlassIntensity(intensity) / 100;
 	return {
+		intensity: clampGlassIntensity(intensity),
 		blurHero: Math.min(GLASS_BLUR_CEILING, 1.5 + 3.5 * t),
 		blurSurface: Math.min(GLASS_BLUR_CEILING, 8 + 4 * t),
 		refraction: 12 + 24 * t,
@@ -184,6 +187,29 @@ export function glassIntensityParams(
 		// color instead of making menus look like opaque rectangles.
 		brightnessSurface: dark ? 0.96 - 0.08 * t : 1.0,
 	};
+}
+
+/**
+ * Live intensity carrier for CLEAR (refractive) surfaces.
+ *
+ * The moerat scene's `tintAmount` only drives regular material — clear
+ * glass ignores it (lib contract), so the slider would be dead on
+ * hero/toolbar pills after load. The per-surface `tint` overlay is the
+ * live equivalent: alpha scales with the same intensity (0 Clear → 18%
+ * at Fully Tinted), white on Light glass / black on Dark glass, matching
+ * the direction of the CSS lens veils (`glassLensVeil`).
+ */
+export function glassClearTint(
+	params: GlassIntensityParams,
+	resolvedDark = true,
+): string {
+	const alpha = Math.min(
+		0.18,
+		Math.max(0, (params.intensity / 100) * 0.18),
+	);
+	return resolvedDark
+		? `rgba(0, 0, 0, ${alpha.toFixed(3)})`
+		: `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
 }
 
 /** Convert the shared recipe into the exact props a LiquidGlass node needs. */

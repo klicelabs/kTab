@@ -79,6 +79,12 @@ export type LiquidGlassProps = HTMLAttributes<HTMLDivElement> & {
 	geometryKey?: string | number;
 	/** Floating panel look (menus, popovers, dialogs) on the moerat surface. */
 	floating?: boolean;
+	/**
+	 * CSS color laid over the live glass (alpha is the strength). This is
+	 * the live intensity carrier for clear surfaces (`glassClearTint`):
+	 * changing it updates the registered surface in place, no remount.
+	 */
+	tint?: string;
 };
 
 export const LiquidGlass = forwardRef<HTMLDivElement, LiquidGlassProps>(
@@ -94,6 +100,7 @@ export const LiquidGlass = forwardRef<HTMLDivElement, LiquidGlassProps>(
 			shape = "surface",
 			geometryKey,
 			floating = false,
+			tint,
 			className,
 			style,
 			children,
@@ -115,8 +122,8 @@ export const LiquidGlass = forwardRef<HTMLDivElement, LiquidGlassProps>(
 		const live = useKtabGlassRegistration(
 			element,
 			true,
-			{ material, floating },
-			`${material}:${floating}:${geometryKey ?? ""}:${shape}`,
+			{ material, floating, tint: refract ? tint : undefined },
+			`${material}:${floating}:${geometryKey ?? ""}:${shape}:${tint ?? ""}`,
 		);
 
 		// `blur`/`brightness`/`saturation` are public API, so clamp them at

@@ -38,9 +38,10 @@ export function useKtabGlassScene(): GlassScene | null {
  * registration and the attribute, restoring the CSS fallback material.
  *
  * `depsKey` is the caller-owned identity of the surface options (role,
- * material, floating, corner tier): when it changes the surface is
- * re-registered so the lib re-reads the element's current corner radius.
- * The options object itself is read fresh on every (re)registration.
+ * material, floating, corner tier, clear-surface tint): when it changes,
+ * the live surface is updated in place via `handle.update` (the lib
+ * re-reads geometry and redraws), never unregistered. The options object
+ * itself is read fresh on every change.
  */
 export function useKtabGlassRegistration(
 	element: HTMLElement | null,
@@ -52,6 +53,7 @@ export function useKtabGlassRegistration(
 	const optionsRef = useRef(options);
 	optionsRef.current = options;
 	const [live, setLive] = useState(false);
+	const handleRef = useRef<ReturnType<GlassScene["addSurface"]> | null>(null);
 
 	useEffect(() => {
 		if (!enabled || !scene || !element || scene.error) {
@@ -65,13 +67,30 @@ export function useKtabGlassRegistration(
 			setLive(false);
 			return;
 		}
+		handleRef.current = handle;
 		element.dataset.ktabGlassLive = "true";
 		setLive(true);
 		return () => {
 			handle.remove();
+			handleRef.current = null;
 			delete element.dataset.ktabGlassLive;
 		};
-	}, [enabled, scene, element, depsKey]);
+	}, [enabled, scene, element]);
+
+	// Live option changes (Glass intensity tint on clear surfaces, corner
+	// tier) update the SAME worker surface in place — no unregister, no
+	// recapture storm. `depsKey` is the caller's identity of the options;
+	// the registration effect above deliberately excludes it.
+	const registeredKeyRef = useRef<string | null>(null);
+	useEffect(() => {
+		if (registeredKeyRef.current === null) {
+			registeredKeyRef.current = depsKey;
+			return;
+		}
+		if (registeredKeyRef.current === depsKey) return;
+		registeredKeyRef.current = depsKey;
+		handleRef.current?.update(optionsRef.current);
+	}, [depsKey]);
 
 	return live;
 }

@@ -14,6 +14,7 @@ import { cn } from "../lib/utils";
 import {
 	type GlassShape,
 	type GlassTier,
+	glassClearTint,
 	glassIntensityParams,
 	glassLensVeil,
 	glassLiquidProps,
@@ -195,6 +196,7 @@ export function GlassSurface({
 						: optics.blur
 				}
 				refract={refract}
+				tint={refract ? glassClearTint(glassParams, resolvedDark) : undefined}
 				refraction={optics.refraction}
 				saturation={optics.saturation}
 				brightness={optics.brightness}

@@ -67,6 +67,7 @@ export function KtabGlassScene({
 }: KtabGlassSceneProps) {
 	const [scene, setScene] = useState<GlassScene | null>(null);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the scene is created once per enabled period with the then-current appearance/intensity; later changes configure the live scene (effect below) instead of recreating it.
 	useEffect(() => {
 		if (!enabled) return;
 		if (typeof document === "undefined") return;

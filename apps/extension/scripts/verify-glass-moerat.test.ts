@@ -52,6 +52,16 @@ test("one scene roots the newtab page and follows theme + intensity live", () =>
 	expect(scene).toContain("enabled = true");
 });
 
+test("clear surfaces carry live intensity via per-surface tint", () => {
+	// tintAmount is regular-only in the lib contract: clear (hero/toolbar)
+	// surfaces would ignore the slider after load. glassClearTint + the
+	// adapter tint prop + handle.update keep them live.
+	expect(glassHelpers).toContain("glassClearTint");
+	expect(seam).toContain("glassClearTint(glassParams, resolvedDark)");
+	expect(registration).toContain("handleRef.current?.update");
+	expect(registration).not.toContain("handle.remove();\n\t\t\tdelete element.dataset.ktabGlassLive;\n\t\t};\n\t}, [enabled, scene, element, depsKey]);");
+});
+
 test("seam roles map to moerat materials; tiles and cards stay calm CSS", () => {
 	// hero/toolbar pay clear refraction via the adapter's refract flag;
 	// floating panels (search/menu/tooltip) take the floating look.
@@ -73,5 +83,5 @@ test("live surfaces drop the CSS backdrop-filter; Flat never registers", () => {
 	// surfaces mid-gesture (unregister or body:false) triggers more
 	// captures, not fewer — the live scene stays registered throughout.
 	expect(scene).not.toContain("suspended");
-	expect(registration).not.toContain("handle.update");
+	expect(registration).not.toContain("body: false");
 });
