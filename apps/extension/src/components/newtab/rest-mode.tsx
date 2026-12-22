@@ -24,7 +24,7 @@ export function RestMode({ onExit }: RestModeProps) {
 				<p
 					className={`${wallpaperText("muted")} rest-mode-eyebrow font-medium text-xs uppercase tracking-[0.24em]`}
 				>
-					kTab
+					Spots
 				</p>
 				<time
 					className={cn(
@@ -50,7 +50,7 @@ export function RestMode({ onExit }: RestModeProps) {
 					onClick={onExit}
 					className={`${wallpaperText("primary")} rest-mode-cta mt-10 inline-flex h-10 items-center gap-2 rounded-full px-5 font-medium text-sm`}
 				>
-					Enter kTab
+					Enter Spots
 					<Icon name="chevron-right" size={15} />
 				</button>
 				<p className={`${wallpaperText("muted")} mt-5 text-[11px]`}>

@@ -65,7 +65,7 @@ export function PageContextMenu({
 		if (!dataUrl) return;
 		const a = document.createElement("a");
 		a.href = dataUrl;
-		a.download = `ktab-wallpaper-${pexelsImageId}.jpg`;
+		a.download = `spots-wallpaper-${pexelsImageId}.jpg`;
 		a.click();
 	}, [pexelsImageId, getBackgroundImage]);
 

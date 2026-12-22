@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none" role="img" aria-label="Spots">
+  <defs>
+    <linearGradient id="bg" x1="16" y1="0" x2="112" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#18181B" />
+      <stop offset="55%" stop-color="#0B0B0D" />
+      <stop offset="100%" stop-color="#050506" />
+    </linearGradient>
+    <linearGradient id="bgStroke" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.05" />
+    </linearGradient>
+    <linearGradient id="bladeTop" x1="25" y1="22" x2="98" y2="75" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.72" />
+      <stop offset="48%" stop-color="#D4D4D8" stop-opacity="0.48" />
+      <stop offset="100%" stop-color="#71717A" stop-opacity="0.34" />
+    </linearGradient>
+    <linearGradient id="bladeBot" x1="103" y1="106" x2="30" y2="53" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F4F4F5" stop-opacity="0.62" />
+      <stop offset="52%" stop-color="#A1A1AA" stop-opacity="0.44" />
+      <stop offset="100%" stop-color="#52525B" stop-opacity="0.30" />
+    </linearGradient>
+    <linearGradient id="edgeRim" x1="25" y1="22" x2="103" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88" />
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.70" />
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="128" height="128" rx="28" ry="28" fill="url(#bg)" />
+  <rect x="0.75" y="0.75" width="126.5" height="126.5" rx="27.25" ry="27.25" stroke="url(#bgStroke)" stroke-width="1.5" />
+  <path d="M 56.24 23.76 Q 58.00 22.00 60.49 22.00 L 88.34 22.00 Q 98.00 22.00 91.17 28.83 L 49.24 70.76 Q 45.00 75.00 40.76 70.76 L 29.24 59.24 Q 25.00 55.00 29.24 50.76 Z" fill="url(#bladeTop)" stroke="url(#edgeRim)" stroke-width="1.25" stroke-linejoin="round" />
+  <path d="M 71.76 104.24 Q 70.00 106.00 67.51 106.00 L 39.66 106.00 Q 30.00 106.00 36.83 99.17 L 78.76 57.24 Q 83.00 53.00 87.24 57.24 L 98.76 68.76 Q 103.00 73.00 98.76 77.24 Z" fill="url(#bladeBot)" stroke="url(#edgeRim)" stroke-width="1.25" stroke-linejoin="round" />
+</svg>

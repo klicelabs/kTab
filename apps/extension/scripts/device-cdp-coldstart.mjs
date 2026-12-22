@@ -56,7 +56,7 @@ async function connect(wsUrl) {
 }
 
 const targets = await (await fetch("http://127.0.0.1:9222/json")).json();
-const pages = targets.filter((t) => t.type === "page" && t.title === "kTab");
+const pages = targets.filter((t) => t.type === "page" && t.title === "Spots");
 let conn = null;
 let visibleId = null;
 for (const page of pages) {
@@ -71,7 +71,7 @@ for (const page of pages) {
 	}
 }
 if (!conn) {
-	console.log("no visible kTab page");
+	console.log("no visible Spots page");
 	process.exit(1);
 }
 console.log(`reloading visible page ${visibleId}...`);

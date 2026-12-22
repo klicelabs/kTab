@@ -316,7 +316,7 @@ function AudioOutputPicker({
 							<div className="mt-3 grid gap-2 border-border/60 border-t pt-3">
 								<p className="text-[11px] text-muted-foreground leading-[1.4]">
 									Chrome hides device names until this site has microphone
-									access. kTab will stop the audio stream as soon as permission
+									access. Spots will stop the audio stream as soon as permission
 									is granted; the site permission remains until you revoke it in
 									browser settings.
 								</p>

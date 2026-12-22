@@ -717,7 +717,7 @@ export default function App() {
 								{saveState === "saving"
 									? "Saving…"
 									: saveState === "saved"
-										? "Saved to kTab"
+										? "Saved to Spots"
 										: saveState === "updated"
 											? "Bookmark updated"
 											: saveState === "error"

@@ -770,7 +770,7 @@ export function SettingsSidebar({
 									/>
 									<div className="min-w-0">
 										<p className="truncate font-semibold text-[12px] text-[var(--ktab-glass-foreground-primary)] leading-[1.3]">
-											kTab
+											Spots
 										</p>
 										<p className="truncate text-[11px] text-[var(--ktab-glass-foreground-secondary)] leading-[1.35]">
 											Local · free · no account

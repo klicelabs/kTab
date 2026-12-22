@@ -64,7 +64,7 @@ function escapeHtml(text: string): string {
 
 /**
  * Export kTab's folders and cards as a Netscape Bookmark File, downloaded
- * as `ktab-bookmarks.html`. Hierarchy is preserved (roots → children via
+ * as `spots-bookmarks.html`. Hierarchy is preserved (roots → children via
  * parentId) and empty folders are included so the structure round-trips.
  */
 export function serializeBookmarksHtml(
@@ -157,7 +157,7 @@ export async function exportBookmarksHtml(): Promise<void> {
 	const url = URL.createObjectURL(blob);
 	const a = document.createElement("a");
 	a.href = url;
-	a.download = "ktab-bookmarks.html";
+	a.download = "spots-bookmarks.html";
 	a.click();
 	setTimeout(() => URL.revokeObjectURL(url), 0);
 }

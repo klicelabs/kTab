@@ -71,7 +71,7 @@ export function IconProviderSettings() {
 							className="mt-1 max-w-[54ch] text-[12px] text-neutral-500 leading-[1.45] dark:text-neutral-400"
 							id={helpId}
 						>
-							When enabled, kTab can send a saved site's brand name to the
+							When enabled, Spots can send a saved site's brand name to the
 							iTunes Search API for its official App Store artwork and, if you
 							add a key, to macOSicons to find an icon. Selected images stay
 							cached on this device. New sources are used when an icon is first
