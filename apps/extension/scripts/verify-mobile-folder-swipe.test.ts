@@ -363,6 +363,12 @@ test("glass backdrops freeze only while dragging and restore at idle", () => {
 	expect(pagerHookSrc).not.toContain("dataset.pagerDragging");
 	// The freeze query is scoped to real Glass surfaces inside the track.
 	expect(pagerHookSrc).toContain("[data-glass-role], .icon-glass-tile");
+	// A cold neighbour mounts after the lock-time query (setSide render),
+	// so the first drag frame re-freezes once to catch its surfaces.
+	expect(pagerHookSrc).toContain("frozeColdNeighbor");
+	// Cleanup clears the pill override even for an already-settling
+	// gesture (whose settle timer cleanup cancels before clearDisplay).
+	expect(pagerHookSrc).toContain("latestRef.current.onDisplayChange?.(null)");
 	expect(productCssSrc).toContain('[data-pager-frozen="true"]');
 	expect(productCssSrc).toContain("backdrop-filter: none !important");
 	// Neighbour pages are paint-contained servers: the drag transform

@@ -36,6 +36,8 @@ interface PagerGesture {
 	/** Latest finger delta awaiting the next vsync-aligned frame write. */
 	pendingDeltaX: number;
 	frame: number | null;
+	/** First frame re-freezes surfaces of a neighbour mounted at lock. */
+	frozeColdNeighbor: boolean;
 }
 
 export interface FolderPagerArgs {
@@ -292,6 +294,13 @@ export function useFolderPager({
 				settleBack(gesture, CANCEL_MS);
 				return;
 			}
+			// A cold neighbour mounts from the lock's setSide render, after
+			// the lock-time freeze query ran: freeze its surfaces once on
+			// the first frame (React flushes the mount before rAF).
+			if (!gesture.frozeColdNeighbor) {
+				gesture.frozeColdNeighbor = true;
+				freezeGlassSurfaces();
+			}
 			const deltaX = gesture.pendingDeltaX;
 			applyDragOffset(gesture, deltaX);
 			// Badge follows the page mid-gesture (Vivaldi-style): once the
@@ -423,6 +432,7 @@ export function useFolderPager({
 				displayId: null,
 				pendingDeltaX: 0,
 				frame: null,
+				frozeColdNeighbor: false,
 			};
 		}
 
@@ -536,6 +546,11 @@ export function useFolderPager({
 				cancelDragFrame(gestureRef.current);
 				clearDisplay(gestureRef.current);
 			}
+			// A gesture already settling has no current gestureRef (its
+			// timer is cancelled below, so its clearDisplay never runs):
+			// clear any pill override unconditionally — the store setter
+			// is equality-guarded, so this is a no-op when already null.
+			latestRef.current.onDisplayChange?.(null);
 			gestureRef.current = null;
 			clearSettleTimer();
 			if (deferTimerRef.current !== null) {
