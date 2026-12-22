@@ -16,11 +16,11 @@ import {
 	glassShape,
 } from "@ktab/ui/product/glass";
 import { useKtabGlassRegistration } from "@ktab/ui/product/glass-registration";
+import { useDraggable } from "@dnd-kit/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { memo, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { clearActiveDrag, setDragData } from "../../lib/dnd";
-import { showGroupDragGhost } from "../../lib/drag-ghost";
+import { useRegisterGridDndSurface } from "../../hooks/use-grid-dnd";
 import { orderGroupBySource } from "../../lib/drag-group";
 import { wouldCreateCycle } from "../../lib/folder-tree";
 import {
@@ -300,46 +300,59 @@ function SelectionTrayImpl({
 		clearSelection();
 	}
 
-	// The tray is a group drag source: one member id rides the native payload
+	// The tray is a group drag source: one member id rides the drag payload
 	// and every drop site expands it back to the live selection in source
-	// order (same rule as dragging a selected grid item).
-	function handleTrayDragStart(e: React.DragEvent, fromHandle = false) {
-		if (
-			!fromHandle &&
-			e.target instanceof HTMLElement &&
-			e.target.closest("button, [role='menuitem']")
-		) {
-			e.preventDefault();
-			return;
-		}
+	// order (same rule as dragging a selected grid item). The coordinator
+	// calls this starter at dragstart and owns the payload/epoch; buttons
+	// inside the tray never activate the drag (provider sensor veto), so
+	// only the surface and the preview-cluster handle start one.
+	function startTrayDrag() {
 		const ordered = orderGroupBySource(selectedIds, cards, folders, itemOrder);
 		const first = ordered[0] ?? null;
-		if (!first) {
-			e.preventDefault();
-			return;
-		}
+		if (!first) return undefined;
 		// Freeze order for history so tab drops diff to one entry.
 		beginGestureCapture(cards, folders, itemOrder);
 		// L8: freeze the whole source-ordered group — the tray's drag outlives
 		// any selection clear (a mid-drag commit used to collapse the drop
 		// to the first member).
 		freezeDragGroup(ordered);
-		// D4/NPD-4: mark the gesture as same-document so grid drop sites can
-		// refuse cross-window payloads.
-		(globalThis as { __ktabDndGestureEpoch?: number }).__ktabDndGestureEpoch =
-			((globalThis as { __ktabDndGestureEpoch?: number })
-				.__ktabDndGestureEpoch ?? 0) + 1;
-		e.dataTransfer.effectAllowed = "move";
-		setDragData(e, first.kind, first.id);
-		if (total > 1) showGroupDragGhost(e, total);
+		return { kind: first.kind, id: first.id };
 	}
 
 	function handleTrayDragEnd() {
-		globalThis.__ktabDndGestureEpoch = 0;
-		clearActiveDrag();
 		clearFrozenDragGroup();
 		clearGestureCapture();
 	}
+
+	useRegisterGridDndSurface("tray", {
+		onTrayDragStart: startTrayDrag,
+		onSourceEnd: handleTrayDragEnd,
+	});
+
+	// First source-ordered member rides the draggable payload (registered
+	// at render; the starter above re-resolves it live at dragstart).
+	const firstDragItem = useMemo(
+		() =>
+			orderGroupBySource(selectedIds, cards, folders, itemOrder)[0] ?? null,
+		[selectedIds, cards, folders, itemOrder],
+	);
+	const { ref: trayDragRef } = useDraggable({
+		id: "selection-tray",
+		data: {
+			type: "tray",
+			ref: firstDragItem
+				? { kind: firstDragItem.kind, id: firstDragItem.id }
+				: { kind: "card", id: "" },
+		},
+		disabled: total === 0,
+	});
+	const setTrayRefs = useCallback(
+		(el: HTMLDivElement | null) => {
+			setTraySurfaceElement(el);
+			trayDragRef(el);
+		},
+		[trayDragRef],
+	);
 
 	return (
 		<>
@@ -350,20 +363,10 @@ function SelectionTrayImpl({
 						className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4"
 					>
 						<motion.div
-							ref={setTraySurfaceElement}
+							ref={setTrayRefs}
 							layout
 							role="region"
 							aria-label={`Selection tray, ${totalLabel}`}
-							draggable
-							onDragStartCapture={(event) => {
-								if (
-									event.target instanceof HTMLElement &&
-									event.target.closest("[data-tray-drag-handle]")
-								)
-									return;
-								handleTrayDragStart(event);
-							}}
-							onDragEndCapture={handleTrayDragEnd}
 							initial={
 								reduceMotion
 									? { opacity: 0 }
@@ -503,13 +506,7 @@ function SelectionTrayImpl({
 							<div className="flex h-[64px] items-center justify-center">
 								<button
 									type="button"
-									draggable
 									data-tray-drag-handle
-									onDragStart={(event) => {
-										event.stopPropagation();
-										handleTrayDragStart(event, true);
-									}}
-									onDragEnd={handleTrayDragEnd}
 									onClick={() => openMoveDialog(selectedIds)}
 									title={
 										total > 1

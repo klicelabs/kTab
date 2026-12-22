@@ -1,5 +1,5 @@
+import { useDraggable, useDroppable } from "@dnd-kit/react";
 import type {
-	DragEvent,
 	HTMLAttributes,
 	KeyboardEvent,
 	MouseEvent,
@@ -60,8 +60,6 @@ export interface KtabFolderPillItem {
 	/** Inline rename field, rendered inside the trigger while editing. */
 	renameControl?: ReactNode;
 	onClick?: (event: MouseEvent<HTMLButtonElement>) => void;
-	onDragStart?: (event: DragEvent<HTMLButtonElement>) => void;
-	onDragEnd?: (event: DragEvent<HTMLButtonElement>) => void;
 	/** Host-owned touch drag handlers (lift → reorder), spread on the button. */
 	touchDragProps?: Pick<
 		HTMLAttributes<HTMLButtonElement>,
@@ -78,9 +76,6 @@ export interface KtabToolbarOverflowProps {
 	onAddFolder: (name: string) => string;
 	/** Wraps a row with the host's full context menu (default: bare ContextMenu). */
 	rowMenu?: (id: string, node: ReactElement) => ReactElement;
-	/** Host resolves the opaque drag payload and returns whether it is accepted. */
-	onRowDragOver?: (folderId: string, event: DragEvent) => boolean;
-	onRowDrop?: (folderId: string, event: DragEvent) => void;
 	editingId?: string | null;
 	renameControl?: (folder: { id: string; name: string }) => ReactNode;
 	onCommitRename?: (id: string, name: string) => void;
@@ -102,12 +97,6 @@ export interface KtabToolbarPillProps extends GlassAppearance {
 	onSelectFolder: (id: string) => void;
 	onToggleSelect?: (id: string) => void;
 	barRef?: Ref<HTMLDivElement>;
-	/** Bar-level drag handlers (the host resolves drop intent). */
-	barHandlers?: Pick<
-		HTMLAttributes<HTMLDivElement>,
-		"onDragOver" | "onDragLeave" | "onDrop"
-	>;
-	/** Called by the host's drag handlers before/after a gesture. */
 	className?: string;
 }
 
@@ -126,7 +115,6 @@ export function KtabToolbarPill({
 	onSelectFolder,
 	onToggleSelect,
 	barRef,
-	barHandlers,
 	className,
 	compact = false,
 	...appearance
@@ -196,12 +184,7 @@ export function KtabToolbarPill({
 			onValueChange={onSelectFolder}
 			className="flex shrink-0 items-center"
 		>
-			<div
-				ref={barRef}
-				role="none"
-				className="flex min-w-0 items-center"
-				{...barHandlers}
-			>
+			<div ref={barRef} role="none" className="flex min-w-0 items-center">
 				<TabsList
 					ariaLabel="Folders"
 					className={cn(
@@ -340,14 +323,21 @@ function KtabFolderPill({
 		blocked = false,
 		editing = false,
 		renameControl,
-		onDragStart,
-		onDragEnd,
 		touchDragProps,
 		wrap,
 	} = folder;
 
+	// Mouse/pen/keyboard drags run on dnd-kit (the host provider owns the
+	// gesture semantics); touch keeps the host's hold-to-reorder engine,
+	// which the provider's sensor refuses to claim.
+	const { ref: dragRef } = useDraggable({
+		id: `tab:${id}`,
+		data: { type: "tab", ref: { kind: "folder", id } },
+		disabled: editing,
+	});
+
 	const baseClass = cn(
-		"select-none truncate px-3 text-[13px] [-webkit-user-drag:element]",
+		"select-none truncate px-3 text-[13px]",
 		compact ? "max-w-[120px]" : "max-w-[160px]",
 		glassFocusRing(isLiquid),
 		active && "font-medium",
@@ -408,20 +398,18 @@ function KtabFolderPill({
 			render={
 				<ContextMenuTrigger title={name}>
 					<button
+						ref={dragRef}
 						data-local-context-menu
 						data-tab-id={id}
 						data-drop-blocked={blocked || undefined}
 						type="button"
 						title={name}
-						draggable
 						onClick={(event) => {
 							if (event.metaKey || event.ctrlKey) {
 								event.preventDefault();
 								onToggleSelect?.(id);
 							}
 						}}
-						onDragStart={onDragStart}
-						onDragEnd={onDragEnd}
 						{...touchDragProps}
 						onFocus={
 							compact
@@ -471,6 +459,81 @@ function RowMenu({
 }
 
 /**
+ * One overflow folder row: a dnd-kit droppable (nest target for a dragged
+ * card/folder; the host coordinator commits the drop). The drop highlight
+ * follows `isDropTarget` directly.
+ */
+function OverflowFolderRowButton({
+	folder,
+	active,
+	justCreated,
+	isLiquid,
+	resolvedDark,
+	onSelect,
+	...props
+}: {
+	folder: { id: string; name: string };
+	active: boolean;
+	justCreated: boolean;
+	isLiquid: boolean;
+	resolvedDark: boolean;
+	onSelect: () => void;
+} & HTMLAttributes<HTMLButtonElement>) {
+	const { ref, isDropTarget } = useDroppable({
+		id: `tab-overflow:${folder.id}`,
+		data: { type: "tab-overflow-row", folderId: folder.id },
+	});
+	// {...props} carries the context-menu trigger's cloned handlers
+	// (onContextMenu etc.) onto the button; the droppable ref and the
+	// row's own click/className win over anything cloned in.
+	return (
+		<button
+			{...props}
+			ref={ref}
+			type="button"
+			data-local-context-menu
+			data-folder-row={folder.id}
+			data-dnd-target-type="tab-overflow-row"
+			data-dnd-folder-id={folder.id}
+			onClick={onSelect}
+			className={cn(
+				"flex w-full items-center gap-2",
+				glassDropdownItem(isLiquid, resolvedDark),
+				active ? (isLiquid ? "bg-foreground/10" : "bg-muted") : "",
+				isDropTarget &&
+					(isLiquid
+						? cn(
+								"bg-foreground/15 ring-1 ring-foreground/30",
+								glassForeground(),
+							)
+						: "bg-accent text-accent-foreground ring-1 ring-ring"),
+				justCreated &&
+					(isLiquid
+						? cn(
+								"bg-foreground/10 ring-1 ring-foreground/25",
+								glassForeground(),
+							)
+						: "bg-accent/70 text-accent-foreground ring-1 ring-ring/40"),
+			)}
+		>
+			<Icon
+				name="folder"
+				size={14}
+				className={cn("shrink-0", isLiquid && glassForeground())}
+			/>
+			<span className="truncate">{folder.name}</span>
+			{active && (
+				<Icon
+					name="check"
+					size={13}
+					className={cn("ml-auto shrink-0", isLiquid && glassForeground())}
+				/>
+			)}
+		</button>
+	);
+}
+
+/**
  * The "⋯" dropdown. Same geometry as every other toolbar control; the top
  * field switches into create mode in place instead of stacking a second input.
  */
@@ -480,8 +543,6 @@ function KtabToolbarOverflow({
 	onSelectFolder,
 	onAddFolder,
 	rowMenu,
-	onRowDragOver,
-	onRowDrop,
 	editingId,
 	renameControl,
 	isLiquid,
@@ -491,7 +552,6 @@ function KtabToolbarOverflow({
 	const [query, setQuery] = useState("");
 	const [creating, setCreating] = useState(false);
 	const [newName, setNewName] = useState("");
-	const [dropId, setDropId] = useState<string | null>(null);
 	const [justCreatedId, setJustCreatedId] = useState<string | null>(null);
 	const listRef = useRef<HTMLDivElement>(null);
 	const inputRef = useRef<HTMLInputElement>(null);
@@ -507,7 +567,6 @@ function KtabToolbarOverflow({
 		setQuery("");
 		setCreating(false);
 		setNewName("");
-		setDropId(null);
 		setJustCreatedId(null);
 	}, []);
 
@@ -567,22 +626,6 @@ function KtabToolbarOverflow({
 		},
 		[closeMenu],
 	);
-
-	function handleRowDragOver(folder: { id: string; name: string }) {
-		return (e: DragEvent) => {
-			if (onRowDragOver?.(folder.id, e)) setDropId(folder.id);
-			else setDropId((prev) => (prev === folder.id ? null : prev));
-		};
-	}
-
-	function handleRowDrop(folder: { id: string; name: string }) {
-		return (e: DragEvent) => {
-			e.preventDefault();
-			e.stopPropagation();
-			setDropId(null);
-			onRowDrop?.(folder.id, e);
-		};
-	}
 
 	useEffect(() => {
 		if (!open) return;
@@ -734,60 +777,14 @@ function KtabToolbarOverflow({
 									</div>
 								) : (
 									<RowMenu key={folder.id} id={folder.id} menu={rowMenu}>
-										<button
-											type="button"
-											data-local-context-menu
-											data-folder-row={folder.id}
-											onClick={() => handleSelect(folder.id)}
-											onDragOver={handleRowDragOver(folder)}
-											onDragLeave={() =>
-												setDropId((prev) => (prev === folder.id ? null : prev))
-											}
-											onDrop={handleRowDrop(folder)}
-											className={cn(
-												"flex w-full items-center gap-2",
-												glassDropdownItem(isLiquid, resolvedDark),
-												folder.id === activeId
-													? isLiquid
-														? "bg-foreground/10"
-														: "bg-muted"
-													: "",
-												dropId === folder.id &&
-													(isLiquid
-														? cn(
-																"bg-foreground/15 ring-1 ring-foreground/30",
-																glassForeground(),
-															)
-														: "bg-accent text-accent-foreground ring-1 ring-ring"),
-												justCreatedId === folder.id &&
-													(isLiquid
-														? cn(
-																"bg-foreground/10 ring-1 ring-foreground/25",
-																glassForeground(),
-															)
-														: "bg-accent/70 text-accent-foreground ring-1 ring-ring/40"),
-											)}
-										>
-											<Icon
-												name="folder"
-												size={14}
-												className={cn(
-													"shrink-0",
-													isLiquid && glassForeground(),
-												)}
-											/>
-											<span className="truncate">{folder.name}</span>
-											{folder.id === activeId && (
-												<Icon
-													name="check"
-													size={13}
-													className={cn(
-														"ml-auto shrink-0",
-														isLiquid && glassForeground(),
-													)}
-												/>
-											)}
-										</button>
+										<OverflowFolderRowButton
+											folder={folder}
+											active={folder.id === activeId}
+											justCreated={justCreatedId === folder.id}
+											isLiquid={isLiquid}
+											resolvedDark={resolvedDark}
+											onSelect={() => handleSelect(folder.id)}
+										/>
 									</RowMenu>
 								),
 							)

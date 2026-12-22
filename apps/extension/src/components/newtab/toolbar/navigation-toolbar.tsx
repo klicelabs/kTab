@@ -19,6 +19,7 @@ import {
 	toolbarIconClass,
 	toolbarIconSize,
 } from "@ktab/ui/product/toolbar-tokens";
+import { useDroppable } from "@dnd-kit/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMeasuredWidth } from "../../../hooks/use-measured-width";
 import { useSpringLoad } from "../../../hooks/use-spring-load";
@@ -543,54 +544,41 @@ function HistoryButton({
 		[],
 	);
 
-	function handleDragOver(e: React.DragEvent) {
-		if (!enabledRef.current || cooling) return;
-		if (!getActiveDrag()) return;
-		e.preventDefault();
-		e.stopPropagation();
-		e.dataTransfer.dropEffect = "move";
-		const live = getActiveDrag();
-		dragIdentity.current = live ? `${live.kind}:${live.id}` : null;
-		if (!dwelling) {
-			setDwelling(true);
-			spring.start();
+	// View-only spring target: while a drag hovers this button, dwell to
+	// navigate back/forward through the stack (the drop itself persists
+	// nothing — the coordinator swallows history-nav targets). The live
+	// payload bridge (getActiveDrag) is the same one the HTML5 engine
+	// fed, so fire-time identity validation below is unchanged.
+	const { ref: histDropRef, isDropTarget } = useDroppable({
+		id: `history-nav:${label}`,
+		data: { type: "history-nav" },
+		disabled,
+	});
+	useEffect(() => {
+		if (isDropTarget) {
+			if (!enabledRef.current || cooling) return;
+			const live = getActiveDrag();
+			if (!live) return;
+			dragIdentity.current = `${live.kind}:${live.id}`;
+			if (!dwelling) {
+				setDwelling(true);
+				spring.start();
+			}
+		} else if (dwelling) {
+			setDwelling(false);
+			spring.cancel();
 		}
-	}
-
-	function handleDragLeave(e: React.DragEvent) {
-		const related = e.relatedTarget as Node | null;
-		if (
-			related &&
-			e.currentTarget instanceof Node &&
-			e.currentTarget.contains(related)
-		) {
-			return;
-		}
-		if (!dwelling) return;
-		setDwelling(false);
-		spring.cancel();
-	}
-
-	function handleDrop(e: React.DragEvent) {
-		// History targets are view-only: swallow the drop so it can neither
-		// persist a move nor fall through to a background append. The drag
-		// payload stays alive for the destination page.
-		e.preventDefault();
-		e.stopPropagation();
-		setDwelling(false);
-		spring.cancel();
-	}
+	}, [isDropTarget, cooling, dwelling, spring]);
 
 	return (
 		<Button
+			ref={histDropRef}
 			variant="ghost"
 			size="icon"
 			aria-label={label}
 			disabled={disabled}
 			onClick={onClick}
-			onDragOver={disabled ? undefined : handleDragOver}
-			onDragLeave={disabled ? undefined : handleDragLeave}
-			onDrop={disabled ? undefined : handleDrop}
+			data-dnd-target-type="history-nav"
 			className={cn(
 				"relative h-full hover:bg-transparent active:bg-transparent",
 				TOOLBAR.controlWidth,

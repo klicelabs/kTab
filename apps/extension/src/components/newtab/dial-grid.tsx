@@ -9,6 +9,7 @@ import {
 	type Virtualizer,
 	useVirtualizer,
 } from "@tanstack/react-virtual";
+import { useDraggable, useDroppable } from "@dnd-kit/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
 	type CSSProperties,
@@ -32,7 +33,6 @@ import {
 	GRID_GAP_PX,
 	TILE_SIZE_DIMENSIONS,
 } from "../../lib/constants";
-import { showGroupDragGhost } from "../../lib/drag-ghost";
 import { folderOpenActionFor } from "../../lib/folder-expand";
 import {
 	planGroupFolderDrop,
@@ -69,6 +69,7 @@ import { selectedAncestorOf } from "../../lib/selection-model";
 import { cn } from "../../lib/utils";
 import { useFolderExpandStore } from "../../stores/folder-expand-store";
 import { useHistoryStore } from "../../stores/history-store";
+import { useRenameStore } from "../../stores/rename-store";
 import { useSelectionStore } from "../../stores/selection-store";
 import { computeGridMaxWidth, useSetupStore } from "../../stores/setup-store";
 import type { Card, Folder } from "../../types";
@@ -788,7 +789,7 @@ function DialGridImpl({
 	// Either way the live order is frozen for history: hover writes mutate
 	// it, and the drop diffs back to this capture for one atomic entry.
 	const handleItemDragStart = useCallback(
-		(ref: ItemRef, e: React.DragEvent) => {
+		(ref: ItemRef) => {
 			beginGestureCapture(allCards, allFolders, itemOrder);
 			const store = useSelectionStore.getState();
 			const sourceId =
@@ -812,7 +813,6 @@ function DialGridImpl({
 						itemOrder,
 					),
 				);
-				if (dialLayout === "icon") showGroupDragGhost(e, 1);
 				return parent;
 			}
 			if (!store.selectedIds.includes(ref.id)) {
@@ -829,18 +829,14 @@ function DialGridImpl({
 								: folderId,
 					},
 				]);
-				if (dialLayout === "icon") showGroupDragGhost(e, 1);
 				return;
 			}
-			const group = store.selectedIds;
 			// L8: freeze the full source-ordered group for every drop site.
 			freezeDragGroup(
 				resolveDragGroup(ref, store.items, allCards, allFolders, itemOrder),
 			);
-			if (group.length > 1) showGroupDragGhost(e, group.length);
-			else if (dialLayout === "icon") showGroupDragGhost(e, 1);
 		},
-		[dialLayout, allCards, allFolders, itemOrder, folderId],
+		[allCards, allFolders, itemOrder, folderId],
 	);
 
 	const dnd = useGridDnd({
@@ -1046,11 +1042,27 @@ function DialGridImpl({
 		onRestoreOrder: useCallback((snapshot: ItemOrder) => {
 			useSetupStore.getState().restoreItemOrder(snapshot);
 		}, []),
-	} as Parameters<typeof useGridDnd>[0]);
+	}, folderId);
+
+	// Empty-grid drop surface: dropping on the section appends to this
+	// container (the spring-load safety net — the moved item always lands
+	// even when navigation swapped the grid mid-drag).
+	const { ref: backgroundDropRef } = useDroppable({
+		id: `grid-bg:${folderId}`,
+		data: { type: "grid-background", containerId: folderId },
+	});
+	const setSectionRefs = useCallback(
+		(el: HTMLElement | null) => {
+			wrapRef.current = el;
+			backgroundDropRef(el);
+		},
+		[wrapRef, backgroundDropRef],
+	);
 
 	// Touch drag (single item): lift → drag with live reorder (siblings
 	// FLIP via the same layout animation as mouse DnD) or long-hold →
-	// selection. Mouse/pen keep the HTML5 coordinator above untouched.
+	// selection. Touch stays on this bespoke engine; mouse/pen/keyboard
+	// run on the dnd-kit coordinator above.
 	const touchItemDrag = useTouchItemDrag({
 		resolveRef: (id) =>
 			cardById.has(id)
@@ -1384,12 +1396,13 @@ function DialGridImpl({
 
 	return (
 		<section
-			ref={wrapRef}
+			ref={setSectionRefs}
 			className="dial-grid-wrap mx-auto w-full px-[var(--speed-dial-lateral-gutter)]"
 			data-layout={dialLayout}
 			data-selection-active={selectedIds.length > 0 ? "true" : undefined}
 			data-drag-active={dnd.drag ? "true" : undefined}
-			{...dnd.backgroundProps}
+			data-dnd-target-type="grid-background"
+			data-dnd-container={folderId}
 			{...marquee.marqueeProps}
 			{...touchItemDrag.sectionProps}
 		>
@@ -1534,23 +1547,22 @@ function DialGridImpl({
 										const isSelected =
 											Boolean(inheritedFrom) || selectedIds.includes(folder.id);
 										return (
-											<motion.div
+											// The wrapper is the grid item: in icon mode it
+											// must also carry the 2×2 folder span, or the
+											// folder content overflows a 1×1 cell and stacks
+											// over its neighbours. State attributes ride
+											// along so the icon feedback selectors
+											// (class + attribute on one element) keep
+											// matching.
+											<GridCell
 												key={folder.id}
+												itemRef={{ kind: "folder", id: folder.id }}
+												containerId={folderId}
 												layout={Boolean(dnd.drag) || touchItemDrag.dragging}
 												transition={reorderTransition}
-												// The wrapper is the grid item: in icon mode it
-												// must also carry the 2×2 folder span, or the
-												// folder content overflows a 1×1 cell and stacks
-												// over its neighbours. State attributes ride
-												// along so the icon feedback selectors
-												// (class + attribute on one element) keep
-												// matching.
-												data-selected={isSelected ? "true" : undefined}
-												data-dragging={
-													dragGroupIds?.has(folder.id) ? "true" : undefined
-												}
-												data-marquee-id={folder.id}
-												data-virtual-row={
+												selected={isSelected}
+												dragging={dragGroupIds?.has(folder.id) ?? false}
+												virtualRow={
 													virtualized
 														? Math.floor(index / gridMetrics.columns)
 														: undefined
@@ -1586,13 +1598,7 @@ function DialGridImpl({
 													onOpen={handleOpenFolderTile}
 													onNewSubfolder={onNewSubfolder}
 													onDelete={onDeleteFolder}
-													getPreviewDragProps={(cardId) =>
-														dnd.getPreviewItemDragProps(folder.id, cardId)
-													}
-													stackDragProps={dnd.getFolderStackDragProps(
-														folder.id,
-														previewCards[folder.id]?.[8]?.id,
-													)}
+													dragContainerId={folderId}
 													previewInsertion={
 														dnd.previewInsertion?.folderId === folder.id
 															? {
@@ -1603,12 +1609,8 @@ function DialGridImpl({
 															: null
 													}
 													refuseGroup={dnd.refuseGroup === folder.id}
-													dragProps={dnd.getItemDragProps({
-														kind: "folder",
-														id: folder.id,
-													})}
 												/>
-											</motion.div>
+											</GridCell>
 										);
 									}
 									const card = cardById.get(ref.id);
@@ -1616,18 +1618,19 @@ function DialGridImpl({
 									const isSelected =
 										Boolean(inheritedFrom) || selectedIds.includes(card.id);
 									return (
-										<motion.div
+										<GridCell
 											key={card.id}
+											itemRef={{ kind: "card", id: card.id }}
+											containerId={folderId}
 											layout={Boolean(dnd.drag) || touchItemDrag.dragging}
 											transition={reorderTransition}
-											className="dial-cell"
-											data-marquee-id={card.id}
-											data-virtual-row={
+											virtualRow={
 												virtualized
 													? Math.floor(index / gridMetrics.columns)
 													: undefined
 											}
 											style={virtualCellStyle(index)}
+											className="dial-cell"
 										>
 											<DialCard
 												card={card}
@@ -1636,10 +1639,6 @@ function DialGridImpl({
 												isSelected={isSelected}
 												onClick={(e) => handleCardClick(e, card.id)}
 												onSelect={(e) => handleSelect(e, card.id)}
-												dragProps={dnd.getItemDragProps({
-													kind: "card",
-													id: card.id,
-												})}
 												insertion={
 													dnd.insertion?.key === card.id
 														? dnd.insertion.position
@@ -1648,13 +1647,83 @@ function DialGridImpl({
 												combineActive={dnd.combineKey === card.id}
 												dragging={dragGroupIds?.has(card.id) ?? false}
 											/>
-										</motion.div>
+										</GridCell>
 									);
 								})}
 					</motion.div>
 				</AnimatePresence>
 			</div>
 		</section>
+	);
+}
+
+/**
+ * One grid cell: the motion wrapper is both the dnd-kit draggable (the
+ * tile inside stays presentational) and the droppable the coordinator
+ * resolves edge/center intent against. While the item is being renamed
+ * the cell stops being draggable — the inline input owns the pointers,
+ * same veto the old `draggable={false}` tile carried.
+ */
+function GridCell({
+	itemRef,
+	containerId,
+	layout,
+	transition,
+	selected,
+	dragging,
+	virtualRow,
+	style,
+	className,
+	children,
+}: {
+	itemRef: ItemRef;
+	containerId: string;
+	layout: boolean;
+	transition: NonNullable<
+		React.ComponentProps<typeof motion.div>["transition"]
+	>;
+	selected?: boolean;
+	dragging?: boolean;
+	virtualRow?: number;
+	style?: CSSProperties;
+	className?: string;
+	children: ReactNode;
+}) {
+	const editing = useRenameStore((s) => s.isEditing(itemRef.kind, itemRef.id));
+	const { ref: dragRef } = useDraggable({
+		id: `grid-drag:${containerId}:${itemRef.kind}:${itemRef.id}`,
+		data: { type: "grid-item", containerId, ref: itemRef },
+		disabled: editing,
+	});
+	const { ref: dropRef } = useDroppable({
+		id: `grid-drop:${containerId}:${itemRef.kind}:${itemRef.id}`,
+		data: { type: "grid-item", containerId, ref: itemRef },
+	});
+	const setRefs = useCallback(
+		(el: HTMLDivElement | null) => {
+			dragRef(el);
+			dropRef(el);
+		},
+		[dragRef, dropRef],
+	);
+	return (
+		<motion.div
+			ref={setRefs}
+			layout={layout}
+			transition={transition}
+			className={className}
+			style={style}
+			data-selected={selected ? "true" : undefined}
+			data-dragging={dragging ? "true" : undefined}
+			data-marquee-id={itemRef.id}
+			data-virtual-row={virtualRow}
+			data-dnd-target-type="grid-item"
+			data-dnd-container={containerId}
+			data-dnd-kind={itemRef.kind}
+			data-dnd-id={itemRef.id}
+		>
+			{children}
+		</motion.div>
 	);
 }
 

@@ -1,5 +1,4 @@
 import type {
-	DragEvent,
 	KeyboardEvent as ReactKeyboardEvent,
 	MouseEvent as ReactMouseEvent,
 	ReactNode,
@@ -62,16 +61,8 @@ export interface KtabCardTileProps {
 	linkRel?: string;
 	ariaLabel?: string;
 	titleAttr?: string;
-	draggable?: boolean;
 	onOpen?: (event: ReactMouseEvent<HTMLAnchorElement>) => void;
 	onKeyDown?: (event: ReactKeyboardEvent<HTMLAnchorElement>) => void;
-	dragProps?: {
-		onDragStart?: (event: DragEvent<HTMLAnchorElement>) => void;
-		onDragEnd?: (event: DragEvent<HTMLAnchorElement>) => void;
-		onDragOver?: (event: DragEvent<HTMLAnchorElement>) => void;
-		onDragLeave?: (event: DragEvent<HTMLAnchorElement>) => void;
-		onDrop?: (event: DragEvent<HTMLAnchorElement>) => void;
-	};
 	/** Mirrors the host's busy state on the media box. */
 	refreshing?: boolean;
 	decoding?: boolean;
@@ -110,10 +101,8 @@ export function KtabCardTile({
 	linkRel,
 	ariaLabel,
 	titleAttr,
-	draggable = true,
 	onOpen,
 	onKeyDown,
-	dragProps,
 	refreshing = false,
 	decoding = false,
 }: KtabCardTileProps) {
@@ -126,7 +115,7 @@ export function KtabCardTile({
 				data-dragging={dragging ? "true" : undefined}
 				data-card-footer={variant === "card" ? CARD_FOOTER_VARIANT : undefined}
 				className={cn(
-					"dial-card group relative isolate flex h-full w-full cursor-default select-none flex-col overflow-hidden p-0 transition-[transform,box-shadow,opacity] duration-200 [-webkit-user-drag:element]",
+					"dial-card group relative isolate flex h-full w-full cursor-default select-none flex-col overflow-hidden p-0 transition-[transform,box-shadow,opacity] duration-200",
 					variant === "card" && ktabShape(shapeRole),
 					variant === "card" && activeScale && "active:scale-[0.97]",
 					variant === "icon" && ICON_MODE_SURFACE_CLASS,
@@ -151,12 +140,7 @@ export function KtabCardTile({
 						title={titleAttr ?? title}
 						onClick={onOpen}
 						onKeyDown={onKeyDown}
-						draggable={draggable}
-						onDragStart={dragProps?.onDragStart}
-						onDragEnd={dragProps?.onDragEnd}
-						onDragOver={dragProps?.onDragOver}
-						onDragLeave={dragProps?.onDragLeave}
-						onDrop={dragProps?.onDrop}
+						draggable={false}
 					>
 						{variant === "icon" ? (
 							iconBody

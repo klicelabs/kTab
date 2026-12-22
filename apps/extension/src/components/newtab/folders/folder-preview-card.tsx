@@ -12,9 +12,9 @@ import {
 	glassForeground,
 	glassMenu,
 } from "@ktab/ui/product/glass";
+import { useDraggable, useDroppable } from "@dnd-kit/react";
 import { motion } from "motion/react";
-import { useEffect, useState } from "react";
-import type { GridItemDragProps } from "../../../lib/dnd";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { buildRenameEntry } from "../../../lib/history-capture";
 import { ICON_FOLDER_PREVIEW_SLOTS } from "../../../lib/icon-layout";
 import { cn } from "../../../lib/utils";
@@ -58,14 +58,12 @@ interface FolderPreviewCardProps {
 	onOpen: (id: string) => void;
 	onNewSubfolder: (id: string) => void;
 	onDelete: (id: string) => void;
-	dragProps?: GridItemDragProps;
-	/** Specific preview target; takes precedence over the broad grid drop. */
-	getPreviewDragProps?: (cardId: string) => GridItemDragProps;
-	/** Spring-loaded target behavior for the stacked ninth preview slot. */
-	stackDragProps?: Pick<
-		GridItemDragProps,
-		"onDragOver" | "onDragLeave" | "onDrop"
-	>;
+	/**
+	 * Grid container the drag coordinator registers preview cells under.
+	 * Absent (expanded-folder peek) → preview cells are inert and never
+	 * draggable, exactly like the old no-drag-props rendering.
+	 */
+	dragContainerId?: string;
 	previewInsertion?: {
 		targetCardId: string;
 		position: "before" | "after";
@@ -97,9 +95,7 @@ export function FolderPreviewCard({
 	onOpen,
 	onNewSubfolder,
 	onDelete,
-	dragProps,
-	getPreviewDragProps,
-	stackDragProps,
+	dragContainerId,
 	previewInsertion,
 	insertion = null,
 	dropActive = false,
@@ -146,39 +142,54 @@ export function FolderPreviewCard({
 
 	const iconPreviews = previewCards
 		.slice(0, ICON_FOLDER_PREVIEW_SLOTS)
-		.map((card, index) => (
-		<motion.div
-			key={card.id}
-			layout={reordering ? "position" : false}
-			transition={{ duration: 0.2, ease: EASE_OUT }}
-			className="icon-folder-preview-motion-cell"
-			{...(index === 8 && stackDragProps ? stackDragProps : {})}
-		>
-			{/* A mini icon is part of the folder tile, never a shortcut: clicking
-				   it opens the folder like any other point of the tile, while the
-				   drag props keep card-into-folder drops (including the spring-
-				   loaded ninth slot) working. Keyboard stays on the tile button —
-				   preview cells are intentionally not focusable. */}
-			{/* biome-ignore lint/a11y/useKeyWithClickEvents: the tile button owns the keyboard path; cells are not focusable */}
-			{/* biome-ignore lint/a11y/noStaticElementInteractions: pointer-only surface forwarding the tile open/selection click */}
-			<div
-				className="icon-folder-preview-cell"
-				onClick={onClick}
-				{...getPreviewDragProps?.(card.id)}
-				data-preview-insertion={
-					previewInsertion?.targetCardId === card.id
-						? previewInsertion.position
-						: undefined
-				}
-			>
-				{/* Same verdict AND presentation as the loose tile: minis never
-						    receive the stored favicon as an override in any scheme
-						    (data: short-circuits the resolver; http freezes the
-						    baseline) — the hook decides from the full ladder. */}
-				<IconAppTile url={card.url} favicon="" mini />
-			</div>
-		</motion.div>
-	));
+		.map((card, index) => {
+			// A mini icon is part of the folder tile, never a shortcut: clicking
+			// it opens the folder like any other point of the tile, while the
+			// preview cell (draggable + droppable under the coordinator) keeps
+			// card-into-folder drops — including the spring-loaded ninth slot,
+			// whose wrapper is the stack droppable — working. Keyboard stays on
+			// the tile button: preview cells are intentionally not focusable.
+			const cell = (
+				<PreviewGridCell
+					containerId={dragContainerId ?? ""}
+					enabled={Boolean(dragContainerId)}
+					folderId={id}
+					cardId={card.id}
+					onClick={onClick}
+					insertion={
+						previewInsertion?.targetCardId === card.id
+							? previewInsertion.position
+							: undefined
+					}
+				>
+					{/* Same verdict AND presentation as the loose tile: minis never
+					    receive the stored favicon as an override in any scheme
+					    (data: short-circuits the resolver; http freezes the
+					    baseline) — the hook decides from the full ladder. */}
+					<IconAppTile url={card.url} favicon="" mini />
+				</PreviewGridCell>
+			);
+			return (
+				<motion.div
+					key={card.id}
+					layout={reordering ? "position" : false}
+					transition={{ duration: 0.2, ease: EASE_OUT }}
+					className="icon-folder-preview-motion-cell"
+				>
+					{index === 8 && dragContainerId ? (
+						<FolderStackSlot
+							containerId={dragContainerId}
+							folderId={id}
+							sourceCardId={card.id}
+						>
+							{cell}
+						</FolderStackSlot>
+					) : (
+						cell
+					)}
+				</motion.div>
+			);
+		});
 
 	function handleCardKeyDown(e: React.KeyboardEvent<HTMLButtonElement>) {
 		if (e.key === "Enter" && !editing) {
@@ -245,34 +256,6 @@ export function FolderPreviewCard({
 			onKeyDown={
 				dialLayout === "icon" ? handleFolderKeyDown : handleCardKeyDown
 			}
-			draggable={
-				dialLayout === "icon"
-					? editing
-						? false
-						: (dragProps?.draggable ?? true)
-					: dragProps
-						? editing
-							? false
-							: dragProps.draggable
-						: true
-			}
-			dragProps={{
-				onDragStart:
-					dialLayout === "icon" && !editing
-						? dragProps?.onDragStart
-						: editing
-							? undefined
-							: dragProps?.onDragStart,
-				onDragEnd:
-					dialLayout === "icon" ? dragProps?.onDragEnd : dragProps?.onDragEnd,
-				onDragOver:
-					dialLayout === "icon" ? dragProps?.onDragOver : dragProps?.onDragOver,
-				onDragLeave:
-					dialLayout === "icon"
-						? dragProps?.onDragLeave
-						: dragProps?.onDragLeave,
-				onDrop: dialLayout === "icon" ? dragProps?.onDrop : dragProps?.onDrop,
-			}}
 			selectionControl={
 				!editing && onSelect ? (
 					<SelectionCheckbox
@@ -450,6 +433,104 @@ function FolderMiniTile({
 					}}
 				/>
 			)}
+		</div>
+	);
+}
+
+/**
+ * One icon-mode preview cell: draggable (drag the card out of the
+ * preview) and droppable (insert a dragged card at this cell's edge).
+ * Specific preview targets beat the broad folder/grid drop because the
+ * coordinator hit-tests the deepest stamped element first.
+ */
+function PreviewGridCell({
+	containerId,
+	enabled,
+	folderId,
+	cardId,
+	onClick,
+	insertion,
+	children,
+}: {
+	containerId: string;
+	enabled: boolean;
+	folderId: string;
+	cardId: string;
+	onClick?: (e: React.MouseEvent) => void;
+	insertion?: "before" | "after";
+	children: ReactNode;
+}) {
+	const { ref: dragRef } = useDraggable({
+		id: `preview-drag:${containerId}:${folderId}:${cardId}`,
+		data: {
+			type: "preview-item",
+			containerId,
+			folderId,
+			ref: { kind: "card", id: cardId },
+		},
+		disabled: !enabled,
+	});
+	const { ref: dropRef } = useDroppable({
+		id: `preview-drop:${containerId}:${folderId}:${cardId}`,
+		data: { type: "preview-item", containerId, folderId, cardId },
+		disabled: !enabled,
+	});
+	const setRefs = useCallback(
+		(el: HTMLDivElement | null) => {
+			dragRef(el);
+			dropRef(el);
+		},
+		[dragRef, dropRef],
+	);
+	return (
+		// biome-ignore lint/a11y/useKeyWithClickEvents: the tile button owns the keyboard path; cells are not focusable
+		// biome-ignore lint/a11y/noStaticElementInteractions: pointer-only surface forwarding the tile open/selection click
+		<div
+			ref={setRefs}
+			className="icon-folder-preview-cell"
+			onClick={onClick}
+			data-dnd-target-type={enabled ? "preview-item" : undefined}
+			data-dnd-container={enabled ? containerId : undefined}
+			data-dnd-folder-id={enabled ? folderId : undefined}
+			data-dnd-card-id={enabled ? cardId : undefined}
+			data-preview-insertion={insertion}
+		>
+			{children}
+		</div>
+	);
+}
+
+/**
+ * The stacked ninth preview slot's wrapper: the broad nest + spring-load
+ * target behind the specific preview cell (the cell wins inside its own
+ * box, the wrapper owns the slot margins — the old stopPropagation
+ * layering, now resolved by deepest hit-test).
+ */
+function FolderStackSlot({
+	containerId,
+	folderId,
+	sourceCardId,
+	children,
+}: {
+	containerId: string;
+	folderId: string;
+	sourceCardId?: string;
+	children: ReactNode;
+}) {
+	const { ref } = useDroppable({
+		id: `stack-drop:${containerId}:${folderId}`,
+		data: { type: "folder-stack", containerId, folderId, sourceCardId },
+	});
+	return (
+		<div
+			ref={ref}
+			className="contents"
+			data-dnd-target-type="folder-stack"
+			data-dnd-container={containerId}
+			data-dnd-folder-id={folderId}
+			data-dnd-source-card-id={sourceCardId}
+		>
+			{children}
 		</div>
 	);
 }
