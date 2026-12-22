@@ -10,7 +10,9 @@ import {
 	isRefreshTargetUnchanged,
 	isResumableRefreshState,
 	REFRESH_BATCH_STALE_MS,
+	REFRESH_MAX_ATTEMPTS,
 	REFRESH_THROTTLE_MS,
+	refreshRetryBackoffMs,
 } from "../src/lib/thumbnail-refresh";
 import {
 	canonicalizeForAutoCapture,
@@ -188,7 +190,7 @@ test("findBookmarksByDomain matches any path on the same origin", () => {
 	expect(found).toEqual(["same-1", "same-2"]);
 });
 
-test("findBookmarksByDomain keeps subdomains and schemes distinct", () => {
+test("findBookmarksByDomain prefers the exact origin over the host fallback", () => {
 	const www = card("www", "https://www.example.com/");
 	const bare = card("bare", "https://example.com/");
 	const http = card("http", "http://example.com/");
@@ -221,6 +223,14 @@ test("captureDelayMs spaces captures at least the throttle apart", () => {
 	expect(captureDelayMs(now - 1499, now)).toBe(1);
 	expect(captureDelayMs(now - 200, now)).toBe(REFRESH_THROTTLE_MS - 200);
 	expect(captureDelayMs(null, now)).toBe(0);
+});
+
+test("refresh retries are bounded with increasing backoff", () => {
+	expect(REFRESH_MAX_ATTEMPTS).toBeGreaterThanOrEqual(2);
+	expect(refreshRetryBackoffMs(1)).toBe(0);
+	expect(refreshRetryBackoffMs(2)).toBeGreaterThan(0);
+	expect(refreshRetryBackoffMs(3)).toBeGreaterThan(refreshRetryBackoffMs(2));
+	expect(refreshRetryBackoffMs(9)).toBe(refreshRetryBackoffMs(3));
 });
 
 test("refresh commit guard rejects an edited URL or concurrently replaced preview", () => {

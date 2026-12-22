@@ -232,16 +232,37 @@ try {
 		}
 	});
 	const readState = () =>
-		evaluate(
-			async () =>
-				JSON.parse(
-					(await browser.storage.local.get("perch-setup"))["perch-setup"],
-				).state,
-		);
+		evaluate(async () => {
+			const state = JSON.parse(
+				(await browser.storage.local.get("perch-setup"))["perch-setup"],
+			).state;
+			// Background writes compact the envelope (cards live in the IDB
+			// bookmark-tree store); merge the tree back the way the product
+			// hydrates it, or cards read as [] after the first refresh write.
+			const tree = await new Promise((resolve) => {
+				const open = indexedDB.open("perch-db");
+				open.onerror = () => resolve(null);
+				open.onsuccess = () => {
+					const db = open.result;
+					try {
+						const rq = db
+							.transaction("bookmark-tree", "readonly")
+							.objectStore("bookmark-tree")
+							.get("current");
+						rq.onsuccess = () => { db.close(); resolve(rq.result ?? null); };
+						rq.onerror = () => { db.close(); resolve(null); };
+					} catch { db.close(); resolve(null); }
+				};
+			});
+			if (tree && Array.isArray(tree.cards) && tree.cards.length > 0) {
+				return { ...state, cards: tree.cards, folders: tree.folders, itemOrder: tree.itemOrder };
+			}
+			return state;
+		});
 	const decode = (thumbId) =>
 		evaluate(async (id) => {
 			const db = await new Promise((resolve, reject) => {
-				const r = indexedDB.open("perch-db", 1);
+				const r = indexedDB.open("perch-db");
 				r.onsuccess = () => resolve(r.result);
 				r.onerror = () => reject(r.error);
 			});

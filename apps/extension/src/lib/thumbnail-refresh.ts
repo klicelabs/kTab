@@ -27,6 +27,26 @@ export const REFRESH_CAPTURE_FRAME_SETTLE_MS = 500;
 export const REFRESH_NAVIGATION_TIMEOUT_MS = 12_000;
 
 /**
+ * Attempts per card before it is marked failed. Real pages fail transiently
+ * (slow load, discarded background tab, a capture window that lost its
+ * footing); one retry of the whole per-card attempt — fresh target tab,
+ * same card guards — recovers most of those without masking permanent
+ * failures, which still surface per item after the last attempt.
+ */
+export const REFRESH_MAX_ATTEMPTS = 3;
+
+/** Backoff before retry attempt 2, 3, … (index 0 = first retry). */
+export const REFRESH_RETRY_BACKOFF_MS = [800, 2_000] as const;
+
+export function refreshRetryBackoffMs(attempt: number): number {
+	const index = attempt - 2;
+	if (index < 0) return 0;
+	return REFRESH_RETRY_BACKOFF_MS[
+		Math.min(index, REFRESH_RETRY_BACKOFF_MS.length - 1)
+	];
+}
+
+/**
  * A persisted "running" batch older than this is considered stale (crashed
  * worker, closed browser) and will not auto-resume — it is marked cancelled
  * instead so a new batch can start clean.

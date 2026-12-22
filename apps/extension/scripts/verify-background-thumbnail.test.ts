@@ -141,6 +141,7 @@ test("auto-captures any missing-thumbnail bookmark after navigation settles", {
 	};
 	let captureCount = 0;
 	let captureShouldFail = false;
+	let captureFailOnce = false;
 	let capturePermissionGranted = false;
 
 	const storageLocal = {
@@ -207,6 +208,10 @@ test("auto-captures any missing-thumbnail bookmark after navigation settles", {
 						"Either the '<all_urls>' or 'activeTab' permission is required.",
 					);
 				captureCount += 1;
+				if (captureFailOnce) {
+					captureFailOnce = false;
+					throw new Error("capture denied once");
+				}
 				if (captureShouldFail) throw new Error("capture denied");
 				return "data:image/jpeg;base64,captured";
 			},
@@ -293,7 +298,9 @@ test("auto-captures any missing-thumbnail bookmark after navigation settles", {
 	expect(storedSetup.cards[0]?.thumbId).toBeNull();
 
 	// A failed capture leaves the card untouched and duplicate events do not
-	// immediately retry the same URL.
+	// immediately retry the same URL. The visit itself retries the capture
+	// once internally (count 3 = first attempt + internal retry), then the
+	// failure cooldown blocks duplicate events.
 	const failedCard = {
 		...disabledCard,
 		id: "failed-card",
@@ -306,14 +313,14 @@ test("auto-captures any missing-thumbnail bookmark after navigation settles", {
 	onUpdated.emit(tab.id, { status: "loading", url: tab.url }, { ...tab });
 	onUpdated.emit(tab.id, { status: "complete" }, { ...tab });
 	onActivated.emit({ tabId: tab.id });
-	await new Promise((resolve) => setTimeout(resolve, 1750));
-	expect(captureCount).toBe(2);
+	await new Promise((resolve) => setTimeout(resolve, 3600));
+	expect(captureCount).toBe(3);
 	expect(storedSetup.cards[0]?.thumbId).toBeNull();
 	expect(storedSetup.cards[0]?.capturedAt).toBeNull();
 	onUpdated.emit(tab.id, { status: "complete" }, { ...tab });
 	onActivated.emit({ tabId: tab.id });
 	await new Promise((resolve) => setTimeout(resolve, 1750));
-	expect(captureCount).toBe(2);
+	expect(captureCount).toBe(3);
 
 	// The webNavigation.onCompleted path funnels into the same pipeline:
 	// a top-frame visit of a thumbless card captures after the settle
@@ -328,8 +335,8 @@ test("auto-captures any missing-thumbnail bookmark after navigation settles", {
 		tabId: tab.id,
 		url: "https://example.com/",
 	});
-	await new Promise((resolve) => setTimeout(resolve, 1750));
-	expect(captureCount).toBe(3);
+	await new Promise((resolve) => setTimeout(resolve, 2600));
+	expect(captureCount).toBe(4);
 	expect(storedSetup.cards[0]?.thumbId).toBe("thumb-captured");
 
 	// Sub-frame loads own no visible surface — no capture, no timer.
@@ -339,7 +346,7 @@ test("auto-captures any missing-thumbnail bookmark after navigation settles", {
 		url: "https://example.com/",
 	});
 	await new Promise((resolve) => setTimeout(resolve, 100));
-	expect(captureCount).toBe(3);
+	expect(captureCount).toBe(4);
 
 	// The extension's own pages (the newtab override) never capture.
 	onNavigationCompleted.emit({
@@ -348,5 +355,39 @@ test("auto-captures any missing-thumbnail bookmark after navigation settles", {
 		url: "extension:///newtab.html",
 	});
 	await new Promise((resolve) => setTimeout(resolve, 100));
-	expect(captureCount).toBe(3);
+	expect(captureCount).toBe(4);
+
+	// A saved http://apex URL visited as https://www. (HTTPS-First upgrade +
+	// www redirect — the shape of real bookmarks) still auto-captures: the
+	// exact-origin matcher misses, the host fallback matches.
+	const upgradeCard = {
+		...createSetup().cards[0],
+		id: "upgrade-card",
+		url: "http://upgrade.example/page",
+	};
+	storedSetup.cards = [upgradeCard];
+	tab.url = "https://www.upgrade.example/page";
+	tab.active = true;
+	tab.status = "complete";
+	onUpdated.emit(tab.id, { status: "loading", url: tab.url }, { ...tab });
+	onUpdated.emit(tab.id, { status: "complete" }, { ...tab });
+	await new Promise((resolve) => setTimeout(resolve, 3600));
+	expect(captureCount).toBe(5);
+	expect(storedSetup.cards[0]?.thumbId).toBe("thumb-captured");
+
+	// A transient capture refusal recovers inside the same visit: first
+	// attempt throws, the internal retry captures without any new event.
+	const retryCard = {
+		...createSetup().cards[0],
+		id: "retry-card",
+		url: "https://retry.example/",
+	};
+	storedSetup.cards = [retryCard];
+	tab.url = retryCard.url;
+	captureFailOnce = true;
+	onUpdated.emit(tab.id, { status: "loading", url: tab.url }, { ...tab });
+	onUpdated.emit(tab.id, { status: "complete" }, { ...tab });
+	await new Promise((resolve) => setTimeout(resolve, 4500));
+	expect(captureCount).toBe(7);
+	expect(storedSetup.cards[0]?.thumbId).toBe("thumb-captured");
 });

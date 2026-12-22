@@ -1,0 +1,340 @@
+// Separate process so native-API shims and module caches cannot leak, like
+// refresh-stale-owner.ts. Drives a real batch through the background worker
+// against a fake tabs/windows surface and asserts per-item recovery:
+//   flaky-capture: first captureVisibleTab throws -> retry must still land
+//                  every card (no silent mass failure after item 1).
+//   window-fail:   first windows.create throws -> the batch must recreate
+//                  the surface and finish, not fail every remaining card.
+import { mock } from "bun:test";
+import { strict as assert } from "node:assert";
+import * as realIdb from "../../src/lib/idb";
+
+const mode = process.argv[2] ?? "flaky-capture";
+assert(
+	mode === "flaky-capture" || mode === "window-fail",
+	`unknown mode ${mode}`,
+);
+
+mock.module("../../src/lib/idb", () => ({
+	...realIdb,
+	STORE_BG: "backgrounds",
+	STORE_THUMBS: "thumbnails",
+	idbDelete: async () => undefined,
+	saveThumbnail: async () => "thumb-captured",
+}));
+
+const event = () => {
+	const listeners: Array<(...args: unknown[]) => unknown> = [];
+	return {
+		addListener(fn: (...args: unknown[]) => unknown) {
+			listeners.push(fn);
+		},
+		removeListener(fn: (...args: unknown[]) => unknown) {
+			const at = listeners.indexOf(fn);
+			if (at >= 0) listeners.splice(at, 1);
+		},
+		emit(...args: unknown[]) {
+			return listeners.map((fn) => fn(...args));
+		},
+	};
+};
+
+type FakeTab = {
+	id: number;
+	windowId: number;
+	active: boolean;
+	status: string;
+	url: string;
+	openerTabId?: number;
+	discarded?: boolean;
+};
+type FakeWindow = { id: number; focused: boolean };
+
+const tabs = new Map<number, FakeTab>();
+const wins = new Map<number, FakeWindow>();
+let nextTabId = 100;
+let nextWindowId = 50;
+let captureCalls = 0;
+let windowCreateCalls = 0;
+let sessionCleared = false;
+let setup: {
+	cards: Array<{ id: string; url: string; thumbId: string | null }>;
+} | null = null;
+const progress: Array<Record<string, unknown>> = [];
+const sessionStore = new Map<string, unknown>();
+
+function addWindow(focused: boolean): FakeWindow {
+	const w = { id: nextWindowId++, focused };
+	wins.set(w.id, w);
+	return w;
+}
+function addTab(init: Partial<FakeTab> & { windowId: number }): FakeTab {
+	const tab: FakeTab = {
+		id: nextTabId++,
+		active: false,
+		status: "complete",
+		url: "",
+		...init,
+	};
+	tabs.set(tab.id, tab);
+	if (tab.active) {
+		for (const other of tabs.values()) {
+			if (other.windowId === tab.windowId && other.id !== tab.id)
+				other.active = false;
+		}
+	}
+	return tab;
+}
+
+const userWindow = addWindow(true);
+addTab({
+	windowId: userWindow.id,
+	active: true,
+	url: "extension://id/newtab.html",
+});
+
+const onUpdated = event();
+const onActivated = event();
+const onRemovedTabs = event();
+const onFocusChanged = event();
+
+const api = {
+	permissions: {
+		contains: async () => true,
+		request: async () => true,
+		onAdded: event(),
+		onRemoved: event(),
+	},
+	storage: {
+		local: {
+			get: async (key: string | string[]) => {
+				const keys = Array.isArray(key) ? key : [key];
+				const out: Record<string, unknown> = {};
+				for (const k of keys) {
+					if (k === "perch-setup")
+						out[k] = setup
+							? JSON.stringify({ state: setup, version: 0 })
+							: undefined;
+					if (k === "perch-reset-generation") out[k] = 0;
+				}
+				return out;
+			},
+			set: async (value: Record<string, unknown>) => {
+				const raw = value["perch-setup"];
+				if (typeof raw === "string")
+					setup = JSON.parse(raw).state as typeof setup;
+			},
+			remove: async () => undefined,
+		},
+		session: {
+			get: async (key: string) =>
+				sessionStore.has(key) ? { [key]: sessionStore.get(key) } : {},
+			set: async (value: Record<string, unknown>) => {
+				for (const [k, v] of Object.entries(value)) sessionStore.set(k, v);
+			},
+			remove: async (key: string) => {
+				sessionStore.delete(key);
+				if (key === "ktab-refresh-batch") sessionCleared = true;
+			},
+		},
+		onChanged: event(),
+	},
+	runtime: {
+		getURL: (part: string) => `extension://id/${part.replace(/^\//, "")}`,
+		onInstalled: event(),
+		onStartup: event(),
+		onMessage: event(),
+		lastError: undefined,
+		sendMessage: async (message: Record<string, unknown>) => {
+			progress.push(message);
+		},
+	},
+	windows: {
+		onRemoved: event(),
+		onFocusChanged,
+		onCreated: event(),
+		create: async (opts: { url?: string; focused?: boolean }) => {
+			windowCreateCalls += 1;
+			if (mode === "window-fail" && windowCreateCalls === 1)
+				throw new Error("window create denied once");
+			const w = addWindow(opts.focused === true);
+			const anchor = addTab({
+				windowId: w.id,
+				active: true,
+				url: opts.url ?? "",
+			});
+			return { id: w.id, tabs: [{ ...anchor }] };
+		},
+		get: async (id: number, opts?: { populate?: boolean }) => {
+			const w = wins.get(id);
+			if (!w) throw new Error("No window with id");
+			return {
+				id: w.id,
+				focused: w.focused,
+				state: "normal",
+				type: "normal",
+				tabs: opts?.populate
+					? [...tabs.values()]
+							.filter((t) => t.windowId === id)
+							.map((t) => ({ ...t }))
+					: undefined,
+			};
+		},
+		getAll: async () =>
+			[...wins.values()].map((w) => ({
+				id: w.id,
+				focused: w.focused,
+				type: "normal",
+				state: "normal",
+			})),
+		getLastFocused: async () => {
+			const w = [...wins.values()].find((win) => win.focused) ?? userWindow;
+			return { id: w.id };
+		},
+		update: async (id: number, opts: { focused?: boolean }) => {
+			const w = wins.get(id);
+			if (!w) throw new Error("No window with id");
+			if (opts.focused !== undefined) {
+				for (const other of wins.values()) other.focused = false;
+				w.focused = opts.focused;
+			}
+			return { id: w.id, focused: w.focused };
+		},
+		remove: async (id: number) => {
+			wins.delete(id);
+			for (const tab of [...tabs.values()])
+				if (tab.windowId === id) tabs.delete(tab.id);
+		},
+	},
+	tabs: {
+		onUpdated,
+		onActivated,
+		onRemoved: onRemovedTabs,
+		create: async (opts: {
+			windowId?: number;
+			url?: string;
+			active?: boolean;
+			openerTabId?: number;
+		}) => {
+			const tab = addTab({
+				windowId: opts.windowId ?? userWindow.id,
+				url: opts.url ?? "",
+				active: opts.active === true,
+				openerTabId: opts.openerTabId,
+			});
+			return { ...tab };
+		},
+		get: async (id: number) => {
+			const tab = tabs.get(id);
+			if (!tab) throw new Error("No tab with id");
+			return { ...tab };
+		},
+		query: async (query: {
+			windowId?: number;
+			active?: boolean;
+			currentWindow?: boolean;
+		}) => {
+			let out = [...tabs.values()];
+			if (query.windowId !== undefined)
+				out = out.filter((t) => t.windowId === query.windowId);
+			if (query.active !== undefined)
+				out = out.filter((t) => t.active === query.active);
+			if (query.currentWindow) out = out.filter((t) => t.active);
+			return out.map((t) => ({ ...t }));
+		},
+		update: async (id: number, opts: { active?: boolean }) => {
+			const tab = tabs.get(id);
+			if (!tab) throw new Error("No tab with id");
+			if (opts.active === true) {
+				for (const other of tabs.values())
+					if (other.windowId === tab.windowId) other.active = false;
+				tab.active = true;
+				onActivated.emit({ tabId: tab.id, windowId: tab.windowId });
+			}
+			return { ...tab };
+		},
+		remove: async (id: number) => {
+			tabs.delete(id);
+		},
+		captureVisibleTab: async () => {
+			captureCalls += 1;
+			if (mode === "flaky-capture" && captureCalls === 1)
+				throw new Error("capture denied once");
+			return "data:image/jpeg;base64,x";
+		},
+	},
+	contextMenus: {
+		onClicked: event(),
+		removeAll: async () => undefined,
+		create: () => undefined,
+	},
+	commands: { onCommand: event() },
+	webNavigation: { onCompleted: event() },
+	action: {
+		setBadgeBackgroundColor: async () => undefined,
+		setBadgeText: async () => undefined,
+	},
+};
+Object.assign(globalThis, {
+	browser: api,
+	chrome: api,
+	defineBackground: (fn: () => void) => fn(),
+});
+
+const { normalizeState } = await import("../../src/lib/storage");
+const initial = normalizeState(null);
+initial.cards = ["c1", "c2", "c3"].map((id, i) => ({
+	id,
+	folderId: initial.activeFolderId,
+	title: `Card ${id}`,
+	url: `https://example${i}.com/page`,
+	order: i,
+	thumbId: null,
+	favicon: null,
+}));
+setup = initial as unknown as typeof setup;
+
+await import("../../entrypoints/background");
+
+const responses: unknown[] = [];
+api.runtime.onMessage.emit(
+	{ type: "refresh:batch", cardIds: ["c1", "c2", "c3"] },
+	{},
+	(result: unknown) => responses.push(result),
+);
+
+const deadline = Date.now() + 45_000;
+let terminal: Record<string, unknown> | undefined;
+while (Date.now() < deadline) {
+	terminal = [...progress]
+		.reverse()
+		.find((e) => e.status === "done" || e.status === "cancelled");
+	if (terminal) break;
+	await new Promise((resolve) => setTimeout(resolve, 200));
+}
+
+try {
+	assert(terminal, "batch never reached a terminal progress event");
+	assert.equal(terminal?.status, "done", JSON.stringify(terminal));
+	assert.equal(terminal?.failed, 0, JSON.stringify(terminal));
+	assert.equal(terminal?.updated, 3, JSON.stringify(terminal));
+	assert(setup, "setup missing after batch");
+	for (const card of setup?.cards ?? [])
+		assert.equal(card.thumbId, "thumb-captured", `${card.id} thumb not set`);
+	if (mode === "flaky-capture")
+		assert.equal(captureCalls, 4, `capture calls=${captureCalls}`);
+	if (mode === "window-fail") {
+		assert.equal(windowCreateCalls, 2, `create calls=${windowCreateCalls}`);
+		assert.equal(captureCalls, 3, `capture calls=${captureCalls}`);
+	}
+	assert(sessionCleared, "refresh session state not cleared");
+	assert.equal(
+		wins.size,
+		1,
+		`capture window leaked: ${[...wins.keys()].join(",")}`,
+	);
+} catch (error) {
+	console.error(error);
+	process.exit(1);
+}
+process.exit(0);
