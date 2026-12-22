@@ -74,7 +74,7 @@ const EXPR = `(async () => {
 })()`;
 
 const targets = await (await fetch("http://127.0.0.1:9222/json")).json();
-const pages = targets.filter((t) => t.type === "page" && t.title === "kTab");
+const pages = targets.filter((t) => t.type === "page" && t.title === "Spots");
 for (const page of pages) {
 	const ws = new WebSocket(page.webSocketDebuggerUrl);
 	await new Promise((res, rej) => {

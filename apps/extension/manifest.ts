@@ -3,7 +3,7 @@ import type { TargetBrowser, UserManifest } from "wxt";
 /**
  * WXT emits entrypoints/newtab/index.html as newtab.html and writes
  * chrome_url_overrides.newtab from it. Firefox needs the same page declared as
- * the homepage override to offer kTab under Settings → Home → "New windows":
+ * the homepage override to offer Spots under Settings → Home → "New windows":
  *
  * - chrome_url_overrides.newtab only feeds Firefox's "New tabs" dropdown.
  * - chrome_settings_overrides.homepage feeds its "New windows" dropdown and is
@@ -23,7 +23,7 @@ export function createManifest({
 	browser: TargetBrowser;
 }): UserManifest {
 	const manifest: UserManifest = {
-		name: "kTab",
+		name: "Spots",
 		// Firefox MV3 requires an explicit extension ID.
 		browser_specific_settings: {
 			gecko: {
@@ -61,7 +61,7 @@ export function createManifest({
 				// to fire both actions. Alt+Shift+D is unclaimed in Chromium
 				// and Firefox defaults.
 				suggested_key: { default: "Alt+Shift+D", mac: "Command+Shift+D" },
-				description: "Save current page to kTab",
+				description: "Save current page to Spots",
 			},
 		},
 	};

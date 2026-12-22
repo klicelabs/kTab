@@ -1087,7 +1087,7 @@ export function BookmarksPane({ initialAction }: BookmarksPaneProps) {
 				<SettingRow
 					label="Import from file"
 					icon="file-import"
-					tooltip="Reads a browser bookmarks HTML file or a kTab backup."
+					tooltip="Reads a browser bookmarks HTML file or a Spots backup."
 				>
 					<SettingsAction
 						icon="file-import"

@@ -459,8 +459,8 @@ function writeSetup(setup: Setup): Promise<void> {
 	return writeSetupEnvelope(STORAGE_KEY, setup);
 }
 
-// Context menu: "Save page to kTab" is a parent item with one entry
-// per kTab folder (nested folders become nested submenus).
+// Context menu: "Save page to Spots" is a parent item with one entry
+// per Spots folder (nested folders become nested submenus).
 const FOLDER_MENU_PREFIX = "ktab-folder:";
 const MAX_MENU_TITLE_LENGTH = 60;
 
@@ -534,7 +534,7 @@ async function rebuildMenus(): Promise<void> {
 	// every folder leaf handles its own click.
 	safeCreateMenuItem({
 		id: MENU_ID,
-		title: "Save page to kTab",
+		title: "Save page to Spots",
 		contexts: ["page"],
 	});
 
