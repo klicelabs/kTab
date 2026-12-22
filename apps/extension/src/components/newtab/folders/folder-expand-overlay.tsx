@@ -7,7 +7,6 @@ import {
 	CARD_WIDTH_FACTOR,
 	GRID_GAP_PX,
 } from "../../../lib/constants";
-import type { GridItemDragProps } from "../../../lib/dnd";
 import { iconGridConfig } from "../../../lib/icon-layout";
 import { getOrderedRefs, type ItemOrder } from "../../../lib/item-order";
 import { faviconUrl } from "../../../lib/url";
@@ -21,18 +20,10 @@ import { GlassSurface } from "../toolbar/glass-surface";
 import { FolderPreviewCard, type FolderPreviewItem } from "./folder-preview-card";
 
 /**
- * Tiles inside the panel are a peek, not a second grid: no drag coordinator
- * mounts here. The disabled drag props keep the tiles' native surfaces
- * honest (same shapes as the grid, without draggable ghosts).
+ * Tiles inside the panel are a peek, not a second grid: no drag
+ * coordinator mounts here (no GridCell wrappers, no dragContainerId), so
+ * the tiles keep the grid's shapes without draggable ghosts.
  */
-const NO_DRAG_PROPS: GridItemDragProps = {
-	draggable: false,
-	onDragStart: () => {},
-	onDragEnd: () => {},
-	onDragOver: () => {},
-	onDragLeave: () => {},
-	onDrop: () => {},
-};
 
 interface FolderExpandOverlayProps {
 	/** Full navigation into the folder (the title-row affordance). */
@@ -358,7 +349,6 @@ export function FolderExpandOverlay({
 														onDelete={(id) =>
 															useSetupStore.getState().deleteFolder(id)
 														}
-														dragProps={NO_DRAG_PROPS}
 													/>
 												);
 											}
@@ -384,7 +374,6 @@ export function FolderExpandOverlay({
 															sourceId: card.folderId,
 														});
 													}}
-													dragProps={NO_DRAG_PROPS}
 												/>
 											);
 										})}

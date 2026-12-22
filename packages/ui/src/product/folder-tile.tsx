@@ -1,4 +1,4 @@
-import type { DragEvent, KeyboardEvent, MouseEvent, ReactNode } from "react";
+import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import {
 	ContextMenu,
 	ContextMenuTrigger,
@@ -50,14 +50,6 @@ export interface KtabFolderTileProps {
 	onClick?: (event: MouseEvent<HTMLElement>) => void;
 	onSelect?: (event: MouseEvent<HTMLElement>) => void;
 	onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
-	draggable?: boolean;
-	dragProps?: {
-		onDragStart?: (event: DragEvent<HTMLElement>) => void;
-		onDragEnd?: (event: DragEvent<HTMLElement>) => void;
-		onDragOver?: (event: DragEvent<HTMLElement>) => void;
-		onDragLeave?: (event: DragEvent<HTMLElement>) => void;
-		onDrop?: (event: DragEvent<HTMLElement>) => void;
-	};
 	ariaLabel?: string;
 }
 
@@ -91,8 +83,6 @@ export function KtabFolderTile({
 	menuContent,
 	onClick,
 	onKeyDown,
-	draggable = true,
-	dragProps,
 	ariaLabel,
 }: KtabFolderTileProps) {
 	const isLiquid = theme === "glass";
@@ -158,16 +148,10 @@ export function KtabFolderTile({
 				data-selected={selected ? "true" : undefined}
 				data-dragging={dragging ? "true" : undefined}
 				data-card-footer={variant === "card" ? CARD_FOOTER_VARIANT : undefined}
-				draggable={variant === "icon" ? draggable : undefined}
-				onDragStart={variant === "icon" ? dragProps?.onDragStart : undefined}
-				onDragEnd={variant === "icon" ? dragProps?.onDragEnd : undefined}
-				onDragOver={variant === "icon" ? dragProps?.onDragOver : undefined}
-				onDragLeave={variant === "icon" ? dragProps?.onDragLeave : undefined}
-				onDrop={variant === "icon" ? dragProps?.onDrop : undefined}
 				aria-invalid={refuseGroup || undefined}
 				data-group-refused={refuseGroup || undefined}
 				className={cn(
-					"dial-card group/folder relative isolate flex h-full w-full select-none flex-col transition-[transform,box-shadow,opacity] duration-150 [-webkit-user-drag:element]",
+					"dial-card group/folder relative isolate flex h-full w-full select-none flex-col transition-[transform,box-shadow,opacity] duration-150",
 					variant === "card" && ktabShape(shapeRole),
 					variant === "card" && "overflow-hidden",
 					variant === "icon" && "overflow-visible rounded-none",
@@ -198,12 +182,7 @@ export function KtabFolderTile({
 								title={name}
 								onClick={onClick}
 								onKeyDown={onKeyDown}
-								draggable={draggable}
-								onDragStart={dragProps?.onDragStart}
-								onDragEnd={dragProps?.onDragEnd}
-								onDragOver={dragProps?.onDragOver}
-								onDragLeave={dragProps?.onDragLeave}
-								onDrop={dragProps?.onDrop}
+								draggable={false}
 							>
 								{/* Inset the preview grid from the card edge: the same 6px rhythm it
 								    uses between thumbs, so the four mini tiles read as a set inside

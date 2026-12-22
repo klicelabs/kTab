@@ -11,7 +11,6 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useResolvedIcon } from "../../hooks/use-resolved-icon";
 import { renameCardTitle, resolveCardTitle } from "../../lib/card-title";
-import type { GridItemDragProps } from "../../lib/dnd";
 import { expandSelectionToCards } from "../../lib/selection-model";
 import { REFRESH_STRINGS } from "../../lib/thumbnail-refresh";
 import {
@@ -43,7 +42,6 @@ interface DialCardProps {
 
 	onClick?: (e: React.MouseEvent) => void;
 	onSelect?: (e: React.MouseEvent) => void;
-	dragProps?: GridItemDragProps;
 	/** Live insertion marker drawn on the card's leading/trailing edge. */
 	insertion?: "before" | "after" | null;
 	/** Drop-onto highlight: this card is the combine target. */
@@ -59,7 +57,6 @@ export function DialCard({
 	isSelected = false,
 	onClick,
 	onSelect,
-	dragProps,
 	insertion = null,
 	combineActive = false,
 	dragging = false,
@@ -273,14 +270,6 @@ export function DialCard({
 			titleAttr={dialLayout === "icon" ? `${label} · ${card.url}` : label}
 			linkTarget={openInNewTab ? "_blank" : "_self"}
 			linkRel={openInNewTab ? "noopener noreferrer" : undefined}
-			draggable={editing ? false : (dragProps?.draggable ?? true)}
-			dragProps={{
-				onDragStart: editing ? undefined : dragProps?.onDragStart,
-				onDragEnd: dragProps?.onDragEnd,
-				onDragOver: dragProps?.onDragOver,
-				onDragLeave: dragProps?.onDragLeave,
-				onDrop: dragProps?.onDrop,
-			}}
 			onOpen={onClick}
 			onKeyDown={(e) => {
 				// Space toggles selection while selection mode is active

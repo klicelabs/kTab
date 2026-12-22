@@ -88,7 +88,7 @@ surface (`KtabSearchField`, `KtabToolbarPill`, `KtabGlassSurface`) spread the
 | `iconBody` | `ReactNode` | Tile content in icon mode. |
 | `selectionControl`, `mediaOverlay`, `menuContent` | `ReactNode` | Host slots (checkbox, feedback, context menu). |
 | `linkTarget`, `linkRel`, `ariaLabel`, `titleAttr` | string | Link semantics. |
-| `onOpen`, `onKeyDown`, `dragProps` | callbacks | Injected behaviour. |
+| `onOpen`, `onKeyDown` | callbacks | Injected behaviour. Drag is owned by the host's dnd-kit coordinator on the cell wrapper; tiles stay presentational. |
 
 ### `KtabFolderTile`
 

@@ -26,6 +26,7 @@ import {
 	DashboardErrorBoundary,
 	DashboardSectionFallback,
 } from "../../src/components/newtab/dashboard-error-boundary";
+import { GridDragDropProvider } from "../../src/hooks/use-grid-dnd";
 import { DialGrid } from "../../src/components/newtab/dial-grid";
 import { EmptyFolderCta } from "../../src/components/newtab/empty-folder-cta";
 import { FolderExpandOverlay } from "../../src/components/newtab/folders/folder-expand-overlay";
@@ -4070,6 +4071,7 @@ export default function App() {
 
 	return (
 		<AppearanceProvider>
+			<GridDragDropProvider>
 			<GlassSceneGate>
 			<PageContextMenu
 				onOpenShortcutSettings={() => handleOpenSettings("bookmarks")}
@@ -4258,6 +4260,7 @@ export default function App() {
 			    or strand it; driven solely by the expand store. */}
 			<FolderExpandOverlay onNavigateFolder={handleSelectFolder} />
 			</GlassSceneGate>
+			</GridDragDropProvider>
 		</AppearanceProvider>
 	);
 }

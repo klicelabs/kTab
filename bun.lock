@@ -182,6 +182,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@base-ui/react": "^1.6.0",
+        "@dnd-kit/react": "0.5.3",
         "@moerat/liquid-glass": "0.1.0",
         "@radix-ui/react-slider": "^1.4.3",
         "@shadcn/react": "^0.2.0",

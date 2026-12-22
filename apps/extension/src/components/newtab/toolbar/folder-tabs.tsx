@@ -1,20 +1,19 @@
 import { hapticTick } from "@ktab/ui/lib/touch";
 import { KtabToolbarPill } from "@ktab/ui/product/toolbar-pill";
+import { useDroppable } from "@dnd-kit/react";
 import {
-	type DragEvent,
 	type ReactNode,
+	useCallback,
 	useEffect,
 	useRef,
 	useState,
 } from "react";
+import { useRegisterGridDndSurface } from "../../../hooks/use-grid-dnd";
 import {
-	type ActiveDrag,
-	resolveDragRef,
-	setActiveDrag,
-	setDragData,
+	resolveTabDropAction,
+	resolveTabIntent,
 	type TabBox,
-	tabDropTargetFor,
-	tabGapIndex,
+	type TabIntent,
 } from "../../../lib/dnd";
 import { resolveDragGroup } from "../../../lib/drag-group";
 import {
@@ -24,7 +23,7 @@ import {
 	clearGestureCapture,
 	freezeDragGroup,
 } from "../../../lib/history-capture";
-import type { ItemOrder } from "../../../lib/item-order";
+import type { ItemOrder, ItemRef } from "../../../lib/item-order";
 import type { NavigationDirection } from "../../../lib/navigation";
 import { useHistoryStore } from "../../../stores/history-store";
 import { useRenameStore } from "../../../stores/rename-store";
@@ -87,13 +86,6 @@ interface FolderTabsProps {
 	canNestFolder?: (folderId: string, targetFolderId: string) => boolean;
 }
 
-/** What the pointer over the bar currently means. */
-type TabIntent =
-	| { kind: "gap"; key: string; position: InsertPosition }
-	| { kind: "nest"; id: string }
-	/** Refused destination (itself or a descendant): cue, never a drop. */
-	| { kind: "blocked"; id: string };
-
 function sameIntent(a: TabIntent | null, b: TabIntent | null): boolean {
 	if (a === b) return true;
 	if (!a || !b || a.kind !== b.kind) return false;
@@ -111,13 +103,6 @@ function cloneItemOrder(order: ItemOrder | undefined): ItemOrder {
 		copy[container] = [...keys];
 	}
 	return copy;
-}
-
-/** D4/NPD-4: arm the same-document gesture marker so grid drop sites accept
- *  a payload that started on the tab bar (see use-grid-dnd). */
-function armGestureEpoch() {
-	const scope = globalThis as { __ktabDndGestureEpoch?: number };
-	scope.__ktabDndGestureEpoch = (scope.__ktabDndGestureEpoch ?? 0) + 1;
 }
 
 /**
@@ -161,6 +146,21 @@ export function FolderTabs({
 	const { glassParams } = useGlassAppearance();
 	const sorted = [...folders].sort((a, b) => a.order - b.order);
 	const barRef = useRef<HTMLDivElement | null>(null);
+	// The whole lane is one droppable: intent (gap vs nest) is resolved
+	// from the pointer's clientX against the measured tab boxes, exactly
+	// as the HTML5 bar handlers did — one droppable, one decision point.
+	const { ref: barDropRef } = useDroppable({
+		id: "tab-bar",
+		data: { type: "tab-bar" },
+	});
+	const setBarRefs = useCallback(
+		(el: HTMLDivElement | null) => {
+			barRef.current = el;
+			barDropRef(el);
+			if (el) el.dataset.dndTargetType = "tab-bar";
+		},
+		[barDropRef],
+	);
 	const [intent, setIntent] = useState<TabIntent | null>(null);
 	// The last preview we asked the store for, so scrubbing inside one gap
 	// does not re-write the same order on every dragover.
@@ -440,22 +440,6 @@ export function FolderTabs({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
-	// Backstop for a drag that ends outside the bar (window-level dragend, or
-	// the source tab unmounting mid-gesture): the cue must never outlive it.
-	useEffect(() => {
-		if (typeof window === "undefined") return;
-		const reset = () => {
-			lastPreview.current = null;
-			setIntent(null);
-		};
-		window.addEventListener("dragend", reset);
-		window.addEventListener("drop", reset);
-		return () => {
-			window.removeEventListener("dragend", reset);
-			window.removeEventListener("drop", reset);
-		};
-	}, []);
-
 	/** Measure the lane in DOM order — the only geometry the gap model needs. */
 	function readTabs(): TabBox[] {
 		const root = barRef.current;
@@ -470,61 +454,17 @@ export function FolderTabs({
 		return boxes;
 	}
 
-	function nestIntent(dragged: ActiveDrag, targetId: string): TabIntent | null {
-		if (canNestFolder && !canNestFolder(dragged.id, targetId)) {
-			// Dropping a folder on itself or a descendant would build a cycle.
-			// Say so on the target instead of silently refusing the drop.
-			return { kind: "blocked", id: targetId };
-		}
-		return { kind: "nest", id: targetId };
-	}
-
-	function resolveIntent(
-		clientX: number,
-		dragged: ActiveDrag,
-	): TabIntent | null {
-		const tabs = readTabs();
-		if (tabs.length === 0) return null;
-		const target = tabDropTargetFor(clientX, tabs);
-		if (!target) return null;
-
-		if (dragged.kind === "card") {
-			// Cards are not lane items, so they never reorder: the gap they
-			// land in is simply the nearest tab to nest into.
-			return nestIntent(
-				dragged,
-				target.kind === "gap" ? target.key : target.id,
-			);
-		}
-
-		if (target.kind === "nest") return nestIntent(dragged, target.id);
-
-		// Gap. Roots reorder within the top level; anything nested is hoisted
-		// to it at this position. Neither touches the hierarchy below.
-		if (isRootFolder?.(dragged.id) ?? true) {
-			const from = tabs.findIndex((tab) => tab.id === dragged.id);
-			const to = tabGapIndex(tabs, target);
-			// Landing back where it started is not a move: no rail, no drop.
-			if (from !== -1 && (to === from || to === from + 1)) return null;
-		}
-		return { kind: "gap", key: target.key, position: target.position };
-	}
-
-	function handleBarDragOver(e: DragEvent) {
-		const dragged = resolveDragRef(e);
-		if (!dragged?.id) return;
-		const next = resolveIntent(e.clientX, dragged);
+	function handleBarOver(point: { x: number; y: number }, dragged: ItemRef) {
+		if (!dragged.id) return;
+		const next = resolveTabIntent(point.x, dragged, readTabs(), {
+			isRootFolder,
+			canNestFolder,
+		});
 
 		if (!next) {
-			// Nothing to do here: let the pointer read as "no drop" rather
-			// than arming a gesture the drop would ignore.
-			e.dataTransfer.dropEffect = "none";
 			if (intent !== null) clearIntent();
 			return;
 		}
-
-		e.preventDefault();
-		e.dataTransfer.dropEffect = next.kind === "blocked" ? "none" : "move";
 
 		if (next.kind === "gap" && (isRootFolder?.(dragged.id) ?? true)) {
 			const stamp = `${dragged.id}|${next.key}|${next.position}`;
@@ -539,42 +479,79 @@ export function FolderTabs({
 		setIntent((prev) => (sameIntent(prev, next) ? prev : next));
 	}
 
-	function handleBarDragLeave(e: DragEvent) {
-		const related = e.relatedTarget as Node | null;
-		if (
-			related &&
-			e.currentTarget instanceof Node &&
-			e.currentTarget.contains(related)
-		) {
-			return;
-		}
+	function handleBarDropCommit(
+		point: { x: number; y: number },
+		dragged: ItemRef,
+	) {
+		const action = resolveTabDropAction(point.x, dragged, readTabs(), {
+			isRootFolder,
+			canNestFolder,
+		});
 		clearIntent();
+		switch (action.kind) {
+			case "nest-card":
+				onDropCards?.(dragged.id, action.folderId);
+				return;
+			case "nest-folder":
+				onMoveFolders?.(dragged.id, action.folderId);
+				return;
+			case "commit-gap":
+				onCommitReorderFolders?.(
+					action.draggedId,
+					action.key,
+					action.position,
+				);
+				return;
+			case "hoist-folder":
+				onMoveFolderToRoot?.(
+					action.draggedId,
+					action.key,
+					action.position,
+				);
+				return;
+			case "refused":
+				return;
+		}
 	}
 
-	function handleBarDrop(e: DragEvent) {
-		const dragged = resolveDragRef(e);
-		const next = dragged?.id ? resolveIntent(e.clientX, dragged) : null;
-		clearIntent();
-		setActiveDrag(null);
-		if (!dragged?.id || !next || next.kind === "blocked") return;
-
-		// Accepted: swallow it so the page-level drop handlers stay out of a
-		// gesture the lane already resolved.
-		e.preventDefault();
-		e.stopPropagation();
-
-		if (next.kind === "nest") {
-			if (dragged.kind === "card") onDropCards?.(dragged.id, next.id);
-			else onMoveFolders?.(dragged.id, next.id);
-			return;
-		}
-
-		if (isRootFolder?.(dragged.id) ?? true) {
-			onCommitReorderFolders?.(dragged.id, next.key, next.position);
-		} else {
-			onMoveFolderToRoot?.(dragged.id, next.key, next.position);
-		}
-	}
+	// Mouse/pen/keyboard gestures arrive through the grid coordinator:
+	// pill dragstart bookkeeping, bar hover intent, drop commits and the
+	// overflow-row nest all register here (touch keeps its own engine).
+	useRegisterGridDndSurface("tabs", {
+		onTabDragStart: (folderId) => {
+			const setup = useSetupStore.getState();
+			beginGestureCapture(setup.cards, setup.folders, setup.itemOrder);
+			freezeDragGroup(
+				resolveDragGroup(
+					{ kind: "folder", id: folderId },
+					useSelectionStore.getState().items,
+					setup.cards,
+					setup.folders,
+					setup.itemOrder,
+				),
+			);
+			if (!useSelectionStore.getState().selectedIds.includes(folderId)) {
+				useSelectionStore.getState().clear();
+			}
+		},
+		onTabBarOver: (point, dragged) => handleBarOver(point, dragged),
+		onTabBarEnd: (point, dragged, canceled) => {
+			if (canceled) clearIntent();
+			else handleBarDropCommit(point, dragged);
+		},
+		onTabOverflowDrop: (folderId, dragged) => {
+			if (!dragged.id || dragged.id === folderId) return;
+			if (dragged.kind === "card") onDropCards?.(dragged.id, folderId);
+			else {
+				if (canNestFolder && !canNestFolder(dragged.id, folderId)) return;
+				onMoveFolders?.(dragged.id, folderId);
+			}
+			onSelectFolder(folderId);
+		},
+		onSourceEnd: () => {
+			clearFrozenDragGroup();
+		},
+	});
 
 	const editingFolderId = useRenameStore((s) =>
 		s.editing?.kind === "folder" ? s.editing.id : null,
@@ -612,32 +589,6 @@ export function FolderTabs({
 				className="text-[13px]"
 			/>
 		),
-		onDragStart: (e: DragEvent) => {
-			// Store-owned gesture bookkeeping (history capture, frozen group,
-			// same-document epoch) stays in the container.
-			const tabDragSnapshot = useSetupStore.getState().itemOrder;
-			void tabDragSnapshot;
-			const setup = useSetupStore.getState();
-			beginGestureCapture(setup.cards, setup.folders, setup.itemOrder);
-			freezeDragGroup(
-				resolveDragGroup(
-					{ kind: "folder", id: folder.id },
-					useSelectionStore.getState().items,
-					setup.cards,
-					setup.folders,
-					setup.itemOrder,
-				),
-			);
-			if (!useSelectionStore.getState().selectedIds.includes(folder.id)) {
-				useSelectionStore.getState().clear();
-			}
-			armGestureEpoch();
-			setDragData(e, "folder", folder.id);
-		},
-		onDragEnd: () => {
-			setActiveDrag(null);
-			clearFrozenDragGroup();
-		},
 		touchDragProps: {
 			onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) =>
 				onPillPointerDown(e, folder.id),
@@ -701,37 +652,6 @@ export function FolderTabs({
 				className="text-[13px]"
 			/>
 		),
-		onRowDragOver: (folderId: string, e: DragEvent) => {
-			const dragged = resolveDragRef(e);
-			if (!dragged?.id) return false;
-			if (dragged.kind === "card") {
-				e.preventDefault();
-				e.dataTransfer.dropEffect = "move";
-				return true;
-			}
-			if (
-				dragged.id !== folderId &&
-				(canNestFolder ? canNestFolder(dragged.id, folderId) : true)
-			) {
-				e.preventDefault();
-				e.dataTransfer.dropEffect = "move";
-				return true;
-			}
-			return false;
-		},
-		onRowDrop: (folderId: string, e: DragEvent) => {
-			e.preventDefault();
-			e.stopPropagation();
-			setActiveDrag(null);
-			const dragged = resolveDragRef(e);
-			if (!dragged?.id || dragged.id === folderId) return;
-			if (dragged.kind === "card") onDropCards?.(dragged.id, folderId);
-			else {
-				if (canNestFolder && !canNestFolder(dragged.id, folderId)) return;
-				onMoveFolders?.(dragged.id, folderId);
-			}
-			onSelectFolder(folderId);
-		},
 	};
 
 	return (
@@ -745,12 +665,7 @@ export function FolderTabs({
 			onAddRoot={onAddRoot}
 			onSelectFolder={handleSelectFolder}
 			onToggleSelect={handleToggleSelect}
-			barRef={barRef}
-			barHandlers={{
-				onDragOver: handleBarDragOver,
-				onDragLeave: handleBarDragLeave,
-				onDrop: handleBarDrop,
-			}}
+			barRef={setBarRefs}
 			isLiquid={isLiquid}
 			resolvedDark={resolvedDark}
 			prefersContrastMore={prefersContrastMore}

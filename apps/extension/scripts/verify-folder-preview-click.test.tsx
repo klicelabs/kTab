@@ -94,16 +94,7 @@ async function mountIconLayout(handlers: {
 				onOpen: handlers.onOpen,
 				onNewSubfolder: () => {},
 				onDelete: () => {},
-				getPreviewDragProps: (cardId: string) => ({
-					draggable: true,
-					"data-dnd-item": cardId,
-					"data-dnd-kind": "card",
-					onDragStart: () => {},
-					onDragEnd: () => {},
-					onDragOver: () => {},
-					onDragLeave: () => {},
-					onDrop: () => {},
-				}),
+				dragContainerId: "root",
 			}),
 		);
 	});
@@ -136,15 +127,19 @@ test("clicking a mini icon opens the folder instead of navigating", async () => 
 	expect(calls).toEqual(["tile-click"]);
 });
 
-test("drag props stay on the preview cells for card-into-folder drops", async () => {
+test("preview cells carry the dnd-kit drop payload for card-into-folder drops", async () => {
 	await mountIconLayout({ onClick: () => {}, onOpen: () => {} });
 	const cell = document.querySelector<HTMLElement>(
 		".icon-folder-preview-cell",
 	);
 	if (!cell) throw new Error("preview cell missing");
-	expect(cell.getAttribute("draggable")).toBe("true");
-	expect(cell.getAttribute("data-dnd-item")).toBe("a");
-	expect(cell.getAttribute("data-dnd-kind")).toBe("card");
+	// The native draggable is gone (dnd-kit owns the gesture); the cell
+	// stamps its coordinator payload for hit-test resolution instead.
+	expect(cell.getAttribute("draggable")).toBeNull();
+	expect(cell.getAttribute("data-dnd-target-type")).toBe("preview-item");
+	expect(cell.getAttribute("data-dnd-container")).toBe("root");
+	expect(cell.getAttribute("data-dnd-folder-id")).toBe("folder-1");
+	expect(cell.getAttribute("data-dnd-card-id")).toBe("a");
 });
 
 test("card mode keeps the visual mosaic with no links either", async () => {
