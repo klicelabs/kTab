@@ -125,7 +125,10 @@ test("the grid reflows on its measured box, never on the window", () => {
 	// the grid oscillate at the 760px breakpoint.
 	expect(code).toContain("useMeasuredWidth<HTMLElement>");
 	expect(code).toContain("contentBox: true");
-	expect(code).toContain("ref={wrapRef}");
+	// The section ref is merged with the background droppable's ref; the
+	// measurement still owns the element through wrapRef.current.
+	expect(code).toContain("ref={setSectionRefs}");
+	expect(code).toContain("wrapRef.current = el");
 	expect(code).toContain("gridGapOverride(containerWidth");
 	// The measurement feeds the pre-measurement fallback too, so the first
 	// painted frame already has the right column count.

@@ -2,35 +2,37 @@
  * Tab-bar gap model — reorder lives in the GAPS, nesting lives on the tabs.
  * Run: cd apps/extension && bun test scripts/verify-tab-gap-drop.test.tsx
  *
- * Two seams:
- *  1. `tabDropTargetFor` / `tabGapIndex` — pure geometry, asserted directly.
- *  2. The rendered bar — asserted through real drag events, because the whole
- *     point of the change is which element decides the intent, and that is
- *     only visible in the DOM.
+ * The decisions live in lib/dnd as pure functions (tabDropTargetFor
+ * geometry, resolveTabIntent hover intent, resolveTabDropAction commit)
+ * and are asserted directly; FolderTabs renders whichever intent it is
+ * handed. Tab-sourced drags routing into the grid coordinator (epoch
+ * arming + background acceptance/refusal) are asserted through the
+ * session. The DOM wiring (bar droppable → coordinator → decisions) is
+ * covered by the live drag probe in the PR.
  */
 
 import { afterEach, expect, test } from "bun:test";
-import { parseHTML } from "linkedom";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { FolderTabs } from "../src/components/newtab/toolbar/folder-tabs";
-import { useGridDnd } from "../src/hooks/use-grid-dnd";
 import {
 	clearActiveDrag,
+	getActiveDrag,
+	hasLiveGestureEpoch,
+	resetGestureEpoch,
+	resolveTabDropAction,
+	resolveTabIntent,
 	TAB_GAP_HALF,
 	type TabBox,
 	tabDropTargetFor,
 	tabGapIndex,
 } from "../src/lib/dnd";
+import {
+	createGridDndSession,
+	type GridDndHandlers,
+} from "../src/lib/grid-dnd-session";
+import {
+	clearFrozenDragGroup,
+	clearGestureCapture,
+} from "../src/lib/history-capture";
 import type { ItemRef } from "../src/lib/item-order";
-import type { Folder } from "../src/types";
-
-declare global {
-	// Mirrors the declaration in hooks/use-grid-dnd.ts (same shape, so the two
-	// merge rather than conflict).
-	// eslint-disable-next-line no-var
-	var __ktabDndGestureEpoch: number | undefined;
-}
 
 // ---- Pure geometry -------------------------------------------------------
 
@@ -105,401 +107,161 @@ test("a gap target maps to the index it inserts at", () => {
 	expect(tabGapIndex(LANE, { key: "missing", position: "before" })).toBe(-1);
 });
 
-// ---- The rendered bar ----------------------------------------------------
+// ---- Intent + drop decisions ---------------------------------------------
 
-const { window } = parseHTML(
-	"<!doctype html><html><body><div id=app></div></body></html>",
-);
+const folder = (id: string): ItemRef => ({ kind: "folder", id });
+const card = (id: string): ItemRef => ({ kind: "card", id });
+const allRoots = { isRootFolder: () => true };
 
-Object.assign(globalThis, {
-	window,
-	document: window.document,
-	self: window,
-	navigator: window.navigator,
-	HTMLElement: window.HTMLElement,
-	Element: window.Element,
-	Node: window.Node,
-	Event: window.Event,
-	requestAnimationFrame: (callback: FrameRequestCallback) =>
-		setTimeout(() => callback(Date.now()), 0),
-	cancelAnimationFrame: (id: number) => clearTimeout(id),
-	// linkedom ships neither of these; GlassSurface measures itself with one
-	// and reads tokens with the other, and neither result matters here.
-	ResizeObserver: class {
-		observe() {}
-		unobserve() {}
-		disconnect() {}
-	},
-	getComputedStyle: () => ({ getPropertyValue: () => "" }),
-	matchMedia: () => ({
-		matches: false,
-		addEventListener() {},
-		removeEventListener() {},
-	}),
-});
-
-// linkedom has no scrolling; the grid's autoscroll loop reads both.
-Object.defineProperty(window, "innerHeight", {
-	configurable: true,
-	value: 1000,
-});
-window.scrollBy = () => undefined;
-
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
-// linkedom has no layout engine: every rect is 0×0. The bar's whole job is
-// geometry, so give the three test tabs the boxes the pure tests above use.
-const LAYOUT: Record<string, { left: number; right: number }> = {
-	a: { left: 0, right: 100 },
-	b: { left: 102, right: 202 },
-	c: { left: 204, right: 304 },
-};
-Object.defineProperty(window.HTMLElement.prototype, "getBoundingClientRect", {
-	configurable: true,
-	value(this: HTMLElement) {
-		const box = this.dataset?.tabId ? LAYOUT[this.dataset.tabId] : undefined;
-		const left = box?.left ?? 0;
-		const right = box?.right ?? 0;
-		return {
-			left,
-			right,
-			top: 0,
-			bottom: 40,
-			width: right - left,
-			height: 40,
-			x: left,
-			y: 0,
-			toJSON: () => ({}),
-		} as DOMRect;
-	},
-});
-
-class TestDataTransfer {
-	effectAllowed = "none";
-	dropEffect = "none";
-	private readonly values = new Map<string, string>();
-
-	get types() {
-		return [...this.values.keys()];
-	}
-
-	setData(type: string, value: string) {
-		this.values.set(type, value);
-	}
-
-	getData(type: string) {
-		return this.values.get(type) ?? "";
-	}
-}
-
-function dispatchDrag(
-	element: Element,
-	type: "dragstart" | "dragover" | "drop" | "dragend",
-	clientX: number,
-	dataTransfer?: TestDataTransfer,
-) {
-	const event = new window.Event(type, { bubbles: true, cancelable: true });
-	Object.defineProperties(event, {
-		clientX: { value: clientX },
-		clientY: { value: 20 },
-		dataTransfer: { value: dataTransfer },
-	});
-	element.dispatchEvent(event);
-}
-
-const FOLDERS: Folder[] = [
-	{ id: "a", name: "Alpha", parentId: null, order: 0 },
-	{ id: "b", name: "Beta", parentId: null, order: 1 },
-	{ id: "c", name: "Gamma", parentId: null, order: 2 },
-];
-
-// `FolderTabs` is imported statically above, like the other render harnesses in
-// this folder. Its module graph is DOM-free at import time, so it is safe to
-// evaluate before the shims below run. Do NOT switch this to a top-level
-// `await import(...)`: that makes this file an async module, and Bun then
-// evaluates the rest of the suite lazily — which registers `afterEach` in
-// sibling files *after* the run has finished.
-
-interface Calls {
-	preview: string[];
-	commit: string[];
-	nest: string[];
-	hoist: string[];
-}
-
-let root: Root | null = null;
-
-afterEach(() => {
-	act(() => root?.unmount());
-	root = null;
-	globalThis.__ktabDndGestureEpoch = 0;
-	clearActiveDrag();
-	document.body.innerHTML = "<div id=app></div>";
-});
-
-function FolderTabsHarness({
-	calls,
-	canNestFolder,
-	isRootFolder = () => true,
-}: {
-	calls: Calls;
-	canNestFolder: (folderId: string, targetFolderId: string) => boolean;
-	isRootFolder?: (id: string) => boolean;
-}) {
-	return (
-		<FolderTabs
-			folders={FOLDERS}
-			hiddenFolders={[]}
-			activeRootId="a"
-			activeFolderId="a"
-			navigationDirection="forward"
-			onAddFolder={() => "new"}
-			onSelectFolder={() => undefined}
-			onPreviewReorderFolders={(from, to, position) =>
-				calls.preview.push(`${from}>${to}:${position}`)
-			}
-			onCommitReorderFolders={(from, to, position) =>
-				calls.commit.push(`${from}>${to}:${position}`)
-			}
-			onMoveFolders={(from, to) => calls.nest.push(`${from}>${to}`)}
-			onMoveFolderToRoot={(from, to, position) =>
-				calls.hoist.push(`${from}>${to}:${position}`)
-			}
-			isRootFolder={isRootFolder}
-			canNestFolder={canNestFolder}
-		/>
-	);
-}
-
-async function mountBar(options?: {
-	canNestFolder?: (folderId: string, targetFolderId: string) => boolean;
-	isRootFolder?: (id: string) => boolean;
-}) {
-	const calls: Calls = { preview: [], commit: [], nest: [], hoist: [] };
-	const mount = document.getElementById("app");
-	if (!mount) throw new Error("test mount missing");
-	root = createRoot(mount);
-	const element = (
-		<FolderTabsHarness
-			calls={calls}
-			canNestFolder={options?.canNestFolder ?? (() => true)}
-			isRootFolder={options?.isRootFolder ?? (() => true)}
-		/>
-	);
-	await act(async () => {
-		root?.render(element);
-	});
-	return calls;
-}
-
-function tab(id: string) {
-	const el = document.querySelector<HTMLElement>(`[data-tab-id="${id}"]`);
-	if (!el) throw new Error(`tab ${id} missing`);
-	return el;
-}
-
-/** The wrapper that owns the drop surface (the tablist's parent). */
-function lane() {
-	const el = document.querySelector('[role="tablist"]')?.parentElement;
-	if (!el) throw new Error("lane missing");
-	return el;
-}
-
-test("a tab dragstart arms the same-document gesture, so the grid accepts the drop", async () => {
-	await mountBar();
-	expect(globalThis.__ktabDndGestureEpoch ?? 0).toBe(0);
-	const transfer = new TestDataTransfer();
-	await act(async () => {
-		dispatchDrag(tab("a"), "dragstart", 50, transfer);
-	});
-	expect(globalThis.__ktabDndGestureEpoch ?? 0).toBeGreaterThan(0);
-	// The payload the grid resolves on drop.
-	expect(transfer.getData("text/plain")).toBe("a");
-});
-
-test("dragging a tab into a gap previews on hover and commits once on drop", async () => {
-	const calls = await mountBar();
-	const transfer = new TestDataTransfer();
+test("dragging a tab into a gap resolves the gap intent and commits once", () => {
 	// c is last; the slot between a and b would put it there.
-	await act(async () => {
-		dispatchDrag(tab("c"), "dragstart", 250, transfer);
+	expect(resolveTabIntent(101, folder("c"), LANE, allRoots)).toEqual({
+		kind: "gap",
+		key: "b",
+		position: "before",
 	});
-	await act(async () => {
-		dispatchDrag(lane(), "dragover", 101, transfer);
+	expect(resolveTabDropAction(101, folder("c"), LANE, allRoots)).toEqual({
+		kind: "commit-gap",
+		draggedId: "c",
+		key: "b",
+		position: "before",
 	});
-	// The rail is drawn by the tab the item lands in front of.
-	expect(tab("b").className).toContain("tab-insert-before");
-	expect(calls.preview).toEqual(["c>b:before"]);
-	expect(calls.commit).toEqual([]);
-
-	await act(async () => {
-		dispatchDrag(lane(), "drop", 101, transfer);
-	});
-	expect(calls.commit).toEqual(["c>b:before"]);
-	// The cue is gone the moment the gesture resolves.
-	expect(tab("b").className).not.toContain("tab-insert-before");
 });
 
-test("hovering the same gap repeatedly previews only once", async () => {
-	const calls = await mountBar();
-	const transfer = new TestDataTransfer();
-	await act(async () => {
-		dispatchDrag(tab("c"), "dragstart", 250, transfer);
-	});
-	await act(async () => {
-		dispatchDrag(lane(), "dragover", 99, transfer);
-		dispatchDrag(lane(), "dragover", 100, transfer);
-		dispatchDrag(lane(), "dragover", 103, transfer);
-	});
-	expect(calls.preview).toEqual(["c>b:before"]);
+test("hovering the same gap repeatedly resolves the same intent", () => {
+	// The component previews once per stamp; the decision underneath must
+	// stay identical across the slot so the stamp can dedupe it.
+	for (const x of [99, 100, 103]) {
+		expect(resolveTabIntent(x, folder("c"), LANE, allRoots)).toEqual({
+			kind: "gap",
+			key: "b",
+			position: "before",
+		});
+	}
 });
 
-test("dragging a tab onto the gap beside itself is not a move", async () => {
-	const calls = await mountBar();
-	const transfer = new TestDataTransfer();
+test("dragging a tab onto the gap beside itself is not a move", () => {
 	// a already sits immediately before b, so "insert before b" reproduces
 	// the current order — no rail, no preview, no history entry.
-	await act(async () => {
-		dispatchDrag(tab("a"), "dragstart", 50, transfer);
+	expect(resolveTabIntent(101, folder("a"), LANE, allRoots)).toBeNull();
+	expect(resolveTabDropAction(101, folder("a"), LANE, allRoots)).toEqual({
+		kind: "refused",
 	});
-	await act(async () => {
-		dispatchDrag(lane(), "dragover", 101, transfer);
-	});
-	expect(calls.preview).toEqual([]);
-	expect(tab("b").className).not.toContain("tab-insert-before");
-	await act(async () => {
-		dispatchDrag(lane(), "drop", 101, transfer);
-	});
-	expect(calls.commit).toEqual([]);
 });
 
-test("dragging the last tab onto the end-of-lane slot is not a move either", async () => {
-	const calls = await mountBar();
-	const transfer = new TestDataTransfer();
-	await act(async () => {
-		dispatchDrag(tab("c"), "dragstart", 250, transfer);
-	});
-	await act(async () => {
-		dispatchDrag(lane(), "dragover", 302, transfer);
-	});
-	expect(calls.preview).toEqual([]);
-	expect(tab("c").className).not.toContain("tab-insert-after");
+test("dragging the last tab onto the end-of-lane slot is not a move either", () => {
+	expect(resolveTabIntent(302, folder("c"), LANE, allRoots)).toBeNull();
 });
 
-test("dropping a tab back where it already sits is not a move", async () => {
-	const calls = await mountBar();
-	const transfer = new TestDataTransfer();
+test("dropping a tab back where it already sits is not a move", () => {
 	// b is index 1; the slot before b inserts at index 1.
-	await act(async () => {
-		dispatchDrag(tab("b"), "dragstart", 150, transfer);
+	expect(resolveTabIntent(101, folder("b"), LANE, allRoots)).toBeNull();
+	expect(resolveTabDropAction(101, folder("b"), LANE, allRoots)).toEqual({
+		kind: "refused",
 	});
-	await act(async () => {
-		dispatchDrag(lane(), "dragover", 101, transfer);
-	});
-	expect(calls.preview).toEqual([]);
-	expect(tab("b").className).not.toContain("tab-insert-before");
-	await act(async () => {
-		dispatchDrag(lane(), "drop", 101, transfer);
-	});
-	expect(calls.commit).toEqual([]);
 });
 
-test("a tab body nests instead of reordering", async () => {
-	const calls = await mountBar();
-	const transfer = new TestDataTransfer();
-	await act(async () => {
-		dispatchDrag(tab("a"), "dragstart", 50, transfer);
+test("a tab body nests instead of reordering", () => {
+	expect(resolveTabIntent(150, folder("a"), LANE, allRoots)).toEqual({
+		kind: "nest",
+		id: "b",
 	});
-	await act(async () => {
-		dispatchDrag(lane(), "dragover", 150, transfer);
+	expect(resolveTabDropAction(150, folder("a"), LANE, allRoots)).toEqual({
+		kind: "nest-folder",
+		folderId: "b",
 	});
-	expect(calls.preview).toEqual([]);
-	await act(async () => {
-		dispatchDrag(lane(), "drop", 150, transfer);
-	});
-	expect(calls.nest).toEqual(["a>b"]);
-	expect(calls.commit).toEqual([]);
 });
 
-test("dropping a folder on itself is refused with a cue, never a drop", async () => {
-	const calls = await mountBar({
-		canNestFolder: (folderId, targetId) => folderId !== targetId,
+test("dropping a folder on itself resolves blocked, never a drop", () => {
+	const options = {
+		...allRoots,
+		canNestFolder: (folderId: string, targetId: string) =>
+			folderId !== targetId,
+	};
+	expect(resolveTabIntent(150, folder("b"), LANE, options)).toEqual({
+		kind: "blocked",
+		id: "b",
 	});
-	const transfer = new TestDataTransfer();
-	await act(async () => {
-		dispatchDrag(tab("b"), "dragstart", 150, transfer);
+	expect(resolveTabDropAction(150, folder("b"), LANE, options)).toEqual({
+		kind: "refused",
 	});
-	await act(async () => {
-		dispatchDrag(lane(), "dragover", 150, transfer);
-	});
-	expect(tab("b").hasAttribute("data-drop-blocked")).toBe(true);
-	await act(async () => {
-		dispatchDrag(lane(), "drop", 150, transfer);
-	});
-	expect(calls.nest).toEqual([]);
 });
 
-test("dropping a folder on its own descendant is refused with the same cue", async () => {
-	const calls = await mountBar({
-		canNestFolder: (folderId, targetId) =>
+test("dropping a folder on its own descendant resolves blocked with the same cue", () => {
+	const options = {
+		...allRoots,
+		canNestFolder: (folderId: string, targetId: string) =>
 			!(folderId === "a" && targetId === "c"),
+	};
+	expect(resolveTabIntent(250, folder("a"), LANE, options)).toEqual({
+		kind: "blocked",
+		id: "c",
 	});
-	const transfer = new TestDataTransfer();
-	await act(async () => {
-		dispatchDrag(tab("a"), "dragstart", 50, transfer);
+	expect(resolveTabDropAction(250, folder("a"), LANE, options)).toEqual({
+		kind: "refused",
 	});
-	await act(async () => {
-		dispatchDrag(lane(), "dragover", 250, transfer);
-	});
-	expect(tab("c").hasAttribute("data-drop-blocked")).toBe(true);
-	expect(tab("c").className).not.toContain("tab-insert");
-	await act(async () => {
-		dispatchDrag(lane(), "drop", 250, transfer);
-	});
-	expect(calls.nest).toEqual([]);
 });
 
-test("a refused target stops being refused once the pointer moves on", async () => {
-	await mountBar({
-		canNestFolder: (folderId, targetId) => folderId !== targetId,
+test("a refused target stops being refused once the pointer moves on", () => {
+	const options = {
+		...allRoots,
+		canNestFolder: (folderId: string, targetId: string) =>
+			folderId !== targetId,
+	};
+	expect(resolveTabIntent(150, folder("b"), LANE, options)).toEqual({
+		kind: "blocked",
+		id: "b",
 	});
-	const transfer = new TestDataTransfer();
-	await act(async () => {
-		dispatchDrag(tab("b"), "dragstart", 150, transfer);
+	expect(resolveTabIntent(50, folder("b"), LANE, options)).toEqual({
+		kind: "nest",
+		id: "a",
 	});
-	await act(async () => {
-		dispatchDrag(lane(), "dragover", 150, transfer);
-	});
-	expect(tab("b").hasAttribute("data-drop-blocked")).toBe(true);
-	await act(async () => {
-		dispatchDrag(lane(), "dragover", 50, transfer);
-	});
-	expect(tab("b").hasAttribute("data-drop-blocked")).toBe(false);
 });
 
-test("a non-root folder dropped in a gap is hoisted to the top level", async () => {
-	const calls = await mountBar({ isRootFolder: () => false });
-	const transfer = new TestDataTransfer();
-	await act(async () => {
-		dispatchDrag(tab("a"), "dragstart", 50, transfer);
+test("a non-root folder dropped in a gap is hoisted to the top level", () => {
+	const options = { isRootFolder: () => false };
+	expect(resolveTabIntent(101, folder("a"), LANE, options)).toEqual({
+		kind: "gap",
+		key: "b",
+		position: "before",
 	});
-	await act(async () => {
-		dispatchDrag(lane(), "dragover", 101, transfer);
-		dispatchDrag(lane(), "drop", 101, transfer);
+	expect(resolveTabDropAction(101, folder("a"), LANE, options)).toEqual({
+		kind: "hoist-folder",
+		draggedId: "a",
+		key: "b",
+		position: "before",
 	});
-	expect(calls.hoist).toEqual(["a>b:before"]);
-	expect(calls.commit).toEqual([]);
 });
 
-// ---- Cross-surface drop --------------------------------------------------
+test("a card over the tab bar nests into the nearest tab, never reorders", () => {
+	expect(resolveTabIntent(101, card("card-1"), LANE, allRoots)).toEqual({
+		kind: "nest",
+		id: "b",
+	});
+	expect(resolveTabDropAction(101, card("card-1"), LANE, allRoots)).toEqual({
+		kind: "nest-card",
+		folderId: "b",
+	});
+});
+
+// ---- Cross-surface routing (session) -------------------------------------
 
 // A root folder lives only in the tab bar, so the bar is the only place that
 // can arm the same-document gesture the grid insists on (D4/NPD-4). Without
 // that the grid refuses every tab-originated drop as a foreign payload, which
 // is exactly what used to make "drag a tab into the grid" silently do nothing.
 
-function CrossSurfaceHarness({ drops }: { drops: ItemRef[] }) {
-	const dnd = useGridDnd({
+afterEach(() => {
+	resetGestureEpoch();
+	clearGestureCapture();
+	clearFrozenDragGroup();
+	clearActiveDrag();
+});
+
+function makeTabSession() {
+	const drops: ItemRef[] = [];
+	const tabStarts: string[] = [];
+	const handlers: GridDndHandlers = {
 		onLiveReorder: () => undefined,
 		onCombineCards: () => undefined,
 		onDropOnFolder: () => undefined,
@@ -507,71 +269,48 @@ function CrossSurfaceHarness({ drops }: { drops: ItemRef[] }) {
 		onOpenFolder: () => undefined,
 		canNest: () => true,
 		isInContainer: () => true,
+	};
+	const session = createGridDndSession({
+		getContainerHandlers: () => handlers,
+		onVisuals: () => undefined,
+		feedAutoscroll: () => undefined,
+		stopAutoscroll: () => undefined,
+		resetAutoscrollContainer: () => undefined,
+		springStart: () => undefined,
+		springRestart: () => undefined,
+		springCancel: () => undefined,
+		startTabDrag: (folderId) => tabStarts.push(folderId),
 	});
-	return (
-		<>
-			<FolderTabs
-				folders={FOLDERS}
-				hiddenFolders={[]}
-				activeRootId="a"
-				activeFolderId="a"
-				navigationDirection="forward"
-				onAddFolder={() => "new"}
-				onSelectFolder={() => undefined}
-				onPreviewReorderFolders={() => undefined}
-				onCommitReorderFolders={() => undefined}
-				onMoveFolders={() => undefined}
-				onMoveFolderToRoot={() => undefined}
-				isRootFolder={() => true}
-				canNestFolder={() => true}
-			/>
-			<section data-testid="grid" {...dnd.backgroundProps} />
-		</>
+	return { session, drops, tabStarts };
+}
+
+test("a tab dragstart arms the same-document gesture, so the grid accepts the drop", () => {
+	const { session, drops, tabStarts } = makeTabSession();
+	expect(hasLiveGestureEpoch()).toBe(false);
+	session.dragStart({ type: "tab", ref: folder("a") });
+	expect(tabStarts).toEqual(["a"]);
+	expect(hasLiveGestureEpoch()).toBe(true);
+	expect(getActiveDrag()).toEqual({ kind: "folder", id: "a" });
+	session.dragEnd(
+		{ type: "grid-background", containerId: "root" },
+		{ x: 50, y: 50 },
+		null,
+		false,
 	);
-}
-
-async function mountCrossSurface() {
-	const drops: ItemRef[] = [];
-	const mount = document.getElementById("app");
-	if (!mount) throw new Error("test mount missing");
-	root = createRoot(mount);
-	await act(async () => {
-		root?.render(<CrossSurfaceHarness drops={drops} />);
-	});
-	return drops;
-}
-
-function grid() {
-	const el = document.querySelector('[data-testid="grid"]');
-	if (!el) throw new Error("grid missing");
-	return el;
-}
-
-test("a folder dragged out of the tab bar is accepted by the grid", async () => {
-	const drops = await mountCrossSurface();
-	const transfer = new TestDataTransfer();
-	await act(async () => {
-		dispatchDrag(tab("a"), "dragstart", 50, transfer);
-	});
-	// The bar armed the gesture, so the grid sees a same-document payload.
-	expect(globalThis.__ktabDndGestureEpoch ?? 0).toBeGreaterThan(0);
-	await act(async () => {
-		dispatchDrag(grid(), "drop", 50, transfer);
-	});
-	// The grid resolves the typed marker the bar wrote, not just text/plain.
 	expect(drops).toEqual([{ kind: "folder", id: "a" }]);
+	expect(getActiveDrag()).toBeNull();
 });
 
-test("the grid still refuses a tab payload with no same-document gesture", async () => {
-	const drops = await mountCrossSurface();
-	const transfer = new TestDataTransfer();
-	await act(async () => {
-		dispatchDrag(tab("a"), "dragstart", 50, transfer);
-	});
+test("the grid still refuses a tab payload with no same-document gesture", () => {
+	const { session, drops } = makeTabSession();
+	session.dragStart({ type: "tab", ref: folder("a") });
 	// A foreign window's payload arrives with no epoch of its own.
-	globalThis.__ktabDndGestureEpoch = 0;
-	await act(async () => {
-		dispatchDrag(grid(), "drop", 50, transfer);
-	});
+	resetGestureEpoch();
+	session.dragEnd(
+		{ type: "grid-background", containerId: "root" },
+		{ x: 50, y: 50 },
+		null,
+		false,
+	);
 	expect(drops).toEqual([]);
 });

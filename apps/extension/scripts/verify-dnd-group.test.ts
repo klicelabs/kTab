@@ -10,11 +10,12 @@
  *  - H8 (decisão P2-A): a mixed group whose folders cannot nest into the
  *    target refuses WHOLE (refusedFolders reported); the destination folder
  *    riding inside the group is never falsely refused.
- *  - H11: after an autoscroll delta, the re-hit-test re-dispatches a
- *    dragover to the element now under the pointer (content, not screen).
+ *  - H11: after an autoscroll delta, the re-hit-test resolves the droppable
+ *    payload of the element now under the pointer (content, not screen) so
+ *    the coordinator can re-apply intent against it.
  */
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { redispatchDragoverAt } from "../src/lib/dnd";
+import { hitTestGridTargetAt } from "../src/lib/dnd";
 import {
 	planGroupFolderDrop,
 	resolveDragGroup,
@@ -140,47 +141,33 @@ function fakeDoc(element: unknown | null) {
 }
 
 function fakeElement(dataset: Record<string, string>) {
-	const dispatched: Event[] = [];
 	const self = {
 		dataset,
-		dispatchEvent: (e: Event) => {
-			dispatched.push(e);
-			return true;
-		},
-		dispatched,
 		closest: (selector: string) =>
-			selector === "[data-dnd-item]" && dataset.dndItem ? self : null,
+			selector === "[data-dnd-target-type]" && dataset.dndTargetType
+				? self
+				: null,
 	};
 	return self;
 }
 
-test("H11: re-hit-test re-dispatches dragover on the element under the pointer", () => {
-	const target = fakeElement({ dndItem: "c2", dndKind: "card" });
-	const doc = fakeDoc(target);
-	const fired = redispatchDragoverAt({ x: 10, y: 20 }, "c1", doc);
-	expect(fired).toBe(true);
-	expect(target.dispatched.length).toBe(1);
-	const event = target.dispatched[0] as unknown as {
-		type: string;
-		clientX: number;
-		clientY: number;
-	};
-	expect(event.type).toBe("dragover");
-	expect(event.clientX).toBe(10);
-	expect(event.clientY).toBe(20);
+test("H11: re-hit-test resolves the droppable payload under the pointer", () => {
+	const target = fakeElement({
+		dndTargetType: "grid-item",
+		dndContainer: "root",
+		dndKind: "card",
+		dndId: "c2",
+	});
+	const hit = hitTestGridTargetAt(10, 20, fakeDoc(target));
+	expect(hit?.data).toEqual({
+		type: "grid-item",
+		containerId: "root",
+		ref: { kind: "card", id: "c2" },
+	});
 });
 
-test("H11: no re-dispatch when the hit element is the dragged item", () => {
-	const target = fakeElement({ dndItem: "c1", dndKind: "card" });
-	const fired = redispatchDragoverAt({ x: 0, y: 0 }, "c1", fakeDoc(target));
-	expect(fired).toBe(false);
-	expect(target.dispatched.length).toBe(0);
-});
-
-test("H11: no re-dispatch when nothing draggable is under the pointer", () => {
-	expect(redispatchDragoverAt({ x: 0, y: 0 }, "c1", fakeDoc(null))).toBe(false);
+test("H11: no payload when nothing droppable is under the pointer", () => {
+	expect(hitTestGridTargetAt(0, 0, fakeDoc(null))).toBeNull();
 	const plain = fakeElement({});
-	expect(redispatchDragoverAt({ x: 0, y: 0 }, "c1", fakeDoc(plain))).toBe(
-		false,
-	);
+	expect(hitTestGridTargetAt(0, 0, fakeDoc(plain))).toBeNull();
 });

@@ -1,11 +1,36 @@
+/**
+ * Grid DnD coordinator lifecycle — driven through the framework-free
+ * session (lib/grid-dnd-session), the same code path the dnd-kit
+ * provider feeds with pointer operations. Covers the contracts the
+ * HTML5 engine held: foreign edge drops land at the previewed edge,
+ * inherited-child drags carry their atomic folder, the payload survives
+ * container swaps (spring-load), edge reorders apply once per zone,
+ * folder centers nest, card centers combine (multi-item groups are
+ * refused), previews insert/refuse, and Escape restores the snapshot.
+ * Run: cd apps/extension && bun test scripts/verify-dnd-lifecycle.test.tsx
+ */
 import { afterEach, expect, test } from "bun:test";
 import { parseHTML } from "linkedom";
-import { act, useEffect, useRef, useState } from "react";
+import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { useGridDnd } from "../src/hooks/use-grid-dnd";
 import { useSpringLoad } from "../src/hooks/use-spring-load";
-import { clearActiveDrag, dropZoneFor, getActiveDrag } from "../src/lib/dnd";
-import type { ItemRef } from "../src/lib/item-order";
+import {
+	clearActiveDrag,
+	dropZoneFor,
+	getActiveDrag,
+	resetGestureEpoch,
+} from "../src/lib/dnd";
+import {
+	createGridDndSession,
+	EMPTY_GRID_VISUALS,
+	type GridDndHandlers,
+	type GridVisualState,
+} from "../src/lib/grid-dnd-session";
+import {
+	clearFrozenDragGroup,
+	clearGestureCapture,
+} from "../src/lib/history-capture";
+import type { ItemOrder, ItemRef } from "../src/lib/item-order";
 
 const { window } = parseHTML(
 	"<!doctype html><html><body><div id=app></div></body></html>",
@@ -25,7 +50,7 @@ Object.assign(globalThis, {
 	cancelAnimationFrame: (id: number) => clearTimeout(id),
 });
 // linkedom does not implement scrolling; give the autoscroll loop a stable
-// viewport so edge-intent tests cannot crash between dragover and drop.
+// viewport so edge-intent tests cannot crash between over and drop.
 Object.defineProperty(window, "innerHeight", {
 	configurable: true,
 	value: 1000,
@@ -34,105 +59,100 @@ window.scrollBy = () => undefined;
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-class TestDataTransfer {
-	effectAllowed = "none";
-	dropEffect = "none";
-	private readonly values = new Map<string, string>();
+const RECT100 = { left: 0, top: 0, width: 100, height: 100 };
+const SNAPSHOT: ItemOrder = { root: ["card-a", "card-b"] };
 
-	get types() {
-		return [...this.values.keys()];
-	}
-
-	setData(type: string, value: string) {
-		this.values.set(type, value);
-	}
-
-	getData(type: string) {
-		return this.values.get(type) ?? "";
-	}
+interface RecordedCalls {
+	liveReorder: Array<{
+		dragged: ItemRef;
+		target: ItemRef;
+		position: "before" | "after";
+	}>;
+	combine: string[];
+	dropOnFolder: string[];
+	backgroundDrop: ItemRef[];
+	foreignEdge: Array<{
+		dragged: ItemRef;
+		target: ItemRef;
+		position: "before" | "after";
+	}>;
+	previewLive: Array<{
+		folderId: string;
+		dragged: ItemRef;
+		target: ItemRef;
+		position: "before" | "after";
+	}>;
+	previewDrop: Array<{
+		folderId: string;
+		draggedCardId: string;
+		targetCardId: string;
+		position: "before" | "after";
+	}>;
+	settled: ItemRef[];
+	restore: ItemOrder[];
+	starts: string[];
 }
 
-function dispatchDnd(
-	element: Element,
-	type: "dragstart" | "drop",
-	dataTransfer: TestDataTransfer,
-	clientX = 0,
-	clientY = 100,
-) {
-	const event = new Event(type, { bubbles: true, cancelable: true });
-	Object.defineProperties(event, {
-		clientX: { value: clientX },
-		clientY: { value: clientY },
-		dataTransfer: { value: dataTransfer },
-	});
-	element.dispatchEvent(event);
-}
-
-interface HarnessProps {
-	folderId: string;
-	onNavigate: (id: string) => void;
-	onBackgroundDrop: (dragged: ItemRef) => void;
-	onItemDragStart?: (ref: ItemRef) => ItemRef | undefined;
-	onForeignEdgeDrop?: (
-		dragged: ItemRef,
-		target: ItemRef,
-		position: "before" | "after",
-	) => void;
-	isInContainer?: (ref: ItemRef) => boolean;
-	/** The ref the source element drags; tests inject foreign kinds. */
-	sourceRef?: ItemRef;
-}
-
-function Harness({
-	folderId,
-	onNavigate,
-	onBackgroundDrop,
-	onItemDragStart,
-	onForeignEdgeDrop,
-	isInContainer,
-	sourceRef,
-}: HarnessProps) {
-	const spring = useSpringLoad(() => undefined);
-	const firstSpring = useRef(spring);
-	const springStable = firstSpring.current === spring;
-	if (!springStable) firstSpring.current = spring;
-
-	const dnd = useGridDnd({
-		onLiveReorder: () => undefined,
-		onCombineCards: () => undefined,
-		onDropOnFolder: () => undefined,
-		onBackgroundDrop,
-		onItemDragStart,
-		onForeignEdgeDrop,
-		onOpenFolder: onNavigate,
+function makeSession(overrides: Partial<GridDndHandlers> = {}) {
+	const calls: RecordedCalls = {
+		liveReorder: [],
+		combine: [],
+		dropOnFolder: [],
+		backgroundDrop: [],
+		foreignEdge: [],
+		previewLive: [],
+		previewDrop: [],
+		settled: [],
+		restore: [],
+		starts: [],
+	};
+	const springCalls: string[] = [];
+	let visuals: GridVisualState = EMPTY_GRID_VISUALS;
+	const handlers: GridDndHandlers = {
+		onLiveReorder: (dragged, target, position) =>
+			calls.liveReorder.push({ dragged, target, position }),
+		onCombineCards: (draggedCardId, targetCardId) =>
+			calls.combine.push(`${draggedCardId}->${targetCardId}`),
+		onDropOnFolder: (draggedId, folderId) =>
+			calls.dropOnFolder.push(`${draggedId}->${folderId}`),
+		onBackgroundDrop: (dragged) => calls.backgroundDrop.push(dragged),
+		onForeignEdgeDrop: (dragged, target, position) =>
+			calls.foreignEdge.push({ dragged, target, position }),
+		onOpenFolder: () => undefined,
+		onPreviewLiveReorder: (folderId, dragged, target, position) =>
+			calls.previewLive.push({ folderId, dragged, target, position }),
+		onPreviewDrop: (folderId, draggedCardId, targetCardId, position) =>
+			calls.previewDrop.push({
+				folderId,
+				draggedCardId,
+				targetCardId,
+				position,
+			}),
+		onResolveDragGroup: (dragged) => [dragged],
+		onItemDragStart: (ref) => {
+			calls.starts.push(ref.id);
+			return undefined;
+		},
+		onSnapshotOrder: () => SNAPSHOT,
+		onRestoreOrder: (snapshot) => calls.restore.push(snapshot),
+		onDropSettled: (dragged) => calls.settled.push(dragged),
 		canNest: () => true,
-		isInContainer: isInContainer ?? (() => true),
+		isInContainer: () => true,
+		...overrides,
+	};
+	const session = createGridDndSession({
+		getContainerHandlers: () => handlers,
+		onVisuals: (next) => {
+			visuals = next;
+		},
+		feedAutoscroll: () => undefined,
+		stopAutoscroll: () => undefined,
+		resetAutoscrollContainer: () => undefined,
+		springStart: () => springCalls.push("start"),
+		springRestart: () => springCalls.push("restart"),
+		springCancel: () => springCalls.push("cancel"),
 	});
-
-	// This mirrors DialGrid's container-swap lifecycle. The regression is
-	// caught when a fresh reset callback is created on each render.
-	useEffect(() => {
-		dnd.resetVisuals();
-	}, [folderId, dnd.resetVisuals]);
-
-	return (
-		<section
-			data-testid="grid"
-			data-spring-stable={String(springStable)}
-			{...dnd.backgroundProps}
-		>
-			<div
-				data-testid="source"
-				{...dnd.getItemDragProps(
-					sourceRef ?? { kind: "card", id: "card-1" },
-				)}
-			/>
-			<div
-				data-testid="target"
-				{...dnd.getItemDragProps({ kind: "card", id: "card-2" })}
-			/>
-		</section>
-	);
+	return { session, calls, springCalls, visuals: () => visuals };
 }
 
 let root: Root | null = null;
@@ -141,312 +161,271 @@ afterEach(() => {
 	act(() => root?.unmount());
 	root = null;
 	clearActiveDrag();
+	resetGestureEpoch();
+	clearGestureCapture();
+	clearFrozenDragGroup();
 	document.body.innerHTML = '<div id="app"></div>';
 });
 
-test("a foreign folder dropped on a card edge lands at the previewed edge", async () => {
-	const edges: Array<{
-		dragged: ItemRef;
-		target: ItemRef;
-		position: "before" | "after";
-	}> = [];
-	const mount = document.getElementById("app");
-	if (!mount) throw new Error("test mount missing");
-	root = createRoot(mount);
-	await act(async () => {
-		root?.render(
-			<Harness
-				folderId="viewed-folder"
-				onNavigate={() => undefined}
-				onBackgroundDrop={() => undefined}
-				onForeignEdgeDrop={(dragged, target, position) =>
-					edges.push({ dragged, target, position })
-				}
-				// A navbar top-folder is never a member of the viewed grid.
-				isInContainer={(ref) => ref.kind === "card"}
-				// onItemDragStart keeps the grabbed ref: a plain top-folder drag.
-				onItemDragStart={(ref) => ref}
-				sourceRef={{ kind: "folder", id: "top-folder" }}
-			/>,
-		);
+test("a foreign folder dropped on a card edge lands at the previewed edge", () => {
+	const { session, calls } = makeSession({
+		// A navbar top-folder is never a member of the viewed grid.
+		isInContainer: (ref) => ref.kind === "card",
+		onItemDragStart: (ref) => ref,
 	});
-	const source = document.querySelector('[data-testid="source"]');
-	const target = document.querySelector('[data-testid="target"]');
-	if (!source || !target) throw new Error("test nodes missing");
-	const transfer = new TestDataTransfer();
-	await act(async () => dispatchDnd(source, "dragstart", transfer));
-	// Stub the tile geometry so the pointer lands in the "after" bottom strip
-	// (and the tile is not "wide", which would force X-dominant zones).
-	Object.defineProperty(target, "getBoundingClientRect", {
-		configurable: true,
-		value: () => ({
-			left: 0,
-			top: 0,
-			right: 160,
-			bottom: 120,
-			width: 160,
-			height: 120,
-			x: 0,
-			y: 0,
-			toJSON: () => ({}),
-		}),
+	session.dragStart({
+		type: "grid-item",
+		containerId: "viewed-folder",
+		ref: { kind: "folder", id: "top-folder" },
 	});
-	await act(async () => dispatchDnd(target, "drop", transfer, 80, 115));
-	expect(edges).toEqual([
+	// Bottom strip of a 160×120 tile → "after" (and the tile is not wide).
+	session.dragEnd(
+		{
+			type: "grid-item",
+			containerId: "viewed-folder",
+			ref: { kind: "card", id: "card-2" },
+		},
+		{ x: 80, y: 115 },
+		{ left: 0, top: 0, width: 160, height: 120 },
+		false,
+	);
+	expect(calls.foreignEdge).toEqual([
 		{
 			dragged: { kind: "folder", id: "top-folder" },
 			target: { kind: "card", id: "card-2" },
 			position: "after",
 		},
 	]);
+	expect(calls.settled).toHaveLength(1);
 });
 
-test("dragging an inherited child carries its atomic selected folder", async () => {
-	const drops: ItemRef[] = [];
-	const mount = document.getElementById("app");
-	if (!mount) throw new Error("test mount missing");
-	root = createRoot(mount);
-	await act(async () => {
-		root?.render(
-			<Harness
-				folderId="selected-folder"
-				onNavigate={() => undefined}
-				onBackgroundDrop={(dragged) => drops.push(dragged)}
-				onItemDragStart={() => ({ kind: "folder", id: "selected-folder" })}
-			/>,
-		);
+test("dragging an inherited child carries its atomic selected folder", () => {
+	const { session, calls } = makeSession({
+		onItemDragStart: () => ({ kind: "folder", id: "selected-folder" }),
 	});
-	const source = document.querySelector('[data-testid="source"]');
-	const grid = document.querySelector('[data-testid="grid"]');
-	if (!source || !grid) throw new Error("test nodes missing");
-	const transfer = new TestDataTransfer();
-	await act(async () => dispatchDnd(source, "dragstart", transfer));
+	const effective = session.dragStart({
+		type: "grid-item",
+		containerId: "root",
+		ref: { kind: "card", id: "child-1" },
+	});
+	expect(effective).toEqual({ kind: "folder", id: "selected-folder" });
 	expect(getActiveDrag()).toEqual({ kind: "folder", id: "selected-folder" });
-	expect(transfer.getData("text/plain")).toBe("selected-folder");
-	await act(async () => dispatchDnd(grid, "drop", transfer));
-	expect(drops).toEqual([{ kind: "folder", id: "selected-folder" }]);
+	session.dragEnd(
+		{ type: "grid-background", containerId: "root" },
+		{ x: 0, y: 0 },
+		null,
+		false,
+	);
+	expect(calls.backgroundDrop).toEqual([
+		{ kind: "folder", id: "selected-folder" },
+	]);
 });
 
-test("keeps the native payload through rerender and folder navigation", async () => {
-	const drops: ItemRef[] = [];
-	let navigate!: (id: string) => void;
-	let folderId = "root";
-
-	function App() {
-		const [, setFolder] = useState(folderId);
-		navigate = (id) => {
-			folderId = id;
-			setFolder(id);
-		};
-		return (
-			<Harness
-				folderId={folderId}
-				onNavigate={navigate}
-				onBackgroundDrop={(dragged) => drops.push(dragged)}
-			/>
-		);
-	}
-
-	const mount = document.getElementById("app");
-	if (!mount) throw new Error("test mount missing");
-	root = createRoot(mount);
-	await act(async () => {
-		root?.render(<App />);
-	});
-
-	const source = document.querySelector('[data-testid="source"]');
-	const grid = document.querySelector('[data-testid="grid"]');
-	if (!source || !grid) throw new Error("test nodes missing");
-
-	const dataTransfer = new TestDataTransfer();
-	await act(async () => {
-		dispatchDnd(source, "dragstart", dataTransfer);
-		await new Promise((resolve) => setTimeout(resolve, 20));
-	});
-	expect(getActiveDrag()).toEqual({ kind: "card", id: "card-1" });
-	expect(
-		document.querySelector('[data-testid="grid"]')?.dataset.springStable,
-	).toBe("true");
-
-	await act(async () => {
-		navigate("child");
+test("keeps the payload through container swaps (spring-load navigation)", () => {
+	const { session, calls } = makeSession();
+	session.dragStart({
+		type: "grid-item",
+		containerId: "root",
+		ref: { kind: "card", id: "card-1" },
 	});
 	expect(getActiveDrag()).toEqual({ kind: "card", id: "card-1" });
 
-	const nextGrid = document.querySelector('[data-testid="grid"]');
-	if (!nextGrid) throw new Error("next grid missing");
-	await act(async () => {
-		dispatchDnd(nextGrid, "drop", dataTransfer);
-	});
-	expect(drops).toEqual([{ kind: "card", id: "card-1" }]);
+	// Spring-load navigated mid-drag: visuals reset, payload survives.
+	session.resetVisuals("child");
+	expect(getActiveDrag()).toEqual({ kind: "card", id: "card-1" });
+
+	session.dragEnd(
+		{ type: "grid-background", containerId: "child" },
+		{ x: 0, y: 0 },
+		null,
+		false,
+	);
+	expect(calls.backgroundDrop).toEqual([{ kind: "card", id: "card-1" }]);
 	expect(getActiveDrag()).toBeNull();
 });
 
-// ---------------------------------------------------------------------------
-// Live-reorder intent. Guards the behaviour a user actually sees: hovering an
-// item's leading/trailing edge reorders once (not once per dragover frame), and
-// the drop does not re-apply an already-applied edge decision.
-// ---------------------------------------------------------------------------
-
-interface ReorderCall {
-	dragged: ItemRef;
-	target: ItemRef;
-	position: "before" | "after";
-}
-
-interface ReorderHarnessProps {
-	onLiveReorder: (
-		dragged: ItemRef,
-		target: ItemRef,
-		position: "before" | "after",
-	) => void;
-	onDropOnFolder: (draggedId: string, folderId: string) => void;
-}
-
-function ReorderHarness({
-	onLiveReorder,
-	onDropOnFolder,
-}: ReorderHarnessProps) {
-	const dnd = useGridDnd({
-		onLiveReorder,
-		onCombineCards: () => undefined,
-		onDropOnFolder,
-		onBackgroundDrop: () => undefined,
-		onOpenFolder: () => undefined,
-		canNest: () => true,
-		isInContainer: () => true,
+test("applies an edge reorder once per zone and settles on drop", () => {
+	const { session, calls, visuals } = makeSession();
+	const targetB = {
+		type: "grid-item" as const,
+		containerId: "root",
+		ref: { kind: "card", id: "card-b" } as ItemRef,
+	};
+	session.dragStart({
+		type: "grid-item",
+		containerId: "root",
+		ref: { kind: "card", id: "card-a" },
 	});
 
-	return (
-		<section data-testid="grid" {...dnd.backgroundProps}>
-			<div
-				data-testid="a"
-				{...dnd.getItemDragProps({ kind: "card", id: "card-a" })}
-			/>
-			<div
-				data-testid="b"
-				{...dnd.getItemDragProps({ kind: "card", id: "card-b" })}
-			/>
-			<div
-				data-testid="folder"
-				{...dnd.getItemDragProps({ kind: "folder", id: "folder-1" })}
-			/>
-			<output data-testid="insertion">
-				{dnd.insertion ? `${dnd.insertion.key}:${dnd.insertion.position}` : ""}
-			</output>
-		</section>
-	);
-}
-
-function stubRect(el: Element, width = 100, height = 100) {
-	Object.defineProperty(el, "getBoundingClientRect", {
-		configurable: true,
-		value: () => ({
-			left: 0,
-			top: 0,
-			right: width,
-			bottom: height,
-			width,
-			height,
-			x: 0,
-			y: 0,
-			toJSON: () => ({}),
-		}),
-	});
-}
-
-function dispatchDragOver(
-	el: Element,
-	dataTransfer: TestDataTransfer,
-	clientX: number,
-) {
-	const event = new Event("dragover", { bubbles: true, cancelable: true });
-	Object.defineProperties(event, {
-		clientX: { value: clientX },
-		clientY: { value: 50 },
-		dataTransfer: { value: dataTransfer },
-	});
-	el.dispatchEvent(event);
-}
-
-test("applies an edge reorder once per zone and settles on drop", async () => {
-	const reorders: ReorderCall[] = [];
-	const folderDrops: string[] = [];
-
-	const mount = document.getElementById("app");
-	if (!mount) throw new Error("test mount missing");
-	root = createRoot(mount);
-	await act(async () => {
-		root?.render(
-			<ReorderHarness
-				onLiveReorder={(dragged, target, position) =>
-					reorders.push({ dragged, target, position })
-				}
-				onDropOnFolder={(draggedId, folderId) =>
-					folderDrops.push(`${draggedId}->${folderId}`)
-				}
-			/>,
-		);
-	});
-
-	const a = document.querySelector('[data-testid="a"]');
-	const b = document.querySelector('[data-testid="b"]');
-	const folder = document.querySelector('[data-testid="folder"]');
-	if (!a || !b || !folder) throw new Error("test nodes missing");
-	// linkedom reports a zero-size rect, which collapses every pointer position
-	// into the trailing edge. Give both drop targets a real box so the zone math
-	// is exercised the way a browser resolves it.
-	stubRect(b);
-	stubRect(folder);
-
-	const dataTransfer = new TestDataTransfer();
-	await act(async () => {
-		dispatchDnd(a, "dragstart", dataTransfer);
-		await new Promise((resolve) => setTimeout(resolve, 20));
-	});
-	expect(getActiveDrag()).toEqual({ kind: "card", id: "card-a" });
-
-	// Leading edge of `b` (clientX 10 of 100 → ratio 0.1 → "before").
-	await act(async () => {
-		dispatchDragOver(b, dataTransfer, 10);
-		dispatchDragOver(b, dataTransfer, 12);
-		dispatchDragOver(b, dataTransfer, 14);
-	});
-	expect(reorders).toHaveLength(1);
-	expect(reorders[0]).toEqual({
+	// Leading edge of `b` (x=10 of 100 → ratio 0.1 → "before"), repeatedly.
+	session.dragOver(targetB, { x: 10, y: 50 }, RECT100);
+	session.dragOver(targetB, { x: 12, y: 50 }, RECT100);
+	session.dragOver(targetB, { x: 14, y: 50 }, RECT100);
+	expect(calls.liveReorder).toHaveLength(1);
+	expect(calls.liveReorder[0]).toEqual({
 		dragged: { kind: "card", id: "card-a" },
 		target: { kind: "card", id: "card-b" },
 		position: "before",
 	});
-	expect(document.querySelector('[data-testid="insertion"]')?.textContent).toBe(
-		"card-b:before",
-	);
+	expect(visuals().insertion).toEqual({ key: "card-b", position: "before" });
 
-	// Dropping on the same edge must not re-apply the decision. The drop
-	// carries the pointer position (same as the last dragover, as in a real
-	// browser) — a synthetic drop at default coordinates would read a
-	// different zone and legitimately re-apply (H10).
-	await act(async () => {
-		dispatchDnd(b, "drop", dataTransfer, 10, 50);
-	});
-	expect(reorders).toHaveLength(1);
-	expect(document.querySelector('[data-testid="insertion"]')?.textContent).toBe(
-		"",
-	);
+	// Dropping on the same edge must not re-apply the decision (H10: the
+	// previewed intent wins over final geometry).
+	session.dragEnd(targetB, { x: 10, y: 50 }, RECT100, false);
+	expect(calls.liveReorder).toHaveLength(1);
+	expect(calls.settled).toHaveLength(1);
+	expect(visuals().insertion).toBeNull();
 	expect(getActiveDrag()).toBeNull();
+});
 
-	// A folder's centre is a nest target, not a reorder. The pointer stays at
-	// the centre for both the over and the drop, exactly like a real gesture.
-	// Both coordinates must match: zones are Y-aware, so a drop dispatched at
-	// the bottom edge would (correctly) read as an edge reorder instead.
-	await act(async () => {
-		dispatchDnd(a, "dragstart", dataTransfer);
-		await new Promise((resolve) => setTimeout(resolve, 20));
-		dispatchDragOver(folder, dataTransfer, 50);
-		dispatchDnd(folder, "drop", dataTransfer, 50, 50);
+test("a folder's centre is a nest target with spring-load, not a reorder", () => {
+	const { session, calls, visuals, springCalls } = makeSession();
+	const folder = {
+		type: "grid-item" as const,
+		containerId: "root",
+		ref: { kind: "folder", id: "folder-1" } as ItemRef,
+	};
+	session.dragStart({
+		type: "grid-item",
+		containerId: "root",
+		ref: { kind: "card", id: "card-a" },
 	});
-	expect(folderDrops).toEqual(["card-a->folder-1"]);
-	expect(reorders).toHaveLength(1);
+	session.dragOver(folder, { x: 50, y: 50 }, RECT100);
+	expect(visuals().nestId).toBe("folder-1");
+	expect(springCalls).toContain("restart");
+	session.dragEnd(folder, { x: 50, y: 50 }, RECT100, false);
+	expect(calls.dropOnFolder).toEqual(["card-a->folder-1"]);
+	expect(calls.liveReorder).toHaveLength(0);
+	expect(getActiveDrag()).toBeNull();
+});
+
+test("a card centre combines a single drag and refuses a multi-item group", () => {
+	const targetB = {
+		type: "grid-item" as const,
+		containerId: "root",
+		ref: { kind: "card", id: "card-b" } as ItemRef,
+	};
+	const single = makeSession();
+	single.session.dragStart({
+		type: "grid-item",
+		containerId: "root",
+		ref: { kind: "card", id: "card-a" },
+	});
+	single.session.dragOver(targetB, { x: 50, y: 50 }, RECT100);
+	expect(single.visuals().combineKey).toBe("card-b");
+	single.session.dragEnd(targetB, { x: 50, y: 50 }, RECT100, false);
+	expect(single.calls.combine).toEqual(["card-a->card-b"]);
+
+	const group = makeSession({
+		onResolveDragGroup: () => [{}, {}],
+	});
+	group.session.dragStart({
+		type: "grid-item",
+		containerId: "root",
+		ref: { kind: "card", id: "card-a" },
+	});
+	group.session.dragOver(targetB, { x: 50, y: 50 }, RECT100);
+	expect(group.visuals().combineKey).toBeNull();
+	expect(group.visuals().refuseGroup).toBe("card-b");
+	group.session.dragEnd(targetB, { x: 50, y: 50 }, RECT100, false);
+	expect(group.calls.combine).toEqual([]);
+});
+
+test("preview cells insert at the pointed edge and refuse multi-item groups", () => {
+	const cell = {
+		type: "preview-item" as const,
+		containerId: "root",
+		folderId: "folder-1",
+		cardId: "card-p",
+	};
+	const { session, calls, visuals } = makeSession();
+	session.dragStart({
+		type: "preview-item",
+		containerId: "root",
+		folderId: "folder-1",
+		ref: { kind: "card", id: "card-x" },
+	});
+	session.dragOver(cell, { x: 10, y: 50 }, RECT100);
+	expect(visuals().previewInsertion).toEqual({
+		folderId: "folder-1",
+		targetCardId: "card-p",
+		position: "before",
+	});
+	expect(calls.previewLive).toHaveLength(1);
+	session.dragEnd(cell, { x: 10, y: 50 }, RECT100, false);
+	expect(calls.previewDrop).toEqual([
+		{
+			folderId: "folder-1",
+			draggedCardId: "card-x",
+			targetCardId: "card-p",
+			position: "before",
+		},
+	]);
+
+	clearActiveDrag();
+	resetGestureEpoch();
+	const refused = makeSession({ onResolveDragGroup: () => [{}, {}] });
+	refused.session.dragStart({
+		type: "preview-item",
+		containerId: "root",
+		folderId: "folder-1",
+		ref: { kind: "card", id: "card-x" },
+	});
+	refused.session.dragOver(cell, { x: 10, y: 50 }, RECT100);
+	expect(refused.visuals().refuseGroup).toBe("folder-1");
+	refused.session.dragEnd(cell, { x: 10, y: 50 }, RECT100, false);
+	expect(refused.calls.previewDrop).toEqual([]);
+});
+
+test("the folder stack slot nests and springs, preview cell wins inside its box", () => {
+	const { session, calls, visuals } = makeSession();
+	session.dragStart({
+		type: "grid-item",
+		containerId: "root",
+		ref: { kind: "card", id: "card-x" },
+	});
+	session.dragOver(
+		{
+			type: "folder-stack",
+			containerId: "root",
+			folderId: "folder-1",
+			sourceCardId: "card-9",
+		},
+		{ x: 50, y: 50 },
+		RECT100,
+	);
+	expect(visuals().nestId).toBe("folder-1");
+	session.dragEnd(
+		{
+			type: "folder-stack",
+			containerId: "root",
+			folderId: "folder-1",
+			sourceCardId: "card-9",
+		},
+		{ x: 50, y: 50 },
+		RECT100,
+		false,
+	);
+	expect(calls.dropOnFolder).toEqual(["card-x->folder-1"]);
+});
+
+test("a cancelled drag end restores the pre-drag order snapshot", () => {
+	const { session, calls } = makeSession();
+	const targetB = {
+		type: "grid-item" as const,
+		containerId: "root",
+		ref: { kind: "card", id: "card-b" } as ItemRef,
+	};
+	session.dragStart({
+		type: "grid-item",
+		containerId: "root",
+		ref: { kind: "card", id: "card-a" },
+	});
+	session.dragOver(targetB, { x: 10, y: 50 }, RECT100);
+	expect(calls.liveReorder).toHaveLength(1);
+	session.dragEnd(targetB, { x: 10, y: 50 }, RECT100, true);
+	expect(calls.restore).toEqual([SNAPSHOT]);
+	expect(calls.settled).toEqual([]);
 	expect(getActiveDrag()).toBeNull();
 });
 
@@ -456,16 +435,9 @@ test("applies an edge reorder once per zone and settles on drop", async () => {
 // when horizontally central. Wide (multi-cell folder) tiles stay X-dominant.
 // ---------------------------------------------------------------------------
 
-function zoneAt(
-	clientX: number,
-	clientY: number,
-	width: number,
-	height: number,
-) {
-	const el = document.createElement("div");
-	Object.defineProperty(el, "getBoundingClientRect", {
-		configurable: true,
-		value: () => ({
+function zoneAt(clientX: number, clientY: number, width: number, height: number) {
+	const el = {
+		getBoundingClientRect: () => ({
 			left: 0,
 			top: 0,
 			right: width,
@@ -476,11 +448,8 @@ function zoneAt(
 			y: 0,
 			toJSON: () => ({}),
 		}),
-	});
-	return dropZoneFor(
-		{ clientX, clientY } as Parameters<typeof dropZoneFor>[0],
-		el as HTMLElement,
-	);
+	} as unknown as HTMLElement;
+	return dropZoneFor({ clientX, clientY }, el);
 }
 
 test("drop zones read vertical approaches on square tiles", () => {
