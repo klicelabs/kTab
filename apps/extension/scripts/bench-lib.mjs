@@ -535,6 +535,23 @@ export async function launchExtension({
 	return { context, extensionId, userDataDir };
 }
 
+/**
+ * Write a setup envelope into chrome.storage.local and reload so the product
+ * boots from it. Shared by the bench harness and the Playwright e2e fixtures:
+ * the key name and the reload ordering are the part both need to agree on.
+ */
+export async function seedSetup(page, seed) {
+	await page.evaluate((data) => {
+		return new Promise((resolve, reject) => {
+			chrome.storage.local.set({ "perch-setup": JSON.stringify(data) }, () => {
+				if (chrome.runtime.lastError) reject(chrome.runtime.lastError);
+				else resolve();
+			});
+		});
+	}, seed);
+	await page.reload({ waitUntil: "load" });
+}
+
 /** Open a newtab page, optionally seeding first (seed + reload for cold data). */
 export async function openNewtab(
 	context,
@@ -545,20 +562,7 @@ export async function openNewtab(
 	await page.addInitScript(INSTRUMENT_SCRIPT);
 	for (const script of initScripts) await page.addInitScript(script);
 	await page.goto(`chrome-extension://${extensionId}/newtab.html`);
-	if (seed) {
-		await page.evaluate((data) => {
-			return new Promise((resolve, reject) => {
-				chrome.storage.local.set(
-					{ "perch-setup": JSON.stringify(data) },
-					() => {
-						if (chrome.runtime.lastError) reject(chrome.runtime.lastError);
-						else resolve();
-					},
-				);
-			});
-		}, seed);
-		await page.reload({ waitUntil: "load" });
-	}
+	if (seed) await seedSetup(page, seed);
 	return page;
 }
 

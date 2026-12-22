@@ -35,3 +35,40 @@ jobs:
       - name: Build Chrome MV3
         run: bun run build
         working-directory: apps/extension
+
+  # The browser suite is its own parallel job: it needs a build plus a Chromium
+  # download, which would put several minutes on the compile/test loop that
+  # gates every commit. It runs on every PR/push alongside extension-checks
+  # and uploads trace + screenshots on failure; it is deliberately not part
+  # of the required extension-checks job until it has a green track record
+  # on main.
+  extension-e2e:
+    name: extension-e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Install Chromium
+        run: bunx playwright install --with-deps chromium
+        working-directory: apps/extension
+      - name: Build Chrome MV3
+        run: bun run build
+        working-directory: apps/extension
+      - name: End-to-end tests
+        run: bun run e2e
+        working-directory: apps/extension
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            apps/extension/playwright-report
+            apps/extension/test-results
+          retention-days: 7
