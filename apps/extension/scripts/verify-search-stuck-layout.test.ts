@@ -18,10 +18,8 @@ import {
 	DESKTOP_FOLDER_TABS_BOTTOM_PX,
 	DESKTOP_SEARCH_STUCK_GAP_PX,
 	DESKTOP_SEARCH_STUCK_TOP_PX,
-	isMobileSearchStuck,
 	isSearchStuck,
 	MOBILE_SEARCH_STUCK_TOP_PX,
-	SEARCH_STUCK_GAP_PX,
 	searchStuckLockTopPx,
 	searchStuckPresentation,
 } from "../src/components/newtab/search/search-access";
@@ -30,7 +28,6 @@ import {
 	navbarEntranceVisible,
 	TWO_SECTION_COMPACT_MAX_WIDTH_PX,
 	TWO_SECTION_TOOLBAR_HEIGHT_PX,
-	usesCompactTwoSection,
 } from "../src/lib/two-section";
 
 const read = (relative: string) =>
@@ -73,7 +70,6 @@ function enclosingMedia(source: string, index: number): string | null {
 
 test("stuck presentation and lock point follow the layout mode, not a global breakpoint", () => {
 	expect(MOBILE_SEARCH_STUCK_TOP_PX).toBe(8);
-	expect(SEARCH_STUCK_GAP_PX).toBe(4);
 	expect(DESKTOP_FOLDER_TABS_BOTTOM_PX).toBe(
 		TWO_SECTION_TOOLBAR_HEIGHT_PX - 10,
 	);
@@ -121,10 +117,20 @@ test("stuck presentation and lock point follow the layout mode, not a global bre
 	// Lock-point behavior: mobile sticks as soon as its anchor reaches 8px,
 	// desktop only once the anchor reaches 90px below the frame top.
 	expect(
-		isMobileSearchStuck({ enabled: true, anchorTop: 8, anchorHeight: 56 }),
+		isSearchStuck({
+			enabled: true,
+			anchorTop: MOBILE_SEARCH_STUCK_TOP_PX,
+			anchorHeight: 56,
+			lockTopPx: searchStuckLockTopPx("top"),
+		}),
 	).toBe(true);
 	expect(
-		isMobileSearchStuck({ enabled: true, anchorTop: 9, anchorHeight: 56 }),
+		isSearchStuck({
+			enabled: true,
+			anchorTop: MOBILE_SEARCH_STUCK_TOP_PX + 1,
+			anchorHeight: 56,
+			lockTopPx: searchStuckLockTopPx("top"),
+		}),
 	).toBe(false);
 	expect(
 		isSearchStuck({
@@ -173,19 +179,6 @@ test("stuck presentation and lock point follow the layout mode, not a global bre
 
 test("two-section compact covers phone through tablet and leaves classic/desktop alone", () => {
 	expect(TWO_SECTION_COMPACT_MAX_WIDTH_PX).toBe(1024);
-	for (const width of [412, 760, 768, 820, 900, 1024]) {
-		expect(
-			usesCompactTwoSection({ twoSectionLayout: true, viewportWidth: width }),
-		).toBe(true);
-	}
-	for (const width of [1025, 1280, 1440]) {
-		expect(
-			usesCompactTwoSection({ twoSectionLayout: true, viewportWidth: width }),
-		).toBe(false);
-	}
-	expect(
-		usesCompactTwoSection({ twoSectionLayout: false, viewportWidth: 820 }),
-	).toBe(false);
 
 	// App anchors the presentation on two-section + viewport, flags the frame,
 	// and passes the compact toolbar layout without touching the global tier.

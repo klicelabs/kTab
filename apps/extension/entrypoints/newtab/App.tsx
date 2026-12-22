@@ -5,7 +5,6 @@ import { Toaster } from "@ktab/ui/components/sonner";
 import { belowBreakpointQuery } from "@ktab/ui/lib/breakpoints";
 import {
 	memo,
-	type CSSProperties,
 	type ReactNode,
 	type RefObject,
 	useCallback,
@@ -185,7 +184,7 @@ import "@ktab/ui/product.css";
  * Live compact-viewport flag (≤760px) for render-time branching that CSS
  * alone cannot do honestly — currently: suppressing the compact Search
  * button next to Settings on mobile, where the main bar itself sticks to
- * the top instead (see isMobileSearchStuck).
+ * the top instead (see isSearchStuck).
  */
 function subscribeCompactViewport(onChange: () => void): () => void {
 	const query = window.matchMedia(belowBreakpointQuery("compact"));
@@ -2368,58 +2367,6 @@ export default function App() {
 		[applyFrameVisuals],
 	);
 
-	/**
-	 * Mirrors the scroll observers' discrete boundary state from an offset
-	 * the flight is presenting (no layout read, no scroll event needed).
-	 * Same flip points as the native scroll path, just driven by the spring.
-	 */
-	const applySectionBoundariesAt = useCallback(
-		(y: number) => {
-			const bounds = sectionBoundaryRef.current;
-			let nextCompact: boolean | null = null;
-			let nextStuck: boolean | null = null;
-			let nextGrid: boolean | null = null;
-			if (bounds.compact !== null) {
-				const next = y >= bounds.compact;
-				if (compactSearchRef.current !== next) {
-					compactSearchRef.current = next;
-					nextCompact = next;
-				}
-			}
-			if (bounds.stuck !== null) {
-				const next = y >= bounds.stuck;
-				if (searchStuckRef.current !== next) {
-					searchStuckRef.current = next;
-					nextStuck = next;
-				}
-			}
-			if (bounds.grid !== null) {
-				const next = y >= bounds.grid;
-				if (gridSectionActiveRef.current !== next) {
-					gridSectionActiveRef.current = next;
-					nextGrid = next;
-				}
-			}
-			if (nextCompact === null && nextStuck === null && nextGrid === null) {
-				return;
-			}
-			// During a finger-down gesture the visual attributes still update
-			// synchronously, but the Search morph / React subscription waits
-			// for contact release (or the landing sync) so no render lands in
-			// the gesture frames.
-			const gestureActive = sectionPointerDownRef.current;
-			applyFrameVisuals(!gestureActive);
-			// Observers never commit React state while the flight owns the DOM.
-			if (sectionFlightActiveNow() || gestureActive) return;
-			setSectionBoundaryState({
-				compactSearch: compactSearchRef.current,
-				searchStuck: searchStuckRef.current,
-				gridSectionActive: gridSectionActiveRef.current,
-			});
-		},
-		[applyFrameVisuals, sectionFlightActiveNow],
-	);
-
 	/** Drops the flight transform and hands the stage back to layout. */
 	const clearFlightStage = useCallback(() => {
 		const stage = stageRef.current;
@@ -3231,7 +3178,6 @@ export default function App() {
 		let wasFlying = false;
 		/** Windowed (y,t) samples for cadence-independent velocity. */
 		const velSamples: Array<{ y: number; t: number }> = [];
-		let lastAt = performance.now();
 		let settleTimer: ReturnType<typeof setTimeout> | null = null;
 		let lastSignificantAt = 0;
 		let lastSignificantModality: "touch" | "wheel" | "keyboard" | "none" =
@@ -3333,7 +3279,6 @@ export default function App() {
 			velocityPxS = Math.max(-8000, Math.min(8000, velocityPxS));
 			const prevY = lastY;
 			lastY = y;
-			lastAt = now;
 			if (thresholdDirty || gridThreshold === null) measureThreshold();
 			const threshold = ensureThreshold();
 			const next = y + SECTION_GRID_BOUNDARY_TOLERANCE_PX >= threshold;

@@ -24,11 +24,6 @@
  * opened by long-press aborts the gesture outright.
  */
 
-/** Sideways travel (px) before a touch counts as a folder swipe (legacy judge). */
-export const FOLDER_SWIPE_THRESHOLD_PX = 56;
-/** Vertical travel may reach at most this fraction of the horizontal one. */
-export const FOLDER_SWIPE_MAX_VERTICAL_RATIO = 0.5;
-
 /** Travel (px) at which a touch locks horizontal and the pages start following the finger. */
 export const FOLDER_SWIPE_INTENT_PX = 12;
 /** Vertical tolerance for the lock: |dy| may reach this fraction of |dx|. */
@@ -58,22 +53,6 @@ export const FOLDER_SWIPE_BLOCKED_SELECTOR = [
 	"[data-context-menu-portal]",
 	'input, textarea, select, [contenteditable="true"]',
 ].join(", ");
-
-/**
- * The swipe direction for a completed gesture, or null when the travel is
- * too short or too diagonal to mean "change folder" (an accidental drag or
- * the start of a vertical scroll must never page).
- */
-export function folderSwipeDirection(
-	deltaX: number,
-	deltaY: number,
-): FolderSwipeDirection | null {
-	const travelX = Math.abs(deltaX);
-	if (travelX < FOLDER_SWIPE_THRESHOLD_PX) return null;
-	if (Math.abs(deltaY) > travelX * FOLDER_SWIPE_MAX_VERTICAL_RATIO) return null;
-	// Swipe left advances (content follows the finger), swipe right retreats.
-	return deltaX < 0 ? "next" : "previous";
-}
 
 /**
  * Horizontal lock for a live touch: past the intent travel and clearly

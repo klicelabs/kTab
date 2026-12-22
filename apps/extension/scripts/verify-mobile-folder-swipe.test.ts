@@ -1,10 +1,10 @@
 /**
- * Compact folder swipe (lib/folder-swipe.ts): direction + threshold
- * judgement, neighbour paging without wrap-around, and the blocked-start
- * contract — a touch that begins inside a container with its own horizontal
- * scroll (pill carousel, Quick Links rail, any genuinely sideways-scrolling
- * ancestor), a widget slot, an editable field, or the floating chrome never
- * pages between folders.
+ * Compact folder swipe (lib/folder-swipe.ts): horizontal intent, neighbour
+ * paging without wrap-around, and the blocked-start contract — a touch that
+ * begins inside a container with its own horizontal scroll (pill carousel,
+ * Quick Links rail, any genuinely sideways-scrolling ancestor), a widget
+ * slot, an editable field, or the floating chrome never pages between
+ * folders.
  * Run: cd apps/extension && bun test --isolate scripts/
  */
 
@@ -14,8 +14,6 @@ import {
 	FOLDER_SWIPE_COMMIT_FRACTION,
 	FOLDER_SWIPE_EDGE_RESISTANCE,
 	FOLDER_SWIPE_INTENT_PX,
-	FOLDER_SWIPE_THRESHOLD_PX,
-	folderSwipeDirection,
 	folderSwipeDragOffset,
 	folderSwipeIntent,
 	isFolderSwipeBlockedStart,
@@ -59,23 +57,6 @@ function sized(element: HTMLElement, scrollWidth: number, clientWidth: number) {
 	});
 	return element;
 }
-
-// ---- Direction judgement --------------------------------------------------
-
-test("swipe left pages next, swipe right pages previous", () => {
-	expect(folderSwipeDirection(-120, 0)).toBe("next");
-	expect(folderSwipeDirection(120, 0)).toBe("previous");
-});
-
-test("short or diagonal travel never pages", () => {
-	// Below the threshold: an accidental brush or the start of a scroll.
-	expect(folderSwipeDirection(-(FOLDER_SWIPE_THRESHOLD_PX - 1), 0)).toBeNull();
-	// At the threshold but mostly vertical: a scroll, not a swipe.
-	expect(folderSwipeDirection(-60, 60)).toBeNull();
-	expect(folderSwipeDirection(60, -31)).toBeNull();
-	// Slightly diagonal but clearly sideways still pages.
-	expect(folderSwipeDirection(-60, 30)).toBe("next");
-});
 
 // ---- Neighbour paging -----------------------------------------------------
 

@@ -26,16 +26,6 @@ export const TWO_SECTION_TOOLBAR_HEIGHT_PX = 56;
  */
 export const TWO_SECTION_COMPACT_MAX_WIDTH_PX = BREAKPOINTS.desktop;
 
-export function usesCompactTwoSection(input: {
-	twoSectionLayout: boolean;
-	viewportWidth: number;
-}): boolean {
-	return (
-		input.twoSectionLayout &&
-		input.viewportWidth <= TWO_SECTION_COMPACT_MAX_WIDTH_PX
-	);
-}
-
 /**
  * Effective two-section mode: on phone/tablet viewports (≤1024, the
  * compact-viewport signal) the mode is always on — it IS the
@@ -49,14 +39,6 @@ export function effectiveTwoSectionLayout(input: {
 	compactViewport: boolean;
 }): boolean {
 	return input.setting || input.compactViewport;
-}
-
-/** Whether the folder navbar renders interactive in the current section. */
-export function isTwoSectionNavbarVisible(input: {
-	enabled: boolean;
-	gridSectionActive: boolean;
-}): boolean {
-	return !input.enabled || input.gridSectionActive;
 }
 
 /**
@@ -143,23 +125,6 @@ export function gridSectionScrollTop(input: {
  * this the landed state reads as still-hero until the next nudge.
  */
 export const SECTION_GRID_BOUNDARY_TOLERANCE_PX = 0.5;
-
-/** True once the scroller has carried the grid top up to the toolbar. */
-export function hasReachedGridSection(input: {
-	scrollTop: number;
-	gridOffsetTop: number;
-	toolbarHeightPx?: number;
-	compact?: boolean;
-}): boolean {
-	return (
-		input.scrollTop + SECTION_GRID_BOUNDARY_TOLERANCE_PX >=
-		gridSectionScrollTop({
-			gridOffsetTop: input.gridOffsetTop,
-			toolbarHeightPx: input.toolbarHeightPx,
-			compact: input.compact,
-		})
-	);
-}
 
 // ── One-gesture section flight ──────────────────────────────────────────
 //

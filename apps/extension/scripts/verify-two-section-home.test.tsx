@@ -34,11 +34,9 @@ import {
 	flightStageOffset,
 	gateScrollPin,
 	gridSectionScrollTop,
-	hasReachedGridSection,
 	isFlickVelocity,
 	isNativeMomentumVelocity,
 	isSectionSpringSettled,
-	isTwoSectionNavbarVisible,
 	landedGestureOrigin,
 	landSectionGate,
 	navbarEntranceVisible,
@@ -144,21 +142,6 @@ test("effective mode: two-section is derived on phone/tablet, saved value govern
 	expect(paneSource).toContain("!twoSectionCompactViewport && (");
 });
 
-test("navbar visibility: classic layout always, two-section only on the grid", () => {
-	expect(
-		isTwoSectionNavbarVisible({ enabled: false, gridSectionActive: false }),
-	).toBe(true);
-	expect(
-		isTwoSectionNavbarVisible({ enabled: false, gridSectionActive: true }),
-	).toBe(true);
-	expect(
-		isTwoSectionNavbarVisible({ enabled: true, gridSectionActive: false }),
-	).toBe(false);
-	expect(
-		isTwoSectionNavbarVisible({ enabled: true, gridSectionActive: true }),
-	).toBe(true);
-});
-
 test("navbar entrance: compact mounts with the sticky search, else with the flight", () => {
 	// Compact two-section: the pills appear on the sticky flip (search at
 	// the top), never on takeoff — the search sticks partway through the
@@ -237,24 +220,6 @@ test("grid section boundary: top parks right below the toolbar", () => {
 	expect(TWO_SECTION_TOOLBAR_HEIGHT_PX).toBe(56);
 	expect(gridSectionScrollTop({ gridOffsetTop: 1000 })).toBe(944);
 	expect(gridSectionScrollTop({ gridOffsetTop: 30 })).toBe(0);
-	expect(hasReachedGridSection({ scrollTop: 943, gridOffsetTop: 1000 })).toBe(
-		false,
-	);
-	// scrollTop snaps to device pixels: the physical rest can read up to
-	// half a device pixel below the integer threshold (device: 654.857
-	// vs 655) and still counts as reached — but not a full px below.
-	expect(hasReachedGridSection({ scrollTop: 943.4, gridOffsetTop: 1000 })).toBe(
-		false,
-	);
-	expect(hasReachedGridSection({ scrollTop: 943.6, gridOffsetTop: 1000 })).toBe(
-		true,
-	);
-	expect(hasReachedGridSection({ scrollTop: 944, gridOffsetTop: 1000 })).toBe(
-		true,
-	);
-	expect(hasReachedGridSection({ scrollTop: 5000, gridOffsetTop: 1000 })).toBe(
-		true,
-	);
 });
 
 test("flight decision: momentum projection picks the nearest rest", () => {
@@ -926,20 +891,6 @@ test("compact landing: rigid scroll travel, no JS glide, exact rests", () => {
 		gridSectionScrollTop({ gridOffsetTop: gridOffset, compact: true }),
 	).toBe(944 - COMPACT_GRID_CLEARANCE_PX);
 	expect(gridSectionScrollTop({ gridOffsetTop: 30, compact: true })).toBe(0);
-	expect(
-		hasReachedGridSection({
-			scrollTop: 876,
-			gridOffsetTop: gridOffset,
-			compact: true,
-		}),
-	).toBe(true);
-	expect(
-		hasReachedGridSection({
-			scrollTop: 875,
-			gridOffsetTop: gridOffset,
-			compact: true,
-		}),
-	).toBe(false);
 	// Row visual = C − scrollTop on compact (no glide): exactly 1px of row
 	// travel per scroll pixel everywhere, monotone with the finger, and the
 	// rest sits at the same row top the old drop produced (clearance below

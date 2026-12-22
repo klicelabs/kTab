@@ -521,7 +521,6 @@ function SelectionTrayImpl({
 												index={i as 0 | 1 | 2}
 												card={item.card}
 												folder={item.folder}
-												isLiquid={isLiquid}
 												reduceMotion={reduceMotion}
 											/>
 										))}
@@ -710,13 +709,11 @@ function TrayMini({
 	index,
 	card,
 	folder,
-	isLiquid,
 	reduceMotion,
 }: {
 	index: 0 | 1 | 2;
 	card: Card | null;
 	folder: Folder | null;
-	isLiquid: boolean;
 	reduceMotion: boolean;
 }) {
 	return (

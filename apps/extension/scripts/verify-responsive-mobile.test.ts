@@ -13,7 +13,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
-	isMobileSearchStuck,
+	isSearchStuck,
 	MOBILE_SEARCH_STUCK_TOP_PX,
 } from "../src/components/newtab/search/search-access";
 
@@ -157,29 +157,47 @@ test("compact settings scroll ends with respiro above the visible bottom", () =>
 test("mobile search sticks exactly when its slot reaches the lock point", () => {
 	// Above the lock point the bar is still travelling in flow; at/below it
 	// the fixed position coincides with the natural one (no pop).
+	const lockTopPx = MOBILE_SEARCH_STUCK_TOP_PX;
 	expect(
-		isMobileSearchStuck({
+		isSearchStuck({
 			enabled: true,
 			anchorTop: MOBILE_SEARCH_STUCK_TOP_PX + 40,
 			anchorHeight: 56,
+			lockTopPx,
 		}),
 	).toBe(false);
 	expect(
-		isMobileSearchStuck({
+		isSearchStuck({
 			enabled: true,
 			anchorTop: MOBILE_SEARCH_STUCK_TOP_PX,
 			anchorHeight: 56,
+			lockTopPx,
 		}),
 	).toBe(true);
 	expect(
-		isMobileSearchStuck({ enabled: true, anchorTop: -120, anchorHeight: 56 }),
+		isSearchStuck({
+			enabled: true,
+			anchorTop: -120,
+			anchorHeight: 56,
+			lockTopPx,
+		}),
 	).toBe(true);
 	// A disabled bar has no laid-out anchor and never sticks.
 	expect(
-		isMobileSearchStuck({ enabled: false, anchorTop: -120, anchorHeight: 56 }),
+		isSearchStuck({
+			enabled: false,
+			anchorTop: -120,
+			anchorHeight: 56,
+			lockTopPx,
+		}),
 	).toBe(false);
 	expect(
-		isMobileSearchStuck({ enabled: true, anchorTop: -120, anchorHeight: 0 }),
+		isSearchStuck({
+			enabled: true,
+			anchorTop: -120,
+			anchorHeight: 0,
+			lockTopPx,
+		}),
 	).toBe(false);
 });
 

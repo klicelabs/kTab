@@ -11,9 +11,6 @@ import type { SearchSettings } from "../../../types";
  */
 export const MOBILE_SEARCH_STUCK_TOP_PX = 8;
 
-/** Air between a stuck bar and the chrome edge it parks against. */
-export const SEARCH_STUCK_GAP_PX = 4;
-
 /**
  * Bottom edge of the folder-tab pill inside the 56px app toolbar: the pill
  * sits centered with a 10px inset, so its visible bottom is 46px.
@@ -81,18 +78,6 @@ export function isSearchStuck(input: {
 		input.anchorHeight > 0 &&
 		input.anchorTop <= input.lockTopPx
 	);
-}
-
-/** Compact/top lock-point helper kept for the mobile contract tests. */
-export function isMobileSearchStuck(input: {
-	enabled: boolean;
-	anchorTop: number;
-	anchorHeight: number;
-}): boolean {
-	return isSearchStuck({
-		...input,
-		lockTopPx: MOBILE_SEARCH_STUCK_TOP_PX,
-	});
 }
 
 export function searchAccess(
