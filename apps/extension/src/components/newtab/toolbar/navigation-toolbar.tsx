@@ -5,6 +5,7 @@ import { Icon } from "@ktab/ui/icons/icon";
 import { ktabShape } from "@ktab/ui/lib/shapes";
 import { flatSeparator, flatSurface } from "@ktab/ui/lib/surface";
 import {
+	glassClearTint,
 	glassForeground,
 	glassLensVeil,
 	glassLiquidProps,
@@ -418,6 +419,7 @@ function HistoryControls({
 					saturation: optics.saturation,
 					brightness: optics.brightness,
 					bezel: optics.bezel,
+					tint: glassClearTint(glassParams, resolvedDark),
 				}}
 			>
 				{groupButtons}

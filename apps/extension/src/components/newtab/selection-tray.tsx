@@ -15,6 +15,7 @@ import {
 	glassMenu,
 	glassShape,
 } from "@ktab/ui/product/glass";
+import { useKtabGlassRegistration } from "@ktab/ui/product/glass-registration";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { memo, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -102,6 +103,14 @@ function SelectionTrayImpl({
 	const openMoveDialog = useMoveDialogStore((s) => s.open);
 	const { isLiquid, resolvedDark } = useAppearance();
 	const reduceMotion = useReducedMotion() ?? false;
+	const [traySurfaceElement, setTraySurfaceElement] =
+		useState<HTMLElement | null>(null);
+	useKtabGlassRegistration(
+		traySurfaceElement,
+		isLiquid,
+		{ floating: true },
+		"selection-tray",
+	);
 	const [createRequest, setCreateRequest] = useState<CreateRequest | null>(
 		null,
 	);
@@ -341,6 +350,7 @@ function SelectionTrayImpl({
 						className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4"
 					>
 						<motion.div
+							ref={setTraySurfaceElement}
 							layout
 							role="region"
 							aria-label={`Selection tray, ${totalLabel}`}

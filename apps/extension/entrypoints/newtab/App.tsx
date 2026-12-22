@@ -15,9 +15,11 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { KtabGlassScene } from "@ktab/ui/product/glass-scene";
 import {
 	AppearanceProvider,
 	useAppearance,
+	useGlassAppearance,
 } from "../../src/components/newtab/appearance-provider";
 import { ClockWidget } from "../../src/components/newtab/clock-widget";
 import {
@@ -216,6 +218,27 @@ function setDomAttribute(
 		return;
 	}
 	if (element.getAttribute(name) !== value) element.setAttribute(name, value);
+}
+
+/**
+ * The one moerat glass scene for the page (see KtabGlassScene): mounted
+ * only in Glass mode, appearance follows the resolved theme, and the Glass
+ * intensity slider drives the scene tint amount live. The wrapper div is
+ * stable across Glass ↔ Flat toggles, so the subtree never remounts.
+ */
+function GlassSceneGate({ children }: { children: ReactNode }) {
+	const { isLiquid, resolvedDark } = useAppearance();
+	const { glassIntensity } = useGlassAppearance();
+	return (
+		<KtabGlassScene
+			enabled={isLiquid}
+			resolvedDark={resolvedDark}
+			glassIntensity={glassIntensity}
+			className="relative flex h-full min-h-0 w-full flex-col"
+		>
+			{children}
+		</KtabGlassScene>
+	);
 }
 
 /**
@@ -4046,6 +4069,7 @@ export default function App() {
 
 	return (
 		<AppearanceProvider>
+			<GlassSceneGate>
 			<PageContextMenu
 				onOpenShortcutSettings={() => handleOpenSettings("bookmarks")}
 				onAddQuickLink={() =>
@@ -4228,6 +4252,7 @@ export default function App() {
 					<RefreshProgressToast />
 				</SettingsMotionWorkspace>
 			</PageContextMenu>
+			</GlassSceneGate>
 		</AppearanceProvider>
 	);
 }

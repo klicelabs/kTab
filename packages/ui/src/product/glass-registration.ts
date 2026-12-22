@@ -1,0 +1,122 @@
+import { KTAB_GLASS_SURFACE_CLASS } from "@ktab/ui/lib/glass-variants";
+import type {
+	GlassScene,
+	GlassSurfaceHandle,
+	SurfaceOptions,
+} from "@moerat/liquid-glass";
+import {
+	createContext,
+	useCallback,
+	useContext,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
+
+/**
+ * The one live `@moerat/liquid-glass` scene for the current page, provided by
+ * `KtabGlassScene` (product/glass-scene.tsx). Null outside a scene (Flat
+ * mode, the popup page, tests): registration is then inert and every surface
+ * keeps its CSS fallback material.
+ */
+export type KtabGlassSceneHandle = GlassScene;
+export type KtabGlassSurfaceHandle = GlassSurfaceHandle;
+export type KtabGlassSurfaceOptions = SurfaceOptions;
+
+export const KtabGlassSceneContext = createContext<GlassScene | null>(null);
+
+export function useKtabGlassScene(): GlassScene | null {
+	return useContext(KtabGlassSceneContext);
+}
+
+/**
+ * Register one element as a live moerat glass surface while `enabled` and a
+ * scene exists. While registered the element carries
+ * `data-ktab-glass-live="true"`, which kills its CSS `backdrop-filter` (the
+ * lib draws the glass on a canvas behind the content; the CSS blur would
+ * double it). Unmount, disable, scene loss or a failed engine all remove the
+ * registration and the attribute, restoring the CSS fallback material.
+ *
+ * `depsKey` is the caller-owned identity of the surface options (role,
+ * material, floating, corner tier, clear-surface tint): when it changes,
+ * the live surface is updated in place via `handle.update` (the lib
+ * re-reads geometry and redraws), never unregistered. The options object
+ * itself is read fresh on every change.
+ */
+export function useKtabGlassRegistration(
+	element: HTMLElement | null,
+	enabled: boolean,
+	options: KtabGlassSurfaceOptions,
+	depsKey: string,
+): boolean {
+	const scene = useKtabGlassScene();
+	const optionsRef = useRef(options);
+	optionsRef.current = options;
+	const [live, setLive] = useState(false);
+	const handleRef = useRef<ReturnType<GlassScene["addSurface"]> | null>(null);
+
+	useEffect(() => {
+		if (!enabled || !scene || !element || scene.error) {
+			setLive(false);
+			return;
+		}
+		let handle: ReturnType<GlassScene["addSurface"]>;
+		try {
+			handle = scene.addSurface(element, optionsRef.current);
+		} catch {
+			setLive(false);
+			return;
+		}
+		handleRef.current = handle;
+		element.dataset.ktabGlassLive = "true";
+		setLive(true);
+		return () => {
+			handle.remove();
+			handleRef.current = null;
+			delete element.dataset.ktabGlassLive;
+		};
+	}, [enabled, scene, element]);
+
+	// Live option changes (Glass intensity tint on clear surfaces, corner
+	// tier) update the SAME worker surface in place — no unregister, no
+	// recapture storm. `depsKey` is the caller's identity of the options;
+	// the registration effect above deliberately excludes it.
+	const registeredKeyRef = useRef<string | null>(null);
+	useEffect(() => {
+		if (registeredKeyRef.current === null) {
+			registeredKeyRef.current = depsKey;
+			return;
+		}
+		if (registeredKeyRef.current === depsKey) return;
+		registeredKeyRef.current = depsKey;
+		handleRef.current?.update(optionsRef.current);
+	}, [depsKey]);
+
+	return live;
+}
+
+/**
+ * Convenience for the ui primitives that own a portal root element (menus,
+ * popovers, tooltips, selects, sheets): when the caller's className carries
+ * the `KTAB_GLASS_SURFACE_CLASS` marker (the liquid branches of
+ * `glassMaterial` / `glassMenu` / `glassTooltip` add it), the returned
+ * callback ref registers the root as a live surface. No marker (Flat mode)
+ * means no registration and the primitive renders exactly as before.
+ */
+export function useKtabMarkedGlassSurface(
+	className: unknown,
+	options: KtabGlassSurfaceOptions,
+	depsKey: string,
+): (node: HTMLElement | null) => void {
+	const [element, setElement] = useState<HTMLElement | null>(null);
+	useKtabGlassRegistration(
+		element,
+		typeof className === "string" &&
+			className.includes(KTAB_GLASS_SURFACE_CLASS),
+		options,
+		depsKey,
+	);
+	return useCallback((node: HTMLElement | null) => {
+		setElement(node);
+	}, []);
+}

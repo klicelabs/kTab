@@ -1,10 +1,15 @@
 import { Icon } from "@ktab/ui/icons/icon";
 import { SPRING_PRESS } from "@ktab/ui/lib/ease";
 import { DURATION, EASE } from "@ktab/ui/lib/motion";
+import {
+	glassForeground,
+	glassMaterial,
+	glassShape,
+} from "@ktab/ui/product/glass";
+import { useKtabGlassRegistration } from "@ktab/ui/product/glass-registration";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { glassForeground, glassMaterial, glassShape } from "@ktab/ui/product/glass";
 import {
 	REFRESH_STRINGS,
 	type RefreshProgressEvent,
@@ -137,6 +142,15 @@ const TOAST_ROW_TRANSITION = {
 function RefreshRunningCard() {
 	const { isLiquid } = useAppearance();
 	const reduceMotion = useReducedMotion() ?? false;
+	const [surfaceElement, setSurfaceElement] = useState<HTMLElement | null>(
+		null,
+	);
+	useKtabGlassRegistration(
+		surfaceElement,
+		isLiquid,
+		{ floating: true },
+		"refresh-progress-toast",
+	);
 	const total = useRefreshStore((s) => s.total);
 	const completed = useRefreshStore((s) => s.completed);
 	const currentTitle = useRefreshStore((s) => s.currentTitle);
@@ -151,7 +165,7 @@ function RefreshRunningCard() {
 	const visible = sites.slice(-2);
 
 	return (
-		<div className={toastSurface(isLiquid)}>
+		<div ref={setSurfaceElement} className={toastSurface(isLiquid)}>
 			<div className="flex items-center gap-3">
 				<ProgressRing fraction={fraction} />
 				<div role="status" aria-live="polite" className="min-w-0 flex-1">
@@ -190,9 +204,7 @@ function RefreshRunningCard() {
 					{visible.map((site, index) => (
 						<motion.div
 							key={site.cardId}
-							initial={
-								reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }
-							}
+							initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
 							animate={{
 								opacity: index === visible.length - 1 ? 1 : 0.65,
 								y: 0,
@@ -265,6 +277,15 @@ function ProgressRing({ fraction }: { fraction: number }) {
 function RefreshSummaryCard() {
 	const { isLiquid } = useAppearance();
 	const reduceMotion = useReducedMotion() ?? false;
+	const [surfaceElement, setSurfaceElement] = useState<HTMLElement | null>(
+		null,
+	);
+	useKtabGlassRegistration(
+		surfaceElement,
+		isLiquid,
+		{ floating: true },
+		"refresh-progress-toast",
+	);
 	const summary = useRefreshStore((s) => s.summary);
 	if (!summary) return null;
 	const text = summary.cancelled
@@ -274,7 +295,7 @@ function RefreshSummaryCard() {
 			)
 		: REFRESH_STRINGS.completeSummary(summary.updated, summary.failed);
 	return (
-		<div className={toastSurface(isLiquid)}>
+		<div ref={setSurfaceElement} className={toastSurface(isLiquid)}>
 			{/* Same shell as the running card, content centered: the
 			    progress-to-summary morph is a crossfade, never a resize. */}
 			<motion.div

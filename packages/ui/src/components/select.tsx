@@ -1,4 +1,5 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select";
+import { useKtabMarkedGlassSurface } from "@ktab/ui/product/glass-registration";
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import type * as React from "react";
 import { cn } from "../lib/utils";
@@ -67,6 +68,11 @@ function SelectContent({
 		SelectPrimitive.Positioner.Props,
 		"align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"
 	>) {
+	const glassRef = useKtabMarkedGlassSurface(
+		className,
+		{ floating: true },
+		"select-content",
+	);
 	return (
 		<SelectPrimitive.Portal>
 			<SelectPrimitive.Positioner
@@ -85,6 +91,7 @@ function SelectContent({
 						className,
 					)}
 					{...props}
+					ref={glassRef}
 				>
 					<SelectScrollUpButton />
 					<SelectPrimitive.List>{children}</SelectPrimitive.List>

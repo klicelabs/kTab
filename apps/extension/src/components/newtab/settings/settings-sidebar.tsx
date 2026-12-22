@@ -7,6 +7,7 @@ import { isBelowBreakpoint } from "@ktab/ui/lib/breakpoints";
 import { ktabShape } from "@ktab/ui/lib/shapes";
 import { flatSurface } from "@ktab/ui/lib/surface";
 import {
+	glassClearTint,
 	glassForeground,
 	glassLensVeil,
 	glassLiquidProps,
@@ -580,6 +581,7 @@ export function SettingsSidebar({
 											saturation: backOptics.saturation,
 											brightness: backOptics.brightness,
 											bezel: backOptics.bezel,
+											tint: glassClearTint(glassParams, resolvedDark),
 										}}
 										className="h-11 shrink-0"
 									>

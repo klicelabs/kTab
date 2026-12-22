@@ -2,6 +2,7 @@ import * as React from "react"
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 
 import { cn } from "@ktab/ui/lib/utils"
+import { useKtabMarkedGlassSurface } from "@ktab/ui/product/glass-registration"
 import { Button } from "@ktab/ui/components/button"
 import { XIcon } from "lucide-react"
 
@@ -44,6 +45,7 @@ function SheetContent({
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
 }) {
+  const glassRef = useKtabMarkedGlassSurface(className, { floating: true }, "sheet-content")
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -55,6 +57,7 @@ function SheetContent({
           className
         )}
         {...props}
+        ref={glassRef}
       >
         {children}
         {showCloseButton && (

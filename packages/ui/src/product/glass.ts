@@ -1,5 +1,6 @@
 import {
 	glassVariantStyles,
+	KTAB_GLASS_SURFACE_CLASS,
 	type LiquidGlassDensity,
 } from "@ktab/ui/lib/glass-variants";
 import { type KtabShapeName, ktabShape } from "@ktab/ui/lib/shapes";
@@ -127,6 +128,8 @@ export function glassLensVeil(
  * never animate them (animate transform/opacity only).
  */
 export interface GlassIntensityParams {
+	/** The clamped slider value (0…100) this recipe was derived from. */
+	intensity: number;
 	/** Backdrop blur for clear/refractive controls, px. */
 	blurHero: number;
 	/** Backdrop blur for dense/text-heavy surfaces, px. */
@@ -171,6 +174,7 @@ export function glassIntensityParams(
 ): GlassIntensityParams {
 	const t = clampGlassIntensity(intensity) / 100;
 	return {
+		intensity: clampGlassIntensity(intensity),
 		blurHero: Math.min(GLASS_BLUR_CEILING, 1.5 + 3.5 * t),
 		blurSurface: Math.min(GLASS_BLUR_CEILING, 8 + 4 * t),
 		refraction: 12 + 24 * t,
@@ -183,6 +187,29 @@ export function glassIntensityParams(
 		// color instead of making menus look like opaque rectangles.
 		brightnessSurface: dark ? 0.96 - 0.08 * t : 1.0,
 	};
+}
+
+/**
+ * Live intensity carrier for CLEAR (refractive) surfaces.
+ *
+ * The moerat scene's `tintAmount` only drives regular material — clear
+ * glass ignores it (lib contract), so the slider would be dead on
+ * hero/toolbar pills after load. The per-surface `tint` overlay is the
+ * live equivalent: alpha scales with the same intensity (0 Clear → 18%
+ * at Fully Tinted), white on Light glass / black on Dark glass, matching
+ * the direction of the CSS lens veils (`glassLensVeil`).
+ */
+export function glassClearTint(
+	params: GlassIntensityParams,
+	resolvedDark = true,
+): string {
+	const alpha = Math.min(
+		0.18,
+		Math.max(0, (params.intensity / 100) * 0.18),
+	);
+	return resolvedDark
+		? `rgba(0, 0, 0, ${alpha.toFixed(3)})`
+		: `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
 }
 
 /** Convert the shared recipe into the exact props a LiquidGlass node needs. */
@@ -240,9 +267,16 @@ export function glassMaterial(
 	density: LiquidGlassDensity = "regular",
 ): string {
 	if (!isLiquid) return flatSurface(elevation);
-	return density === "dense"
-		? glassVariantStyles["liquid-menu"]
-		: glassVariantStyles.liquid;
+	// The marker opts this element's root into live moerat registration
+	// (ui primitives and extension panels register themselves — see
+	// glass-registration.ts). The CSS classes stay as the fallback material
+	// for every surface that never goes live.
+	return cn(
+		density === "dense"
+			? glassVariantStyles["liquid-menu"]
+			: glassVariantStyles.liquid,
+		KTAB_GLASS_SURFACE_CLASS,
+	);
 }
 
 /** Shared foreground ladder for readable Glass content. */
@@ -270,7 +304,10 @@ export function glassForeground(
 }
 
 /** Card-local material: retains the bevel but never paints a broad halo into
- * the surrounding grid. Flat cards keep their existing floating elevation. */
+ * the surrounding grid. Flat cards keep their existing floating elevation.
+ * Deliberately NO moerat registration marker: cards repeat dozens per grid
+ * and keep the calm CSS material, riding the pager drag for free (the
+ * perf gate — see glass-variants.ts). */
 export function glassCardMaterial(isLiquid: boolean): string {
 	return isLiquid ? glassVariantStyles.liquid : flatSurface("floating");
 }
@@ -400,7 +437,7 @@ export function glassField(isLiquid: boolean): string {
 	if (isLiquid) {
 		return cn(
 			glassShape("menuControl"),
-			"border border-black/[0.14] bg-transparent text-[var(--ktab-glass-foreground-primary)] outline-none transition-[border-color,box-shadow] duration-150 motion-reduce:transition-none placeholder:text-[var(--ktab-glass-foreground-secondary)] dark:border-white/[0.16]",
+			"border border-black/[0.14] bg-transparent text-[var(--ktab-glass-foreground-primary)] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--ktab-glass-foreground-secondary)] motion-reduce:transition-none dark:border-white/[0.16]",
 			"focus:border-[var(--ktab-accent)] focus:ring-1 focus:ring-[var(--ktab-accent)]/30",
 			"focus-within:border-[var(--ktab-accent)] focus-within:ring-1 focus-within:ring-[var(--ktab-accent)]/30",
 			"has-[[data-slot=input-group-control]:focus-visible]:border-[var(--ktab-accent)] has-[[data-slot=input-group-control]:focus-visible]:ring-1 has-[[data-slot=input-group-control]:focus-visible]:ring-[var(--ktab-accent)]/30",
@@ -422,7 +459,7 @@ export function glassField(isLiquid: boolean): string {
 export function glassFieldPill(isLiquid: boolean): string {
 	if (isLiquid) {
 		return cn(
-			"rounded-full border border-black/[0.14] bg-transparent text-[var(--ktab-glass-foreground-primary)] outline-none transition-[border-color,box-shadow] duration-150 motion-reduce:transition-none placeholder:text-[var(--ktab-glass-foreground-secondary)] dark:border-white/[0.16]",
+			"rounded-full border border-black/[0.14] bg-transparent text-[var(--ktab-glass-foreground-primary)] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--ktab-glass-foreground-secondary)] motion-reduce:transition-none dark:border-white/[0.16]",
 			"focus:border-[var(--ktab-accent)] focus:ring-1 focus:ring-[var(--ktab-accent)]/30",
 			"focus-within:border-[var(--ktab-accent)] focus-within:ring-1 focus-within:ring-[var(--ktab-accent)]/30",
 			"has-[[data-slot=input-group-control]:focus-visible]:border-[var(--ktab-accent)] has-[[data-slot=input-group-control]:focus-visible]:ring-1 has-[[data-slot=input-group-control]:focus-visible]:ring-[var(--ktab-accent)]/30",
@@ -450,7 +487,11 @@ export function glassFieldPill(isLiquid: boolean): string {
  */
 export function glassCardFooter(isLiquid: boolean): string {
 	if (isLiquid) {
-		return cn(glassVariantStyles["liquid-menu"], glassForeground());
+		return cn(
+			glassVariantStyles["liquid-menu"],
+			KTAB_GLASS_SURFACE_CLASS,
+			glassForeground(),
+		);
 	}
 	return "bg-flat-sunken-raised text-flat-ink";
 }
@@ -496,13 +537,14 @@ export function glassTooltip(isLiquid: boolean): string {
 		return cn(
 			glassShape("control"),
 			glassVariantStyles["liquid-menu"],
-			"inline-flex max-w-xs items-center gap-1.5 px-2.5 py-1 text-[12px] font-normal shadow-lg",
+			KTAB_GLASS_SURFACE_CLASS,
+			"inline-flex max-w-xs items-center gap-1.5 px-2.5 py-1 font-normal text-[12px] shadow-lg",
 			glassForeground(),
 		);
 	}
 	return cn(
 		glassShape("control"),
-		"inline-flex max-w-xs items-center gap-1.5 bg-foreground px-2.5 py-1 text-[12px] font-normal text-background shadow-lg",
+		"inline-flex max-w-xs items-center gap-1.5 bg-foreground px-2.5 py-1 font-normal text-[12px] text-background shadow-lg",
 	);
 }
 
