@@ -41,7 +41,7 @@ function setup(overrides: Record<string, unknown> = {}) {
 	} as never;
 }
 
-test("writer stores exactly the ten display flags", () => {
+test("writer stores exactly the eleven display flags", () => {
 	mem.clear();
 	writeFirstPaintSnapshot(setup());
 	expect(JSON.parse(mem.get(FIRST_PAINT_SNAPSHOT_KEY) as string)).toEqual({
@@ -55,6 +55,7 @@ test("writer stores exactly the ten display flags", () => {
 		displayMode: "card",
 		searchBarVisible: true,
 		searchQuickAccessEnabled: true,
+		twoSectionLayout: false,
 	});
 });
 
@@ -86,6 +87,7 @@ test("full snapshot round-trips and patches onto live state", () => {
 		displayMode: "icon",
 		searchBarVisible: false,
 		searchQuickAccessEnabled: true,
+		twoSectionLayout: false,
 	});
 	const live = setup();
 	const patched = snapshotPatch(live, snap!) as unknown as {
@@ -148,5 +150,6 @@ test("partial snapshot keeps valid fields, live state covers the rest", () => {
 		displayMode: "card",
 		searchBarVisible: true,
 		searchQuickAccessEnabled: true,
+		twoSectionLayout: false,
 	});
 });

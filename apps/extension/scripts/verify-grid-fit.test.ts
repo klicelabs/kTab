@@ -10,9 +10,13 @@ import { readFileSync } from "node:fs";
 import {
 	CARD_ASPECT_RATIO,
 	CARD_WIDTH_FACTOR,
+	COMPACT_CARD_TILE_WIDTH_CAP,
 	DEFAULT_SETUP,
+	TILE_SIZE_DIMENSIONS,
 } from "../src/lib/constants";
+import { ICON_GRID_COMPACT, iconGridConfig } from "../src/lib/icon-layout";
 import {
+	fitColumnCount,
 	fitExpandedColumnGap,
 	fitRowLeftOffset,
 	fitStretchedCellWidth,
@@ -85,7 +89,6 @@ test("gridFit ships off and survives a normalization round-trip", () => {
 	expect(normalizeState(corrupt).settings.gridFit).toBe(false);
 });
 
-
 test("fit mode positions cells per cell but never windows below 250", () => {
 	const THRESHOLD = 250;
 	// A small fit grid keeps its absolute alignment and stays fully mounted:
@@ -155,4 +158,62 @@ test("icon fit rows end exactly on the stage edge", () => {
 	// icon right of its slot until the row runs past the stage edge.
 	expect(dialGridSource).toContain("gridFit && !fitSingleRow");
 	expect(dialGridSource).toContain('["--icon-cell-w" as string]');
+});
+
+test("pre-measurement widths can never blank the first paint", () => {
+	// Fit mode before the first measurement has neither a finite cap nor a
+	// measured box: the raw width is Infinity. Column math must resolve to
+	// one column, and the grid's initial metrics must clamp to a finite
+	// width — otherwise every first-paint cell lands off-stage.
+	expect(fitColumnCount(Number.POSITIVE_INFINITY, CELL, GAP, 7)).toBe(1);
+	expect(
+		fitColumnCount(
+			Number.POSITIVE_INFINITY,
+			CELL,
+			GAP,
+			Number.POSITIVE_INFINITY,
+		),
+	).toBe(1);
+	expect(fitColumnCount(Number.NaN, CELL, GAP, 7)).toBe(1);
+	expect(dialGridSource).toContain("Number.isFinite(rawWidth)");
+	// Finite widths keep the ordinary math.
+	expect(fitColumnCount(1216, CELL, GAP, 7)).toBe(6);
+});
+
+test("compact geometry resolves the promised mobile column counts", () => {
+	// Phone stage: 412px viewport minus the lateral gutters ≈ 372px.
+	// Icon mode: small/medium reach 4 columns (desktop geometry got 3/2).
+	const stage = 372;
+	expect(
+		fitColumnCount(stage, ICON_GRID_COMPACT.small.cellWidth, ICON_GRID_COMPACT.small.columnGap, Number.POSITIVE_INFINITY),
+	).toBe(4);
+	expect(
+		fitColumnCount(stage, ICON_GRID_COMPACT.medium.cellWidth, ICON_GRID_COMPACT.medium.columnGap, Number.POSITIVE_INFINITY),
+	).toBe(4);
+	expect(
+		fitColumnCount(stage, ICON_GRID_COMPACT.large.cellWidth, ICON_GRID_COMPACT.large.columnGap, Number.POSITIVE_INFINITY),
+	).toBe(3);
+	// Cards at the compact caps (phone gap override is 12px): small→3,
+	// medium→2 (stretched wide), large→2 wide instead of 1 centered.
+	const phoneGap = 12;
+	const capped = (size: string) =>
+		Math.min(TILE_SIZE_DIMENSIONS[size].width, COMPACT_CARD_TILE_WIDTH_CAP[size]);
+	expect(fitColumnCount(stage, capped("small"), phoneGap, Number.POSITIVE_INFINITY)).toBe(3);
+	expect(fitColumnCount(stage, capped("medium"), phoneGap, Number.POSITIVE_INFINITY)).toBe(2);
+	expect(fitColumnCount(stage, capped("large"), phoneGap, Number.POSITIVE_INFINITY)).toBe(2);
+	// Desktop geometry is untouched by the compact tier.
+	expect(iconGridConfig("medium").cellWidth).toBe(104);
+	expect(iconGridConfig("medium", true).cellWidth).toBe(
+		ICON_GRID_COMPACT.medium.cellWidth,
+	);
+	expect(TILE_SIZE_DIMENSIONS.large.width).toBe(196);
+});
+
+test("a virtualizer with no rows yet still mounts the first windowful", () => {
+	// Slow first mounts left the virtualizer at zero rows while items
+	// existed: a blank grid until the user changed page and forced a
+	// remount. The grid now falls back to the first indexes until the
+	// virtualizer reports real rows.
+	expect(dialGridSource).toContain("fallbackVirtualIndexes");
+	expect(dialGridSource).toContain("virtualRows.length === 0");
 });

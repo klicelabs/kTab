@@ -4,7 +4,13 @@
 
 import { EASE_OUT, SPRING_LAYOUT, SPRING_PANEL } from "@ktab/ui/lib/ease";
 import { KtabShape } from "@ktab/ui/lib/shapes";
-import { holdSelection, TOUCH_GESTURE_CONTENT_CLASS } from "@ktab/ui/lib/touch";
+import {
+	hapticTick,
+	holdSelection,
+	LONG_PRESS_DELAY_MS,
+	LONG_PRESS_TOLERANCE_PX,
+	TOUCH_GESTURE_CONTENT_CLASS,
+} from "@ktab/ui/lib/touch";
 import { cn } from "@ktab/ui/lib/utils";
 import { Check, ChevronRight } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -33,8 +39,6 @@ type OpenModality = "pointer" | "keyboard" | "touch";
 type MenuPoint = { x: number; y: number };
 
 const VIEWPORT_PADDING = 8;
-const LONG_PRESS_DELAY = 520;
-const LONG_PRESS_TOLERANCE = 10;
 const MORPH_DURATION = 0.3;
 
 type TriggerElementProps = React.HTMLAttributes<HTMLElement> & {
@@ -274,10 +278,11 @@ export function ContextMenuTrigger({
 		const origin = { x: event.clientX, y: event.clientY };
 		touchOrigin.current = origin;
 		longPressTimer.current = setTimeout(() => {
+			hapticTick(10);
 			context.openAt(origin, "touch");
 			longPressTimer.current = null;
 			touchOrigin.current = null;
-		}, LONG_PRESS_DELAY);
+		}, LONG_PRESS_DELAY_MS);
 	};
 
 	const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
@@ -286,7 +291,7 @@ export function ContextMenuTrigger({
 		if (
 			origin &&
 			Math.hypot(event.clientX - origin.x, event.clientY - origin.y) >
-				LONG_PRESS_TOLERANCE
+				LONG_PRESS_TOLERANCE_PX
 		) {
 			cancelLongPress();
 		}
@@ -571,7 +576,10 @@ export function ContextMenuContent({
 					// The caller owns the surface material. App context menus pass the
 					// semantic dense Liquid Glass recipe; keeping a default card fill or
 					// border here would compete with that recipe and flatten the backdrop.
-					"min-w-56 overflow-hidden rounded-xl p-1.5 text-[var(--ktab-glass-foreground-primary)] shadow-[0_18px_28px_rgba(0,0,0,0.2)] outline-none",
+					// Viewport-capped: a long menu on a short landscape phone scrolls
+					// inside the panel instead of bleeding past the bottom edge
+					// (the clamp below can only position, never shrink, the menu).
+					"max-h-[calc(100dvh-16px)] min-w-56 max-w-[calc(100vw-16px)] overflow-y-auto overflow-x-hidden rounded-xl p-1.5 text-[var(--ktab-glass-foreground-primary)] shadow-[0_18px_28px_rgba(0,0,0,0.2)] outline-none",
 					className,
 				)}
 			>
@@ -989,7 +997,7 @@ export function ContextMenuSubContent({
 				onKeyDown={onKeyDown}
 				onContextMenu={(event) => event.preventDefault()}
 				className={cn(
-					"fixed z-[101] min-w-48 overflow-hidden rounded-xl p-1.5 text-[var(--ktab-glass-foreground-primary)] shadow-[0_18px_28px_rgba(0,0,0,0.2)] outline-none",
+					"fixed z-[101] max-h-[calc(100dvh-16px)] min-w-48 max-w-[calc(100vw-16px)] overflow-y-auto overflow-x-hidden rounded-xl p-1.5 text-[var(--ktab-glass-foreground-primary)] shadow-[0_18px_28px_rgba(0,0,0,0.2)] outline-none",
 					className,
 				)}
 			>

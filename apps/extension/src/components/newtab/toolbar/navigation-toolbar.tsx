@@ -23,7 +23,10 @@ import { useMeasuredWidth } from "../../../hooks/use-measured-width";
 import { useSpringLoad } from "../../../hooks/use-spring-load";
 import { getActiveDrag } from "../../../lib/dnd";
 import type { NavigationDirection } from "../../../lib/navigation";
-import { toolbarLayout } from "../../../lib/responsive";
+import {
+	compactToolbarLayout,
+	toolbarLayout,
+} from "../../../lib/responsive";
 import { cn } from "../../../lib/utils";
 import type { InsertPosition } from "../../../stores/setup-store";
 import type { Folder } from "../../../types";
@@ -31,6 +34,8 @@ import { useAppearance, useGlassAppearance } from "../appearance-provider";
 import { FolderTabs } from "./folder-tabs";
 
 interface NavigationToolbarProps {
+	/** Two-section compact (phone/tablet): same pill-only bar as mobile. */
+	compactLayout?: boolean;
 	rootFolders: Folder[];
 	activeRootId: string;
 	navigationDirection: NavigationDirection;
@@ -79,6 +84,7 @@ interface NavigationToolbarProps {
  * That keeps the Tabbar's center anchor fixed when history or Settings changes.
  */
 export function NavigationToolbar({
+	compactLayout = false,
 	rootFolders,
 	activeRootId,
 	navigationDirection,
@@ -120,8 +126,11 @@ export function NavigationToolbar({
 	// layout with the fewest moving parts, and the layout effect inside the
 	// hook replaces it before the browser paints.
 	const layout = useMemo(
-		() => toolbarLayout(navWidth ?? Number.POSITIVE_INFINITY),
-		[navWidth],
+		() =>
+			compactLayout
+				? compactToolbarLayout()
+				: toolbarLayout(navWidth ?? Number.POSITIVE_INFINITY),
+		[compactLayout, navWidth],
 	);
 
 	const updateOverflow = useCallback(() => {
@@ -194,13 +203,17 @@ export function NavigationToolbar({
 		};
 	}, [updateOverflow]);
 
+	// Compact replaces the measured overflow split with the free pill
+	// carousel (see KtabToolbarPill): every folder stays in the lane and the
+	// finger scrolls to it, so nothing is hidden behind "⋯" on a phone. The
+	// measurement above still runs for the spacious tier unchanged.
 	const visibleFolders = useMemo(
-		() => sorted.slice(0, visibleCount),
-		[sorted, visibleCount],
+		() => (layout.compact ? sorted : sorted.slice(0, visibleCount)),
+		[layout.compact, sorted, visibleCount],
 	);
 	const hiddenFolders = useMemo(
-		() => sorted.slice(visibleCount),
-		[sorted, visibleCount],
+		() => (layout.compact ? [] : sorted.slice(visibleCount)),
+		[layout.compact, sorted, visibleCount],
 	);
 	const hasOverflow = hiddenFolders.length > 0;
 	const activeRootVisible = visibleFolders.some(
@@ -226,13 +239,17 @@ export function NavigationToolbar({
 				style={{ gridTemplateColumns: layout.columns }}
 			>
 				<div className="pointer-events-auto flex min-w-0 items-center gap-2 overflow-hidden">
-					<HistoryControls
-						isLiquid={isLiquid}
-						canGoBack={canGoBack}
-						canGoForward={canGoForward}
-						onBack={onBack}
-						onForward={onForward}
-					/>
+					{/* Compact tier: no history group at all — the top bar is the
+					    folder pills only, and folder paging is the swipe. */}
+					{!layout.compact && (
+						<HistoryControls
+							isLiquid={isLiquid}
+							canGoBack={canGoBack}
+							canGoForward={canGoForward}
+							onBack={onBack}
+							onForward={onForward}
+						/>
+					)}
 					{layout.showContextualTitle &&
 						showContextualTitle &&
 						contextualFolder && (
@@ -251,7 +268,15 @@ export function NavigationToolbar({
 
 				<div
 					ref={containerRef}
-					className="pointer-events-auto relative col-start-2 mx-auto flex w-full min-w-0 max-w-[880px] items-center justify-center"
+					className={cn(
+						"pointer-events-auto relative col-start-2 flex w-full min-w-0 max-w-[880px] items-center justify-center",
+						// Compact: the pill lane bleeds past the dashboard gutter
+						// to a 12px screen inset (lane padding lives in
+						// product.css); spacious keeps the centered box.
+						layout.compact
+							? "-mx-[calc(var(--speed-dial-lateral-gutter)_-_12px)]"
+							: "mx-auto",
+					)}
 				>
 					<div className="relative flex min-w-0 max-w-full items-center">
 						<FolderTabs

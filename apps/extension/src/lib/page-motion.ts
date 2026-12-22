@@ -8,6 +8,8 @@ export interface PageMotionContext {
 	direction: PageDirection;
 	kind: PageMotionKind;
 	reduceMotion: boolean;
+	/** Finger pager already played the slide: swap pages with no motion. */
+	instant?: boolean;
 }
 
 const TRAVEL_PX: Record<PageMotionKind, number> = {
@@ -21,6 +23,13 @@ export function pageMotion(
 	context: PageMotionContext,
 	phase: "initial" | "animate" | "exit",
 ): TargetAndTransition {
+	if (context.instant) {
+		return {
+			transform: "translate3d(0px, 0, 0)",
+			opacity: 1,
+			transition: { duration: 0 },
+		};
+	}
 	const distance = context.reduceMotion ? 0 : TRAVEL_PX[context.kind];
 	const sign = context.direction === "forward" ? 1 : -1;
 	const offset =

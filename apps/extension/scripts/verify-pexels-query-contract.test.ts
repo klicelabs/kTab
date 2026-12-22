@@ -5,6 +5,8 @@ import { DEFAULT_SETUP } from "../src/lib/constants";
 import {
 	normalizePexelsQuery,
 	PEXELS_MAX_QUERY_LENGTH,
+	PEXELS_PROXY_PROD_BASE,
+	resolvePexelsProxyBase,
 } from "../src/lib/pexels";
 import { normalizeState } from "../src/lib/storage";
 import {
@@ -26,6 +28,27 @@ test("extension queries meet the proxy's 80-character boundary after Unicode nor
 		expect(normalizeProxyQuery(query)).toBe(query);
 	}
 	expect(normalizePexelsQuery("a".repeat(80))).toHaveLength(80);
+});
+
+test("a loopback proxy URL never ships in production builds", () => {
+	// Regression (Galaxy/Vivaldi): `.env.local` points the proxy at the local
+	// Worker (localhost:3001), and every build on that machine baked it in —
+	// on the phone, localhost is the phone itself, so all Pexels fetches died
+	// with connection refused while desktop (local Worker running) worked.
+	const local = "http://localhost:3001/api/pexels";
+	expect(resolvePexelsProxyBase(local, true)).toBe(local);
+	expect(resolvePexelsProxyBase(local, false)).toBe(PEXELS_PROXY_PROD_BASE);
+	expect(
+		resolvePexelsProxyBase("http://127.0.0.1:3001/api/pexels", false),
+	).toBe(PEXELS_PROXY_PROD_BASE);
+	// Explicit non-loopback configuration is honored in both modes, and a
+	// missing value always resolves to the deployed Worker.
+	const custom = "https://proxy.example.com/api/pexels";
+	expect(resolvePexelsProxyBase(custom, true)).toBe(custom);
+	expect(resolvePexelsProxyBase(custom, false)).toBe(custom);
+	expect(resolvePexelsProxyBase(undefined, true)).toBe(PEXELS_PROXY_PROD_BASE);
+	expect(resolvePexelsProxyBase(undefined, false)).toBe(PEXELS_PROXY_PROD_BASE);
+	expect(resolvePexelsProxyBase("  ", false)).toBe(PEXELS_PROXY_PROD_BASE);
 });
 
 test("persisted query migration retains valid preferences and bounds legacy long input", () => {

@@ -15,6 +15,8 @@ import {
 	toolbarIconClass,
 	toolbarIconSize,
 } from "@ktab/ui/product/toolbar-tokens";
+import { MorphSegment } from "@ktab/ui/components/motion/expandable-control";
+import { useEffect, useRef } from "react";
 import { cn } from "../../../lib/utils";
 import { useAppearance, useGlassAppearance } from "../appearance-provider";
 
@@ -32,11 +34,27 @@ export function ToolbarActions({
 }: ToolbarActionsProps) {
 	const { isLiquid, resolvedDark } = useAppearance();
 	const { glassParams } = useGlassAppearance();
+	const searchButtonRef = useRef<HTMLButtonElement>(null);
+	const settingsButtonRef = useRef<HTMLButtonElement>(null);
+	const prevCompactSearchRef = useRef(compactSearch);
+
+	// Focus safety on collapse: if focus sits on the search segment when
+	// it folds away, land it on Settings (same cluster) — never <body>.
+	useEffect(() => {
+		const was = prevCompactSearchRef.current;
+		prevCompactSearchRef.current = compactSearch;
+		if (was && !compactSearch && document.activeElement === searchButtonRef.current) {
+			settingsButtonRef.current?.focus({ preventScroll: true });
+		}
+	}, [compactSearch]);
+
 	const optics = glassLiquidProps(glassParams, "clear");
 	const segment = cn(
-		"relative h-full hover:bg-transparent active:bg-transparent",
+		"relative h-full hover:bg-transparent active:bg-transparent active:translate-y-px aria-expanded:bg-transparent",
 		TOOLBAR.controlWidth,
-		isLiquid ? glassForeground() : "text-flat-ink",
+		isLiquid
+			? `${glassForeground()} aria-expanded:text-[var(--ktab-glass-foreground-primary)]`
+			: "text-flat-ink aria-expanded:text-flat-ink",
 	);
 	const glyph = (name: "search" | "settings") => (
 		<Icon
@@ -58,35 +76,36 @@ export function ToolbarActions({
 	);
 	const buttons = (
 		<>
-			{compactSearch && (
-				<Button
+			{onSearch && (
+				<MorphSegment
 					key="search"
-					variant="ghost"
-					size="icon"
-					data-compact-search-control="true"
-					aria-label="Search"
+					expanded={compactSearch}
+					icon={glyph("search")}
+					face={face}
+					ariaLabel="Search"
 					aria-haspopup="listbox"
 					aria-controls="ktab-search-results"
+					data-compact-search-control="true"
 					onClick={onSearch}
 					className={segment}
-				>
-					{face}
-					{glyph("search")}
-				</Button>
+					buttonRef={searchButtonRef}
+				/>
 			)}
-			{compactSearch && (
+			{onSearch && (
 				<span
 					key="divider"
 					aria-hidden="true"
 					data-toolbar-action-divider="true"
 					className={cn(
 						"h-[18px] w-px shrink-0 self-center transition-opacity duration-150",
+						!compactSearch && "opacity-0",
 						isLiquid ? "bg-foreground/15" : flatSeparator("vertical"),
 					)}
 				/>
 			)}
 			<Button
 				key="settings"
+				ref={settingsButtonRef}
 				variant="ghost"
 				size="icon"
 				onClick={onSettings}

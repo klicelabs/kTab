@@ -1,9 +1,18 @@
-import { gridGapOverride } from "@ktab/ui/lib/breakpoints";
+import {
+	belowBreakpointQuery,
+	gridGapOverride,
+	isBelowBreakpoint,
+} from "@ktab/ui/lib/breakpoints";
 import { REORDER_TWEEN } from "@ktab/ui/lib/ease";
-import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
+import {
+	defaultRangeExtractor,
+	type Virtualizer,
+	useVirtualizer,
+} from "@tanstack/react-virtual";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
 	type CSSProperties,
+	memo,
 	type ReactNode,
 	useCallback,
 	useEffect,
@@ -15,9 +24,11 @@ import { toast } from "sonner";
 import { useGridDnd } from "../../hooks/use-grid-dnd";
 import { useMarqueeSelection } from "../../hooks/use-marquee-selection";
 import { useMeasuredWidth } from "../../hooks/use-measured-width";
+import { useTouchItemDrag } from "../../hooks/use-touch-item-drag";
 import {
 	CARD_ASPECT_RATIO,
 	CARD_WIDTH_FACTOR,
+	COMPACT_CARD_TILE_WIDTH_CAP,
 	GRID_GAP_PX,
 	TILE_SIZE_DIMENSIONS,
 } from "../../lib/constants";
@@ -40,6 +51,7 @@ import {
 	beginGestureCapture,
 	buildHistoryEntry,
 	clearFrozenDragGroup,
+	clearGestureCapture,
 	freezeDragGroup,
 	takeGestureCapture,
 } from "../../lib/history-capture";
@@ -72,6 +84,54 @@ const REDUCED_GRID_TRANSITION = { duration: 0.08 } as const;
 const VIRTUALIZE_AFTER = 250;
 const VIRTUAL_OVERSCAN_ROWS = 3;
 
+/**
+ * Rework 13: during a deep-born touch return on compact two-section the
+ * scroller runs inside the return-clamp window (hero layout box shifted up
+ * by the grid rest, raw offset reduced by the same amount; the
+ * data-return-clamp-offset attribute carries that amount). The physical
+ * minimum then IS the grid rest, so the compositor can never paint past it.
+ * The virtualizer must keep reading logical coordinates so the same rows
+ * stay rendered across the window's enter/exit: offset = raw + clamp.
+ */
+const observeReturnClampOffset = (
+	instance: Virtualizer<HTMLElement, Element>,
+	cb: (offset: number, isScrolling: boolean) => void,
+): (() => void) | undefined => {
+	const element = instance.scrollElement;
+	if (!element) return;
+	const readOffset = () => {
+		if (instance.options.horizontal) return element.scrollLeft;
+		const clamp = Number(element.dataset.returnClampOffset || 0);
+		return element.scrollTop + (Number.isFinite(clamp) ? clamp : 0);
+	};
+	let fallback: ReturnType<typeof setTimeout> | null = null;
+	const clearFallback = () => {
+		if (fallback !== null) {
+			clearTimeout(fallback);
+			fallback = null;
+		}
+	};
+	const createHandler = (isScrolling: boolean) => () => {
+		cb(readOffset(), isScrolling);
+		clearFallback();
+		if (isScrolling) {
+			fallback = setTimeout(() => {
+				fallback = null;
+				cb(readOffset(), false);
+			}, instance.options.isScrollingResetDelay);
+		}
+	};
+	const handler = createHandler(true);
+	const endHandler = createHandler(false);
+	element.addEventListener("scroll", handler, { passive: true });
+	element.addEventListener("scrollend", endHandler, { passive: true });
+	return () => {
+		element.removeEventListener("scroll", handler);
+		element.removeEventListener("scrollend", endHandler);
+		clearFallback();
+	};
+};
+
 interface CardGridMetrics {
 	width: number;
 	tileWidth: number;
@@ -102,12 +162,20 @@ function initialGridMetrics(
 	rowGap: number,
 	maxColumns: number,
 	safePadding: number,
+	forcedColumns?: number,
 ): CardGridMetrics {
+	// Fit mode has no finite cap and no measured box on the very first
+	// commit: the width would be Infinity and every cell would land
+	// off-stage. One cell wide is the honest pre-measurement answer; the
+	// layout effect re-measures before paint settles.
+	const rawWidth =
+		Math.min(gridMaxWidth, containerWidth ?? gridMaxWidth) - safePadding * 2;
 	const width = Math.max(
 		cellWidth,
-		Math.min(gridMaxWidth, containerWidth ?? gridMaxWidth) - safePadding * 2,
+		Number.isFinite(rawWidth) ? rawWidth : cellWidth,
 	);
-	const columns = fitColumnCount(width, cellWidth, columnGap, maxColumns);
+	const columns =
+		forcedColumns ?? fitColumnCount(width, cellWidth, columnGap, maxColumns);
 	return {
 		width,
 		tileWidth: cellWidth,
@@ -169,9 +237,15 @@ interface DialGridProps {
 	canNestFolder: (folderId: string, targetFolderId: string) => boolean;
 	navigation: NavigationState;
 	emptyState?: ReactNode;
+	/**
+	 * Offscreen pager neighbour: skip thumbnail IDB reads/decodes until the
+	 * slide is dragged in. Icon verdicts stay (idle-scheduled + cached);
+	 * the expensive per-card work is image decode, multiplied ×3 grids.
+	 */
+	mediaDeferred?: boolean;
 }
 
-export function DialGrid({
+function DialGridImpl({
 	folderId,
 	cards,
 	subfolders,
@@ -193,13 +267,57 @@ export function DialGrid({
 	canNestFolder,
 	navigation,
 	emptyState,
+	mediaDeferred = false,
 }: DialGridProps) {
 	const tileSize = useSetupStore((s) => s.settings.tileSize);
 	const maxColumns = useSetupStore((s) => s.settings.maxColumns);
-	const gridFit = useSetupStore((s) => s.settings.gridFit);
+	const settingsGridFit = useSetupStore((s) => s.settings.gridFit);
 	const dialLayout = useSetupStore((s) => s.settings.dialLayout);
 	const cardAspect = useSetupStore((s) => s.settings.cardAspect);
-	const iconGrid = iconGridConfig(tileSize);
+	// The lane's width is the only width that decides the grid's columns: a
+	// phone window with a wide stage and a desktop window with a squeezed
+	// stage must resolve different counts, and the CSS gutter is already baked
+	// into the measured content box. Measured first so every derivation below
+	// (compact tier, effective fit, icon geometry) reads the same width.
+	//
+	// Measure the wrap's CONTENT width, never the grid's own rendered width.
+	// The grid's width depends on `gridFit`: non-fit applies `margin-inline:
+	// auto` on the stage (cancelling the safe-padding negative margin → 24px
+	// narrower), fit does not. Measuring the grid fed that difference back
+	// into `compactStage`: around 820px viewport the 756px non-fit grid fell
+	// under the 760 compact breakpoint, flipped to fit (780px), flipped back,
+	// and re-rendered three grids forever. The wrap's content box is the
+	// available lane and does not depend on the decision it feeds.
+	const [wrapRef, containerWidth] = useMeasuredWidth<HTMLElement>({
+		contentBox: true,
+	});
+	const gridRef = useRef<HTMLDivElement>(null);
+	// Unmeasured first frame: guess the tier synchronously so the initial
+	// metrics already use compact geometry (a desktop guess on a phone
+	// painted wrong columns/height first, then jumped — or stayed broken).
+	const compactStage =
+		containerWidth !== null
+			? isBelowBreakpoint("compact", containerWidth)
+			: typeof window !== "undefined" &&
+				typeof window.matchMedia === "function" &&
+				window.matchMedia(belowBreakpointQuery("compact")).matches;
+	// Prescribed mobile column map (product spec): card large fills the
+	// width in ONE column, medium is 2, small is 3 with spacing; icon
+	// mode is always 4. Cell widths derive from the measured stage via
+	// fit-stretch, never from a fixed tile width.
+	const compactPresetColumns =
+		dialLayout === "icon"
+			? 4
+			: tileSize === "small"
+				? 3
+				: tileSize === "large"
+					? 1
+					: 2;
+	// Compact stages always fit-stretch: cards fill the width (no dead
+	// lateral space beside a centered capped column) and icon columns come
+	// from the compact geometry. Desktop keeps the user's fit preference.
+	const gridFit = settingsGridFit || compactStage;
+	const iconGrid = iconGridConfig(tileSize, compactStage);
 	// Fit mode releases the column cap: the stage spans the full content
 	// width (the toolbar's own box) and every column that fits is used.
 	const columnCap = gridFit ? Number.POSITIVE_INFINITY : maxColumns;
@@ -265,17 +383,17 @@ export function DialGrid({
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [clearSelection]);
 
-	// The grid's own box is the only width that decides its columns: a phone
-	// window with a wide stage and a desktop window with a squeezed stage must
-	// resolve different counts, and the CSS gutter is already baked into the
-	// measured box.
-	const [gridRef, containerWidth] = useMeasuredWidth<HTMLDivElement>();
 	const cardHeightRatio =
 		CARD_ASPECT_RATIO[cardAspect] ?? CARD_ASPECT_RATIO.vertical;
 	const initialCellWidth =
-		(dialLayout === "icon"
+		dialLayout === "icon"
 			? iconGrid.cellWidth
-			: (TILE_SIZE_DIMENSIONS[tileSize]?.width ?? 160)) * cardWidthFactor;
+			: compactStage
+				? Math.min(
+						(TILE_SIZE_DIMENSIONS[tileSize]?.width ?? 160) * cardWidthFactor,
+						COMPACT_CARD_TILE_WIDTH_CAP[tileSize] ?? 168,
+					)
+				: (TILE_SIZE_DIMENSIONS[tileSize]?.width ?? 160) * cardWidthFactor;
 	const initialColumnGap =
 		dialLayout === "icon"
 			? iconGrid.columnGap
@@ -296,6 +414,7 @@ export function DialGrid({
 				// Fit mode mirrors the safe padding with a negative stage margin,
 				// so the stage's content width never loses the padding.
 				gridFit ? 0 : initialSafePadding,
+				compactStage ? compactPresetColumns : undefined,
 			),
 		[
 			containerWidth,
@@ -317,6 +436,25 @@ export function DialGrid({
 					// against --tile-w, so the cell keeps following the Tile size
 					// setting without waiting for a measurement.
 					["--card-width-factor" as string]: String(cardWidthFactor),
+					// Compact stages use the prescribed column map: the flow-grid
+					// path taken during drags must resolve the same tracks as
+					// fit-stretch. --tile-w is the BASE width the stylesheet
+					// multiplies by --card-width-factor, so divide it back out
+					// (setting the capped product here double-applied the
+					// factor and overlapped landscape cards).
+					...(compactStage
+						? {
+								["--tile-w" as string]: `${
+									containerWidth !== null
+										? (containerWidth -
+												(compactPresetColumns - 1) * initialColumnGap) /
+											compactPresetColumns /
+											cardWidthFactor
+										: (COMPACT_CARD_TILE_WIDTH_CAP[tileSize] ?? 168) /
+											cardWidthFactor
+								}px`,
+							}
+						: {}),
 				}
 			: {};
 
@@ -331,12 +469,24 @@ export function DialGrid({
 			const rect = grid.getBoundingClientRect();
 			if (rect.width <= 0) return;
 			const styles = getComputedStyle(grid);
-			const tileWidth =
+			const naturalTileWidth =
 				dialLayout === "icon"
 					? iconGrid.cellWidth
 					: (Number.parseFloat(styles.getPropertyValue("--tile-w")) ||
 							TILE_SIZE_DIMENSIONS[tileSize]?.width ||
 							160) * cardWidthFactor;
+			// Compact stages column-count from the capped width (see
+			// COMPACT_CARD_TILE_WIDTH_CAP); fit-stretch then fills the stage.
+			// The compact decision reads the wrap's lane width, the same source
+			// as `compactStage`; the grid's own rendered width differs between
+			// fit and non-fit and must not re-classify itself.
+			const tileWidth =
+				dialLayout === "card" && compactStage
+					? Math.min(
+							naturalTileWidth,
+							COMPACT_CARD_TILE_WIDTH_CAP[tileSize] ?? 168,
+						)
+					: naturalTileWidth;
 			const responsiveGap =
 				dialLayout === "icon"
 					? iconGrid.columnGap
@@ -351,19 +501,20 @@ export function DialGrid({
 					? Number.parseFloat(styles.rowGap)
 					: Number.NaN) ||
 				(dialLayout === "icon" ? iconGrid.rowGap : responsiveGap);
-			const columns = fitColumnCount(
-				rect.width,
-				tileWidth,
-				columnGap,
-				columnCap,
-			);
+			const columns = compactStage
+				? compactPresetColumns
+				: fitColumnCount(rect.width, tileWidth, columnGap, columnCap);
 			const scrollElement = grid.closest<HTMLElement>(
 				"[data-speed-dial-scroll]",
 			);
+			const clampOffset = scrollElement
+				? Number(scrollElement.dataset.returnClampOffset || 0)
+				: 0;
 			const scrollMargin = scrollElement
 				? rect.top -
 					scrollElement.getBoundingClientRect().top +
-					scrollElement.scrollTop
+					scrollElement.scrollTop +
+					(Number.isFinite(clampOffset) ? clampOffset : 0)
 				: rect.top + window.scrollY;
 			// Fit mode hugs the VISIBLE icon tile: the cell is wider than the
 			// tile by design (launcher breathing room), so the fit edges must
@@ -431,6 +582,8 @@ export function DialGrid({
 		iconGrid.rowGap,
 		cardWidthFactor,
 		columnCap,
+		compactPresetColumns,
+		compactStage,
 		gridFit,
 		tileSize,
 	]);
@@ -884,6 +1037,81 @@ export function DialGrid({
 		}, []),
 	} as Parameters<typeof useGridDnd>[0]);
 
+	// Touch drag (single item): lift → drag with live reorder (siblings
+	// FLIP via the same layout animation as mouse DnD) or long-hold →
+	// selection. Mouse/pen keep the HTML5 coordinator above untouched.
+	const touchItemDrag = useTouchItemDrag({
+		resolveRef: (id) =>
+			cardById.has(id)
+				? { kind: "card", id }
+				: folderById.has(id)
+					? { kind: "folder", id }
+					: null,
+		isDragExcluded: (id) => selectedIds.length > 1 && selectedIds.includes(id),
+		onDragStart: (ref) => {
+			const base = useSetupStore.getState().itemOrder;
+			const snapshot: ItemOrder | null = base
+				? Object.fromEntries(Object.entries(base).map(([k, v]) => [k, [...v]]))
+				: null;
+			beginGestureCapture(allCards, allFolders, itemOrder);
+			const selection = useSelectionStore.getState();
+			if (!selection.selectedIds.includes(ref.id)) {
+				selection.clear();
+				freezeDragGroup([
+					{
+						...ref,
+						sourceId:
+							ref.kind === "card"
+								? (allCards.find((c) => c.id === ref.id)?.folderId ?? folderId)
+								: folderId,
+					},
+				]);
+			} else {
+				freezeDragGroup(
+					resolveDragGroup(
+						ref,
+						selection.items,
+						allCards,
+						allFolders,
+						itemOrder,
+					),
+				);
+			}
+			return snapshot;
+		},
+		onRestore: (snapshot) => {
+			useSetupStore.getState().restoreItemOrder(snapshot);
+		},
+		onSettleCancelled: () => {
+			clearGestureCapture();
+			clearFrozenDragGroup();
+		},
+		onLiveReorder: (dragged, target, position) => {
+			onLiveReorder(folderId, dragged, target, position);
+		},
+		onSettle: (ref) => {
+			const group = resolveFrozenDragGroup(
+				ref,
+				useSelectionStore.getState().items,
+				allCards,
+				allFolders,
+				itemOrder,
+			);
+			clearFrozenDragGroup();
+			const local = group.filter((member) => member.sourceId === folderId);
+			commitGestureHistory({
+				kind: "reorder",
+				total: local.length > 0 ? local.length : 1,
+				cardCount: local.filter((m) => m.kind === "card").length,
+				folderCount: local.filter((m) => m.kind === "folder").length,
+				container: containerName(folderId),
+			});
+		},
+		onToggleSelect: (ref) => {
+			toggle({ id: ref.id, kind: ref.kind, sourceId: folderId });
+		},
+	});
+
 	// The coordinator outlives container swaps (same hook instance): when the
 	// folder changes mid-gesture (spring-load navigation), clear only visuals
 	// tied to the previous container. The native payload must remain available
@@ -1006,17 +1234,38 @@ export function DialGrid({
 		enabled: virtualized,
 		scrollMargin: gridMetrics.scrollMargin,
 		initialRect: { width: gridMetrics.width, height: 720 },
+		observeElementOffset: observeReturnClampOffset,
 		rangeExtractor,
 	});
 	const virtualRows = virtualized ? virtualizer.getVirtualItems() : [];
+	// The virtualizer can legitimately report no rows on its first frames
+	// (scroll element not measured yet on a slow first mount). Rendering
+	// zero indexes then blanks the grid until something forces a remount —
+	// the "bookmarks only appear after changing page" failure. Until the
+	// virtualizer produces rows, mount the first windowful directly; the
+	// indexes are identical to the virtualizer's first range, so the swap
+	// is invisible.
+	const fallbackVirtualIndexes =
+		virtualized && virtualRows.length === 0 && orderedRefs.length > 0
+			? Array.from(
+					{
+						length: Math.min(
+							orderedRefs.length,
+							Math.max(1, gridMetrics.columns) * (1 + VIRTUAL_OVERSCAN_ROWS),
+						),
+					},
+					(_, index) => index,
+				)
+			: null;
 	const renderedIndexes = virtualized
-		? virtualRows.flatMap((row) => {
+		? (fallbackVirtualIndexes ??
+			virtualRows.flatMap((row) => {
 				const start = row.index * gridMetrics.columns;
 				return Array.from(
 					{ length: Math.min(gridMetrics.columns, orderedRefs.length - start) },
 					(_, offset) => start + offset,
 				);
-			})
+			}))
 		: orderedRefs.map((_, index) => index);
 	const virtualGridHeight = Math.max(
 		0,
@@ -1068,15 +1317,23 @@ export function DialGrid({
 	}
 
 	function handleCardClick(e: React.MouseEvent, id: string) {
-		// Enter is navigation, and an ordinary click always follows the link.
-		// Selection is explicit: modifier-click, Space, or the sibling checkbox.
+		// Enter is navigation (keyboard click, detail 0), even in selection
+		// mode — Space and the checkbox toggle there. A pointer click toggles
+		// whenever selection is already active (whole-item target, same rule
+		// as folder tiles below; the checkbox stays as the visual indicator),
+		// and modifier-click enters selection from normal mode. Otherwise the
+		// link navigates normally.
 		if (e.detail === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) return;
-		if (e.metaKey || e.ctrlKey || e.shiftKey) {
+		if (
+			e.metaKey ||
+			e.ctrlKey ||
+			e.shiftKey ||
+			useSelectionStore.getState().scope !== null
+		) {
 			e.preventDefault();
 			e.stopPropagation();
 			handleSelect(e, id);
 		}
-		// Otherwise the link navigates normally (mode not entered).
 	}
 
 	function handleFolderClick(
@@ -1101,12 +1358,14 @@ export function DialGrid({
 
 	return (
 		<section
+			ref={wrapRef}
 			className="dial-grid-wrap mx-auto w-full px-[var(--speed-dial-lateral-gutter)]"
 			data-layout={dialLayout}
 			data-selection-active={selectedIds.length > 0 ? "true" : undefined}
 			data-drag-active={dnd.drag ? "true" : undefined}
 			{...dnd.backgroundProps}
 			{...marquee.marqueeProps}
+			{...touchItemDrag.sectionProps}
 		>
 			{marquee.marqueeActive && (
 				<div
@@ -1251,7 +1510,7 @@ export function DialGrid({
 										return (
 											<motion.div
 												key={folder.id}
-												layout={Boolean(dnd.drag)}
+												layout={Boolean(dnd.drag) || touchItemDrag.dragging}
 												transition={reorderTransition}
 												// The wrapper is the grid item: in icon mode it
 												// must also carry the 2×2 folder span, or the
@@ -1277,6 +1536,7 @@ export function DialGrid({
 												)}
 											>
 												<FolderPreviewCard
+													mediaDeferred={mediaDeferred}
 													id={folder.id}
 													name={folder.name}
 													itemCount={cardCounts[folder.id] ?? 0}
@@ -1332,7 +1592,7 @@ export function DialGrid({
 									return (
 										<motion.div
 											key={card.id}
-											layout={Boolean(dnd.drag)}
+											layout={Boolean(dnd.drag) || touchItemDrag.dragging}
 											transition={reorderTransition}
 											className="dial-cell"
 											data-marquee-id={card.id}
@@ -1345,6 +1605,7 @@ export function DialGrid({
 										>
 											<DialCard
 												card={card}
+												mediaDeferred={mediaDeferred}
 												onDelete={onDelete}
 												isSelected={isSelected}
 												onClick={(e) => handleCardClick(e, card.id)}
@@ -1370,3 +1631,28 @@ export function DialGrid({
 		</section>
 	);
 }
+
+/**
+ * Memoized: Home renders up to three grids (current + pager neighbours)
+ * and a folder change must not re-render mounted neighbour instances
+ * whose props are unchanged — their internal store subscriptions still
+ * update them independently. The pager commit rotation relies on this
+ * staying cheap: at commit the neighbour instance rotates into the
+ * current slot with identical data props (shared view cache), so the
+ * only prop that changes identity is `navigation` — compared by value.
+ */
+export const DialGrid = memo(DialGridImpl, (prev, next) => {
+	if (
+		prev.navigation.direction !== next.navigation.direction ||
+		prev.navigation.kind !== next.navigation.kind ||
+		prev.navigation.instant !== next.navigation.instant
+	) {
+		return false;
+	}
+	const keys = Object.keys(next) as Array<keyof DialGridProps>;
+	for (const key of keys) {
+		if (key === "navigation") continue;
+		if (!Object.is(prev[key], next[key])) return false;
+	}
+	return true;
+});

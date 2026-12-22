@@ -21,6 +21,8 @@ import { measureRemoteAsset } from "./probe-image-metrics";
 Object.assign(globalThis, { DOMParser });
 
 const TARGETS = [
+	"https://chatgpt.com/",
+	"https://chat.openai.com/",
 	"https://www.google.com/",
 	"https://www.youtube.com/",
 	"https://github.com/",

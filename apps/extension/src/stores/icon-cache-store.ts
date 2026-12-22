@@ -27,6 +27,15 @@ export const ICON_CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 /** Negative results are remembered for three days to avoid probing churn. */
 export const ICON_CACHE_NEGATIVE_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 
+/**
+ * Cache generation. Records written by older resolvers are dropped at read
+ * time: wrong verdicts (a parent brand's icon cached under a subdomain, a
+ * fuzzy first API hit, a premature negative) otherwise pin the wrong icon
+ * for the whole TTL. Bumping this re-probes every domain once, lazily,
+ * behind the baseline favicon. Stamp is written by `model` on every write.
+ */
+export const ICON_CACHE_GENERATION = 5;
+
 /** Hard ceiling: at ~250 bytes/entry this stays well under 160 KB. */
 export const ICON_CACHE_MAX_ENTRIES = 600;
 
@@ -34,12 +43,11 @@ export type IconTreatment = "glyph" | "full";
 
 export type IconSource =
 	| "macosicons"
+	| "itunes"
 	| "svgl"
 	| "shadow-touch"
 	| "manifest"
 	| "rel-icon"
-	| "simple-icons"
-	| "google-favicon"
 	| "provider"
 	| "probe";
 
@@ -64,6 +72,8 @@ export interface IconCacheEntry {
 	uploadedBy?: string;
 	/** To be re-probed past this stamp. */
 	fetchedAt: number;
+	/** Resolver generation that wrote this record (see ICON_CACHE_GENERATION). */
+	v?: number;
 }
 
 type IconRecordMap = Record<string, IconCacheEntry>;
@@ -113,13 +123,13 @@ const iconCacheAdapter = {
 		if (_writeTimer) clearTimeout(_writeTimer);
 		await new Promise<void>((resolve) => {
 			_writeTimer = setTimeout(() => {
-											_writeTimer = null;
-							const payload = JSON.stringify(value);
-							// Mirror on the same tick as the chrome write, so the next new
-							// tab paints these records on its very first render.
-							writeIconCacheSnapshot(
-								(value as StorageValue<IconPersistedState>).state.records,
-							);
+				_writeTimer = null;
+				const payload = JSON.stringify(value);
+				// Mirror on the same tick as the chrome write, so the next new
+				// tab paints these records on its very first render.
+				writeIconCacheSnapshot(
+					(value as StorageValue<IconPersistedState>).state.records,
+				);
 				if (fallbackToLocalStorage()) {
 					try {
 						localStorage.setItem(ICON_CACHE_STORAGE_KEY, payload);
@@ -142,6 +152,11 @@ const iconCacheAdapter = {
 function sanitizeEntry(raw: unknown): IconCacheEntry | null {
 	if (!raw || typeof raw !== "object") return null;
 	const value = raw as Partial<IconCacheEntry> & Record<string, unknown>;
+	// Records from older resolver generations are dropped wholesale (see
+	// ICON_CACHE_GENERATION): they re-probe on next sight instead of pinning
+	// a known-wrong verdict.
+	const generation = typeof value.v === "number" ? value.v : 1;
+	if (generation < ICON_CACHE_GENERATION) return null;
 	if (value.kind !== "image" && value.kind !== "svg" && value.kind !== "none")
 		return null;
 	if (typeof value.src !== "string" || typeof value.fetchedAt !== "number")
@@ -156,20 +171,22 @@ function sanitizeEntry(raw: unknown): IconCacheEntry | null {
 		width: typeof value.width === "number" ? value.width : 0,
 		height: typeof value.height === "number" ? value.height : 0,
 		credit: typeof value.credit === "string" ? value.credit : undefined,
-		creditUrl: typeof value.creditUrl === "string" ? value.creditUrl : undefined,
-		uploadedBy: typeof value.uploadedBy === "string" ? value.uploadedBy : undefined,
+		creditUrl:
+			typeof value.creditUrl === "string" ? value.creditUrl : undefined,
+		uploadedBy:
+			typeof value.uploadedBy === "string" ? value.uploadedBy : undefined,
 		fetchedAt: value.fetchedAt,
+		v: generation,
 	};
 }
 
 const KNOWN_SOURCES: readonly IconSource[] = [
 	"macosicons",
+	"itunes",
 	"svgl",
 	"shadow-touch",
 	"manifest",
 	"rel-icon",
-	"simple-icons",
-	"google-favicon",
 	"provider",
 	"probe",
 ];
@@ -304,7 +321,8 @@ export const useIconCacheStore = create<IconCacheState>()(
 				set((state) => {
 					if (!domainKey) return state;
 					const records = { ...state.records };
-					if (entry) records[domainKey] = entry;
+					if (entry)
+						records[domainKey] = { ...entry, v: ICON_CACHE_GENERATION };
 					else delete records[domainKey];
 					return { records: pruneRecords(records) };
 				}),

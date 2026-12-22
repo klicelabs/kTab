@@ -1,4 +1,4 @@
-import { glassForeground } from "@ktab/ui/product/glass";
+import { glassForeground, HERO_TEXT_SHADOW } from "@ktab/ui/product/glass";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	cleanSurfaceCss,
@@ -130,7 +130,20 @@ export function BackgroundLayer({
 			try {
 				const dataUrl = await getBackgroundImage(imgId);
 				if (dataUrl) {
-					if (!(await decodeWallpaper(dataUrl))) return null;
+					// Awaiting a full decode kept the neutral frame up for the
+					// whole decode (hundreds of ms on a phone) — the visible
+					// "flash" on every new tab. Race it: a fast decode still
+					// proves the bytes are good; a slow one commits anyway
+					// after 80ms and keeps decoding in the background, so the
+					// photo paints as soon as the renderer has it. A decode
+					// that FAILS fast still refuses the commit.
+					const verdict = await Promise.race([
+						decodeWallpaper(dataUrl).then((ok) => (ok ? "ok" : "bad")),
+						new Promise<"slow">((resolve) =>
+							window.setTimeout(() => resolve("slow"), 80),
+						),
+					]);
+					if (verdict === "bad") return null;
 					return `${cssUrl(dataUrl)} center / cover no-repeat`;
 				}
 			} catch {
@@ -309,7 +322,14 @@ export function BackgroundLayer({
 									: bgCss,
 						position,
 					),
-					filter: `blur(${blur || 0}px) brightness(${brightness || 100}%)`,
+					// An identity filter (blur 0 / brightness 100, the defaults)
+					// still forces a full-screen filter layer on some engines —
+					// the layer every scroll frame under the content belongs to.
+					// Only pay for the filter when it changes pixels.
+					filter:
+						(blur ?? 0) > 0 || (brightness ?? 100) !== 100
+							? `blur(${blur}px) brightness(${brightness}%)`
+							: undefined,
 					opacity: (opacity ?? 100) / 100,
 				}}
 			>
@@ -323,24 +343,64 @@ export function BackgroundLayer({
 				) : null}
 			</div>
 			{displayedPhoto ? (
-				<GlassSurface
-					role="complementary"
-					variant="toolbar"
-					aria-label="Photo credits"
-					className={cn(
-						contained ? "absolute" : "fixed",
-						"bottom-3 left-[var(--speed-dial-lateral-gutter)] z-10 max-w-[calc(100%-2*var(--speed-dial-lateral-gutter))] px-3 py-1.5 text-xs leading-relaxed",
-					)}
-				>
-					<span
+				<>
+					{/* Desktop keeps the badge shape around the credit. */}
+					<GlassSurface
+						role="complementary"
+						variant="toolbar"
+						data-photo-credit="true"
+						aria-label="Photo credits"
 						className={cn(
-							creditTextClassName,
-							"flex min-w-0 items-center gap-1",
+							contained ? "absolute" : "fixed",
+							"max-[760px]:hidden",
+							"bottom-3 left-[var(--speed-dial-lateral-gutter)] z-10 max-w-[calc(100%-2*var(--speed-dial-lateral-gutter))] px-3 py-1.5 text-xs leading-relaxed",
 						)}
 					>
-						{/* Pexels attribution keeps both required paths without
-						    nesting links: "Photo by" opens the photo page, the
-						    name opens the photographer's profile. */}
+						<span
+							className={cn(
+								creditTextClassName,
+								"flex min-w-0 items-center gap-1",
+							)}
+						>
+							{/* Pexels attribution keeps both required paths without
+							    nesting links: "Photo by" opens the photo page, the
+							    name opens the photographer's profile. */}
+							<a
+								className={cn(creditLinkClassName, "shrink-0")}
+								href={photoUrl}
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								Photo by
+							</a>
+							{photographerUrl ? (
+								<a
+									className={cn(creditLinkClassName, "min-w-0 truncate")}
+									href={photographerUrl}
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									{displayedPhoto.photographer}
+								</a>
+							) : (
+								<span className="min-w-0 truncate">
+									{displayedPhoto.photographer}
+								</span>
+							)}
+						</span>
+					</GlassSurface>
+					{/* Mobile: no badge — plain "Photo by <name>" text over the
+					    wallpaper, kept legible by the shared hero text shadow. */}
+					<aside
+						aria-label="Photo credits"
+						data-photo-credit="true"
+						style={{ textShadow: HERO_TEXT_SHADOW }}
+						className={cn(
+							contained ? "absolute" : "fixed",
+							"hidden max-[760px]:flex",
+							"bottom-3 left-[var(--speed-dial-lateral-gutter)] z-10 max-w-[calc(100%-2*var(--speed-dial-lateral-gutter))] items-center gap-1 text-white text-xs leading-relaxed",
+						)}
+					>
 						<a
 							className={cn(creditLinkClassName, "shrink-0")}
 							href={photoUrl}
@@ -363,8 +423,8 @@ export function BackgroundLayer({
 								{displayedPhoto.photographer}
 							</span>
 						)}
-					</span>
-				</GlassSurface>
+					</aside>
+				</>
 			) : null}
 		</>
 	);

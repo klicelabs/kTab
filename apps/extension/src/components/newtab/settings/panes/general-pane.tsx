@@ -1,6 +1,7 @@
 import { Switch } from "@ktab/ui/components/switch";
 import type { IconName } from "@ktab/ui/icons/icon";
 import { HOVER_EFFECTS, type HoverEffect } from "../../../../lib/hover-effect";
+import { useTwoSectionCompactViewport } from "../../../../hooks/use-two-section-compact-viewport";
 import { useSetupStore } from "../../../../stores/setup-store";
 import type { CardAspect, TitleSource } from "../../../../types";
 import { QuickLinksSettings } from "../../quick-links-settings";
@@ -9,6 +10,7 @@ import { SegmentedControl } from "../shared/segmented-control";
 import { SelectRow } from "../shared/select-row";
 import { SettingRow } from "../shared/setting-row";
 import { SettingsGroup } from "../shared/settings-group";
+import { useSettingsCompact } from "../shared/settings-shell-context";
 import { SETTINGS_PAGE, SETTINGS_SWITCH } from "../shared/settings-tokens";
 import { TabSwitcherShortcut } from "../tab-switcher-shortcut";
 
@@ -55,6 +57,10 @@ const CARD_SHAPES: readonly {
  * its own Widgets pane, so no setting is split across two pages.
  */
 export function GeneralPane() {
+	// Compact shell: grid density is derived from tile size, hover has no
+	// pointer to answer, and there is no physical keyboard to shortcut —
+	// those controls only render on spacious shells (values preserved).
+	const compact = useSettingsCompact();
 	const tileSize = useSetupStore((s) => s.settings.tileSize);
 	const maxColumns = useSetupStore((s) => s.settings.maxColumns);
 	const gridFit = useSetupStore((s) => s.settings.gridFit);
@@ -67,6 +73,11 @@ export function GeneralPane() {
 		(s) => s.settings.defaultTitleSource,
 	);
 	const showTitle = useSetupStore((s) => s.settings.showTitle);
+	const twoSectionLayout = useSetupStore((s) => s.settings.twoSectionLayout);
+	// Phone/tablet viewports always run two-section (derived in App);
+	// the mode selector does not render there — the saved value only
+	// governs desktop widths.
+	const twoSectionCompactViewport = useTwoSectionCompactViewport();
 	const openInNewTab = useSetupStore((s) => s.settings.openInNewTab);
 	const updateSettings = useSetupStore((s) => s.updateSettings);
 
@@ -165,47 +176,73 @@ export function GeneralPane() {
 						/>
 					</fieldset>
 
-					<fieldset
-						className="m-0 border-0 p-0"
-						aria-label="Bookmark grid density"
-					>
-						<SettingRow
-							label="Fit content"
-							icon="columns"
-							tooltip="Tiles fill the grid's full width; the first row stays centered and the rest align left."
-						>
-							<Switch
-								className={SETTINGS_SWITCH}
-								aria-label="Fit content"
-								checked={gridFit}
-								onCheckedChange={(checked: boolean) =>
-									updateSettings({ gridFit: checked })
-								}
-							/>
-						</SettingRow>
-						{gridFit ? null : (
-							<SelectRow
-								label="Columns"
-								icon="columns"
-								value={String(maxColumns)}
-								options={COLUMN_OPTIONS}
-								onChange={(v) =>
-									updateSettings({ maxColumns: Number.parseInt(v, 10) })
-								}
-							/>
-						)}
-					</fieldset>
+					{compact ? null : (
+						<>
+							<fieldset
+								className="m-0 border-0 p-0"
+								aria-label="Bookmark grid density"
+							>
+								<SettingRow
+									label="Fit content"
+									icon="columns"
+									tooltip="Tiles fill the grid's full width; the first row stays centered and the rest align left."
+								>
+									<Switch
+										className={SETTINGS_SWITCH}
+										aria-label="Fit content"
+										checked={gridFit}
+										onCheckedChange={(checked: boolean) =>
+											updateSettings({ gridFit: checked })
+										}
+									/>
+								</SettingRow>
+								{gridFit ? null : (
+									<SelectRow
+										label="Columns"
+										icon="columns"
+										value={String(maxColumns)}
+										options={COLUMN_OPTIONS}
+										onChange={(v) =>
+											updateSettings({ maxColumns: Number.parseInt(v, 10) })
+										}
+									/>
+								)}
+							</fieldset>
 
-					<fieldset className="m-0 border-0 p-0" aria-label="Tile hover effect">
-						<SelectRow
-							label="Hover effect"
-							icon="sparkles"
-							tooltip="How cards, icons and quick links answer the pointer."
-							value={hoverEffect}
-							options={HOVER_EFFECT_OPTIONS}
-							onChange={(value) => updateSettings({ hoverEffect: value })}
-						/>
-					</fieldset>
+							<fieldset
+								className="m-0 border-0 p-0"
+								aria-label="Tile hover effect"
+							>
+								<SelectRow
+									label="Hover effect"
+									icon="sparkles"
+									tooltip="How cards, icons and quick links answer the pointer."
+									value={hoverEffect}
+									options={HOVER_EFFECT_OPTIONS}
+									onChange={(value) => updateSettings({ hoverEffect: value })}
+								/>
+							</fieldset>
+						</>
+					)}
+
+					{!twoSectionCompactViewport && (
+						<fieldset className="m-0 border-0 p-0" aria-label="Home layout">
+							<SettingRow
+								label="Two-section home"
+								icon="layout"
+								tooltip="Clock, search and widgets get a full-screen first section; folder navigation and bookmarks start in the section below."
+							>
+								<Switch
+									className={SETTINGS_SWITCH}
+									aria-label="Two-section home"
+									checked={twoSectionLayout}
+									onCheckedChange={(checked: boolean) =>
+										updateSettings({ twoSectionLayout: checked })
+									}
+								/>
+							</SettingRow>
+						</fieldset>
+					)}
 
 					<fieldset
 						className="m-0 border-0 p-0"
@@ -231,9 +268,11 @@ export function GeneralPane() {
 
 			<QuickLinksSettings />
 
-			<SettingsGroup title="Keyboard">
-				<TabSwitcherShortcut />
-			</SettingsGroup>
+			{compact ? null : (
+				<SettingsGroup title="Keyboard">
+					<TabSwitcherShortcut />
+				</SettingsGroup>
+			)}
 		</div>
 	);
 }

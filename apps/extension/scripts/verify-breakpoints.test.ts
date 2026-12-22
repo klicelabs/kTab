@@ -119,7 +119,13 @@ test("the grid reflows on its measured box, never on the window", () => {
 	// squeezed stage must not resolve the same column count.
 	const code = stripComments(dialGrid);
 	expect(code).not.toContain("window.innerWidth");
-	expect(code).toContain("useMeasuredWidth<HTMLDivElement>");
+	// The measured box is the wrap's CONTENT lane, not the grid's own rendered
+	// width: fit/non-fit changes the grid's width (margin-inline: auto cancels
+	// the negative margins), and feeding that back into the compact tier made
+	// the grid oscillate at the 760px breakpoint.
+	expect(code).toContain("useMeasuredWidth<HTMLElement>");
+	expect(code).toContain("contentBox: true");
+	expect(code).toContain("ref={wrapRef}");
 	expect(code).toContain("gridGapOverride(containerWidth");
 	// The measurement feeds the pre-measurement fallback too, so the first
 	// painted frame already has the right column count.
@@ -141,11 +147,10 @@ test("the toolbar's compact tier hugs its lanes below 760", () => {
 
 	const compact = toolbarLayout(BREAKPOINTS.compact);
 	expect(compact.compact).toBe(true);
-	// Every lane hugs its own cluster, so the folder lane gets the real width
-	// back instead of losing 5rem per side lane on a phone — while the actions
-	// lane keeps its reserve, because the Search/Settings cluster is painted
-	// over it as a sibling and the pills must never slide underneath.
-	expect(compact.columns).toBe("auto minmax(0,1fr) minmax(5rem,auto)");
+	// Both side lanes collapse: there is no history group on this tier and
+	// the Search/Settings cluster floats at the bottom-right instead of
+	// reserving the right lane, so the folder lane scrolls full width.
+	expect(compact.columns).toBe("0 minmax(0,1fr) 0");
 	// The contextual folder name duplicates the active pill: drop it first.
 	expect(compact.showContextualTitle).toBe(false);
 	// The inline "+" stays: the measured overflow already budgets for it, and

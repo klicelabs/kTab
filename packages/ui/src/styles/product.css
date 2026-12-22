@@ -246,11 +246,16 @@ textarea,
 }
 
 /* The new-tab workspace owns its scroll regions. Keep the browser viewport
-   fixed so the Speed Dial's internal scroll is the only page-level scroll. */
+   fixed so the Speed Dial's internal scroll is the only page-level scroll.
+   dvh tracks the VISIBLE viewport on mobile browsers (100%/100vh resolve
+   against the large viewport, leaving the footer chrome — floating Settings,
+   photo credit, panel bottom — underneath the browser's address bar
+   whenever it is shown); on desktop dvh and vh are the same number. */
 html,
 body,
 #root {
 	height: 100%;
+	height: 100dvh;
 	overflow: hidden;
 }
 
@@ -319,6 +324,42 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		--speed-dial-hero-top: var(--speed-dial-space-xlarge);
 		--speed-dial-hero-gap: var(--speed-dial-space-large);
 		--speed-dial-hero-bottom: 0px;
+		/* Two-section home: how much of the grid section peeks into the
+		   first viewport as the scroll cue (Q8). */
+		--speed-dial-two-section-peek: 72px;
+		/* Stuck search bars: phone/tablet compact two-section pins the bar to
+		   the top and glides the pill lane down below it (8px chrome + 56px
+		   bar + 4px air). Desktop two-section parks the bar between the folder
+		   tabs and the grid with the SAME visible gap above and below it: the
+		   folder-tab pill ends 46px down (56px toolbar, centered pill), and the
+		   first grid row starts one more gap after the search. The stage glide
+		   subtracts its own top padding (--speed-dial-space-medium) so that row
+		   lands on that exact line at every desktop height. */
+		--speed-dial-desktop-folder-tabs-bottom: 46px;
+		--speed-dial-desktop-stuck-gap: 44px;
+		--speed-dial-mobile-stuck-drop: 68px;
+		/* Stuck protection-band frost (compact two-section): PERMANENT blur
+		   under the stuck search + pill lane, present from the flip frame
+		   through every scroll frame. Sized by device measurement (Galaxy
+		   Vivaldi, fast scroll while stuck): at this strip area the
+		   8px radius loses ~30% of the GPU raster vs the 10px
+		   --search-frame-blur it replaces, and the brightness lift keeps
+		   the frost reading identical (the 16px→8px + brightness recipe
+		   from backdrop-filter performance literature). Trace-measured
+		   whole-run raster: +9% at 10px vs no filter, +6% at 8px +
+		   brightness, painted cadence unchanged either way. */
+		--stuck-band-blur: 8px;
+		--stuck-band-brightness: 1.08;
+		--speed-dial-desktop-stuck-top: calc(
+			var(--speed-dial-desktop-folder-tabs-bottom) +
+				var(--speed-dial-desktop-stuck-gap)
+		);
+		--speed-dial-desktop-stuck-clearance: calc(
+			var(--speed-dial-desktop-folder-tabs-bottom) +
+				var(--speed-dial-desktop-stuck-gap) +
+				var(--speed-dial-desktop-stuck-gap) -
+				var(--speed-dial-space-medium)
+		);
 		/* One responsive beat between Search, Quick Links and the grid. */
 		--speed-dial-home-stack-gap: var(--speed-dial-space-large);
 		--speed-dial-grid-bottom: 80px;
@@ -338,6 +379,15 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		--search-frame-blur: 18px;
 		--search-frame-brightness: 0.92;
 	}
+}
+
+/* The page itself never scrolls sideways: horizontal scrolling belongs to
+   the pill lane and the Quick Links rail. `clip` (not `hidden`) keeps this
+   from creating a scroll container, so sticky/absolute chrome is unaffected
+   — this is the backstop, the lane's own clamped scrolling is the fix. */
+html,
+body {
+	overflow-x: clip;
 }
 
 /* Icon layout: one measured Home Screen rhythm. Card layout stays separate.
@@ -422,10 +472,13 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	height: var(--icon-cell-h);
 	min-width: var(--icon-cell-w);
 	min-height: var(--icon-cell-h);
-	/* Keep Chromium from laying out offscreen launcher cells. DialGrid also
-	   windows large grids by row, and restores the full DOM during gestures. */
-	content-visibility: auto;
-	contain-intrinsic-size: var(--icon-cell-w) var(--icon-cell-h);
+	/* No content-visibility here (rework 10): with `auto`, offscreen cells
+	   are skipped entirely and only render when the browser deems them
+	   relevant — during a fast fling inside a deep grid they enter the
+	   viewport unrendered and whole rows read as missing until the scroll
+	   stops (device screencast). Large grids are already bounded by the
+	   row virtualizer (>250), so full rendering here costs layout once at
+	   mount and keeps every tile's display list resident for the raster. */
 }
 
 /* A glass tile nearly fills its icon cell; its selected outline and hover
@@ -521,21 +574,25 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		filter 160ms var(--ease-out);
 }
 
-/* Mini tiles (folder previews) are a third of the icon, so their corner
-   radius scales with them — the same ratio, never a fixed number. They also
-   drop the plate and the shadow: inside a folder the artwork speaks for
-   itself, and a plate per mini icon would read as noise. */
+/* Mini tiles (folder previews) are a fifth of the icon, so their corner
+   radius scales with them — the same ratio, never a fixed number. The
+   plate face is the loose tile's own (same background inheritance): a
+   transparent mini read as a different, lesser icon than the loose tile
+   beside it. Only the shadow drops — inside a folder it would noise. The
+   squircle itself comes from the `.squircle` class every IconAppTile
+   carries (`corner-shape: squircle` in Chromium, the paired
+   `--squircle-r` fallback above in Gecko) — same geometry as the loose
+   tile, at the mini's own scale. */
 .icon-app-tile[data-mini="true"] {
 	border-radius: calc(var(--icon-mini-size) * var(--icon-radius-ratio));
 	--squircle-r: calc(var(--icon-mini-size) * var(--icon-radius-fallback-ratio));
-	background: transparent;
 	box-shadow: none;
 }
 
 /* Resolved-icon media slots (see lib/icon-resolver.ts treatment classes).
    An app tile paints edge-to-edge under the tile's own squircle clip; glyphs
    keep their native cap when smaller and high-resolution marks share one
-   optical maximum. Folder previews use a slightly larger relative cap. */
+   optical maximum — at every tile size, minis included. */
 .icon-app-tile .icon-media-glyph {
 	width: min(64%, var(--icon-media-native, 64%));
 	height: min(64%, var(--icon-media-native, 64%));
@@ -549,16 +606,11 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	height: 64%;
 }
 
-/* Mini previews need a larger relative mark to remain recognizable. */
-.icon-app-tile[data-mini="true"] .icon-media-glyph {
-	width: min(86%, var(--icon-media-native, 86%));
-	height: min(86%, var(--icon-media-native, 86%));
-}
-
-.icon-app-tile[data-mini="true"] .icon-media-vector {
-	width: 82%;
-	height: 82%;
-}
+/* Minis keep the SAME glyph cap as the loose tile (64%): the breathing
+   room of the mark inside its plate is a proportion of the plate, never a
+   fixed inset that vanishes at mini size — a larger mini cap read as zoom
+   against the loose tile beside it. Recognizability at small sizes comes
+   from the plate itself, not from eating its border. */
 
 .icon-app-tile .icon-media-full {
 	width: 100%;
@@ -581,8 +633,10 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	color: rgb(255 255 255 / 0.6);
 }
 
+/* Same letter proportion as the loose tile (0.42 of the plate) — the mini
+   is the loose tile at a smaller size, not a tighter crop of it. */
 .icon-app-tile[data-mini="true"] .icon-fallback-letter {
-	font-size: calc(var(--icon-mini-size) * 0.5);
+	font-size: calc(var(--icon-mini-size) * 0.42);
 }
 
 /* Letter-mark inside card-mode media too (theme-agnostic ink pair). */
@@ -622,8 +676,9 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
    Backdrop-root ancestry contract (research §4.3): no painted ancestor of an
    icon-mode tile may carry opacity<1, filter, or mask — wallpaper opacity
    must stay on a dedicated layer for the pane's backdrop-filter to sample
-   through. content-visibility:auto on cells keeps paint deferred; the pane
-   renders on first visibility. */
+   through. Cells render eagerly since rework 10 (content-visibility off
+   hid whole rows during fast deep scrolls); the pane renders with its
+   cell. */
 .icon-glass-tile {
 	display: flex;
 	flex-direction: column;
@@ -736,7 +791,14 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
    holds a 3×3 grid of mini icons. The tile keeps the app-icon silhouette,
    so the grid rhythm never breaks and nothing looks "inflated".
    Every dimension derives from --icon-size, so the folder scales with the
-   icon size setting and the corner scale like everything else. */
+   icon size setting and the corner scale like everything else.
+
+   Proportions follow the macOS folder preview measured on the Utilities
+   reference: the mini is a fifth of the tile width, the grid keeps a card
+   padding of ~13% of the tile around it, and the gap between minis is
+   ~35% of a mini — the minis read as a setlet INSET in the tile face, the
+   way apps sit inside a macOS folder, not as a skin-tight mosaic. Derived
+   mini: (1 − 2·0.13 − 2·0.07) / 3 = 0.20 of --icon-size. */
 .icon-folder-tile {
 	position: relative;
 	flex: 0 0 auto;
@@ -744,8 +806,8 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	height: var(--icon-size);
 	--squircle-r: calc(var(--icon-size) * var(--icon-radius-fallback-ratio));
 	border-radius: calc(var(--icon-size) * var(--icon-radius-ratio));
-	--icon-folder-pad: calc(var(--icon-size) * 0.06);
-	--icon-folder-gap: calc(var(--icon-size) * 0.04);
+	--icon-folder-pad: calc(var(--icon-size) * 0.13);
+	--icon-folder-gap: calc(var(--icon-size) * 0.07);
 	--icon-mini-size: calc(
 		(
 			var(--icon-size) -
@@ -769,9 +831,14 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 }
 
 .icon-folder-preview {
+	/* Exactly the real items, anchored top-left like the loose grid:
+	   no filler placeholder cells, no centering. Nine items fill the
+	   same 3×3 block; fewer items leave plain tile face behind them. */
 	display: grid;
 	grid-template-columns: repeat(3, var(--icon-mini-size));
 	grid-template-rows: repeat(3, var(--icon-mini-size));
+	justify-content: start;
+	align-content: start;
 	gap: var(--icon-folder-gap);
 	width: var(--icon-size);
 	height: var(--icon-size);
@@ -892,25 +959,6 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	outline-offset: -3px;
 	content: "";
 	pointer-events: none;
-}
-
-.icon-folder-preview-empty {
-	border-radius: var(--icon-mini-radius);
-	background: linear-gradient(
-		145deg,
-		rgb(255 255 255 / 0.56),
-		rgb(212 218 228 / 0.7)
-	);
-	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.48);
-}
-
-.dark .icon-folder-preview-empty {
-	background: linear-gradient(
-		145deg,
-		rgb(255 255 255 / 0.13),
-		rgb(0 0 0 / 0.2)
-	);
-	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
 }
 
 .icon-folder-empty {
@@ -1178,7 +1226,10 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	color: var(--ktab-accent-foreground);
 }
 /* Visible while selected, while selection mode is active, or when keyboard
-   focus is visible. Pointer focus from opening a bookmark does not reveal it. */
+   focus is visible. Pointer focus from opening a bookmark does not reveal it.
+   Touch follows the same contract: there is deliberately no hover:none
+   reveal — selection starts from the long-press context menu ("Select"),
+   after which `data-selection-active` shows every checkbox. */
 .dial-card:focus-within:has(:focus-visible) .selection-checkbox,
 .dial-card[data-selected="true"] .selection-checkbox,
 .dial-grid-wrap[data-selection-active="true"] .selection-checkbox {
@@ -1189,10 +1240,13 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	outline: 2px solid var(--ktab-accent);
 	outline-offset: 3px;
 }
+/* Touch targets: long-press context-menu rows (bookmarks, folders, quick
+   links and their submenus) grow to the 44px mobile minimum. Desktop rows
+   keep their compact density — this is `hover: none` only, never width. */
 @media (hover: none) {
-	.dial-card .selection-checkbox {
-		opacity: 1;
-		pointer-events: auto;
+	[data-context-menu-portal] [data-context-menu-item="true"],
+	[data-context-menu-submenu] [data-context-menu-item="true"] {
+		min-height: 44px;
 	}
 }
 
@@ -1211,6 +1265,31 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 
 .dial-card:active {
 	transform: scale(0.97);
+}
+
+/* Preview-less cards sit on the design-system card surface (dark/light
+   aware), never a per-url decorative gradient. */
+.dial-card .thumb {
+	background-color: var(--card);
+}
+
+/* Center of a preview-less card: the title alone, Vivaldi-style. The
+   favicon lives in the footer. */
+.dial-card-fallback-title {
+	display: -webkit-box;
+	max-width: 100%;
+	padding-inline: 16px;
+	overflow: hidden;
+	color: var(--foreground);
+	font-size: 17px;
+	font-weight: 600;
+	line-height: 1.35;
+	letter-spacing: -0.01em;
+	text-align: center;
+	text-wrap: balance;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
 }
 
 .dial-grid-stage {
@@ -1324,9 +1403,9 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	height: calc(var(--card-cell-w) * var(--card-height-ratio, 1.12));
 	min-width: var(--card-cell-w);
 	min-height: calc(var(--card-cell-w) * var(--card-height-ratio, 1.12));
-	/* P4 (see icon-layout note): skip offscreen layout/paint; intrinsic
+	/* P4 (see icon-layout note): cells stay fully rendered (rework 10, see icon-cell note): skip-offscreen hid whole rows during fast deep scrolls; intrinsic
    size keeps scrollbar geometry stable before first paint. */
-	content-visibility: auto;
+	content-visibility: visible;
 	contain-intrinsic-size: var(--card-cell-w)
 		calc(var(--card-cell-w) * var(--card-height-ratio, 1.12));
 }
@@ -1514,10 +1593,38 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 @media (max-width: 900px) {
 	:root {
 		--grid-gap: 16px;
-		--speed-dial-lateral-gutter: 16px;
+		--speed-dial-lateral-gutter: 20px;
 		--speed-dial-space-medium: clamp(24px, 3.5vh, 32px);
 		--speed-dial-space-large: clamp(36px, 5vh, 48px);
 		--speed-dial-space-xlarge: clamp(64px, 10vh, 88px);
+	}
+}
+
+@media (max-width: 760px) {
+	:root {
+		/* Phones get a visibly larger lateral breath than the old 16/12px
+		   steps — content was crowding the screen edges. The carousels are
+		   exempt: they bleed to a 12px inset (see their rules below). */
+		--speed-dial-lateral-gutter: 24px;
+		/* Search-open recession blur is cheaper on phone GPUs (the 18px
+		   full-screen backdrop repaints through the whole 160ms entrance). */
+		--search-frame-blur: 10px;
+	}
+
+	/* Quick-links rail bleeds past the dashboard gutter to a 12px inset
+	   (block box widened by negative margins inside the scroller, whose
+	   overflow-x clip keeps the page itself from ever scrolling sideways).
+	   Higher specificity than the base rail rule below, which follows. */
+	.speed-dial-home-stack .speed-dial-quick-links {
+		width: auto;
+		margin-inline: calc(12px - var(--speed-dial-content-gutter));
+		padding-inline: 12px;
+	}
+
+	/* Pill lane: same bleed, applied at its toolbar container (see
+	   NavigationToolbar); the lane's own scroll padding is the 12px inset. */
+	[data-toolbar-pill-carousel="true"] {
+		padding-inline: 12px;
 	}
 }
 
@@ -1526,7 +1633,7 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 		--grid-gap: 12px;
 		--tile-w: 132px;
 		--tile-h: 148px;
-		--speed-dial-lateral-gutter: 12px;
+		--speed-dial-lateral-gutter: 20px;
 		--speed-dial-space-medium: clamp(20px, 4vh, 28px);
 		--speed-dial-space-large: clamp(30px, 5vh, 40px);
 		--speed-dial-space-xlarge: clamp(52px, 9vh, 72px);
@@ -1735,6 +1842,40 @@ html [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
 	}
 }
 
+/* Compact Settings is a full page, not a floating window: edge-to-edge and
+   full-height, square corners, no elevation — the shell's own solid theme
+   surface (set in settings-sidebar.tsx) is the background, so no backdrop or
+   wallpaper shows through and no glass rim survives the `panel` shape. The
+   rise still carries the entrance; the centered scale does not, because a
+   scaled full-bleed page would briefly expose the dimmed backdrop ring. */
+[data-settings-sidebar-slot]:has([data-settings-shell="compact"]) {
+	padding: 0;
+}
+[data-settings-sidebar-slot]:has([data-settings-shell="compact"])
+	> [data-slot="sidebar"] {
+	width: 100%;
+	height: 100%;
+	max-height: none;
+	border-radius: 0;
+	box-shadow: none;
+	transform: translate3d(0, 16px, 0);
+}
+[data-settings-sidebar-slot]:has([data-settings-shell="compact"])
+	[data-settings-backdrop] {
+	opacity: 0;
+}
+[data-settings-sidebar-slot][data-settings-open="true"]:has(
+		[data-settings-shell="compact"]
+	)
+	> [data-slot="sidebar"] {
+	transform: translate3d(0, 0, 0);
+}
+.dark
+	[data-settings-sidebar-slot]:has([data-settings-shell="compact"])
+	> [data-slot="sidebar"] {
+	box-shadow: none;
+}
+
 /* A tall glass sidebar only pays for a live backdrop while it is on screen. */
 [data-settings-sidebar-column][data-glass-backdrop="idle"] {
 	-webkit-backdrop-filter: none !important;
@@ -1874,11 +2015,10 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	flex: 1 1 auto;
 }
 
-[data-speed-dial-frame][data-compact-search="true"]
-	[data-speed-dial-navigation]
+[data-speed-dial-navigation]
 	> :first-child
 	> :first-child
-	> span {
+	> span[data-compact-search="true"] {
 	max-width: calc(
 		100% -
 		var(--speed-dial-toolbar-compact-size) -
@@ -1911,7 +2051,7 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	.toolbar-action-hover {
 	opacity: 1;
 }
-[data-toolbar-actions]:has(> button:is(:hover, :active, :focus-visible))
+[data-toolbar-actions]:has(button:is(:hover, :active, :focus-visible))
 	[data-toolbar-action-divider] {
 	opacity: 0;
 }
@@ -1979,6 +2119,309 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	}
 }
 
+/* Two-section compact (phone + tablet): the same mobile chrome padding,
+   floating actions and weather-slot withdrawal without moving the global
+   compact breakpoint or touching classic tablet. */
+[data-speed-dial-frame][data-two-section-compact="true"]
+	[data-speed-dial-navigation],
+[data-speed-dial-frame][data-two-section-compact="true"]
+	[data-speed-dial-app-toolbar] {
+	padding-inline: 8px;
+}
+
+/* Search/Settings cluster slot. Spacious: the top-right toolbar corner it
+   always occupied (the 56px toolbar centers the 34px group at 11px). Compact:
+   a floating pill at the bottom-right, sharing the photo credit's baseline
+   (bottom-3 at the opposite gutter) and clearing the safe area, so the top
+   bar stays pills-only. */
+.speed-dial-floating-actions {
+	position: absolute;
+	top: 11px;
+	right: var(--speed-dial-lateral-gutter);
+	z-index: var(--speed-dial-layer-app-toolbar);
+}
+
+.speed-dial-weather-toolbar-slot {
+	display: contents;
+}
+
+@media (max-width: 760px) {
+	.speed-dial-floating-actions {
+		top: auto;
+		bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+	}
+
+	/* The compact top bar is pills only: the opt-in weather toolbar chip has
+	   no top slot there (its widget displays are untouched). */
+	.speed-dial-weather-toolbar-slot {
+		display: none;
+	}
+
+	/* Go to Top shares the bottom-right corner with the floating actions on
+	   compact: stack it directly above them instead of underneath. */
+	[data-go-to-top="true"] {
+		bottom: calc(58px + env(safe-area-inset-bottom, 0px)) !important;
+	}
+}
+
+[data-speed-dial-frame][data-two-section-compact="true"]
+	.speed-dial-floating-actions {
+	top: auto;
+	bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+[data-speed-dial-frame][data-two-section-compact="true"]
+	.speed-dial-weather-toolbar-slot {
+	display: none;
+}
+[data-speed-dial-frame][data-two-section-compact="true"]
+	[data-go-to-top="true"] {
+	bottom: calc(58px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+/* Stuck search (Google-Maps order on phone/tablet: search on top, chips
+   below it). The ONE existing bar — the same DOM node, never a clone — fixes
+   once its in-flow slot scrolls to the lock point (data-stuck-anchor on
+   the anchor itself, set from the anchor's rect in App — per-element
+   attrs keep the flip's style invalidation scoped to the gated
+   subtrees instead of the whole frame). The layout mode is anchored on the frame
+   (data-search-stuck-presentation), never on a global width query:
+     - "top": classic mobile and two-section compact (phone + tablet);
+     - "under-navbar": two-section desktop — parked right below the navbar
+       at hero width while the grid sits at its rest; data-search-compact
+       hides it and hands off to the compact Search segment beside Settings
+       once the grid scrolls past its rest;
+     - "none": classic desktop — the search simply scrolls away.
+   The anchor slot keeps its 56px in flow, so nothing below jumps. */
+.speed-dial-search-anchor[data-stuck-anchor] {
+	/* Stacking: the anchor lives at the content layer (z-index 0), so even
+	   fixed, everything scrolled later in the DOM (transformed widgets,
+	   cards) painted over the stuck bar. Stuck, the whole anchor subtree
+	   rises one step above the app toolbar (60) — content passes UNDER the
+	   bar; the open overlay keeps its search layer. */
+	z-index: calc(var(--speed-dial-layer-app-toolbar) + 1);
+}
+.speed-dial-search-anchor[data-stuck-anchor]:has([data-search-open="true"]) {
+	z-index: var(--speed-dial-layer-search);
+}
+/* The Settings panel (same 60 slot) covers Home when open: the stuck bar
+   must not float back over it. */
+[data-settings-workspace-panels]:has(
+		[data-settings-sidebar-slot][data-settings-open="true"]
+	)
+	.speed-dial-search-anchor[data-stuck-anchor] {
+	z-index: var(--speed-dial-layer-content);
+}
+
+.speed-dial-search-anchor[data-stuck-anchor="top"]
+	> [data-unified-search] {
+	position: fixed;
+	top: calc(8px + env(safe-area-inset-top, 0px));
+	right: var(--speed-dial-lateral-gutter);
+	left: var(--speed-dial-lateral-gutter);
+	/* The bar carries an inline width (min(420px, 100%)); the gutters above
+	   own the horizontal geometry while stuck. */
+	width: auto !important;
+}
+
+.speed-dial-search-anchor[data-stuck-anchor="under-navbar"]
+	> [data-unified-search] {
+	position: fixed;
+	top: var(--speed-dial-desktop-stuck-top);
+	left: 0;
+	right: 0;
+	/* Keeps its inline hero width (min(420px, 100%)), centered below the
+	   navbar while the grid sits at its rest. The parked page bar keeps its
+	   instant hide/show; only the toolbar compact Search carries the morph. */
+	margin-inline: auto;
+}
+/* Handoff point: the parked bar rode up under the toolbar (JS exit
+   translate) until its bottom met the toolbar bottom; at exactly that
+   scroll offset the compact segment takes over and the parked bar is
+   hidden — no double-visible frame, no early disappearance. */
+.speed-dial-search-anchor[data-stuck-anchor="under-navbar-compact"]
+	> [data-unified-search] {
+	visibility: hidden;
+}
+
+/* Compact Search handoff exit. The frame attr flips data-search-compact=false
+   on the same frame the presented scroll crosses the handoff, but React only
+   syncs compactSearch after the return flight lands. Waiting on that left the
+   expanded Search segment and its divider sitting beside Settings for the
+   whole flight while the page bar was already back. Mirror the collapsed
+   segment and divider in CSS so the exit starts with the handoff; the morph
+   values match MorphSegment's exit so the post-landing sync lands on the
+   exact same pose. */
+[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"]
+	[data-speed-dial-app-toolbar][data-search-compact="false"]
+	[data-toolbar-actions="true"]
+	[data-morph-segment="true"] {
+	grid-template-columns: 0fr !important;
+	transition: grid-template-columns 180ms var(--ease-drawer) !important;
+}
+[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"]
+	[data-speed-dial-app-toolbar][data-search-compact="false"]
+	[data-toolbar-actions="true"]
+	[data-compact-search-control="true"] {
+	pointer-events: none;
+}
+[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"]
+	[data-speed-dial-app-toolbar][data-search-compact="false"]
+	[data-toolbar-actions="true"]
+	[data-compact-search-control="true"]
+	> span:last-child {
+	opacity: 0 !important;
+	transform: translateY(4px) scale(0.95) !important;
+	clip-path: inset(0 0 0 100%) !important;
+	transition:
+		transform 180ms var(--ease-drawer),
+		opacity 150ms var(--ease-out),
+		clip-path 180ms var(--ease-drawer) !important;
+}
+[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"]
+	[data-speed-dial-app-toolbar][data-search-compact="false"]
+	[data-toolbar-actions="true"]
+	[data-toolbar-action-divider="true"] {
+	opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+	[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"]
+	[data-speed-dial-app-toolbar][data-search-compact="false"]
+		[data-toolbar-actions="true"]
+		[data-morph-segment="true"] {
+		transition: none !important;
+	}
+	[data-speed-dial-frame][data-search-stuck-presentation="under-navbar"]
+	[data-speed-dial-app-toolbar][data-search-compact="false"]
+		[data-toolbar-actions="true"]
+		[data-compact-search-control="true"]
+		> span:last-child {
+		transition: opacity 120ms var(--ease-out) !important;
+	}
+}
+
+/* Chips lane: 56px toolbar + 12px air below the stuck bar (8 + 56). */
+[data-speed-dial-app-toolbar][data-stuck-toolbar="top"],
+[data-speed-dial-app-toolbar][data-stuck-toolbar="top-compact"] {
+	transform: translateY(var(--speed-dial-mobile-stuck-drop));
+}
+
+/* Two-section compact mounts the lane on this exact flip (see
+   navbarEntranceVisible in App), so the 160ms glide would animate a fade-in
+   that is already 68px out of place — the badges appeared under the bar and
+   slid down after it. The lane is invisible the frame before the flip and
+   fading in on it, so the glide distance is the mount position, not a
+   travel: drop the transition here only. Classic single-section keeps its
+   smoothing (the lane is on screen the whole time and genuinely glides). */
+[data-speed-dial-app-toolbar][data-stuck-toolbar="top-compact"] {
+	transition: none;
+}
+
+/* Protection band behind the stuck bar and the glided badges. Grid content
+   used to pass under them with a hard edge, which left both controls hard to
+   read. One padded layer at the chrome boundary: the band frosts what is
+   behind it and fades to nothing over one space step, so cards dissolve
+   instead of being cut. It paints one step below the chrome it protects
+   (toolbar 60, stuck search 61) and above the grid content, and it is gated
+   to two-section home so the approved single-section layout keeps its own
+   look.
+
+   The band is a real element inside the home stage (App), not a frame
+   pseudo-element: while the section flight translates the stage the stage
+   becomes a stacking context, and a frame-level ::before would paint ABOVE
+   it and fog the stuck search bar. Inside the stage it shares the same
+   stacking context as the grid and the stuck anchor, so it stays between
+   them (band 59, bar 61) at rest and mid-flight. Mid-flight it is fixed
+   against the transformed stage, so App counter-translates it with the bar.
+   At rest the stage carries no will-change/transform, so the fixed bar and
+   band anchor to the viewport (not to the scrolled stage). */
+/* Compact two-section only: the phone/tablet stuck search and glided badges
+   share one frosted protection band that fades over one space step. Desktop
+   parks the search below the navbar and needs no band or blur under its
+   chrome, so the band stays hidden there. The band is always mounted in
+   compact two-section and fades with the stuck flip (opacity), so the
+   frost never pops in one frame at the top the way display none->block did. */
+[data-speed-dial-frame][data-two-section-compact="true"]
+	.speed-dial-stuck-band {
+	display: block;
+	opacity: 0;
+	/* 90ms, not 180ms: on device the backdrop-filter fade re-filters the
+	   scrolling backdrop every frame, and 180ms of it measured as a
+	   sustained 25-33ms cadence right after the flip (the hitch). */
+	transition: opacity 90ms var(--ease-out);
+}
+[data-speed-dial-frame][data-two-section-compact="true"]
+	.speed-dial-stuck-band[data-stuck-band] {
+	opacity: 1;
+	position: fixed;
+	inset-inline: 0;
+	top: 0;
+	z-index: calc(var(--speed-dial-layer-app-toolbar) - 1);
+	pointer-events: none;
+	height: calc(
+		56px +
+		var(--speed-dial-mobile-stuck-drop) +
+		var(--speed-dial-space-medium)
+	);
+	background: color-mix(in srgb, var(--background) 34%, transparent);
+	/* Permanent frost: the blur is ON from the flip frame and stays on
+	   for every stuck frame — it never waits for idle and never leaves
+	   while scrolling (the idle-gated frost read as a ~1s-late blur that
+	   vanished mid-scroll). The cost is the re-filter every frame the
+	   backdrop scrolls under the strip, bounded by the --stuck-band-*
+	   tokens above (device-traced: cadence-neutral at 8px + brightness).
+	   The band element itself is always mounted in compact two-section
+	   (opacity-gated), so the flip only fades it in — no first-filter
+	   mount lands in the flip frame beyond the filter itself. */
+	/* Unprefixed only — the bundler collapses a paired
+	   -webkit-backdrop-filter + backdrop-filter down to the prefixed one
+	   alone, which Chromium treats as unknown and drops. */
+	backdrop-filter: blur(var(--stuck-band-blur))
+		brightness(var(--stuck-band-brightness))
+		saturate(var(--ktab-glass-saturation-clear));
+	/* The mask fades the frost itself, not just the tint: the blur has to die
+	   out with the tint or the band still ends on a line. */
+	mask-image: linear-gradient(
+		to bottom,
+		#000 0,
+		#000 calc(100% - var(--speed-dial-space-medium)),
+		transparent 100%
+	);
+}
+/* (The frost used to join late under a separate idle-gated attribute;
+   it is permanent on the stuck rule above now — see --stuck-band-blur.) */
+
+/* Two-section compact flight (phone + tablet): the stage carries the travel
+   as a composited transform, which promotes it to a stacking context. Raise
+   the stage above the frosted band and chrome so the stuck search bar + its
+   band stay crisp over the grid, and keep the toolbar and floating actions
+   one step above the stage. Scoped to compact two-section so desktop and
+   rest keep their exact layering. */
+[data-speed-dial-frame][data-two-section-compact="true"][data-section-flying="true"]
+	[data-speed-dial-app-toolbar],
+[data-speed-dial-frame][data-two-section-compact="true"][data-section-flying="true"]
+	.speed-dial-floating-actions {
+	z-index: calc(var(--speed-dial-layer-app-toolbar) + 2);
+}
+[data-speed-dial-frame][data-two-section-compact="true"][data-section-flying="true"]
+	.speed-dial-home-stack {
+	position: relative;
+	z-index: calc(var(--speed-dial-layer-app-toolbar) + 1);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+	/* No blur: the band becomes an opaque-enough wash that still fades, so
+	   the falloff (the point of the band) survives. */
+	[data-speed-dial-frame][data-two-section-compact="true"]
+		.speed-dial-stuck-band[data-stuck-band] {
+		background: color-mix(in srgb, var(--background) 96%, transparent);
+		backdrop-filter: none;
+	}
+}
+
+[data-speed-dial-app-toolbar] {
+	transition: transform var(--search-frame-duration, 160ms) ease-out;
+}
+
 .speed-dial-hero {
 	position: relative;
 	display: flex;
@@ -1995,6 +2438,300 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	width: 100%;
 	flex-direction: column;
 	gap: var(--speed-dial-home-stack-gap);
+}
+
+/* Stuck protection band: only the two-section stuck rule above turns it
+   on; everywhere else it has no box. */
+.speed-dial-stuck-band {
+	display: none;
+}
+
+/* Hero section wrapper (clock/greeting, search, quick links, shelf
+   widgets). Off, it is a plain flex column reproducing the stack's own
+   rhythm exactly; on (two-section home), it becomes the first section. */
+.speed-dial-home-hero-section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--speed-dial-home-stack-gap);
+}
+
+/* Two-section home hero: one viewport tall (minus the grid peek), items
+   centered with the xlarge breathing step the navbar used to occupy.
+   Content taller than the viewport (expanded widgets) simply grows the
+   section — the min-height never clips. */
+.speed-dial-two-section-hero {
+	min-height: calc(100dvh - var(--speed-dial-two-section-peek));
+	justify-content: center;
+	gap: var(--speed-dial-space-xlarge);
+	padding-bottom: var(--speed-dial-space-large);
+}
+
+/* Hero push-back dim. App writes data-hero-dim on each content group
+   itself (not on the hero ancestor): toggling a descendant-selector attr on
+   the hero invalidated styles for its whole ~160-element subtree on the
+   takeoff frame. Each group transitions ONLY its own opacity, which the
+   compositor runs off the main thread — never the section (opacity on the
+   wrapper creates a stacking context and would bury the stuck mobile
+   search under the grid) and never the search anchor (kept in the frame's
+   stacking context, above the grid like classic). 220ms in, 160ms home. */
+.speed-dial-two-section-hero > .speed-dial-hero
+	> :not(.speed-dial-search-anchor),
+.speed-dial-two-section-hero > .speed-dial-quick-links,
+.speed-dial-two-section-hero > .speed-dial-widget-section {
+	opacity: 1;
+	will-change: opacity;
+	transition: opacity 160ms var(--ease-out);
+}
+.speed-dial-two-section-hero
+	> .speed-dial-hero
+	> :not(.speed-dial-search-anchor)[data-hero-dim="true"],
+.speed-dial-two-section-hero > .speed-dial-quick-links[data-hero-dim="true"],
+.speed-dial-two-section-hero
+	> .speed-dial-widget-section[data-hero-dim="true"] {
+	opacity: 0.55;
+	transition-duration: 220ms;
+}
+/* Compact: the dim lands instantly. At the stuck flip the groups are
+   already scrolling out of the viewport, and a 220ms opacity tween over
+   glass children re-rastered the flip window on device — the pop is
+   invisible mid-motion. Desktop keeps its flight dim tween. */
+[data-speed-dial-frame][data-two-section-compact="true"]
+	.speed-dial-two-section-hero
+	> .speed-dial-hero
+	> :not(.speed-dial-search-anchor),
+[data-speed-dial-frame][data-two-section-compact="true"]
+	.speed-dial-two-section-hero
+	> .speed-dial-quick-links,
+[data-speed-dial-frame][data-two-section-compact="true"]
+	.speed-dial-two-section-hero
+	> .speed-dial-widget-section {
+	transition: none;
+}
+
+/* The stack gap would push the grid past the peek: in two-section home
+   the hero's own bottom padding carries the breathing room instead, so
+   exactly --speed-dial-two-section-peek of the grid shows at rest. */
+[data-two-section="true"] .speed-dial-home-stack {
+	gap: 0;
+}
+
+/* Promote the flight layer once at idle while the stage is NOT holding a
+   stuck search bar, so takeoff changes a transform on an already-rasterized
+   layer. While stuck, will-change must drop: it makes the stage a containing
+   block/stacking context, which traps the fixed stuck search bar and frost
+   band inside the scrolled stage (they anchored to the stage top and scrolled
+   off-screen on the dashboard). During a flight the inline willChange in App
+   keeps the layer promoted regardless. */
+[data-speed-dial-frame][data-two-section="true"]
+	.speed-dial-home-stack:not([data-stuck-stage="true"]) {
+	will-change: transform;
+}
+
+/* Desktop two-section only: pre-promote the toolbar and grid layers so the
+   entrance tween changes an existing texture instead of rasterizing both
+   large surfaces in the takeoff frame. Compact two-section uses no tween.
+   At rest the toolbar keeps transform only: will-change: opacity makes the
+   inner toolbar a backdrop root, so its Liquid Glass descendants lose their
+   backdrop-filter and the Glass intensity slider stops changing refraction,
+   blur and saturation on the folder navbar. The opacity hint returns only
+   while the toolbar is off screen (hidden at hero), where the entrance tween
+   needs the pre-promoted layer; it drops the moment the toolbar becomes
+   visible, so the glass backdrop paints with the entrance instead of waiting
+   for the flight to land. The grid has no glass child and keeps both hints. */
+[data-speed-dial-frame][data-two-section="true"]:not(
+		[data-two-section-compact="true"]
+	)
+	.speed-dial-toolbar-inner {
+	will-change: transform;
+}
+[data-speed-dial-frame][data-two-section="true"]:not(
+		[data-two-section-compact="true"]
+	)
+	[data-speed-dial-app-toolbar]:not([data-navbar-visible="true"])
+	.speed-dial-toolbar-inner {
+	will-change: transform, opacity;
+}
+[data-speed-dial-frame][data-two-section="true"]:not(
+		[data-two-section-compact="true"]
+	)
+	.speed-dial-grid-region {
+	will-change: transform, opacity;
+}
+
+/* The grid section is at least one viewport tall (minus the toolbar), so
+   its top can always scroll up to the navbar line — a short folder must
+   never leave the page too short for the navbar to appear. */
+.speed-dial-two-section-grid {
+	min-height: calc(100dvh - 56px);
+}
+
+/* First-row breathing below the navbar: the pager stage's top padding is
+   the one source for both home modes (the grid's negative safe-padding
+   margin eats it back net, this padding restores it plus the air step).
+   One step up from the old flat 12px: the medium space token. */
+[data-folder-pager-stage="true"] {
+	padding-top: var(--speed-dial-space-medium);
+}
+
+/* Compact two-section stuck layout: search sticks at the top and the pill
+   lane glides below it. The pager stage glides down by that exact drop with
+   a composited transform instead of taller layout padding: stage height
+   (and the hero peek) stays put, the first grid row stays pre-rasterized
+   inside the initial viewport, and the rest offset never moves. Transform
+   only — no layout read or per-frame work. Desktop never glides its stage:
+   the search scrolls away and the grid keeps its own landing. */
+/* Stuck layout glide: compact two-section glides the pager stage by the
+   top-bar drop, desktop two-section by the clearance below the navbar. Both
+   are composited transforms instead of taller layout padding: stage height
+   (and the hero peek) stays put, the first grid row stays pre-rasterized
+   inside the initial viewport, and the rest offset never moves. Transform
+   only — no layout read or per-frame work. */
+/* Desktop two-section keeps its CSS clearance glide. Compact two-section has
+   no pager transform at all: the grid lands COMPACT_GRID_CLEARANCE_PX earlier
+   in the scroll range (same first-row rest, same hero peek), so the travel is
+   rigid 1:1 with scroll and nothing can lag a compositor frame. */
+[data-speed-dial-frame][data-two-section="true"]:not(
+		[data-two-section-compact="true"]
+	)
+	[data-folder-pager-stage="true"] {
+	will-change: transform;
+	transition: transform 180ms var(--ease-out);
+}
+[data-speed-dial-frame][data-two-section="true"]:not(
+		[data-two-section-compact="true"]
+	)
+	[data-folder-pager-stage="true"][data-stuck-pager] {
+	transform: translateY(var(--speed-dial-desktop-stuck-clearance));
+}
+
+/* The grid section parks below the app toolbar: anchored jumps and
+   keyboard focus land clear of the navbar instead of underneath it. */
+[data-two-section="true"] [data-speed-dial-scroll="true"] {
+	scroll-padding-top: 56px;
+}
+
+/* Rework 13: while a deep return runs inside the return-clamp window, the
+   scroller's native minimum (0) IS the grid rest. Android Chrome's edge
+   overscroll effect (stretch/glow) would still paint content past that
+   boundary toward the hero even though scrollTop is clamped — disable it on
+   the compact home scroller so the physical boundary is pixel-exact. */
+[data-speed-dial-frame][data-two-section="true"][data-two-section-compact="true"]
+	[data-speed-dial-scroll="true"] {
+	overscroll-behavior-y: none;
+}
+
+/* Two-section navbar + grid entrance: attribute-driven CSS transitions.
+   App writes data-navbar-visible / data-grid-engaged directly on the frame
+   at takeoff, boundary flips and landing, and React syncs its logical
+   state after the flight. Everything here is transform/opacity (compositor
+   only), so no React render runs on the takeoff or landing frame. */
+[data-speed-dial-frame][data-two-section="true"] .speed-dial-toolbar-inner {
+	transform-origin: 50% 0%;
+	transform: translateY(0%) scale(1);
+	opacity: 1;
+	/* Only transform on the way in: opacity < 1 (and will-change: opacity)
+	   makes this wrapper a backdrop root, so the Liquid Glass folder navbar
+	   lost its backdrop until the flight landed. The toolbar starts off
+	   screen at translateY(-110%), so the slide carries the entrance and
+	   the glass paints from the first visible frame. Exit keeps the fade. */
+	transition: transform 280ms var(--ease-spring);
+}
+[data-speed-dial-frame][data-two-section="true"]
+	[data-speed-dial-app-toolbar]:not([data-navbar-visible="true"])
+	.speed-dial-toolbar-inner {
+	transform: translateY(-110%) scale(0.97);
+	opacity: 0;
+	transition:
+		transform 280ms var(--ease-spring),
+		opacity 220ms var(--ease-out);
+}
+
+[data-speed-dial-frame][data-two-section="true"] .speed-dial-grid-region {
+	transform: none;
+	opacity: 1;
+	transition:
+		transform 280ms var(--ease-spring) 28ms,
+		opacity 220ms var(--ease-out) 28ms;
+}
+[data-speed-dial-frame][data-two-section="true"]
+	.speed-dial-grid-region:not([data-grid-engaged="true"]) {
+	transform: translateY(12px);
+	opacity: 0.7;
+	transition:
+		transform 160ms var(--ease-out),
+		opacity 160ms var(--ease-out);
+}
+
+/* Compact two-section (phone + tablet): identity pose, no tween — badges
+   appear with the stuck search already in place and the grid lands with the
+   travel. Desktop two-section keeps its entrance tween. */
+[data-speed-dial-frame][data-two-section="true"][data-two-section-compact="true"]
+	.speed-dial-toolbar-inner,
+[data-speed-dial-frame][data-two-section="true"][data-two-section-compact="true"]
+	[data-speed-dial-app-toolbar]:not([data-navbar-visible="true"])
+	.speed-dial-toolbar-inner {
+	transition: none;
+	transform: translateY(0%) scale(1);
+	/* Transform hint only (never opacity — that makes the wrapper a
+	   backdrop root and kills the glass below it): the pills surface
+	   keeps its own layer from load, so the instant mount at the flip
+	   is a composite change, not a first raster of the strip. */
+	will-change: transform;
+}
+[data-speed-dial-frame][data-two-section="true"][data-two-section-compact="true"]
+	.speed-dial-grid-region,
+[data-speed-dial-frame][data-two-section="true"][data-two-section-compact="true"]
+	.speed-dial-grid-region:not([data-grid-engaged="true"]) {
+	transition: none;
+	transform: none !important;
+	opacity: 1;
+}
+
+/* Compact two-section landing clamp (App sets data-grid-clamped while the
+   grid section is not the active section): the grid box ends at the compact
+   landing (viewport − toolbar 56 − clearance 68), so the scroller's native
+   range stops exactly at the rest while crossing. The compositor fling can
+   therefore never paint past the grid rest during a long main-thread frame
+   (the stuck-flip raster). The clip edge sits at/below the viewport bottom
+   until the landing, so nothing visible is hidden; the first-row rest and
+   the hero peek keep their exact geometry. */
+[data-speed-dial-frame][data-two-section-compact="true"][data-grid-clamped="true"]
+	.speed-dial-two-section-grid {
+	height: calc(
+		100dvh - 56px - var(--speed-dial-mobile-stuck-drop)
+	);
+	min-height: 0;
+	max-height: calc(
+		100dvh - 56px - var(--speed-dial-mobile-stuck-drop)
+	);
+	overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-speed-dial-app-toolbar] {
+		transition: none;
+	}
+	[data-speed-dial-frame][data-two-section="true"] .speed-dial-toolbar-inner {
+		transition: none;
+		transform: none !important;
+	}
+	[data-speed-dial-frame][data-two-section="true"]
+		[data-speed-dial-app-toolbar]:not([data-navbar-visible="true"])
+		.speed-dial-toolbar-inner {
+			transition: opacity 120ms var(--ease-out);
+		transform: none !important;
+		opacity: 0;
+	}
+	[data-speed-dial-frame][data-two-section="true"] .speed-dial-grid-region {
+		transition: opacity 120ms var(--ease-out);
+		transform: none !important;
+		opacity: 1;
+	}
+	[data-speed-dial-frame][data-two-section="true"]
+		.speed-dial-grid-region:not([data-grid-engaged="true"]) {
+		transform: none !important;
+		opacity: 0.85;
+	}
 }
 
 /* Search recession — blur, never a zoom. Every layer of Home (wallpaper,
@@ -2509,7 +3246,8 @@ html[data-search-receding] .ktab-search-recede-veil {
 .speed-dial-widget-drag-layer {
 	min-width: 0;
 }
-.speed-dial-widget-slot[data-widget-dragging="true"] .speed-dial-widget-drag-layer {
+.speed-dial-widget-slot[data-widget-dragging="true"]
+	.speed-dial-widget-drag-layer {
 	filter: drop-shadow(0 18px 32px rgb(0 0 0 / 0.35));
 }
 
@@ -2876,11 +3614,12 @@ html[data-search-receding] .ktab-search-recede-veil {
 	flex: 0 0 auto;
 }
 
-/* Compact rail: one chip per snap step, so a phone's sideways drag always
-   lands on a whole chip instead of half of one. The carousel's track owns the
-   scrolling, so the page itself never gains a horizontal scrollbar, and the
-   scrollbar stays hidden exactly like the wide rail's. Pointer-fine free
-   scrolling is untouched: they keep the plain scroller. */
+/* Compact rail: free scroll (dragFree, no snap obligation — the rail stops
+   where the finger stops). The carousel's track owns the horizontal
+   scrolling (`touch-action: pan-y` keeps the page's vertical scroll intact),
+   so the page itself never gains a horizontal scrollbar, and the scrollbar
+   stays hidden exactly like the wide rail's. Pointer-fine free scrolling is
+   untouched: they keep the plain scroller. */
 .speed-dial-quick-links [data-slot="carousel-viewport"] {
 	overscroll-behavior-x: contain;
 	touch-action: pan-y pinch-zoom;
@@ -2899,35 +3638,12 @@ html[data-search-receding] .ktab-search-recede-veil {
 	line-height: 13px;
 }
 
-.quick-link-reorder-horizontal[data-quick-link-drop]::after,
-.quick-link-reorder-vertical[data-quick-link-drop]::after {
-	position: absolute;
-	border-radius: 2px;
-	background: var(--ktab-accent);
-	content: "";
-	pointer-events: none;
-}
-.quick-link-reorder-horizontal[data-quick-link-drop]::after {
-	top: 6px;
-	bottom: 6px;
-	width: 2px;
-}
-.quick-link-reorder-horizontal[data-quick-link-drop="before"]::after {
-	left: -3px;
-}
-.quick-link-reorder-horizontal[data-quick-link-drop="after"]::after {
-	right: -3px;
-}
-.quick-link-reorder-vertical[data-quick-link-drop]::after {
-	right: 0;
-	left: 0;
-	height: 2px;
-}
-.quick-link-reorder-vertical[data-quick-link-drop="before"]::after {
-	top: 0;
-}
-.quick-link-reorder-vertical[data-quick-link-drop="after"]::after {
-	bottom: 0;
+/* The Home rail is an Embla carousel at every width and the Settings list
+   reorders with dnd-kit — no HTML5 drop indicators remain. The rail track
+   is layer-promoted so Embla transforms composite instead of repainting
+   every chip per frame. */
+.speed-dial-quick-links [data-slot="carousel-content"] {
+	will-change: transform;
 }
 
 /* The wrap is the full-bleed interaction surface: it owns the vertical

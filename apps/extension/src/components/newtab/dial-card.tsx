@@ -18,12 +18,8 @@ import {
 	startBatchRefresh,
 	startSingleRefresh,
 } from "../../lib/thumbnail-refresh-client";
-import {
-	deriveInitialLetter,
-	faviconUrl,
-	isAbsoluteHttpUrl,
-} from "../../lib/url";
-import { cn, softGradientFromString } from "../../lib/utils";
+import { faviconUrl, isAbsoluteHttpUrl } from "../../lib/url";
+import { cn } from "../../lib/utils";
 import { useImageStore } from "../../stores/image-store";
 import { useMoveDialogStore } from "../../stores/move-dialog-store";
 import { useRefreshStore } from "../../stores/refresh-store";
@@ -40,6 +36,8 @@ import { ThumbnailFeedback } from "./thumbnail-feedback";
 
 interface DialCardProps {
 	card: Card;
+	/** Offscreen pager neighbour: no thumbnail IDB read/decode yet. */
+	mediaDeferred?: boolean;
 	onDelete: (id: string) => void;
 	isSelected?: boolean;
 
@@ -56,6 +54,7 @@ interface DialCardProps {
 
 export function DialCard({
 	card,
+	mediaDeferred = false,
 	onDelete,
 	isSelected = false,
 	onClick,
@@ -122,6 +121,9 @@ export function DialCard({
 	}
 
 	useEffect(() => {
+		// Deferred neighbour slide: keep any already-decoded preview, but
+		// start no IDB read/decode until the slide is dragged in.
+		if (mediaDeferred) return;
 		let cancelled = false;
 		const id = card.thumbId;
 		if (!id) {
@@ -154,9 +156,8 @@ export function DialCard({
 		return () => {
 			cancelled = true;
 		};
-	}, [card.thumbId, getThumbnail]);
+	}, [card.thumbId, getThumbnail, mediaDeferred]);
 
-	const fallbackColor = softGradientFromString(card.url);
 	const faviconSrc = card.favicon || faviconUrl(card.url);
 	// Card mode upgrades use the same resolver as the launcher, but stay
 	// presentation-only: thumbnails remain the primary body and card.favicon
@@ -247,42 +248,12 @@ export function DialCard({
 					/>
 				)}
 			</AnimatePresence>
-			{!thumbnail && (
-				<>
-					{resolvedFavicon.status === "svg" && resolvedFavicon.svgXml ? (
-						<SvgIcon
-							svgXml={resolvedFavicon.svgXml}
-							alt=""
-							className="favicon relative z-10 size-10 shrink-0"
-						/>
-					) : resolvedFavicon.status === "image" &&
-						resolvedFavicon.imageSrc ? (
-						<img
-							src={resolvedFavicon.imageSrc}
-							alt=""
-							draggable={false}
-							className="favicon size-10 shrink-0 rounded-full object-contain"
-						/>
-					) : resolvedFavicon.status === "letter" ? (
-						<span
-							aria-hidden="true"
-							className="icon-letter-mark favicon relative z-10 flex size-10 shrink-0 items-center justify-center"
-						>
-							{deriveInitialLetter(card.url)}
-						</span>
-					) : (
-						<img
-							src={faviconSrc}
-							alt=""
-							draggable={false}
-							className="favicon size-10 shrink-0 rounded-full object-contain"
-							onError={(e) => {
-								(e.target as HTMLImageElement).onerror = null;
-								(e.target as HTMLImageElement).src = faviconUrl(card.url);
-							}}
-						/>
-					)}
-				</>
+			{/* No preview yet: the design-system card surface (CSS on .thumb)
+			    carries the title alone, centered — Vivaldi Speed Dial style.
+			    The favicon lives in the footer; a giant center favicon only
+			    duplicated it. Hidden while renaming (footer owns the field). */}
+			{!thumbnail && !editing && (
+				<span className="dial-card-fallback-title">{label}</span>
 			)}
 		</>
 	);
@@ -323,7 +294,6 @@ export function DialCard({
 					});
 				}
 			}}
-			thumbBackground={fallbackColor}
 			thumb={media}
 			mediaOverlay={
 				<ThumbnailFeedback

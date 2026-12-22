@@ -15,6 +15,7 @@ import {
 	MorphPopoverContent,
 } from "@ktab/ui/components/motion/popover-morph";
 import { Icon } from "@ktab/ui/icons/icon";
+import { ITEM_DRAG_INTENT_PX } from "@ktab/ui/lib/touch";
 import {
 	glassDropdownItem,
 	glassMenu,
@@ -23,6 +24,7 @@ import {
 import { motion, useReducedMotion } from "motion/react";
 import {
 	type KeyboardEvent,
+	memo,
 	type PointerEvent,
 	type ReactNode,
 	useEffect,
@@ -56,7 +58,10 @@ interface WidgetSectionProps {
 	/** Which zone this instance renders: the clock row or the lower shelf. */
 	placement: WidgetPlacement;
 	/** Moves a widget between the clock row and the shelf. */
-	onPlacementChange?: (id: DashboardWidgetId, placement: WidgetPlacement) => void;
+	onPlacementChange?: (
+		id: DashboardWidgetId,
+		placement: WidgetPlacement,
+	) => void;
 	/** Opens Settings; the optional pane targets the widget CTA's destination. */
 	onOpenSettings?: (pane?: SettingsPaneId) => void;
 }
@@ -103,7 +108,10 @@ const WIDGET_EASE = [0.22, 1, 0.36, 1] as const;
 const INTERACTIVE_SELECTOR =
 	"button, a, input, textarea, select, summary, [contenteditable='true'], [role='button'], [role='link'], [data-widget-no-drag]";
 const WIDGET_SLOT_SELECTOR = "[data-widget-slot-id]";
-const WIDGET_DRAG_THRESHOLD = 7;
+// Drag intent is the shared touch arbitration threshold (12px, beyond the
+// long-press tolerance): movement cancels the menu timer before a drag may
+// start, so a widget press can never open the menu mid-drag.
+const WIDGET_DRAG_THRESHOLD = ITEM_DRAG_INTENT_PX;
 
 interface WidgetPointerDrag {
 	id: DashboardWidgetId;
@@ -118,7 +126,7 @@ interface WidgetPointerDrag {
 }
 
 /** A responsive widget shelf with whole-surface drag and saved keyboard order. */
-export function WidgetSection({
+function WidgetSectionImpl({
 	items,
 	placement,
 	onPlacementChange,
@@ -237,7 +245,9 @@ export function WidgetSection({
 			return false;
 		}
 		// The empty clock-row strip accepts a placement change with no reorder.
-		const dropStrip = hitTarget.closest<HTMLElement>("[data-widget-clock-drop]");
+		const dropStrip = hitTarget.closest<HTMLElement>(
+			"[data-widget-clock-drop]",
+		);
 		if (dropStrip) {
 			drag.targetPlacement =
 				dropStrip.closest<HTMLElement>("[data-widget-placement]")?.dataset
@@ -319,7 +329,7 @@ export function WidgetSection({
 							drag.targetPlacement === "clock"
 								? "beside the clock"
 								: "to the widget shelf"
-							}.`,
+						}.`,
 					);
 				} else {
 					setAnnouncement(
@@ -459,7 +469,9 @@ export function WidgetSection({
 
 	/** One settings write turns every widget off together, from the shelf menu. */
 	function hideAllWidgets() {
-		updateSettings(disableAllWidgets({ weather: weatherSettings, widgets: widgetSettings }));
+		updateSettings(
+			disableAllWidgets({ weather: weatherSettings, widgets: widgetSettings }),
+		);
 	}
 
 	function hideWidget(id: DashboardWidgetId) {
@@ -626,10 +638,9 @@ export function WidgetSection({
 								>
 									{item.content}
 								</div>
-								{item.id ===
-								orderedItems[orderedItems.length - 1]?.id
+								{item.id === orderedItems[orderedItems.length - 1]?.id
 									? renderManageControl()
-								: null}
+									: null}
 							</motion.div>
 						</ContextMenuTrigger>
 						<ContextMenuContent
@@ -825,3 +836,6 @@ export function WidgetSection({
 		</section>
 	);
 }
+
+/** Memoized: pager commits must not re-render the widget shelves. */
+export const WidgetSection = memo(WidgetSectionImpl);

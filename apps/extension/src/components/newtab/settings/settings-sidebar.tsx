@@ -1,7 +1,17 @@
+import { Button } from "@ktab/ui/components/button";
+import { ButtonGroup } from "@ktab/ui/components/button-group";
+import { GlassButtonGroup } from "@ktab/ui/components/glass-button-group";
 import { Sidebar } from "@ktab/ui/components/sidebar";
 import { Icon } from "@ktab/ui/icons/icon";
 import { isBelowBreakpoint } from "@ktab/ui/lib/breakpoints";
-import { glassShape } from "@ktab/ui/product/glass";
+import { ktabShape } from "@ktab/ui/lib/shapes";
+import { flatSurface } from "@ktab/ui/lib/surface";
+import {
+	glassForeground,
+	glassLensVeil,
+	glassLiquidProps,
+	glassShape,
+} from "@ktab/ui/product/glass";
 import { AnimatePresence, motion } from "motion/react";
 import {
 	startTransition,
@@ -20,6 +30,7 @@ import {
 } from "../../../lib/page-motion";
 import { cn } from "../../../lib/utils";
 import { useHistoryStore } from "../../../stores/history-store";
+import { useAppearance, useGlassAppearance } from "../appearance-provider";
 import { GlassSurface } from "../toolbar/glass-surface";
 import { AdvancedPane } from "./panes/advanced-pane";
 import { AppearancePane } from "./panes/appearance-pane";
@@ -40,6 +51,7 @@ import {
 } from "./settings-mobile-route";
 import {
 	filterSettingsPaneGroups,
+	SETTINGS_SEARCH_ENTRIES,
 	searchSettingsEntries,
 } from "./settings-search";
 import {
@@ -54,6 +66,7 @@ import {
 } from "./settings-types";
 import { SettingsEmpty } from "./shared/settings-feedback";
 import { SettingsSearchField } from "./shared/settings-search-field";
+import { SettingsShellProvider } from "./shared/settings-shell-context";
 import {
 	SETTINGS_CONTENT_COLUMN,
 	SETTINGS_CONTENT_PADDING,
@@ -65,7 +78,6 @@ import {
 	SETTINGS_NAV_ITEM,
 	SETTINGS_NAV_TILE,
 	SETTINGS_RADIUS,
-	SETTINGS_SEARCH_FIELD,
 	SETTINGS_SIDEBAR_COLUMN,
 } from "./shared/settings-tokens";
 
@@ -99,6 +111,9 @@ export function SettingsSidebar({
 	initialPane,
 	initialAction,
 }: SettingsSidebarProps) {
+	const { isLiquid, resolvedDark } = useAppearance();
+	const { glassParams } = useGlassAppearance();
+	const backOptics = glassLiquidProps(glassParams, "clear");
 	const [navigation, setNavigation] = useState<SettingsNavigationState>(() =>
 		createSettingsNavigation(initialPane),
 	);
@@ -213,14 +228,20 @@ export function SettingsSidebar({
 			slotRef.current?.removeAttribute("inert");
 			if (focusAfterEnterRef.current) {
 				focusAfterEnterRef.current = false;
-				const target =
-					slotRef.current?.querySelector<HTMLButtonElement>(
-						'[data-settings-category][aria-current="page"]',
-					) ??
-					slotRef.current?.querySelector<HTMLInputElement>(
-						"[data-settings-search-input]",
-					);
-				target?.focus({ preventScroll: true });
+				// Mobile never autofocuses into Settings: the compact shell's
+				// category buttons don't exist, so the old fallback landed on
+				// the search input and raised the keyboard on every entry.
+				// Fine pointers (desktop) keep the keyboard-first landing.
+				if (window.matchMedia("(pointer: fine)").matches) {
+					const target =
+						slotRef.current?.querySelector<HTMLButtonElement>(
+							'[data-settings-category][aria-current="page"]',
+						) ??
+						slotRef.current?.querySelector<HTMLInputElement>(
+							"[data-settings-search-input]",
+						);
+					target?.focus({ preventScroll: true });
+				}
 			}
 			onOpenComplete?.();
 			return;
@@ -245,8 +266,21 @@ export function SettingsSidebar({
 	const activePaneLabel = SETTINGS_PANE_LABELS[activePane];
 	const queryText = query.trim();
 	const isSearching = queryText.length > 0;
-	const searchGroups = useMemo(() => filterSettingsPaneGroups(query), [query]);
-	const searchHits = useMemo(() => searchSettingsEntries(query), [query]);
+	const visibleSearchEntries = useMemo(
+		() =>
+			compact
+				? SETTINGS_SEARCH_ENTRIES.filter((entry) => !entry.desktopOnly)
+				: SETTINGS_SEARCH_ENTRIES,
+		[compact],
+	);
+	const searchGroups = useMemo(
+		() => filterSettingsPaneGroups(query, undefined, visibleSearchEntries),
+		[query, visibleSearchEntries],
+	);
+	const searchHits = useMemo(
+		() => searchSettingsEntries(query, visibleSearchEntries),
+		[query, visibleSearchEntries],
+	);
 	const canGoBack = canStepSettingsNavigation(navigation, "back");
 	const canGoForward = canStepSettingsNavigation(navigation, "forward");
 
@@ -430,39 +464,43 @@ export function SettingsSidebar({
 
 	// One pane body for both shells: the desktop content column and the compact
 	// subpage render the identical pane, so a row can never exist in one layout
-	// and not the other.
+	// and not the other. The shell context lets panes hide desktop-only
+	// controls (keyboard shortcuts, manual grid density, hover) on compact —
+	// presentation only; stored values are untouched.
 	const paneContent = (
-		<AnimatePresence
-			initial={false}
-			mode="popLayout"
-			custom={paneMotionContext}
-		>
-			{!contentReady ? null : (
-				<motion.div
-					key={activePane}
-					initial="initial"
-					animate="animate"
-					exit="exit"
-					variants={PAGE_VARIANTS}
-					custom={paneMotionContext}
-					className="w-full [grid-area:1/1]"
-				>
-					{activePane === "general" && <GeneralPane />}
-					{activePane === "appearance" && (
-						<AppearancePane onOpenWallpaper={() => navigateTo("wallpaper")} />
-					)}
-					{activePane === "wallpaper" && <WallpaperPane />}
-					{activePane === "widgets" && <WidgetsPane />}
-					{activePane === "search" && <SearchPane />}
-					{activePane === "bookmarks" && (
-						<BookmarksPane initialAction={initialAction} />
-					)}
-					{activePane === "advanced" && (
-						<AdvancedPane onCloseParent={onClose} />
-					)}
-				</motion.div>
-			)}
-		</AnimatePresence>
+		<SettingsShellProvider value={compact}>
+			<AnimatePresence
+				initial={false}
+				mode="popLayout"
+				custom={paneMotionContext}
+			>
+				{!contentReady ? null : (
+					<motion.div
+						key={activePane}
+						initial="initial"
+						animate="animate"
+						exit="exit"
+						variants={PAGE_VARIANTS}
+						custom={paneMotionContext}
+						className="w-full [grid-area:1/1]"
+					>
+						{activePane === "general" && <GeneralPane />}
+						{activePane === "appearance" && (
+							<AppearancePane onOpenWallpaper={() => navigateTo("wallpaper")} />
+						)}
+						{activePane === "wallpaper" && <WallpaperPane />}
+						{activePane === "widgets" && <WidgetsPane />}
+						{activePane === "search" && <SearchPane />}
+						{activePane === "bookmarks" && (
+							<BookmarksPane initialAction={initialAction} />
+						)}
+						{activePane === "advanced" && (
+							<AdvancedPane onCloseParent={onClose} />
+						)}
+					</motion.div>
+				)}
+			</AnimatePresence>
+		</SettingsShellProvider>
 	);
 
 	return (
@@ -496,7 +534,10 @@ export function SettingsSidebar({
 						completeTransition();
 					}
 				}}
-				className={cn("h-full min-h-0 min-w-0 shrink-0", glassShape("panel"))}
+				className={cn(
+					"h-full min-h-0 min-w-0 shrink-0",
+					compact ? "rounded-none" : glassShape("panel"),
+				)}
 			>
 				<div
 					ref={panelRef}
@@ -508,59 +549,128 @@ export function SettingsSidebar({
 				>
 					{compact ? (
 						<div
-							className="flex h-full min-h-0 w-full flex-col"
+							// Compact is a full page, not a floating window: the shell
+							// itself owns the solid theme surface (no glass, no
+							// backdrop showing through) edge-to-edge — see the
+							// `data-settings-shell="compact"` rules in product.css.
+							className="flex h-full min-h-0 w-full flex-col bg-white text-neutral-900 dark:bg-[#1e1e1e] dark:text-neutral-100"
 							data-settings-mobile-shell="true"
 						>
-							<div className="flex shrink-0 items-center gap-2 px-3 pt-3 pb-1">
-								<button
-									type="button"
-									onClick={handleClose}
-									aria-label="Close settings"
-									title="Close settings"
-									data-settings-close="true"
-									className="relative size-3 rounded-full border-0 bg-[#ff5f57] p-0 shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.16)] transition-[filter,transform] duration-150 after:absolute after:-inset-3 after:rounded-full hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ktab-accent)] active:scale-90"
-								/>
-								<span
-									aria-hidden="true"
-									className="size-3 rounded-full bg-[#febc2e] shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.16)]"
-								/>
-								<span
-									aria-hidden="true"
-									className="size-3 rounded-full bg-[#28c840] shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.16)]"
-								/>
-							</div>
-
-							<header className="flex min-h-11 shrink-0 items-center gap-1 px-2">
-								{mobileRoute === "pane" ? (
-									<button
-										type="button"
-										onClick={stepMobileBack}
-										data-settings-mobile-back="true"
-										aria-label="Back to Settings"
+							{/* No traffic lights on mobile: the header is the Home
+							    toolbar pattern — a ≥44px chevron back button beside the
+							    page title. At the root list Back closes Settings; in a
+							    pane it walks one history level, exactly like the
+							    browser/OS Back gesture above. */}
+							<header className="flex min-h-11 shrink-0 items-center gap-2 px-2 pt-[env(safe-area-inset-top)]">
+								{/* Same material + shape as the floating gear group on
+								    Home (glass when liquid, flat surface when flat),
+								    standard ink instead of the accent, 44px tall. */}
+								{isLiquid ? (
+									<GlassButtonGroup
+										aria-label={
+											mobileRoute === "pane"
+												? "Back to Settings"
+												: "Back to Home"
+										}
+										glassVariant="liquid-refract"
+										surfaceClassName={glassLensVeil("toolbar", resolvedDark)}
+										liquidProps={{
+											blur: backOptics.blur,
+											refraction: backOptics.refraction,
+											saturation: backOptics.saturation,
+											brightness: backOptics.brightness,
+											bezel: backOptics.bezel,
+										}}
+										className="h-11 shrink-0"
+									>
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon"
+											onClick={
+												mobileRoute === "pane" ? stepMobileBack : handleClose
+											}
+											data-settings-mobile-back="true"
+											data-settings-close={
+												mobileRoute === "list" ? "true" : undefined
+											}
+											aria-label={
+												mobileRoute === "pane"
+													? "Back to Settings"
+													: "Back to Home"
+											}
+											title={
+												mobileRoute === "pane"
+													? "Back to Settings"
+													: "Back to Home"
+											}
+											className={cn(
+												"relative h-full w-11 hover:bg-transparent active:bg-transparent",
+												glassForeground(),
+												SETTINGS_FOCUS_RING,
+											)}
+										>
+											<Icon
+												name="chevron-left"
+												size={20}
+												strokeWidth={2.25}
+												aria-hidden="true"
+											/>
+										</Button>
+									</GlassButtonGroup>
+								) : (
+									<ButtonGroup
+										aria-label={
+											mobileRoute === "pane"
+												? "Back to Settings"
+												: "Back to Home"
+										}
 										className={cn(
-											"flex min-h-11 items-center gap-0.5 pr-1 text-[15px] text-[var(--ktab-accent)]",
-											SETTINGS_FOCUS_RING,
+											"h-11 shrink-0 shadow-none",
+											ktabShape("toolbarGroup"),
+											flatSurface("floating"),
 										)}
 									>
-										<Icon
-											name="chevron-left"
-											size={17}
-											strokeWidth={2.25}
-											aria-hidden="true"
-										/>
-										Settings
-									</button>
-								) : null}
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon"
+											onClick={
+												mobileRoute === "pane" ? stepMobileBack : handleClose
+											}
+											data-settings-mobile-back="true"
+											data-settings-close={
+												mobileRoute === "list" ? "true" : undefined
+											}
+											aria-label={
+												mobileRoute === "pane"
+													? "Back to Settings"
+													: "Back to Home"
+											}
+											title={
+												mobileRoute === "pane"
+													? "Back to Settings"
+													: "Back to Home"
+											}
+											className={cn(
+												"relative h-full w-11 text-flat-ink hover:bg-transparent active:bg-transparent",
+												SETTINGS_FOCUS_RING,
+											)}
+										>
+											<Icon
+												name="chevron-left"
+												size={20}
+												strokeWidth={2.25}
+												aria-hidden="true"
+											/>
+										</Button>
+									</ButtonGroup>
+								)}
 								<h2
 									id="settings-panel-title"
 									aria-live="polite"
 									tabIndex={-1}
-									className={cn(
-										"min-w-0 truncate font-semibold tracking-[-0.01em] outline-none",
-										mobileRoute === "list"
-											? "flex-1 px-2 text-[17px]"
-											: "flex-1 text-[17px]",
-									)}
+									className="min-w-0 flex-1 truncate px-1 font-semibold text-[17px] tracking-[-0.01em] outline-none"
 								>
 									{mobileRoute === "list" ? "Settings" : activePaneLabel}
 								</h2>

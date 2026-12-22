@@ -20,6 +20,7 @@ export interface MacOSiconsHit {
 	credit: string;
 	creditUrl: string;
 	uploadedBy: string;
+	isOfficial: boolean;
 }
 
 let settingsCache: Promise<MacOSiconsSettings> | null = null;
@@ -129,18 +130,54 @@ export async function searchMacOSicons(
 		const payload = (await response.json()) as {
 			hits?: Array<Record<string, unknown>>;
 		};
+		// Best name match wins — never the blind first hit. Search is fuzzy:
+		// "Gmail" can return a generic Google-suite icon first, and caching
+		// that under mail.google.com pins the wrong app for the TTL. Exact
+		// normalized name beats containment either way; no name match at all
+		// means no verdict (the ladder continues to site/SVGL art).
+		//
+		// Official app icons win over community uploads at equal name
+		// quality, and an official hit outranks even a non-official exact
+		// match (the directory's default order is upload time, so the
+		// official Threads icon sits below a community one). When the
+		// directory has no official icon for the brand (ChatGPT, Vercel),
+		// the best non-official name match is the fallback — never a
+		// non-matching official hit, and never a blind first hit.
+		const normalizeName = (value: string) =>
+			value.toLowerCase().replace(/[^a-z0-9]/g, "");
+		const wanted = normalizeName(term);
+		let best: MacOSiconsHit | null = null;
+		let bestRank = 0;
 		for (const hit of payload.hits ?? []) {
 			const lowResPngUrl = httpsUrl(hit.lowResPngUrl);
 			if (!lowResPngUrl) continue;
-			return {
-				appName: typeof hit.appName === "string" ? hit.appName : term,
-				lowResPngUrl,
-				credit: typeof hit.credit === "string" ? hit.credit : "",
-				creditUrl: httpsUrl(hit.creditUrl) ?? "",
-				uploadedBy: typeof hit.uploadedBy === "string" ? hit.uploadedBy : "",
-			};
+			const appName = typeof hit.appName === "string" ? hit.appName : "";
+			const candidate = normalizeName(appName);
+			const nameMatch =
+				!candidate || !wanted
+					? 0
+					: candidate === wanted
+						? 2
+						: candidate.includes(wanted) || wanted.includes(candidate)
+							? 1
+							: 0;
+			if (nameMatch === 0) continue;
+			const isOfficial = hit.isOfficial === true;
+			const rank = nameMatch + (isOfficial ? 2 : 0);
+			if (rank > bestRank) {
+				bestRank = rank;
+				best = {
+					appName: appName || term,
+					lowResPngUrl,
+					credit: typeof hit.credit === "string" ? hit.credit : "",
+					creditUrl: httpsUrl(hit.creditUrl) ?? "",
+					uploadedBy: typeof hit.uploadedBy === "string" ? hit.uploadedBy : "",
+					isOfficial,
+				};
+				if (rank === 4) break;
+			}
 		}
-		return null;
+		return best;
 	} catch {
 		return null;
 	} finally {

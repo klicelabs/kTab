@@ -7,13 +7,17 @@ import { Icon } from "@ktab/ui/icons/icon";
 import { EASE_OUT } from "@ktab/ui/lib/ease";
 import { ktabShape } from "@ktab/ui/lib/shapes";
 import { KtabFolderTile } from "@ktab/ui/product/folder-tile";
-import { glassDropdownItem, glassForeground, glassMenu } from "@ktab/ui/product/glass";
+import {
+	glassDropdownItem,
+	glassForeground,
+	glassMenu,
+} from "@ktab/ui/product/glass";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import type { GridItemDragProps } from "../../../lib/dnd";
 import { buildRenameEntry } from "../../../lib/history-capture";
-import { iconFolderPreviewSlots } from "../../../lib/icon-layout";
-import { cn, softGradientFromString } from "../../../lib/utils";
+import { ICON_FOLDER_PREVIEW_SLOTS } from "../../../lib/icon-layout";
+import { cn } from "../../../lib/utils";
 import { useHistoryStore } from "../../../stores/history-store";
 import { useImageStore } from "../../../stores/image-store";
 import { useMoveDialogStore } from "../../../stores/move-dialog-store";
@@ -35,6 +39,8 @@ export interface FolderPreviewItem {
 }
 
 interface FolderPreviewCardProps {
+	/** Offscreen pager neighbour: no preview thumbnail reads yet. */
+	mediaDeferred?: boolean;
 	id: string;
 	name: string;
 	itemCount: number;
@@ -77,6 +83,7 @@ interface FolderPreviewCardProps {
 }
 
 export function FolderPreviewCard({
+	mediaDeferred = false,
 	id,
 	name,
 	itemCount,
@@ -122,67 +129,49 @@ export function FolderPreviewCard({
 		cancelRename();
 	}
 
-	const cardPreviews = [
-		...previewCards.slice(0, 4).map((card) => (
-			<FolderMiniTile key={card.id} card={card} />
-		)),
-		...Array.from({ length: Math.max(0, 4 - previewCards.length) }).map(
-			(_, i) => (
-				<div
-					key={`empty-${String(i)}`}
-					className={cn(
-						ktabShape("thumbnail"),
-						isLiquid ? "bg-white/[0.05]" : "bg-muted",
-					)}
-				/>
-			),
-		),
-	];
+	// Exactly the real items, never placeholder cells: a folder with two
+	// items shows two mini tiles, centered in the tile face.
+	const cardPreviews = previewCards
+		.slice(0, 4)
+		.map((card) => (
+			<FolderMiniTile key={card.id} card={card} mediaDeferred={mediaDeferred} />
+		));
 
-	const iconPreviews = iconFolderPreviewSlots(previewCards).map((slot, index) => {
-		if (slot.kind === "empty") {
-			return (
-				<IconAppTile
-					key={`empty-${String(index)}`}
-					url={`${id}:empty:${index}`}
-					favicon=""
-					mini
-					showFavicon={false}
-					className="icon-folder-preview-empty"
-				/>
-			);
-		}
-		const card = slot.item;
-		return (
-			<motion.div
-				key={card.id}
-				layout={reordering ? "position" : false}
-				transition={{ duration: 0.2, ease: EASE_OUT }}
-				className="icon-folder-preview-motion-cell"
-				{...(index === 8 && stackDragProps ? stackDragProps : {})}
-			>
-				{/* A mini icon is part of the folder tile, never a shortcut: clicking
+	const iconPreviews = previewCards
+		.slice(0, ICON_FOLDER_PREVIEW_SLOTS)
+		.map((card, index) => (
+		<motion.div
+			key={card.id}
+			layout={reordering ? "position" : false}
+			transition={{ duration: 0.2, ease: EASE_OUT }}
+			className="icon-folder-preview-motion-cell"
+			{...(index === 8 && stackDragProps ? stackDragProps : {})}
+		>
+			{/* A mini icon is part of the folder tile, never a shortcut: clicking
 				   it opens the folder like any other point of the tile, while the
 				   drag props keep card-into-folder drops (including the spring-
 				   loaded ninth slot) working. Keyboard stays on the tile button —
 				   preview cells are intentionally not focusable. */}
-				{/* biome-ignore lint/a11y/useKeyWithClickEvents: the tile button owns the keyboard path; cells are not focusable */}
-				{/* biome-ignore lint/a11y/noStaticElementInteractions: pointer-only surface forwarding the tile open/selection click */}
-				<div
-					className="icon-folder-preview-cell"
-					onClick={onClick}
-					{...getPreviewDragProps?.(card.id)}
-					data-preview-insertion={
-						previewInsertion?.targetCardId === card.id
-							? previewInsertion.position
-							: undefined
-					}
-				>
-					<IconAppTile url={card.url} favicon={card.favicon} mini />
-				</div>
-			</motion.div>
-		);
-	});
+			{/* biome-ignore lint/a11y/useKeyWithClickEvents: the tile button owns the keyboard path; cells are not focusable */}
+			{/* biome-ignore lint/a11y/noStaticElementInteractions: pointer-only surface forwarding the tile open/selection click */}
+			<div
+				className="icon-folder-preview-cell"
+				onClick={onClick}
+				{...getPreviewDragProps?.(card.id)}
+				data-preview-insertion={
+					previewInsertion?.targetCardId === card.id
+						? previewInsertion.position
+						: undefined
+				}
+			>
+				{/* Same verdict AND presentation as the loose tile: minis never
+						    receive the stored favicon as an override in any scheme
+						    (data: short-circuits the resolver; http freezes the
+						    baseline) — the hook decides from the full ladder. */}
+				<IconAppTile url={card.url} favicon="" mini />
+			</div>
+		</motion.div>
+	));
 
 	function handleCardKeyDown(e: React.KeyboardEvent<HTMLButtonElement>) {
 		if (e.key === "Enter" && !editing) {
@@ -255,7 +244,9 @@ export function FolderPreviewCard({
 						? false
 						: (dragProps?.draggable ?? true)
 					: dragProps
-						? (editing ? false : dragProps.draggable)
+						? editing
+							? false
+							: dragProps.draggable
 						: true
 			}
 			dragProps={{
@@ -265,9 +256,14 @@ export function FolderPreviewCard({
 						: editing
 							? undefined
 							: dragProps?.onDragStart,
-				onDragEnd: dialLayout === "icon" ? dragProps?.onDragEnd : dragProps?.onDragEnd,
-				onDragOver: dialLayout === "icon" ? dragProps?.onDragOver : dragProps?.onDragOver,
-				onDragLeave: dialLayout === "icon" ? dragProps?.onDragLeave : dragProps?.onDragLeave,
+				onDragEnd:
+					dialLayout === "icon" ? dragProps?.onDragEnd : dragProps?.onDragEnd,
+				onDragOver:
+					dialLayout === "icon" ? dragProps?.onDragOver : dragProps?.onDragOver,
+				onDragLeave:
+					dialLayout === "icon"
+						? dragProps?.onDragLeave
+						: dragProps?.onDragLeave,
 				onDrop: dialLayout === "icon" ? dragProps?.onDrop : dragProps?.onDrop,
 			}}
 			selectionControl={
@@ -283,7 +279,11 @@ export function FolderPreviewCard({
 			iconWrapper={
 				tileSurface
 					? (node) => (
-							<GlassSurface variant="tile" shape="surface" className="icon-glass-tile">
+							<GlassSurface
+								variant="tile"
+								shape="surface"
+								className="icon-glass-tile"
+							>
 								{node}
 							</GlassSurface>
 						)
@@ -382,12 +382,18 @@ export function FolderPreviewCard({
 	);
 }
 
-
-function FolderMiniTile({ card }: { card: FolderPreviewItem }) {
+function FolderMiniTile({
+	card,
+	mediaDeferred = false,
+}: {
+	card: FolderPreviewItem;
+	mediaDeferred?: boolean;
+}) {
 	const getThumbnail = useImageStore((s) => s.getThumbnail);
 	const [thumbUrl, setThumbUrl] = useState<string | null>(null);
 
 	useEffect(() => {
+		if (mediaDeferred) return;
 		let active = true;
 		if (card.thumbId) {
 			getThumbnail(card.thumbId).then((url) => {
@@ -397,19 +403,16 @@ function FolderMiniTile({ card }: { card: FolderPreviewItem }) {
 		return () => {
 			active = false;
 		};
-	}, [card.thumbId, getThumbnail]);
+	}, [card.thumbId, getThumbnail, mediaDeferred]);
 
-	// Missing screenshots reuse the bookmark gradient fallback so the tile
-	// belongs to the same family instead of rendering as a flat empty box.
-	const fallback = softGradientFromString(card.url || card.id);
-
+	// Missing screenshots sit on the design-system card surface (bg-card
+	// token, dark/light aware) instead of a per-url decorative gradient.
 	return (
 		<div
 			className={cn(
-				"relative flex size-full items-center justify-center overflow-hidden",
+				"relative flex size-full items-center justify-center overflow-hidden bg-card",
 				ktabShape("thumbnail"),
 			)}
-			style={{ background: fallback }}
 		>
 			{thumbUrl ? (
 				<img

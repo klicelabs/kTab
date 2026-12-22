@@ -217,6 +217,7 @@ export const LiquidGlass = forwardRef<HTMLDivElement, LiquidGlassProps>(
 		// -------------------------------------------------------------------------
 
 		const [geometry, setGeometry] = useState<MapGeometry | null>(null);
+		const geometryRef = useRef<MapGeometry | null>(null);
 
 		useEffect(() => {
 			if (!refract || !canUseSvgRefraction) return;
@@ -225,6 +226,59 @@ export const LiquidGlass = forwardRef<HTMLDivElement, LiquidGlassProps>(
 			// Referenced so a tier change invalidates the cached lens map even when
 			// the element's size does not change.
 			void geometryKey;
+			let deferredTimer: number | null = null;
+			let deferredIdle: number | null = null;
+			let deferredGeometry: MapGeometry | null = null;
+			const cancelDeferred = () => {
+				if (deferredTimer !== null) {
+					window.clearTimeout(deferredTimer);
+					deferredTimer = null;
+				}
+				if (deferredIdle !== null) {
+					window.cancelIdleCallback?.(deferredIdle);
+					deferredIdle = null;
+				}
+				deferredGeometry = null;
+			};
+			const applyGeometry = (next: MapGeometry) => {
+				const prev = geometryRef.current;
+				if (
+					prev &&
+					prev.width === next.width &&
+					prev.height === next.height &&
+					prev.radius === next.radius &&
+					prev.bezel === next.bezel
+				) {
+					return;
+				}
+				geometryRef.current = next;
+				setGeometry(next);
+			};
+			const scheduleDeferred = (next: MapGeometry) => {
+				// Small width-only changes are interactive morphs (Search segment
+				// expanding in the toolbar). Rebuilding the lens map mid-morph
+				// re-rasterizes the refracting SVG filter and drops a frame right
+				// after landing; the existing map stretches through
+				// preserveAspectRatio="none" and is refreshed once the surface
+				// settles in idle time.
+				deferredGeometry = next;
+				if (deferredTimer !== null) window.clearTimeout(deferredTimer);
+				if (deferredIdle !== null) window.cancelIdleCallback?.(deferredIdle);
+				deferredTimer = window.setTimeout(() => {
+					deferredTimer = null;
+					const flush = () => {
+						deferredIdle = null;
+						const pending = deferredGeometry;
+						deferredGeometry = null;
+						if (pending) applyGeometry(pending);
+					};
+					if (window.requestIdleCallback) {
+						deferredIdle = window.requestIdleCallback(flush, { timeout: 500 });
+					} else {
+						flush();
+					}
+				}, 650);
+			};
 			const measure = () => {
 				const rect = el.getBoundingClientRect();
 				const width = Math.round(rect.width);
@@ -238,15 +292,31 @@ export const LiquidGlass = forwardRef<HTMLDivElement, LiquidGlassProps>(
 					width / 2,
 					height / 2,
 				);
-				setGeometry((prev) =>
-					prev &&
+				const next = { width, height, radius, bezel };
+				const prev = geometryRef.current;
+				if (!prev) {
+					applyGeometry(next);
+					return;
+				}
+				if (
 					prev.width === width &&
 					prev.height === height &&
 					prev.radius === radius &&
 					prev.bezel === bezel
-						? prev
-						: { width, height, radius, bezel },
-				);
+				) {
+					return;
+				}
+				const morphingWidthOnly =
+					prev.height === height &&
+					prev.radius === radius &&
+					prev.bezel === bezel &&
+					Math.abs(prev.width - width) <= 160;
+				if (morphingWidthOnly) {
+					scheduleDeferred(next);
+					return;
+				}
+				cancelDeferred();
+				applyGeometry(next);
 			};
 			measure();
 			// Re-read after paint: a geometryKey change (corner tier) is applied to
@@ -265,6 +335,7 @@ export const LiquidGlass = forwardRef<HTMLDivElement, LiquidGlassProps>(
 			const observer = new ResizeObserver(measure);
 			observer.observe(el);
 			return () => {
+				cancelDeferred();
 				cancelAnimationFrame(frame);
 				el.removeEventListener("transitionend", onTransitionEnd);
 				observer.disconnect();

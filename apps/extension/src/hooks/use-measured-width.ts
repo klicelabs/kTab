@@ -21,14 +21,17 @@ import {
  * move with it — otherwise the new node is measured never and keeps whatever
  * layout the previous one left behind.
  */
-export function useMeasuredWidth<T extends HTMLElement>(): [
-	RefObject<T | null>,
-	number | null,
-] {
+export function useMeasuredWidth<T extends HTMLElement>(
+	options: { contentBox?: boolean } = {},
+): [RefObject<T | null>, number | null] {
 	const ref = useRef<T>(null);
 	const observedRef = useRef<T | null>(null);
 	const observerRef = useRef<ResizeObserver | null>(null);
 	const [width, setWidth] = useState<number | null>(null);
+	// Content box (padding removed): the box a layout decision actually
+	// owns. A caller measuring a wrapper whose padding is the page gutter
+	// needs the content width, not the border box including that gutter.
+	const contentBox = options.contentBox ?? false;
 
 	useLayoutEffect(() => {
 		const element = ref.current;
@@ -40,7 +43,14 @@ export function useMeasuredWidth<T extends HTMLElement>(): [
 		observedRef.current = element;
 
 		const measure = () => {
-			const next = element.getBoundingClientRect().width;
+			const rect = element.getBoundingClientRect();
+			let next = rect.width;
+			if (contentBox) {
+				const styles = getComputedStyle(element);
+				next -=
+					(Number.parseFloat(styles.paddingLeft) || 0) +
+					(Number.parseFloat(styles.paddingRight) || 0);
+			}
 			if (next <= 0) return;
 			setWidth((current) => (next === current ? current : next));
 		};

@@ -31,6 +31,23 @@ test("forward and back enter/exit through reversible positions", () => {
 	}
 });
 
+test("instant (pager-committed) pages swap with no travel or fade", () => {
+	// The finger pager already slid the pages; replaying the enter/exit
+	// motion on commit would double-animate the swap.
+	const context = {
+		kind: "root",
+		direction: "forward",
+		reduceMotion: false,
+		instant: true,
+	} as const;
+	for (const phase of ["initial", "animate", "exit"] as const) {
+		const target = pageMotion(context, phase);
+		expect(target.transform).toBe("translate3d(0px, 0, 0)");
+		expect(target.opacity).toBe(1);
+		expect(Number(target.transition?.duration)).toBe(0);
+	}
+});
+
 test("page motion is bounded, quick, and removes travel for reduced motion", () => {
 	for (const kind of ["root", "depth", "settings"] as const) {
 		const context = {

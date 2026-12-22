@@ -1,9 +1,22 @@
+import {
+	ContextMenu,
+	ContextMenuCheckboxItem,
+	ContextMenuContent,
+	ContextMenuTrigger,
+} from "@ktab/ui/components/motion/context-menu";
+import {
+	glassDropdownItem,
+	glassMenu,
+	HERO_TEXT_SHADOW,
+	wallpaperText,
+} from "@ktab/ui/product/glass";
+import { memo } from "react";
 import { useClock } from "../../hooks/use-clock";
-import { HERO_TEXT_SHADOW, wallpaperText } from "@ktab/ui/product/glass";
 import { cn } from "../../lib/utils";
 import { useSetupStore } from "../../stores/setup-store";
+import { useAppearance } from "./appearance-provider";
 
-export function ClockWidget() {
+function ClockWidgetImpl() {
 	const {
 		time,
 		date,
@@ -17,6 +30,17 @@ export function ClockWidget() {
 	const clockSize = useSetupStore((s) => s.settings.clock.size);
 	const dateSize = useSetupStore((s) => s.settings.clock.dateSize);
 	const greetingSize = useSetupStore((s) => s.settings.greeting.size);
+	// Long-press/right-click menu over the hero readout: the four display
+	// toggles that live in Settings > Widgets, reachable without opening
+	// Settings on touch. Same nested update actions as the settings pane.
+	const { isLiquid, resolvedDark } = useAppearance();
+	const clockEnabled = useSetupStore((s) => s.settings.clock.enabled);
+	const format24 = useSetupStore((s) => s.settings.clock.format24);
+	const showSeconds = useSetupStore((s) => s.settings.clock.showSeconds);
+	const dateEnabled = useSetupStore((s) => s.settings.clock.dateEnabled);
+	const greetingEnabled = useSetupStore((s) => s.settings.greeting.enabled);
+	const updateClock = useSetupStore((s) => s.updateClock);
+	const updateGreeting = useSetupStore((s) => s.updateGreeting);
 
 	if (!visible) return null;
 
@@ -24,8 +48,14 @@ export function ClockWidget() {
 	const dateFontSize = `${Math.round((20 * (dateSize || 100)) / 100)}px`;
 	const greetingFontSize = `${Math.round((34 * (greetingSize || 100)) / 100)}px`;
 
-	return (
-		<div className="clock-widget flex flex-col items-center">
+	const itemClass = glassDropdownItem(isLiquid, resolvedDark, {
+		pillOwned: true,
+	});
+	const readout = (
+		<div
+			data-local-context-menu
+			className="clock-widget flex flex-col items-center"
+		>
 			{clockVisible || dateVisible ? (
 				<div className="clock-readout flex flex-col items-center gap-[var(--speed-dial-space-tight)]">
 					{dateVisible ? (
@@ -67,4 +97,50 @@ export function ClockWidget() {
 			) : null}
 		</div>
 	);
+
+	return (
+		<ContextMenu>
+			<ContextMenuTrigger>{readout}</ContextMenuTrigger>
+			<ContextMenuContent className={glassMenu(isLiquid, resolvedDark)}>
+				{clockEnabled ? (
+					<>
+						<ContextMenuCheckboxItem
+							className={itemClass}
+							checked={format24}
+							onCheckedChange={(checked) => updateClock({ format24: checked })}
+						>
+							24-hour time
+						</ContextMenuCheckboxItem>
+						<ContextMenuCheckboxItem
+							className={itemClass}
+							checked={showSeconds}
+							onCheckedChange={(checked) =>
+								updateClock({ showSeconds: checked })
+							}
+						>
+							Show seconds
+						</ContextMenuCheckboxItem>
+					</>
+				) : null}
+				<ContextMenuCheckboxItem
+					className={itemClass}
+					checked={dateEnabled}
+					onCheckedChange={(checked) => updateClock({ dateEnabled: checked })}
+				>
+					Show date
+				</ContextMenuCheckboxItem>
+				<ContextMenuCheckboxItem
+					className={itemClass}
+					checked={greetingEnabled}
+					onCheckedChange={(checked) => updateGreeting({ enabled: checked })}
+				>
+					Show greeting
+				</ContextMenuCheckboxItem>
+			</ContextMenuContent>
+		</ContextMenu>
+	);
 }
+
+/** Memoized: the clock ticks via its own hook; parent rerenders (pager
+ * commits, folder changes) must not re-render the hero readout. */
+export const ClockWidget = memo(ClockWidgetImpl);

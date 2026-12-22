@@ -76,6 +76,20 @@ export const TILE_SIZE_DIMENSIONS: Record<
 };
 
 /**
+ * Widest a card cell column-counts at on the compact tier (stage ≤760px).
+ * Desktop tiles (132/160/196) resolve 2/2/1 columns on a 372px stage with
+ * dead lateral space beside the centered column; capping the fitting
+ * width yields small→3, medium→2 stretched, large→2 wide columns that
+ * fill the stage (fit-stretch divides the width evenly). Desktop widths
+ * never see these caps.
+ */
+export const COMPACT_CARD_TILE_WIDTH_CAP: Record<string, number> = {
+	small: 112,
+	medium: 168,
+	large: 176,
+};
+
+/**
  * Card height as a multiple of the card width, per aspect choice.
  *
  * Vivaldi's Speed Dial cards are TALLER than wide — the thumbnail is
@@ -244,6 +258,8 @@ export const DEFAULT_SETTINGS: Settings = {
 	tileSize: "medium",
 	maxColumns: 7,
 	gridFit: false,
+	/** Two-section home is opt-in; the single stacked home ships as default. */
+	twoSectionLayout: false,
 	hoverEffect: "selection",
 	showTitle: true,
 	showDeleteButton: true,

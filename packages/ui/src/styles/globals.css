@@ -561,14 +561,34 @@
    Tailwind's utilities, so it resolves the geometry ButtonGroup asks for in
    every engine — Chromium and Gecko alike.
  */
-.ktab-button-group > [data-slot="button"] {
+.ktab-button-group > [data-slot="button"],
+.ktab-button-group [data-morph-segment] > div > [data-slot="button"] {
 	border-radius: 0;
 }
 .ktab-button-group > [data-slot="button"]:first-child {
 	border-top-left-radius: inherit;
 	border-bottom-left-radius: inherit;
 }
+.ktab-button-group
+	[data-morph-segment]:first-child
+	> div
+	> [data-slot="button"] {
+	border-top-left-radius: var(--ktab-toolbar-radius);
+	border-bottom-left-radius: var(--ktab-toolbar-radius);
+}
 .ktab-button-group > [data-slot="button"]:last-child {
 	border-top-right-radius: inherit;
 	border-bottom-right-radius: inherit;
+}
+/* Toolbar action segments carry no border box: the ghost Button's 1px
+   transparent border painted as a dark arc along the capsule's left end in
+   Liquid Glass and made the Search button's padding box differ from the
+   compact segment's wash. Strip it from both segments so the capsule edge
+   stays clean and Search/Settings faces share the exact same box. */
+.ktab-button-group[data-toolbar-actions="true"] > button[data-slot="button"],
+.ktab-button-group[data-toolbar-actions="true"]
+	[data-morph-segment]
+	> div
+	> button[data-slot="button"] {
+	border: 0;
 }

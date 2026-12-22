@@ -24,6 +24,7 @@ import {
 } from "../components/motion/popover-morph";
 import { Tabs, TabsList, TabsTrigger } from "../components/motion/tabs";
 import { Icon } from "../icons/icon";
+import { scrollCarouselToTarget } from "../lib/carousel-scroll";
 import { flatControl } from "../lib/surface";
 import { cn } from "../lib/utils";
 import {
@@ -61,6 +62,11 @@ export interface KtabFolderPillItem {
 	onClick?: (event: MouseEvent<HTMLButtonElement>) => void;
 	onDragStart?: (event: DragEvent<HTMLButtonElement>) => void;
 	onDragEnd?: (event: DragEvent<HTMLButtonElement>) => void;
+	/** Host-owned touch drag handlers (lift → reorder), spread on the button. */
+	touchDragProps?: Pick<
+		HTMLAttributes<HTMLButtonElement>,
+		"onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel"
+	>;
 	/** Host-owned context menu / Base UI trigger wrapper. */
 	wrap?: (node: ReactElement) => ReactElement;
 }
@@ -126,6 +132,173 @@ export function KtabToolbarPill({
 	...appearance
 }: KtabToolbarPillProps) {
 	const { isLiquid, resolvedDark } = appearance;
+	const compactLaneRef = useRef<HTMLDivElement | null>(null);
+
+	// Compact carousel: reveal the active pill at the lane edge when the
+	// lane mounts (a persisted active root) and whenever the active root
+	// changes without a tap on the pill — keyboard focus alone left the
+	// lane at scrollLeft 0 with the active pill off-screen, and the compact
+	// tier hides the contextual title that would otherwise name the folder.
+	// The reveal is the minimum scroll that shows the pill, flush against
+	// the edge it crossed (Vivaldi Speed Dial behavior): paging right parks
+	// the active pill at the right edge, paging back at the left edge, and
+	// an already-visible pill never moves the lane. Applies equally to
+	// swipe, tap, reload with a persisted folder, and Back/Forward.
+	//
+	// The lane scrolls ITSELF (scrollCarouselToTarget, clamped to its own
+	// range) — never scrollIntoView, which also scrolls ancestors: near
+	// the end of the lane its scrollLeft saturates and the browser kept
+	// centering against the page, shifting the whole page sideways.
+	// Spacious never scrolls: its folders are truncated into the overflow.
+	useEffect(() => {
+		if (!compact) return;
+		const lane = compactLaneRef.current;
+		if (!lane) return;
+		const active = Array.from(
+			lane.querySelectorAll<HTMLElement>("[data-tab-id]"),
+		).find((el) => el.dataset.tabId === activeId);
+		if (active) scrollCarouselToTarget(lane, active);
+	}, [compact, activeId]);
+	const addButton = showAddButton && (
+		<button
+			type="button"
+			onClick={onAddRoot}
+			aria-label="New folder"
+			title="New folder"
+			className={cn(
+				TOOLBAR.innerSize,
+				// Compact surfaces carry no internal padding (see the per-folder
+				// surfaces below), so the control itself takes the full surface
+				// height instead of sitting inset inside it.
+				compact && TOOLBAR.standaloneSize,
+				"flex shrink-0 items-center justify-center rounded-full transition-colors duration-150",
+				glassFocusRing(isLiquid),
+				isLiquid
+					? `${glassForeground()} hover:bg-foreground/[0.10] hover:text-[var(--ktab-glass-foreground-primary)] active:bg-foreground/15`
+					: "text-flat-ink hover:bg-[var(--flat-wash-hover)] active:bg-[var(--flat-wash-press)]",
+			)}
+		>
+			<Icon name="plus" size={15} strokeWidth={TOOLBAR_ICON.strokeWidth} />
+		</button>
+	);
+	const overflowButton = overflow.folders.length > 0 && (
+		<KtabToolbarOverflow
+			{...overflow}
+			isLiquid={isLiquid}
+			resolvedDark={resolvedDark}
+		/>
+	);
+	const tabs = (
+		<Tabs
+			value={activeId}
+			variant="pill"
+			direction={navigationDirection}
+			onValueChange={onSelectFolder}
+			className="flex shrink-0 items-center"
+		>
+			<div
+				ref={barRef}
+				role="none"
+				className="flex min-w-0 items-center"
+				{...barHandlers}
+			>
+				<TabsList
+					ariaLabel="Folders"
+					className={cn(
+						"rounded-full bg-transparent p-0",
+						compact ? "gap-2" : "gap-0.5",
+					)}
+				>
+					{folders.map((folder) =>
+						compact ? (
+							// Compact: no shared nav container — each folder is its
+							// own floating pill surface inside the free horizontal
+							// scroller below. The Tabs indicator still slides between
+							// triggers; only the material ownership changes. The
+							// surface carries NO internal padding on this tier: the
+							// trigger fills it edge-to-edge (height from
+							// TOOLBAR.groupHeight in KtabFolderPill), so the active
+							// wash reaches the pill edge instead of floating inset
+							// with a glass ring around it. Glass material and the
+							// active colors are unchanged — only the inset goes.
+							<KtabGlassSurface
+								key={folder.id}
+								shadowless
+								variant="toolbar"
+								data-compact-pill-surface="true"
+								className={cn("p-0", "shrink-0 justify-center")}
+								{...appearance}
+							>
+								<KtabFolderPill
+									folder={folder}
+									isLiquid={isLiquid}
+									compact={compact}
+									onToggleSelect={onToggleSelect}
+								/>
+							</KtabGlassSurface>
+						) : (
+							<KtabFolderPill
+								key={folder.id}
+								folder={folder}
+								isLiquid={isLiquid}
+								compact={compact}
+								onToggleSelect={onToggleSelect}
+							/>
+						),
+					)}
+				</TabsList>
+			</div>
+		</Tabs>
+	);
+
+	if (compact) {
+		// Free horizontal carousel: every folder reachable by scrolling, with
+		// the "+" and the overflow (when a host still splits folders) as their
+		// own pill surfaces at the end of the same lane. Native overflow — not
+		// a pointer-drag carousel — is what keeps the two gestures apart: a
+		// touch swipe scrolls (touch never fires HTML5 drag, so folder drag is
+		// a mouse-only gesture and cannot fight the scroll), while wheel,
+		// trackpad and keyboard focus (each pill scrolls itself into view on
+		// focus, see KtabFolderPill) all keep working. The page's vertical
+		// scroll stays intact: touch-action is untouched, so a vertical swipe
+		// starting on a pill still scrolls Home.
+		return (
+			<div
+				ref={compactLaneRef}
+				data-toolbar-pill-carousel="true"
+				className={cn(
+					// padding-inline is the 12px bleed inset (product.css,
+					// [data-toolbar-pill-carousel]) — the container bleeds
+					// past the gutter, items rest 12px from the screen edge.
+					"scrollbar-hidden flex min-w-0 max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain py-1",
+					className,
+				)}
+			>
+				{tabs}
+				{showAddButton && (
+					<KtabGlassSurface
+						shadowless
+						variant="toolbar"
+						className={cn("p-0", "shrink-0 justify-center")}
+						{...appearance}
+					>
+						{addButton}
+					</KtabGlassSurface>
+				)}
+				{overflow.folders.length > 0 && (
+					<KtabGlassSurface
+						shadowless
+						variant="toolbar"
+						className={cn("p-0", "shrink-0 justify-center")}
+						{...appearance}
+					>
+						{overflowButton}
+					</KtabGlassSurface>
+				)}
+			</div>
+		);
+	}
+
 	return (
 		<KtabGlassSurface
 			shadowless
@@ -137,60 +310,9 @@ export function KtabToolbarPill({
 			)}
 			{...appearance}
 		>
-			<Tabs
-				value={activeId}
-				variant="pill"
-				direction={navigationDirection}
-				onValueChange={onSelectFolder}
-				className="flex items-center"
-			>
-				<div
-					ref={barRef}
-					role="none"
-					className="flex min-w-0 items-center"
-					{...barHandlers}
-				>
-					<TabsList
-						ariaLabel="Folders"
-						className="gap-0.5 rounded-full bg-transparent p-0"
-					>
-						{folders.map((folder) => (
-							<KtabFolderPill
-								key={folder.id}
-								folder={folder}
-								isLiquid={isLiquid}
-								compact={compact}
-								onToggleSelect={onToggleSelect}
-							/>
-						))}
-					</TabsList>
-				</div>
-			</Tabs>
-			{showAddButton && (
-				<button
-					type="button"
-					onClick={onAddRoot}
-					aria-label="New folder"
-					title="New folder"
-					className={cn(
-						TOOLBAR.innerSize,
-						"flex shrink-0 items-center justify-center rounded-full transition-colors duration-150",
-						glassFocusRing(isLiquid),
-						isLiquid
-							? `${glassForeground()} hover:bg-foreground/[0.10] hover:text-[var(--ktab-glass-foreground-primary)] active:bg-foreground/15`
-							: "text-flat-ink hover:bg-[var(--flat-wash-hover)] active:bg-[var(--flat-wash-press)]",
-					)}
-				>
-					<Icon name="plus" size={15} strokeWidth={TOOLBAR_ICON.strokeWidth} />
-				</button>
-			)}
-			{overflow.folders.length > 0 && (
-				<KtabToolbarOverflow
-					{...overflow}
-					isLiquid={isLiquid}
-					resolvedDark={resolvedDark}
-				/>
-			)}
+			{tabs}
+			{addButton}
+			{overflowButton}
 		</KtabGlassSurface>
 	);
 }
@@ -220,6 +342,7 @@ function KtabFolderPill({
 		renameControl,
 		onDragStart,
 		onDragEnd,
+		touchDragProps,
 		wrap,
 	} = folder;
 
@@ -229,6 +352,10 @@ function KtabFolderPill({
 		glassFocusRing(isLiquid),
 		active && "font-medium",
 		isLiquid ? toolbarControlLiquid(active) : toolbarControlClassic(active),
+		// Compact surfaces have no internal padding, so the trigger takes the
+		// full surface height (34px) and the active wash fills the pill.
+		// Replaces the inset control height from toolbarControl* above.
+		compact && TOOLBAR.groupHeight,
 		selected &&
 			(isLiquid
 				? "ring-1 ring-foreground/40 ring-inset"
@@ -258,6 +385,7 @@ function KtabFolderPill({
 						className={cn(
 							"flex items-center px-3",
 							compact ? "max-w-[120px]" : "max-w-[160px]",
+							compact && TOOLBAR.groupHeight,
 						)}
 					>
 						{renameControl}
@@ -294,6 +422,22 @@ function KtabFolderPill({
 						}}
 						onDragStart={onDragStart}
 						onDragEnd={onDragEnd}
+						{...touchDragProps}
+						onFocus={
+							compact
+								? (event) => {
+										// Lane-local reveal only (see the carousel
+										// effect above): focus must never scroll
+										// ancestors of the lane.
+										const lane = event.currentTarget.closest<HTMLElement>(
+											"[data-toolbar-pill-carousel]",
+										);
+										if (lane) {
+											scrollCarouselToTarget(lane, event.currentTarget);
+										}
+									}
+								: undefined
+						}
 					>
 						{name}
 					</button>

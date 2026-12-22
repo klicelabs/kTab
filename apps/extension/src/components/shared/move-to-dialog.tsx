@@ -6,11 +6,11 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@ktab/ui/components/dialog";
-import { useEffect, useMemo, useState } from "react";
+import { glassShape } from "@ktab/ui/product/glass";
+import { memo, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { SETTINGS_SCOPE_CLASS } from "../../lib/context-scope";
 import { getSubtreeIds } from "../../lib/folder-tree";
-import { glassShape } from "@ktab/ui/product/glass";
 import { buildHistoryEntry, snapshotSetup } from "../../lib/history-capture";
 import { describeMoveGroup } from "../../lib/move-selection";
 import { cn } from "../../lib/utils";
@@ -51,7 +51,7 @@ export function moveFollowTarget(
 	return folderIds.includes(activeFolderId) ? destinationId : null;
 }
 
-export function MoveToDialog({
+function MoveToDialogImpl({
 	onNavigate,
 }: {
 	/**
@@ -250,3 +250,6 @@ export function MoveToDialog({
 		</Dialog>
 	);
 }
+
+/** Memoized: pager commits must not re-render the dialog subtree. */
+export const MoveToDialog = memo(MoveToDialogImpl);

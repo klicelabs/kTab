@@ -4,11 +4,44 @@ export const PEXELS_MAX_QUERY_LENGTH = 80;
 // Production still points at the Worker deployed under its original name; the
 // local config in apps/pexels-worker is already `ktab-pexels`, so this URL only
 // changes once that Worker is redeployed under the new name.
-export const PEXELS_PROXY_BASE =
-	import.meta.env.VITE_PEXELS_PROXY_URL ||
-	(import.meta.env.DEV
-		? "http://localhost:3001/api/pexels"
-		: "https://klice-start-pexels.joaoliveiraam.workers.dev/api/pexels");
+export const PEXELS_PROXY_PROD_BASE =
+	"https://klice-start-pexels.joaoliveiraam.workers.dev/api/pexels";
+
+/**
+ * Resolve the proxy base for a build. A loopback URL (the local Worker's
+ * `http://localhost:3001`, typically from `.env.local`) is honored ONLY in
+ * dev builds: a shipped build baking it in can never reach the developer's
+ * machine — on a phone, localhost is the phone itself, so every Pexels
+ * fetch dies with connection refused. Production builds fall back to the
+ * deployed Worker instead of silently shipping a broken photography source.
+ */
+export function resolvePexelsProxyBase(
+	configured: string | undefined,
+	isDev: boolean,
+): string {
+	const value = configured?.trim();
+	if (!value) return PEXELS_PROXY_PROD_BASE;
+	if (isDev) return value;
+	try {
+		const host = new URL(value).hostname;
+		if (
+			host === "localhost" ||
+			host.endsWith(".localhost") ||
+			host === "127.0.0.1" ||
+			host === "::1"
+		) {
+			return PEXELS_PROXY_PROD_BASE;
+		}
+	} catch {
+		// Unparseable value: keep the configured behavior rather than guess.
+	}
+	return value;
+}
+
+export const PEXELS_PROXY_BASE = resolvePexelsProxyBase(
+	import.meta.env.VITE_PEXELS_PROXY_URL,
+	import.meta.env.DEV,
+);
 export function pexelsProxyUrl(): string {
 	return PEXELS_PROXY_BASE;
 }

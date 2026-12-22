@@ -35,6 +35,34 @@ export const SPRING_DEPTH = {
 	mass: 0.8,
 } as const;
 
+/**
+ * Two-section home travel: a gesture's remaining scroll distance to the
+ * section landing, driven as a spring over scrollTop. Slightly overdamped
+ * (ζ≈1.02) so it parks without overshooting past the landing, but lighter
+ * than SPRING_DEPTH — 800px of travel must settle in ~0.65s, present but
+ * never lagging behind the finger/wheel that asked for it.
+ */
+export const SPRING_SECTION = {
+	type: "spring",
+	stiffness: 240,
+	damping: 30,
+	mass: 0.9,
+} as const;
+
+/**
+ * Flick variant of the section travel spring (ζ≈0.8): picked only when
+ * the gesture itself carried real momentum (seeded velocity ≥900px/s),
+ * so the slight overshoot past the landing reads as the throw settling,
+ * never as decoration on a calm transition. Same stiffness/mass as
+ * SPRING_SECTION — damping is the only difference.
+ */
+export const SPRING_SECTION_FLICK = {
+	type: "spring",
+	stiffness: 240,
+	damping: 24,
+	mass: 0.9,
+} as const;
+
 /** App wake / Rest Mode exit — calm and critically damped, never overshoots. */
 export const SPRING_WAKE = {
 	type: "spring",

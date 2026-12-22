@@ -7,6 +7,11 @@ export type NavigationKind = "root" | "depth";
 export interface NavigationState {
 	direction: NavigationDirection;
 	kind: NavigationKind;
+	/**
+	 * The pager already animated this transition (finger-tracked slide +
+	 * settle), so the grid must not replay its own page motion on top.
+	 */
+	instant?: boolean;
 }
 
 export interface NavigationHistory {

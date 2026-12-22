@@ -8,13 +8,6 @@ import {
 } from "@ktab/ui/components/dropdown-menu";
 import { Icon } from "@ktab/ui/icons/icon";
 import { DURATION, EASE } from "@ktab/ui/lib/motion";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useMemo, useState } from "react";
-import { toast } from "sonner";
-import { clearActiveDrag, setDragData } from "../../lib/dnd";
-import { showGroupDragGhost } from "../../lib/drag-ghost";
-import { orderGroupBySource } from "../../lib/drag-group";
-import { wouldCreateCycle } from "../../lib/folder-tree";
 import {
 	glassDropdownItem,
 	glassForeground,
@@ -22,6 +15,13 @@ import {
 	glassMenu,
 	glassShape,
 } from "@ktab/ui/product/glass";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { memo, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { clearActiveDrag, setDragData } from "../../lib/dnd";
+import { showGroupDragGhost } from "../../lib/drag-ghost";
+import { orderGroupBySource } from "../../lib/drag-group";
+import { wouldCreateCycle } from "../../lib/folder-tree";
 import {
 	beginGestureCapture,
 	buildHistoryEntry,
@@ -46,6 +46,7 @@ import type { Card, Folder } from "../../types";
 import type { SelectionCreateMode } from "../shared/create-folder-from-selection-dialog";
 import { CreateFolderFromSelectionDialog } from "../shared/create-folder-from-selection-dialog";
 import { useAppearance } from "./appearance-provider";
+import { IconAppTile } from "./icon-app-tile";
 
 interface SelectionTrayProps {
 	/** Navigate to a folder after a successful create-and-move operation. */
@@ -79,7 +80,7 @@ const EMPTY_PAGE_IDS: string[] = [];
  * with a centered preview stack, a count summary and quiet overflow actions,
  * in the same Glass/Flat material as the context menus.
  */
-export function SelectionTray({
+function SelectionTrayImpl({
 	onNavigateFolder,
 	pageIds = EMPTY_PAGE_IDS,
 	onSelectAll,
@@ -146,14 +147,19 @@ export function SelectionTray({
 			{ card: Card | null; folder: Folder | null }
 		>();
 		for (const c of selCards) byId.set(c.id, { card: c, folder: null });
-		for (const f of selFolders) byId.set(f.id, { card: null, folder: f });
+		for (const f of selFolders) {
+			// A selected folder previews with its first card's real app icon,
+			// the same resolution the grid's folder tile uses.
+			const firstCard = cards.find((c) => c.folderId === f.id) ?? null;
+			byId.set(f.id, { card: firstCard, folder: f });
+		}
 		return selectedIds
 			.map((id) => byId.get(id))
 			.filter((p): p is { card: Card | null; folder: Folder | null } =>
 				Boolean(p),
 			)
 			.slice(0, 3);
-	}, [selectedIds, selCards, selFolders]);
+	}, [selectedIds, selCards, selFolders, cards]);
 
 	const move = useMemo(() => {
 		// Transport order is source order, never click order: the group lands
@@ -515,7 +521,6 @@ export function SelectionTray({
 												index={i as 0 | 1 | 2}
 												card={item.card}
 												folder={item.folder}
-												isLiquid={isLiquid}
 												reduceMotion={reduceMotion}
 											/>
 										))}
@@ -704,13 +709,11 @@ function TrayMini({
 	index,
 	card,
 	folder,
-	isLiquid,
 	reduceMotion,
 }: {
 	index: 0 | 1 | 2;
 	card: Card | null;
 	folder: Folder | null;
-	isLiquid: boolean;
 	reduceMotion: boolean;
 }) {
 	return (
@@ -731,30 +734,10 @@ function TrayMini({
 			)}
 		>
 			{card ? (
-				<>
-					<Icon
-						name="globe"
-						size={40}
-						className={
-							isLiquid ? glassForeground("secondary") : "text-flat-ink-muted/70"
-						}
-						aria-hidden="true"
-					/>
-					{card.favicon ? (
-						<img
-							src={card.favicon}
-							alt=""
-							draggable={false}
-							className={cn(
-								"absolute size-10 object-contain",
-								glassShape("thumbnail"),
-							)}
-							onError={(e) => {
-								e.currentTarget.style.display = "none";
-							}}
-						/>
-					) : null}
-				</>
+				// Same resolved app icon as the grid (IconAppTile owns the
+				// ladder: macOSicons/site/SVGL/provider) — never a generic
+				// globe + raw favicon derivation.
+				<IconAppTile url={card.url} favicon={card.favicon ?? ""} mini />
 			) : folder ? (
 				<Icon
 					name="folder"
@@ -767,3 +750,6 @@ function TrayMini({
 		</motion.span>
 	);
 }
+
+/** Memoized: pager commits must not re-render the tray subtree. */
+export const SelectionTray = memo(SelectionTrayImpl);

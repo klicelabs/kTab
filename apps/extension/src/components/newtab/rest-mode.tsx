@@ -18,7 +18,7 @@ export function RestMode({ onExit }: RestModeProps) {
 	return (
 		<section
 			aria-label="Rest Mode"
-			className="rest-mode fixed inset-0 z-50 flex min-h-screen items-center justify-center px-6 text-center"
+			className="rest-mode fixed inset-0 z-50 flex min-h-dvh items-center justify-center px-6 text-center"
 		>
 			<div className="rest-mode-content flex max-w-md flex-col items-center">
 				<p

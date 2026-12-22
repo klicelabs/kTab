@@ -7,6 +7,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { findGoToTopGrid } from "../../lib/go-to-top";
 import { cn } from "../../lib/utils";
 import { useSelectionStore } from "../../stores/selection-store";
 import { ToolbarIconButton } from "./toolbar/toolbar-icon-button";
@@ -118,9 +119,8 @@ export function GoToTopButton({ scrollRef, folderId }: GoToTopButtonProps) {
 
 		const retarget = () => {
 			// During folder transitions two grids overlap briefly; the last
-			// mounted one is the entering grid.
-			const grids = scrollEl.querySelectorAll<HTMLElement>(".dial-grid");
-			const grid = grids[grids.length - 1];
+			// mounted one is the entering grid. Pager neighbours never count.
+			const grid = findGoToTopGrid(scrollEl);
 			const next =
 				grid?.dataset.virtualized === "true"
 					? [
@@ -152,8 +152,7 @@ export function GoToTopButton({ scrollRef, folderId }: GoToTopButtonProps) {
 
 		retarget();
 
-		const grids = scrollEl.querySelectorAll<HTMLElement>(".dial-grid");
-		const gridEl = grids[grids.length - 1] ?? null;
+		const gridEl = findGoToTopGrid(scrollEl);
 		let ro: ResizeObserver | null = null;
 		let mo: MutationObserver | null = null;
 		if (gridEl && typeof ResizeObserver !== "undefined") {
@@ -190,11 +189,17 @@ export function GoToTopButton({ scrollRef, folderId }: GoToTopButtonProps) {
 	}, []);
 
 	const scrollToTop = useCallback(() => {
+		// An instant jump (reduced motion, or an engine that lands the whole
+		// trip in one frame) can carry the tracked sentinel from above the
+		// viewport to below it without ever overlapping it, so no
+		// IntersectionObserver entry arrives and the control would stay
+		// visible at the top. The action itself is the signal.
+		setVisibleIfChanged(false);
 		scrollRef.current?.scrollTo({
 			top: 0,
 			behavior: reduceMotion ? "auto" : "smooth",
 		});
-	}, [scrollRef, reduceMotion]);
+	}, [scrollRef, reduceMotion, setVisibleIfChanged]);
 
 	return (
 		<AnimatePresence initial={false}>

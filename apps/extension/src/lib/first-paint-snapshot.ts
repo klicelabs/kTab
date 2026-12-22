@@ -11,11 +11,12 @@ import type { Setup } from "../types";
  *
  * Flag enumeration (verified in code; boot-deterministic or non-gating
  * state is deliberately excluded — see the report):
- *   INCLUDED (10): settings.clock.enabled, settings.clock.dateEnabled,
+ *   INCLUDED (11): settings.clock.enabled, settings.clock.dateEnabled,
  *     settings.clock.showSeconds, settings.clock.format24,
  *     settings.greeting.enabled, settings.greeting.name,
  *     settings.quickLinks.enabled, settings.dialLayout,
- *     settings.search.enabled, settings.search.quickAccessEnabled.
+ *     settings.search.enabled, settings.search.quickAccessEnabled,
+ *     settings.twoSectionLayout (gates the hero/grid section split).
  *   EXCLUDED: restMode (local useState, always false at boot), settings
  *     panel phase (motion store, always "closed"), activeFolderId (needs
  *     card data to be meaningful — known gap), background.* (wallpaper
@@ -40,9 +41,10 @@ export interface FirstPaintSnapshot {
 	displayMode: "card" | "icon";
 	searchBarVisible: boolean;
 	searchQuickAccessEnabled: boolean;
+	twoSectionLayout: boolean;
 }
 
-/** Derive the mirror value from live state. Flat — one level, ten fields. */
+/** Derive the mirror value from live state. Flat — one level, eleven fields. */
 export function snapshotFromSetup(state: Setup): FirstPaintSnapshot {
 	const settings = state.settings;
 	return {
@@ -56,6 +58,7 @@ export function snapshotFromSetup(state: Setup): FirstPaintSnapshot {
 		displayMode: settings.dialLayout,
 		searchBarVisible: settings.search.enabled,
 		searchQuickAccessEnabled: settings.search.quickAccessEnabled !== false,
+		twoSectionLayout: settings.twoSectionLayout === true,
 	};
 }
 
@@ -100,6 +103,8 @@ export function parseFirstPaintSnapshot(
 		out.searchBarVisible = v.searchBarVisible;
 	if (typeof v.searchQuickAccessEnabled === "boolean")
 		out.searchQuickAccessEnabled = v.searchQuickAccessEnabled;
+	if (typeof v.twoSectionLayout === "boolean")
+		out.twoSectionLayout = v.twoSectionLayout;
 	return out;
 }
 
@@ -161,6 +166,7 @@ export function snapshotPatch(
 				quickAccessEnabled:
 					snap.searchQuickAccessEnabled ?? search.quickAccessEnabled,
 			},
+			twoSectionLayout: snap.twoSectionLayout ?? current.settings.twoSectionLayout,
 		},
 	};
 }

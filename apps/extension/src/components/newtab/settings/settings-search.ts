@@ -10,6 +10,8 @@ export interface SettingsSearchEntry {
 	label: string;
 	/** Extra words a person may type instead of the visible label. */
 	keywords?: string;
+	/** Hidden with its control on the compact (mobile) shell. */
+	desktopOnly?: boolean;
 }
 
 export interface SettingsSearchHit extends SettingsSearchEntry {
@@ -55,7 +57,12 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
 		label: "Default title source",
 		keywords: "saved site url name",
 	},
-	{ pane: "general", label: "Columns", keywords: "grid density width" },
+	{
+		pane: "general",
+		label: "Columns",
+		keywords: "grid density width",
+		desktopOnly: true,
+	},
 	{
 		pane: "general",
 		label: "Open in new tab",
@@ -106,11 +113,13 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
 		pane: "general",
 		label: "Tab switcher shortcut",
 		keywords: "keyboard hotkey keys command",
+		desktopOnly: true,
 	},
 	{
 		pane: "general",
 		label: "After picking",
 		keywords: "tab switcher stay open sticky close dismiss overlay",
+		desktopOnly: true,
 	},
 
 	// Appearance
@@ -229,7 +238,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
 	{
 		pane: "advanced",
 		label: "Online icon sources",
-		keywords: "macosicons simple icons favicon",
+		keywords: "macosicons itunes app store icons",
 	},
 	{
 		pane: "advanced",
@@ -273,14 +282,17 @@ function entryMatches(
  * Rank label matches above keyword matches, then keep the catalogue order so
  * typing the same query twice always yields the same list.
  */
-export function searchSettingsEntries(query: string): SettingsSearchHit[] {
+export function searchSettingsEntries(
+	query: string,
+	entries: readonly SettingsSearchEntry[] = SETTINGS_SEARCH_ENTRIES,
+): SettingsSearchHit[] {
 	const normalized = normalizeSettingsQuery(query);
 	if (!normalized) return [];
 	const tokens = normalized.split(" ").filter(Boolean);
 	const labelHits: SettingsSearchHit[] = [];
 	const keywordHits: SettingsSearchHit[] = [];
 
-	for (const entry of SETTINGS_SEARCH_ENTRIES) {
+	for (const entry of entries) {
 		const match = entryMatches(entry, tokens);
 		if (match === "label") labelHits.push({ ...entry, match });
 		else if (match === "keywords") keywordHits.push({ ...entry, match });

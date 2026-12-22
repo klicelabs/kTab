@@ -226,7 +226,44 @@ test("a row opens its subpage and Back returns to the list", async () => {
 	await click("[data-settings-mobile-back]");
 	expect(title()).toBe("Settings");
 	expect(rows()).toHaveLength(7);
-	expect(document.querySelector("[data-settings-mobile-back]")).toBeNull();
+	// The compact header always carries its back button: at the root list it
+	// goes Home (closes Settings), in a pane it walks one level (above).
+	const rootBack = document.querySelector("[data-settings-mobile-back]");
+	expect(rootBack).not.toBeNull();
+	expect(rootBack?.getAttribute("aria-label")).toBe("Back to Home");
+});
+
+test("the compact shell is a solid full page: no traffic lights, no glass", async () => {
+	await mountPanel(360);
+	const shell = document.querySelector("[data-settings-mobile-shell]");
+	expect(shell).not.toBeNull();
+	// Solid theme surface owned by the shell itself — never the wallpaper
+	// showing through a translucent window.
+	expect(shell?.className).toContain("bg-white");
+	expect(shell?.className).toContain("dark:bg-[#1e1e1e]");
+	// Traffic lights are a desktop-window affordance; they must not render
+	// in the compact shell at all (the red close dot is the tell).
+	expect(document.querySelectorAll('[class*="ff5f57"]')).toHaveLength(0);
+	expect(document.querySelectorAll('[class*="febc2e"]')).toHaveLength(0);
+	expect(document.querySelectorAll('[class*="28c840"]')).toHaveLength(0);
+	// Back is a ≥44px touch target beside the title, wearing the gear
+	// group's material + shape (44px group height, standard ink).
+	const back = document.querySelector("[data-settings-mobile-back]");
+	expect(back?.className).toContain("w-11");
+	expect(back?.parentElement?.className ?? "").toContain("h-11");
+	expect(back?.getAttribute("aria-label")).toBe("Back to Home");
+	expect(title()).toBe("Settings");
+	// Edge-to-edge geometry lives in product.css, keyed on the compact shell.
+	const productCss = readFileSync(
+		new URL("../../../packages/ui/src/styles/product.css", import.meta.url),
+		"utf8",
+	).replace(/\r\n/g, "\n");
+	expect(productCss).toContain(
+		'[data-settings-sidebar-slot]:has([data-settings-shell="compact"])',
+	);
+	expect(productCss).toContain(
+		'[data-settings-shell="compact"])\n\t[data-settings-backdrop]',
+	);
 });
 
 test("a deep action opens straight into its subpage", async () => {
@@ -288,6 +325,37 @@ test("desktop is untouched: the same sheet keeps its sidebar and columns", async
 		document.querySelector("[data-settings-content-column]"),
 	).not.toBeNull();
 	expect(title()).toBe("General");
+});
+
+test("desktop-only controls render on desktop but not in the compact shell", async () => {
+	const bodyText = () => document.body.textContent ?? "";
+
+	// Mobile: General subpage has no fit/columns, hover effect, or keyboard group.
+	await mountPanel(390);
+	await click('[data-settings-mobile-row="general"]');
+	expect(title()).toBe("General");
+	expect(bodyText()).not.toContain("Fit content");
+	expect(bodyText()).not.toContain("Hover effect");
+	expect(bodyText()).not.toContain("Tab switcher");
+	expect(bodyText()).toContain("Tile size");
+	// Settings search must not surface the hidden controls either.
+	await click('[data-settings-mobile-back="true"]');
+	await typeSearch("columns");
+	expect(rows()).toEqual([]);
+	await click('[aria-label="Clear search"]');
+	// "hotkey" only ever matched the desktop-only tab-switcher shortcut.
+	await typeSearch("hotkey");
+	expect(rows()).toEqual([]);
+
+	act(() => root?.unmount());
+	root = null;
+	document.body.innerHTML = "<div id=app></div>";
+
+	// Desktop: the same controls are all present in the General pane.
+	await mountPanel(1280);
+	expect(bodyText()).toContain("Fit content");
+	expect(bodyText()).toContain("Hover effect");
+	expect(bodyText()).toContain("Tab switcher");
 });
 
 test("Back walks one level: subpage, then list, then closed", () => {

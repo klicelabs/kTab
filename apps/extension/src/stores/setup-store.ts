@@ -28,7 +28,11 @@ import {
 	repairItemOrder,
 } from "../lib/item-order";
 import { prepareQuickLink, reorderQuickLinks } from "../lib/quick-links";
-import { readSetupSnapshot, writeSetupSnapshot } from "../lib/setup-snapshot";
+import {
+	isSetupSnapshotStale,
+	readSetupSnapshot,
+	writeSetupSnapshot,
+} from "../lib/setup-snapshot";
 import {
 	beginReset,
 	cancelPendingPersist,
@@ -249,12 +253,23 @@ function applyNestedSettingsUpdate<K extends NestedSettingsKey>(
  * defaults over stored data on slow boots (data loss). Storage still wins
  * once it resolves.
  */
+/**
+ * Whether the store's initial state came from the localStorage mirror.
+ * The empty-folder CTA is gated on (hydrated || seededFromMirror): with no
+ * mirror the first render is store defaults (an empty folder), and showing
+ * "Add a link" before hydration lands was the deterministic first-load
+ * empty state on devices whose mirror is absent or oversized.
+ */
+export let setupSeededFromMirror = false;
+
 function preHydratedInitialState(): Setup {
 	// polish/newtab-entry: start from the last persisted setup so the first
 	// render already carries the user's folders, cards and active view.
 	// normalizeState validates the mirror exactly like storage; storage still
 	// wins once it resolves.
-	const base = normalizeState(readSetupSnapshot());
+	const mirror = readSetupSnapshot();
+	setupSeededFromMirror = mirror !== null;
+	const base = normalizeState(mirror);
 	const snap = readFirstPaintSnapshot();
 	const displayPatch =
 		snap && Object.keys(snap).length > 0 ? snapshotPatch(base, snap) : null;
@@ -1325,11 +1340,15 @@ export const useSetupStore = create<SetupStore>()(
  * paint. Best-effort: the mirrors never become the source of truth.
  */
 useSetupStore.persist.onFinishHydration((state) => {
-	// Only the first boot after an update needs the tree mirror; after that the
-	// persist path keeps it current, so skip re-serializing a large setup on
-	// every tab. The wallpaper mirror is tiny and rotations are written outside
-	// the persist path, so refresh it every boot.
-	if (!readSetupSnapshot()) writeSetupSnapshot(state);
+	// Refresh the tree mirror whenever the state that actually won differs
+	// structurally from what the mirror holds (missing, or stale after an
+	// import/sync/deletion elsewhere). The persist path keeps it current
+	// after real changes, so the common boot writes nothing. The wallpaper
+	// mirror is tiny and rotations are written outside the persist path,
+	// so refresh it every boot.
+	if (isSetupSnapshotStale(readSetupSnapshot(), state)) {
+		writeSetupSnapshot(state);
+	}
 	writeWallpaperSnapshot(state.settings.background);
 });
 
