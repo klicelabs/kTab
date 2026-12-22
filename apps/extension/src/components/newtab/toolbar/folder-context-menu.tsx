@@ -8,6 +8,7 @@ import { Icon } from "@ktab/ui/icons/icon";
 import type { ReactElement } from "react";
 import { glassDropdownItem, glassMenu } from "@ktab/ui/product/glass";
 import { useMoveDialogStore } from "../../../stores/move-dialog-store";
+import { useSetupStore } from "../../../stores/setup-store";
 import { useRenameStore } from "../../../stores/rename-store";
 import { useSelectionStore } from "../../../stores/selection-store";
 import type { Folder } from "../../../types";
@@ -108,6 +109,17 @@ export function FolderContextMenu({
 					<Icon name="folder" size={14} />
 					Move to…
 				</ContextMenuItem>
+				{/* Only nested folders can dissolve into a parent grid; the
+				    store re-validates, this just keeps the item honest. */}
+				{(folder.parentId ?? null) !== null && (
+					<ContextMenuItem
+						className={itemClass}
+						onSelect={() => useSetupStore.getState().ungroupFolder(folder.id)}
+					>
+						<Icon name="ungroup" size={14} />
+						Ungroup
+					</ContextMenuItem>
+				)}
 				<ContextMenuSeparator />
 				<ContextMenuItem
 					className={itemClass}

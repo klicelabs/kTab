@@ -73,6 +73,7 @@ import {
 	Trash2,
 	TriangleAlert,
 	Type,
+	Ungroup,
 	Undo2,
 	Upload,
 	UserRound,
@@ -143,6 +144,8 @@ export const iconMap = {
 	// reused folder/pencil/upload for everything.
 	"folder-open": FolderOpen,
 	"folder-move": FolderSymlink,
+	// Folder context-menu dissolve: children leave the folder behind.
+	ungroup: Ungroup,
 	link: Link,
 	tree: ListTree,
 	download: ArrowDownToLine,

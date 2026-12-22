@@ -28,6 +28,7 @@ import {
 } from "../../src/components/newtab/dashboard-error-boundary";
 import { DialGrid } from "../../src/components/newtab/dial-grid";
 import { EmptyFolderCta } from "../../src/components/newtab/empty-folder-cta";
+import { FolderExpandOverlay } from "../../src/components/newtab/folders/folder-expand-overlay";
 import type { FolderPreviewItem } from "../../src/components/newtab/folders/folder-preview-card";
 import { GoToTopButton } from "../../src/components/newtab/go-to-top";
 import { HistoryDialog } from "../../src/components/newtab/history-dialog";
@@ -4252,6 +4253,10 @@ export default function App() {
 					<RefreshProgressToast />
 				</SettingsMotionWorkspace>
 			</PageContextMenu>
+			{/* Expanded-folder panel: mounted once, outside the pager/grid
+			    trees so a swipe commit or grid remount can never duplicate
+			    or strand it; driven solely by the expand store. */}
+			<FolderExpandOverlay onNavigateFolder={handleSelectFolder} />
 			</GlassSceneGate>
 		</AppearanceProvider>
 	);

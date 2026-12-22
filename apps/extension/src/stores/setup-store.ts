@@ -65,6 +65,13 @@ interface SetupActions {
 	moveFolder: (id: string, parentId: string | null) => void;
 	moveFolders: (ids: string[], parentId: string | null) => void;
 	deleteFolder: (id: string) => void;
+	/**
+	 * Dissolve a folder: its cards and subfolders move into the parent grid
+	 * at the folder's own position (relative order preserved) and the folder
+	 * is removed — one set(), one history entry. Root folders have no parent
+	 * grid for their cards and are refused; unknown ids are no-ops.
+	 */
+	ungroupFolder: (id: string) => void;
 	reorderFolders: (
 		draggedId: string,
 		targetId: string,
@@ -605,6 +612,170 @@ export const useSetupStore = create<SetupStore>()(
 					if (thumbIds.length > 0) entry.thumbnails = thumbIds;
 					useHistoryStore.getState().commit(entry);
 					return { ...reindexed, itemOrder, activeFolderId: nextActive };
+				}),
+
+			ungroupFolder: (id) =>
+				set((s) => {
+					const target = s.folders.find((f) => f.id === id);
+					if (!target) return {};
+					const parentId = target.parentId ?? null;
+					// A root folder has no parent grid to receive its cards
+					// (loose cards cannot live at the top level), so only
+					// nested folders ungroup.
+					if (parentId === null) return {};
+					const parent = s.folders.find((f) => f.id === parentId);
+					if (!parent) return {};
+
+					const base = s.itemOrder ?? {};
+					const parentContainer = containerKeyOf(parentId);
+					const parentKeysBefore = [...(base[parentContainer] ?? [])];
+					const childKeysBefore = [...(base[id] ?? [])];
+
+					// Live children in container order. Anything the stored
+					// keys missed (stale map) is appended folders-first —
+					// the same backfill buildItemOrder used — so no child
+					// is ever stranded pointing at the removed folder.
+					const cardById = new Map(s.cards.map((c) => [c.id, c]));
+					const folderById = new Map(s.folders.map((f) => [f.id, f]));
+					const childKeys: string[] = [];
+					const seenKeys = new Set<string>();
+					for (const key of childKeysBefore) {
+						const ref = parseItemKey(key);
+						if (!ref || seenKeys.has(key)) continue;
+						const live =
+							ref.kind === "card"
+								? cardById.get(ref.id)?.folderId === id
+								: folderById.get(ref.id)?.parentId === id;
+						if (!live) continue;
+						seenKeys.add(key);
+						childKeys.push(key);
+					}
+					const byOrder = <T extends { order: number }>(a: T, b: T) =>
+						a.order - b.order;
+					for (const folder of s.folders
+						.filter(
+							(f) =>
+								f.parentId === id &&
+								!seenKeys.has(itemKey("folder", f.id)),
+						)
+						.sort(byOrder)) {
+						childKeys.push(itemKey("folder", folder.id));
+					}
+					for (const card of s.cards
+						.filter(
+							(c) => c.folderId === id && !seenKeys.has(itemKey("card", c.id)),
+						)
+						.sort(byOrder)) {
+						childKeys.push(itemKey("card", card.id));
+					}
+
+					const childCardIds: string[] = [];
+					const childFolderIds: string[] = [];
+					for (const key of childKeys) {
+						const ref = parseItemKey(key);
+						if (!ref) continue;
+						if (ref.kind === "card") childCardIds.push(ref.id);
+						else childFolderIds.push(ref.id);
+					}
+					const childCardSet = new Set(childCardIds);
+					const childFolderSet = new Set(childFolderIds);
+
+					// The children take the folder's own slot in the parent
+					// container, keeping their relative order.
+					const parentKeysAfter = [...parentKeysBefore];
+					const at = parentKeysAfter.indexOf(itemKey("folder", id));
+					if (at === -1) parentKeysAfter.push(...childKeys);
+					else parentKeysAfter.splice(at, 1, ...childKeys);
+
+					const itemOrder: ItemOrder = {
+						...base,
+						[parentContainer]: parentKeysAfter,
+					};
+					delete itemOrder[id];
+
+					const cards = s.cards.map((c) =>
+						childCardSet.has(c.id) ? { ...c, folderId: parentId } : c,
+					);
+					const folders = s.folders
+						.filter((f) => f.id !== id)
+						.map((f) =>
+							childFolderSet.has(f.id) ? { ...f, parentId } : f,
+						);
+					const reindexed = reindexOrders(folders, cards, itemOrder);
+
+					// One atomic entry: undo restores the folder and every
+					// child's parent/container; redo replays the dissolve.
+					const undoCards: Record<string, string> = {};
+					const redoCards: Record<string, string> = {};
+					for (const cardId of childCardIds) {
+						undoCards[cardId] = id;
+						redoCards[cardId] = parentId;
+					}
+					const undoFolders: Record<string, string | null> = {};
+					const redoFolders: Record<string, string | null> = {};
+					for (const folderId of childFolderIds) {
+						undoFolders[folderId] = id;
+						redoFolders[folderId] = parentId;
+					}
+					const wasActive = s.activeFolderId === id;
+					const singleLabel =
+						childKeys.length === 1
+							? (cardById.get(childCardIds[0] ?? "")?.title ??
+								folderById.get(childFolderIds[0] ?? "")?.name)
+							: undefined;
+					const entry: HistoryEntry = {
+						id: nextHistoryEntryId(),
+						at: Date.now(),
+						summary:
+							childKeys.length > 0
+								? {
+										kind: "move" as const,
+										total: childKeys.length,
+										cardCount: childCardIds.length,
+										folderCount: childFolderIds.length,
+										dest: parent.name,
+										label: singleLabel || undefined,
+									}
+								: {
+										kind: "delete" as const,
+										total: 1,
+										cardCount: 0,
+										folderCount: 0,
+										label: target.name,
+									},
+						undo: {
+							containers: {
+								[parentContainer]: parentKeysBefore,
+								[id]: childKeysBefore,
+							},
+							cards: undoCards,
+							folders: undoFolders,
+							putCards: [],
+							putFolders: [{ ...target }],
+							delCardIds: [],
+							delFolderIds: [],
+							...(wasActive ? { location: id } : {}),
+						},
+						redo: {
+							containers: {
+								[parentContainer]: parentKeysAfter,
+								[id]: [],
+							},
+							cards: redoCards,
+							folders: redoFolders,
+							putCards: [],
+							putFolders: [],
+							delCardIds: [],
+							delFolderIds: [id],
+							...(wasActive ? { location: parentId } : {}),
+						},
+					};
+					useHistoryStore.getState().commit(entry);
+					return {
+						...reindexed,
+						itemOrder,
+						...(wasActive ? { activeFolderId: parentId } : {}),
+					};
 				}),
 
 			reorderFolders: (draggedId, targetId, position = "before") =>

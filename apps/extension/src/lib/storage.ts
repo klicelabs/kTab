@@ -24,6 +24,7 @@ import {
 import { extApi } from "./extension-api";
 import { writeFirstPaintSnapshot } from "./first-paint-snapshot";
 import { getDescendantIds } from "./folder-tree";
+import { normalizeFolderOpenBehavior } from "./folder-expand";
 import { normalizeHoverEffect } from "./hover-effect";
 import {
 	type BookmarkTreeSnapshot,
@@ -335,6 +336,10 @@ function normalizeSettings(
 			defaults.showDeleteButton,
 		),
 		openInNewTab: normalizeBoolean(raw.openInNewTab, defaults.openInNewTab),
+		folderOpenBehavior: normalizeFolderOpenBehavior(
+			raw.folderOpenBehavior,
+			defaults.folderOpenBehavior,
+		),
 		dialLayout:
 			raw.dialLayout === "icon" || raw.dialLayout === "card"
 				? raw.dialLayout

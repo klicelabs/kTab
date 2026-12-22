@@ -33,6 +33,7 @@ import {
 	TILE_SIZE_DIMENSIONS,
 } from "../../lib/constants";
 import { showGroupDragGhost } from "../../lib/drag-ghost";
+import { folderOpenActionFor } from "../../lib/folder-expand";
 import {
 	planGroupFolderDrop,
 	resolveDragGroup,
@@ -66,6 +67,7 @@ import type { NavigationState } from "../../lib/navigation";
 import { PAGE_VARIANTS, type PageMotionContext } from "../../lib/page-motion";
 import { selectedAncestorOf } from "../../lib/selection-model";
 import { cn } from "../../lib/utils";
+import { useFolderExpandStore } from "../../stores/folder-expand-store";
 import { useHistoryStore } from "../../stores/history-store";
 import { useSelectionStore } from "../../stores/selection-store";
 import { computeGridMaxWidth, useSetupStore } from "../../stores/setup-store";
@@ -270,6 +272,12 @@ function DialGridImpl({
 	mediaDeferred = false,
 }: DialGridProps) {
 	const tileSize = useSetupStore((s) => s.settings.tileSize);
+	// Folder-tile activation preference: enter the folder page or expand it
+	// in place. Read here so the memo comparator (props-only) still sees
+	// behavior changes through the store subscription.
+	const folderOpenBehavior = useSetupStore(
+		(s) => s.settings.folderOpenBehavior,
+	);
 	const maxColumns = useSetupStore((s) => s.settings.maxColumns);
 	const settingsGridFit = useSetupStore((s) => s.settings.gridFit);
 	const dialLayout = useSetupStore((s) => s.settings.dialLayout);
@@ -883,6 +891,9 @@ function DialGridImpl({
 		onCombineCards,
 		onDropOnFolder: handleDropOnFolder,
 		onBackgroundDrop: handleBackgroundDrop,
+		// Raw navigation, NOT handleOpenFolderTile: spring-loading is part
+		// of an active drag and must enter the folder page so the drop can
+		// land inside it; the expand preference governs tile activation only.
 		onOpenFolder,
 		// Spring-open arms on every folder center in both layouts. In icon
 		// mode the stacked ninth preview slot owns its own spring and stops
@@ -1336,6 +1347,21 @@ function DialGridImpl({
 		}
 	}
 
+	/**
+	 * The one tile-activation dispatch: click, keyboard and the context-menu
+	 * Open all land here through FolderPreviewCard's `onOpen`, so the
+	 * enter-vs-expand preference governs every one of them. Drag
+	 * spring-loading deliberately bypasses this and always navigates — a
+	 * drop gesture must land inside the folder page, panel or not.
+	 */
+	function handleOpenFolderTile(id: string) {
+		if (folderOpenActionFor(folderOpenBehavior) === "expand") {
+			useFolderExpandStore.getState().open(id);
+		} else {
+			onOpenFolder(id);
+		}
+	}
+
 	function handleFolderClick(
 		e: React.MouseEvent,
 		id: string,
@@ -1554,10 +1580,10 @@ function DialGridImpl({
 													dropActive={dnd.nestId === folder.id}
 													onClick={(e) =>
 														handleFolderClick(e, folder.id, () =>
-															onOpenFolder(folder.id),
+															handleOpenFolderTile(folder.id),
 														)
 													}
-													onOpen={onOpenFolder}
+													onOpen={handleOpenFolderTile}
 													onNewSubfolder={onNewSubfolder}
 													onDelete={onDeleteFolder}
 													getPreviewDragProps={(cardId) =>

@@ -111,6 +111,13 @@ export function FolderPreviewCard({
 	// The opt-in glass pane is shared with the app tiles (Icon mode only).
 	const tileSurface = useSetupStore((s) => s.settings.iconTileSurface);
 
+	// Ungroup needs a parent grid to receive the children; root folders
+	// (parentId null) have none for their cards, so the item hides there.
+	const canUngroup = useSetupStore((s) => {
+		const folder = s.folders.find((candidate) => candidate.id === id);
+		return folder ? (folder.parentId ?? null) !== null : false;
+	});
+
 	const editing = useRenameStore((s) => s.isEditing("folder", id));
 	const beginRename = useRenameStore((s) => s.begin);
 	const cancelRename = useRenameStore((s) => s.cancel);
@@ -365,6 +372,17 @@ export function FolderPreviewCard({
 						<Icon name="folder" size={14} />
 						Move to…
 					</ContextMenuItem>
+					{canUngroup && (
+						<ContextMenuItem
+							className={glassDropdownItem(isLiquid, resolvedDark, {
+								pillOwned: true,
+							})}
+							onSelect={() => useSetupStore.getState().ungroupFolder(id)}
+						>
+							<Icon name="ungroup" size={14} />
+							Ungroup
+						</ContextMenuItem>
+					)}
 					<ContextMenuSeparator />
 					<ContextMenuItem
 						className={glassDropdownItem(isLiquid, resolvedDark, {
