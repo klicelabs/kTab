@@ -264,6 +264,8 @@ export const DEFAULT_SETTINGS: Settings = {
 	showTitle: true,
 	showDeleteButton: true,
 	openInNewTab: false,
+	/** Folder tiles enter their folder by default; expand is opt-in. */
+	folderOpenBehavior: "navigate",
 	dialLayout: "card",
 	cardAspect: "vertical",
 	iconShowLabel: true,

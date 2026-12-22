@@ -3,7 +3,11 @@ import type { IconName } from "@ktab/ui/icons/icon";
 import { HOVER_EFFECTS, type HoverEffect } from "../../../../lib/hover-effect";
 import { useTwoSectionCompactViewport } from "../../../../hooks/use-two-section-compact-viewport";
 import { useSetupStore } from "../../../../stores/setup-store";
-import type { CardAspect, TitleSource } from "../../../../types";
+import type {
+	CardAspect,
+	FolderOpenBehavior,
+	TitleSource,
+} from "../../../../types";
 import { QuickLinksSettings } from "../../quick-links-settings";
 import { SectionCard } from "../shared/section-card";
 import { SegmentedControl } from "../shared/segmented-control";
@@ -40,6 +44,25 @@ const TITLE_SOURCE_OPTIONS = [
 	{ value: "saved", label: "Saved title" },
 	{ value: "site", label: "Site name from URL" },
 ] as const;
+
+const FOLDER_OPEN_OPTIONS: readonly {
+	value: FolderOpenBehavior;
+	label: string;
+	description: string;
+}[] = [
+	{
+		value: "navigate",
+		label: "Enter folder",
+		description:
+			"Opens the folder as its own page, replacing the current view. This is the current behavior.",
+	},
+	{
+		value: "expand",
+		label: "Expand in place",
+		description:
+			"Opens a floating panel over the current page, like folders on macOS. Press Esc or click outside to close it.",
+	},
+];
 
 const CARD_SHAPES: readonly {
 	value: CardAspect;
@@ -79,6 +102,9 @@ export function GeneralPane() {
 	// governs desktop widths.
 	const twoSectionCompactViewport = useTwoSectionCompactViewport();
 	const openInNewTab = useSetupStore((s) => s.settings.openInNewTab);
+	const folderOpenBehavior = useSetupStore(
+		(s) => s.settings.folderOpenBehavior,
+	);
 	const updateSettings = useSetupStore((s) => s.updateSettings);
 
 	return (
@@ -262,6 +288,24 @@ export function GeneralPane() {
 								}
 							/>
 						</SettingRow>
+						<SettingRow label="Folder click" icon="folder-open">
+							<SegmentedControl
+								label="Folder click"
+								value={folderOpenBehavior}
+								options={FOLDER_OPEN_OPTIONS}
+								onChange={(value) =>
+									updateSettings({ folderOpenBehavior: value })
+								}
+								className="w-[13.5rem]"
+							/>
+						</SettingRow>
+						<p className="px-4 pb-2.5 text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
+							{
+								FOLDER_OPEN_OPTIONS.find(
+									(option) => option.value === folderOpenBehavior,
+								)?.description
+							}
+						</p>
 					</fieldset>
 				</SectionCard>
 			</SettingsGroup>

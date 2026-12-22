@@ -86,7 +86,8 @@ function shapePx(block: string, token: string): number {
 
 test("both toolbar surfaces use the one extracted folder menu", () => {
 	expect(sharedSource).toContain("ContextMenuContent");
-	expect(sharedSource.match(/<ContextMenuItem/g)?.length).toBe(7);
+	// Open, New Folder, New subfolder, Rename, Select, Move to…, Ungroup, Delete.
+	expect(sharedSource.match(/<ContextMenuItem/g)?.length).toBe(8);
 	expect(tabsSource).toContain("FolderContextMenu");
 	expect(tabsSource).not.toContain("ContextMenuContent");
 	expect(overflowSource).toContain("KtabToolbarOverflow");

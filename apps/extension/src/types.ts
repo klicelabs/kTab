@@ -130,6 +130,13 @@ export type AccentColor = "blue" | "yellow" | "green" | "purple" | "pink";
 export type DialLayout = "card" | "icon";
 
 /**
+ * What activating a folder tile does: enter the folder as its own page
+ * (navigate, the shipped behavior) or expand it in place over the current
+ * page (expand, the macOS Launchpad presentation).
+ */
+export type FolderOpenBehavior = "navigate" | "expand";
+
+/**
  * Shared corner roundness for the semantic shape roles (panel, section,
  * surface, control, pill and the search field). Toolbar capsules and card
  * thumbnails keep their own intentional geometry and do not follow this.
@@ -268,6 +275,8 @@ export interface Settings {
 	 */
 	showDeleteButton: boolean;
 	openInNewTab: boolean;
+	/** Folder-tile activation: enter the folder page or expand it in place. */
+	folderOpenBehavior: FolderOpenBehavior;
 	/** Speed Dial display mode. */
 	dialLayout: DialLayout;
 	/** Card aspect ratio (card layout only). */
