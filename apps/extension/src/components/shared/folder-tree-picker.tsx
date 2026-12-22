@@ -197,7 +197,7 @@ export function FolderTreePicker({
 								item: cn(
 									glassShape("control"),
 									isLiquid
-										? `${glassForeground()} hover:bg-foreground/[0.08] hover:text-[var(--ktab-glass-foreground-primary)] focus-visible:bg-[var(--ktab-accent)] focus-visible:text-[var(--ktab-accent-foreground)]`
+										? `${glassForeground()} hover:bg-foreground/[0.08] hover:text-[var(--ktab-glass-foreground-primary)] focus-visible:bg-[var(--ktab-nav-selection)] focus-visible:text-[var(--ktab-nav-selection-foreground)]`
 										: "text-flat-ink-muted hover:bg-flat-face-hover hover:text-flat-ink",
 								),
 								icon: isLiquid

@@ -66,8 +66,19 @@ test("widget shelf follows the saved order and wraps enabled items", () => {
 	).not.toBeNull();
 	expect(section?.querySelector('[aria-label^="Reorder Music"]')).toBeNull();
 	// Two widget context-menu triggers; the options control is a dialog trigger
-	// that lives inside the last widget's slot.
-	expect(section?.querySelectorAll('[aria-haspopup="menu"]')).toHaveLength(2);
+	// that lives inside the last widget's slot. The slots are role="group"
+	// surfaces, so the trigger stamps no aria-haspopup/aria-expanded on them
+	// (axe aria-allowed-attr); data-local-context-menu marks the triggers.
+	expect(
+		section?.querySelectorAll(
+			'[data-widget-slot-id][data-local-context-menu="true"]',
+		),
+	).toHaveLength(2);
+	for (const slot of section?.querySelectorAll("[data-widget-slot-id]") ??
+		[]) {
+		expect(slot.getAttribute("aria-expanded")).toBeNull();
+		expect(slot.getAttribute("aria-haspopup")).toBeNull();
+	}
 	const lastSlot = section?.querySelector('[data-widget-slot-id="music"]');
 	expect(lastSlot?.querySelector('button[aria-label="Widget options"]')).not.toBeNull();
 	expect(

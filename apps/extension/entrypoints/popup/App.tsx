@@ -55,8 +55,12 @@ const PRIMARY_BASE = cn(
 	SETTINGS_FOCUS_RING,
 	"inline-flex h-10 w-full items-center justify-center gap-2 border-0 px-3 font-medium text-[13px] transition-[background-color,color,filter,transform] duration-300 ease-out active:scale-[0.98] motion-reduce:transition-colors",
 );
+// Solid action fill uses the decoupled selection blue, not the user accent:
+// white on the accent stops at ~3.6:1, while --ktab-nav-selection holds
+// 4.5:1 with white in both themes for every accent choice (same reason the
+// settings sidebar selection ignores the accent).
 const PRIMARY_TONE = cn(
-	"bg-[var(--ktab-accent)] text-[var(--ktab-accent-foreground)] accent-action-shadow hover:brightness-95",
+	"bg-[var(--ktab-nav-selection)] text-[var(--ktab-nav-selection-foreground)] accent-action-shadow hover:brightness-95",
 );
 const QUIET_ACTION =
 	"text-[12px] font-medium text-neutral-500 transition-colors duration-150 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100";
