@@ -30,6 +30,7 @@ import { GridDragDropProvider } from "../../src/hooks/use-grid-dnd";
 import { DialGrid } from "../../src/components/newtab/dial-grid";
 import { EmptyFolderCta } from "../../src/components/newtab/empty-folder-cta";
 import { FolderExpandOverlay } from "../../src/components/newtab/folders/folder-expand-overlay";
+import { LauncherOverlay } from "../../src/components/newtab/launcher/launcher-overlay";
 import type { FolderPreviewItem } from "../../src/components/newtab/folders/folder-preview-card";
 import { GoToTopButton } from "../../src/components/newtab/go-to-top";
 import { HistoryDialog } from "../../src/components/newtab/history-dialog";
@@ -61,6 +62,7 @@ import {
 } from "../../src/components/newtab/settings/settings-motion-workspace";
 import { NavigationToolbar } from "../../src/components/newtab/toolbar/navigation-toolbar";
 import { ToolbarActions } from "../../src/components/newtab/toolbar/toolbar-actions";
+import { ToolbarIconButton } from "../../src/components/newtab/toolbar/toolbar-icon-button";
 import { WeatherToolbar } from "../../src/components/newtab/weather/weather-toolbar";
 import { WeatherWidget } from "../../src/components/newtab/weather/weather-widget";
 import { WidgetSection } from "../../src/components/newtab/widget-section";
@@ -159,6 +161,7 @@ import {
 import { faviconUrl } from "../../src/lib/url";
 import { cn } from "../../src/lib/utils";
 import { useHistoryStore } from "../../src/stores/history-store";
+import { useLaunchpadStore } from "../../src/stores/launchpad-store";
 import { useImageStore } from "../../src/stores/image-store";
 import { useRenameStore } from "../../src/stores/rename-store";
 import {
@@ -818,6 +821,7 @@ const SettingsMotionToolbarActions = memo(
 		searchEnabled,
 		quickAccessEnabled,
 		searchBarSticks,
+		launchpadOpen = false,
 	}: {
 		onSettings: () => void;
 		onSearch: () => void;
@@ -825,6 +829,8 @@ const SettingsMotionToolbarActions = memo(
 		quickAccessEnabled: boolean;
 		/** The main bar itself sticks, so the compact Search segment stays out. */
 		searchBarSticks: boolean;
+		/** Launchpad open: only Settings survives from the toolbar cluster. */
+		launchpadOpen?: boolean;
 	}) {
 		const open = useSettingsMotionStore((state) => state.phase === "open");
 		// Small subscription: the post-landing boundary sync re-renders only
@@ -836,6 +842,9 @@ const SettingsMotionToolbarActions = memo(
 		);
 		const showCompactSearch =
 			controls.showToolbar && !searchBarSticks;
+		// Launchpad open: the compact Search segment leaves with the
+		// toolbar; only Settings survives (see toolbarInnerContent).
+		const showCompactSearchVisible = showCompactSearch && !launchpadOpen;
 		return (
 			<div
 				className={open ? "invisible" : undefined}
@@ -845,7 +854,7 @@ const SettingsMotionToolbarActions = memo(
 				<ToolbarActions
 					onSettings={onSettings}
 					onSearch={onSearch}
-					compactSearch={showCompactSearch}
+					compactSearch={showCompactSearchVisible}
 				/>
 			</div>
 		);
@@ -900,6 +909,8 @@ export default function App() {
 	const twoSectionLayoutSetting = useSetupStore(
 		(s) => s.settings.twoSectionLayout,
 	);
+	const launcherMode = useSetupStore((s) => s.settings.launcherMode);
+	const launchpadOpen = useLaunchpadStore((s) => s.open);
 
 	const beginRename = useRenameStore((s) => s.begin);
 	const cancelRename = useRenameStore((s) => s.cancel);
@@ -1348,6 +1359,20 @@ export default function App() {
 	const handleToggleSearch = useCallback(() => {
 		unifiedSearchRef.current?.toggle();
 	}, []);
+
+	// Launchpad mode: present the surface over the dashboard when the
+	// setting turns on (including at mount) and dismiss it back to the
+	// dashboard when the mode turns off. An in-session Esc/backdrop
+	// dismissal stays dismissed — this effect only runs on mode change.
+	useEffect(() => {
+		if (launcherMode === "launchpad") {
+			useLaunchpadStore
+				.getState()
+				.openLaunchpad(useSetupStore.getState().activeFolderId);
+		} else {
+			useLaunchpadStore.getState().close();
+		}
+	}, [launcherMode]);
 
 	// Drop one bookmark onto another: fold both into a fresh subfolder and
 	// immediately offer it for naming. Atomic — nothing is lost on failure —
@@ -4036,7 +4061,9 @@ export default function App() {
 		return () => window.removeEventListener("pointerdown", handlePointerDown);
 	}, []);
 
-	const toolbarInnerContent = (
+	// Launchpad open: back/forward and the folder navbar leave with the
+	// toolbar (card: only Settings survives, in the floating cluster).
+	const toolbarInnerContent = launchpadOpen ? null : (
 		<>
 			<NavigationToolbar
 				compactLayout={twoSectionCompact}
@@ -4120,7 +4147,9 @@ export default function App() {
 											// section entirely — the guard marks it inert, not
 											// just faded, so it leaves the tab order and
 											// assistive tree.
-											className="speed-dial-app-toolbar pointer-events-none absolute inset-x-0 top-0 z-[var(--speed-dial-layer-app-toolbar)] flex h-14 items-center justify-end"
+											className={`speed-dial-app-toolbar pointer-events-none absolute inset-x-0 top-0 z-[var(--speed-dial-layer-app-toolbar)] flex h-14 items-center justify-end ${launchpadOpen ? "opacity-0" : ""}`}
+											inert={launchpadOpen}
+											aria-hidden={launchpadOpen || undefined}
 											data-speed-dial-app-toolbar="true"
 											data-material={
 												appearanceMode === "liquid" ? "liquid" : "flat"
@@ -4184,7 +4213,28 @@ export default function App() {
 										    (aligned with the photo credit's baseline) —
 										    geometry lives in product.css under
 										    .speed-dial-floating-actions. */}
-										<div className="speed-dial-floating-actions pointer-events-auto">
+										<div
+											className="speed-dial-floating-actions pointer-events-auto flex items-center gap-2"
+											style={
+												launchpadOpen
+													? {
+															zIndex:
+																"var(--speed-dial-layer-search)",
+														}
+													: undefined
+											}
+										>
+											{launcherMode === "launchpad" && !launchpadOpen ? (
+												<ToolbarIconButton
+													icon="grid"
+													label="Open Launchpad"
+													onClick={() =>
+														useLaunchpadStore
+															.getState()
+															.openLaunchpad(activeFolderId)
+													}
+												/>
+											) : null}
 											<SettingsMotionToolbarActions
 												onSettings={handleToggleSettings}
 												onSearch={handleToggleSearch}
@@ -4194,6 +4244,7 @@ export default function App() {
 													searchEnabled &&
 													(compactViewport || twoSectionCompact)
 												}
+												launchpadOpen={launchpadOpen}
 											/>
 										</div>
 									</>
@@ -4255,6 +4306,14 @@ export default function App() {
 					<RefreshProgressToast />
 				</SettingsMotionWorkspace>
 			</PageContextMenu>
+			{/* Launchpad: mounted once, outside the pager/grid trees.
+			    BEFORE the expanded-folder panel on the shared popover
+			    layer, so a folder expanding from inside the Launchpad
+			    paints above it. */}
+			<LauncherOverlay
+				onNavigateFolder={handleSelectFolder}
+				onOpenSettings={(pane) => handleOpenSettings(pane)}
+			/>
 			{/* Expanded-folder panel: mounted once, outside the pager/grid
 			    trees so a swipe commit or grid remount can never duplicate
 			    or strand it; driven solely by the expand store. */}

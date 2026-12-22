@@ -25,6 +25,13 @@ import { extApi } from "./extension-api";
 import { writeFirstPaintSnapshot } from "./first-paint-snapshot";
 import { getDescendantIds } from "./folder-tree";
 import { normalizeFolderOpenBehavior } from "./folder-expand";
+import {
+	normalizeLauncherMode,
+	normalizeLaunchpadBrowsingStyle,
+	normalizeLaunchpadIconGrid,
+	normalizeLaunchpadPresentation,
+	normalizeLaunchpadSort,
+} from "./launchpad";
 import { normalizeHoverEffect } from "./hover-effect";
 import {
 	type BookmarkTreeSnapshot,
@@ -344,6 +351,26 @@ function normalizeSettings(
 		folderOpenBehavior: normalizeFolderOpenBehavior(
 			raw.folderOpenBehavior,
 			defaults.folderOpenBehavior,
+		),
+		launcherMode: normalizeLauncherMode(
+			raw.launcherMode,
+			defaults.launcherMode,
+		),
+		launchpadPresentation: normalizeLaunchpadPresentation(
+			raw.launchpadPresentation,
+			defaults.launchpadPresentation,
+		),
+		launchpadBrowsingStyle: normalizeLaunchpadBrowsingStyle(
+			raw.launchpadBrowsingStyle,
+			defaults.launchpadBrowsingStyle,
+		),
+		launchpadSort: normalizeLaunchpadSort(
+			raw.launchpadSort,
+			defaults.launchpadSort,
+		),
+		launchpadIconGrid: normalizeLaunchpadIconGrid(
+			raw.launchpadIconGrid,
+			defaults.launchpadIconGrid,
 		),
 		dialLayout:
 			raw.dialLayout === "icon" || raw.dialLayout === "card"

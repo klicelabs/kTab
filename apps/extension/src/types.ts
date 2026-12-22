@@ -137,6 +137,35 @@ export type DialLayout = "card" | "icon";
 export type FolderOpenBehavior = "navigate" | "expand";
 
 /**
+ * What a new tab opens with: the dashboard ("dashboard", the shipped
+ * behavior) or the macOS-style Launchpad over it ("launchpad"). Closing the
+ * Launchpad (Esc / backdrop) always lands back on the dashboard.
+ */
+export type LauncherMode = "dashboard" | "launchpad";
+
+/** How much space the Launchpad takes: the whole tab, or a floating panel. */
+export type LaunchpadPresentation = "fullscreen" | "window";
+
+/**
+ * How the Launchpad grid moves: one paged screen at a time (horizontal
+ * carousel; page indicators exist only for this style) or continuous
+ * vertical scroll. See GLOSSARY "Launchpad modes".
+ */
+export type LaunchpadBrowsingStyle = "paged" | "scroll";
+
+/**
+ * Launchpad item order: the stored manual order, alphabetical by display
+ * name, or folders first (each kind keeping its manual hierarchy order).
+ */
+export type LaunchpadSort = "manual" | "name" | "folders";
+
+/** Rows × columns of one paged Launchpad page. Belongs to *paged* only. */
+export interface LaunchpadIconGrid {
+	rows: number;
+	cols: number;
+}
+
+/**
  * How http(s) links answer on mobile: let Android hand verified App Links
  * to the installed app ("app", the shipped behavior) or keep them in this
  * browser ("browser"). Desktop has no app interception either way — see
@@ -287,6 +316,16 @@ export interface Settings {
 	linkOpenMode: LinkOpenMode;
 	/** Folder-tile activation: enter the folder page or expand it in place. */
 	folderOpenBehavior: FolderOpenBehavior;
+	/** New-tab surface: dashboard (default) or the Launchpad over it. */
+	launcherMode: LauncherMode;
+	/** Launchpad presentation: full screen or floating window. */
+	launchpadPresentation: LaunchpadPresentation;
+	/** Launchpad browsing: paged carousel or vertical scroll. */
+	launchpadBrowsingStyle: LaunchpadBrowsingStyle;
+	/** Launchpad item order projection over the manual order. */
+	launchpadSort: LaunchpadSort;
+	/** One paged Launchpad page's icon grid (paged style only). */
+	launchpadIconGrid: LaunchpadIconGrid;
 	/** Speed Dial display mode. */
 	dialLayout: DialLayout;
 	/** Card aspect ratio (card layout only). */
