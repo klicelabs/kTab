@@ -225,6 +225,7 @@ textarea,
 .wallpaper-overlay-text-muted {
 	color: var(--foreground-on-wallpaper-subtle);
 }
+
 .dark {
 	--apple-blue: var(--ktab-accent);
 	--ktab-nav-selection: #0077d7;
@@ -1637,6 +1638,99 @@ body {
 		--speed-dial-space-medium: clamp(20px, 4vh, 28px);
 		--speed-dial-space-large: clamp(30px, 5vh, 40px);
 		--speed-dial-space-xlarge: clamp(52px, 9vh, 72px);
+	}
+}
+
+/* Clock depth layers (photo wallpapers only — clock-widget sets
+   data-clock-depth="layered"; every other surface stays flat). Reading
+   order over the wallpaper: gradient-filled time with a soft bottom fade,
+   then two authored foreground ridges crossing its lower edge, so the
+   digits sit behind the scene instead of on top of it. Static paint only:
+   no animation, no scroll/pointer work, re-rastered only when the readout
+   text itself ticks. Ridge ink is theme-independent for the same reason
+   wallpaper text stays white in both themes. */
+:root {
+	--clock-depth-ridge-far: rgb(9 15 21 / 0.45);
+	--clock-depth-ridge-near: rgb(9 15 21 / 0.72);
+}
+
+.clock-time-stage {
+	position: relative;
+}
+
+/* The ridges run well past the digits on both sides so the horizon
+   continues past the readout like a landscape edge, not an underline;
+   the path crests sit outside the digit span and dip under it, so the
+   lower third of the glyphs is crossed at most. */
+.clock-depth-foreground {
+	position: absolute;
+	left: -60%;
+	bottom: -0.04em;
+	width: 220%;
+	height: 0.62em;
+	overflow: visible;
+	pointer-events: none;
+}
+
+.clock-depth-ridge-far {
+	fill: var(--clock-depth-ridge-far);
+}
+
+.clock-depth-ridge-near {
+	fill: var(--clock-depth-ridge-near);
+}
+
+[data-clock-depth="layered"] .clock-time {
+	background-image: linear-gradient(
+		to bottom,
+		#fff 0%,
+		rgb(255 255 255 / 0.92) 45%,
+		rgb(255 255 255 / 0.78) 100%
+	);
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+	/* Drop-shadow (not text-shadow) is the legibility halo for clipped
+	   text: a text-shadow would paint through the transparent glyphs. */
+	filter: drop-shadow(0 4px 18px rgb(0 0 0 / 0.3));
+	text-shadow: none;
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		#000 68%,
+		rgb(0 0 0 / 0.72) 92%,
+		rgb(0 0 0 / 0.55) 100%
+	);
+	mask-image: linear-gradient(
+		to bottom,
+		#000 68%,
+		rgb(0 0 0 / 0.72) 92%,
+		rgb(0 0 0 / 0.55) 100%
+	);
+}
+
+/* Reduced transparency drops the scene treatment entirely: solid time,
+   no ridges, no fade — the flat readout in its most legible form. */
+@media (prefers-reduced-transparency: reduce) {
+	[data-clock-depth="layered"] .clock-depth-foreground {
+		display: none;
+	}
+
+	[data-clock-depth="layered"] .clock-time {
+		background-image: none;
+		-webkit-mask-image: none;
+		mask-image: none;
+		color: var(--foreground-on-wallpaper);
+		filter: none;
+		text-shadow: var(--wallpaper-overlay-text-shadow);
+	}
+}
+
+/* The depth layers never move; this pins that contract against future
+   motion work instead of relying on the absence of animation today. */
+@media (prefers-reduced-motion: reduce) {
+	.clock-depth-foreground {
+		animation: none;
+		transition: none;
 	}
 }
 

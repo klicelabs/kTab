@@ -41,6 +41,13 @@ function ClockWidgetImpl() {
 	const greetingEnabled = useSetupStore((s) => s.settings.greeting.enabled);
 	const updateClock = useSetupStore((s) => s.updateClock);
 	const updateGreeting = useSetupStore((s) => s.updateGreeting);
+	const backgroundType = useSetupStore((s) => s.settings.background.type);
+	// Layered depth (core-tab reading): over a photo wallpaper the time
+	// sits behind authored foreground ridges. Solid, gradient and
+	// no-wallpaper surfaces keep the flat readout — no fake scene over a
+	// surface that has no picture to sit in.
+	const layeredDepth =
+		backgroundType === "image" || backgroundType === "pexels";
 
 	if (!visible) return null;
 
@@ -54,6 +61,7 @@ function ClockWidgetImpl() {
 	const readout = (
 		<div
 			data-local-context-menu
+			data-clock-depth={layeredDepth ? "layered" : "flat"}
 			className="clock-widget flex flex-col items-center"
 		>
 			{clockVisible || dateVisible ? (
@@ -71,13 +79,44 @@ function ClockWidgetImpl() {
 					) : null}
 					{clockVisible ? (
 						<span
-							className={cn(
-								wallpaperText("primary"),
-								"clock-time font-semibold leading-[0.88] tracking-[-0.055em]",
-							)}
-							style={{ fontSize: timeFontSize, textShadow: HERO_TEXT_SHADOW }}
+							className="clock-time-stage"
+							style={{ fontSize: timeFontSize }}
 						>
-							{time}
+							<span
+								className={cn(
+									wallpaperText("primary"),
+									"clock-time font-semibold leading-[0.88] tracking-[-0.055em]",
+								)}
+								// Layered mode clips the glyphs to a gradient and
+								// paints its halo with a CSS drop-shadow instead
+								// (see product.css); the flat readout keeps the
+								// shared hero text shadow.
+								style={
+									layeredDepth
+										? undefined
+										: { textShadow: HERO_TEXT_SHADOW }
+								}
+							>
+								{time}
+							</span>
+							{layeredDepth ? (
+								<svg
+									className="clock-depth-foreground"
+									aria-hidden="true"
+									focusable="false"
+									viewBox="0 0 320 64"
+									preserveAspectRatio="none"
+								>
+									<path
+										className="clock-depth-ridge-far"
+										d="M0 26 C30 14 45 16 70 22 C95 28 105 38 130 42 C150 45 170 45 190 41 C210 37 225 32 245 24 C270 14 295 12 320 20 L320 64 L0 64 Z"
+									/>
+									<path
+										className="clock-depth-ridge-near"
+										d="M0 38 C40 28 70 34 105 42 C140 50 175 50 210 44 C245 38 275 30 320 34 L320 64 L0 64 Z"
+									/>
+								</svg>
+							) : null}
 						</span>
 					) : null}
 				</div>
