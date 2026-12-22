@@ -6,6 +6,7 @@ import { useSetupStore } from "../../../../stores/setup-store";
 import type {
 	CardAspect,
 	FolderOpenBehavior,
+	LinkOpenMode,
 	TitleSource,
 } from "../../../../types";
 import { QuickLinksSettings } from "../../quick-links-settings";
@@ -44,6 +45,14 @@ const TITLE_SOURCE_OPTIONS = [
 	{ value: "saved", label: "Saved title" },
 	{ value: "site", label: "Site name from URL" },
 ] as const;
+
+const LINK_OPEN_OPTIONS: readonly {
+	value: LinkOpenMode;
+	label: string;
+}[] = [
+	{ value: "app", label: "In app when available" },
+	{ value: "browser", label: "Always in browser" },
+];
 
 const FOLDER_OPEN_OPTIONS: readonly {
 	value: FolderOpenBehavior;
@@ -102,6 +111,7 @@ export function GeneralPane() {
 	// governs desktop widths.
 	const twoSectionCompactViewport = useTwoSectionCompactViewport();
 	const openInNewTab = useSetupStore((s) => s.settings.openInNewTab);
+	const linkOpenMode = useSetupStore((s) => s.settings.linkOpenMode);
 	const folderOpenBehavior = useSetupStore(
 		(s) => s.settings.folderOpenBehavior,
 	);
@@ -288,6 +298,16 @@ export function GeneralPane() {
 								}
 							/>
 						</SettingRow>
+						<SelectRow
+							label="Mobile link opening"
+							icon="globe"
+							tooltip="On Android, choose whether links to services with an installed app (like YouTube) open in the app or stay in this browser. Desktop is unchanged, and browsers without a known package keep the current behavior."
+							value={linkOpenMode}
+							options={LINK_OPEN_OPTIONS}
+							onChange={(value) =>
+								updateSettings({ linkOpenMode: value })
+							}
+						/>
 						<SettingRow label="Folder click" icon="folder-open">
 							<SegmentedControl
 								label="Folder click"

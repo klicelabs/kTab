@@ -264,6 +264,8 @@ export const DEFAULT_SETTINGS: Settings = {
 	showTitle: true,
 	showDeleteButton: true,
 	openInNewTab: false,
+	/** Mobile links open in the installed app by default (shipped behavior). */
+	linkOpenMode: "app",
 	/** Folder tiles enter their folder by default; expand is opt-in. */
 	folderOpenBehavior: "navigate",
 	dialLayout: "card",
