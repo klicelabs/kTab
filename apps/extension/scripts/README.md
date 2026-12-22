@@ -35,7 +35,7 @@ Netscape HTML file.
 
 ## Accessibility (axe-core)
 
-Two layers, both WCAG 2.0/2.1 A+AA via axe-core (`axe-core` + `@axe-core/playwright`):
+Two layers, both WCAG 2.0/2.1/2.2 A+AA via axe-core (`axe-core` + `@axe-core/playwright`):
 
 - `verify-a11y.test.ts` (bun suite) — renders the page/folder context menus, the
   recent-actions dialog and the quick-link editor with the linkedom harness, then
@@ -53,14 +53,19 @@ Two layers, both WCAG 2.0/2.1 A+AA via axe-core (`axe-core` + `@axe-core/playwri
 
 Known violations live in `KNOWN_VIOLATIONS` (`e2e/fixtures/a11y.ts`): one rule on
 one target shape per entry, always with a reason and a link — no blanket rule
-disables. The list is empty today; the first scans surfaced real bugs that were
-fixed in product code instead: `aria-expanded` stamped on plain-div context-menu
+disables. The list carries one justified entry (the card selection checkbox:
+20px visual control with a genuine 32px pressed area that axe's border-box
+measurement cannot see); every other finding was a real bug fixed in product
+code instead: `aria-expanded` stamped on plain-div context-menu
 triggers (the trigger now gates the attribute on the child's effective role),
 `aria-orientation` on a `role="group"`, and white text on the user accent
 (~3.6:1) — solid text-bearing surfaces now use the decoupled
 `--ktab-nav-selection` blue, which holds 4.5:1 with white in both themes for
 every accent choice (the same reason the settings sidebar selection ignores
-the accent).
+the accent) — and accessible names that contradicted their visible labels
+(`label-content-name-mismatch`): the search launcher's name is its visible
+placeholder, and the weather widget carries no `aria-label`, so its name is
+its visible weather summary.
 
 ### Limited to Chromium
 

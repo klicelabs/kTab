@@ -825,9 +825,16 @@ export function WallpaperPane(): ReactNode {
 											: "Add a custom wallpaper"
 									}
 									dropzoneAriaLabel={
-										customWallpaper
-											? "Replace custom wallpaper"
-											: "Add a custom wallpaper"
+										// Starts with the slot's visible text
+										// (pending file name / "Custom image" /
+										// "Add image", same precedence as the
+										// slot content) so name and label cannot
+										// drift (axe label-content-name-mismatch).
+										`${pending?.name ?? (customWallpaper ? "Custom image" : "Add image")}, ${
+											customWallpaper
+												? "replace custom wallpaper"
+												: "add a custom wallpaper"
+										}`
 									}
 									browseLabel=""
 									onFilesAdded={handleFilesAdded}

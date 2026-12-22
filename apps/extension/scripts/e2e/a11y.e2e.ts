@@ -7,12 +7,13 @@ import {
 	openPopup,
 	seedSetup,
 	serveArticle,
+	settleUi,
 	test,
 } from "./fixtures/extension";
 
 /**
  * Accessibility scans over the covered flows: every surface below must stay
- * at zero axe violations (WCAG 2.0/2.1 A+AA, layout and contrast included).
+ * at zero axe violations (WCAG 2.0/2.1/2.2 A+AA, layout and contrast included).
  * The non-layout rules also run headlessly in `scripts/verify-a11y.test.ts`;
  * this file is the layer that needs a real browser.
  *
@@ -24,6 +25,7 @@ import {
 /** Right-clicks the empty page surface until the page context menu opens. */
 async function openPageContextMenu(page: Page) {
 	const menu = page.getByRole("menu");
+	await settleUi(page);
 	for (const [x, y] of [
 		[640, 650],
 		[900, 650],
@@ -32,6 +34,11 @@ async function openPageContextMenu(page: Page) {
 		[1100, 600],
 	] as const) {
 		await page.mouse.click(x, y, { button: "right" });
+		// The menu mounts a few frames after the press; polling briefly per
+		// point keeps the next right-click from closing a just-opening menu.
+		await expect(menu)
+			.toBeVisible({ timeout: 2000 })
+			.catch(() => undefined);
 		if (await menu.isVisible().catch(() => false)) return menu;
 	}
 	await expect(menu).toBeVisible();

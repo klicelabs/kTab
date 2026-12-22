@@ -1,7 +1,7 @@
 /**
  * Accessibility, non-layout layer: renders the context menus and dialogs
  * with the same linkedom harness as the sibling suites, then runs axe-core
- * (WCAG 2.0/2.1 A+AA) over the serialized markup.
+ * (WCAG 2.0/2.1/2.2 A+AA) over the serialized markup.
  *
  * Why jsdom for the axe run: axe's DOM traversal errors out under linkedom
  * (every rule comes back "incomplete"), so the rendered HTML is reparsed
@@ -179,7 +179,10 @@ async function expectAccessible(label: string, marker: string) {
 		for (let attempt = 0; attempt < 20 && !results; attempt++) {
 			try {
 				results = await axe.run(axeDom.window.document.body, {
-					runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] },
+					runOnly: {
+						type: "tag",
+						values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+					},
 					rules: {
 						// Layout-dependent; gated in the Playwright layer instead.
 						"color-contrast": { enabled: false },

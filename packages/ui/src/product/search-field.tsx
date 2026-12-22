@@ -86,7 +86,7 @@ export function KtabSearchField({
 						ref={launcherRef}
 						type="button"
 						onClick={onLauncherClick}
-						aria-label="Search saved pages or the web"
+						aria-label={placeholder}
 						aria-haspopup="listbox"
 						aria-expanded={expanded}
 						className={cn(

@@ -555,6 +555,9 @@ export function WeatherWidgetView({
 						: "opacity 120ms linear",
 				}}
 			>
+				{/* No aria-label here: the button's name is its visible weather
+				    summary, so label and name cannot drift (axe
+				    label-content-name-mismatch). */}
 				<WidgetSurface
 					name="weather"
 					size={expanded ? "expanded" : "compact"}
@@ -565,7 +568,6 @@ export function WeatherWidgetView({
 					role="button"
 					tabIndex={0}
 					aria-expanded={floating}
-					aria-label="Show 7-day forecast"
 					onClick={toggleFloating}
 					onKeyDown={handleKeyDown}
 				>
