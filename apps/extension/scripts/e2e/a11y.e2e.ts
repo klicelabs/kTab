@@ -67,6 +67,91 @@ test.describe("accessibility", () => {
 		await scanA11y(newtab, "folder view");
 	});
 
+	test("weather forecast panel", async ({ extension, newtab }) => {
+		// Deterministic forecast: intercept open-meteo so the day buttons
+		// render identically offline and in CI.
+		const dates = [
+			"2026-12-22",
+			"2026-12-23",
+			"2026-12-24",
+			"2026-12-25",
+			"2026-12-26",
+			"2026-12-27",
+			"2026-12-28",
+		];
+		await extension.context.route(
+			"https://api.open-meteo.com/**",
+			(route) =>
+				route.fulfill({
+					contentType: "application/json",
+					body: JSON.stringify({
+						current: {
+							time: "2026-12-22T12:00",
+							temperature_2m: 24,
+							weather_code: 0,
+							is_day: 1,
+							wind_speed_10m: 5,
+						},
+						hourly: {
+							time: [],
+							temperature_2m: [],
+							weather_code: [],
+							is_day: [],
+						},
+						daily: {
+							time: dates,
+							weather_code: [0, 0, 1, 2, 3, 61, 80],
+							temperature_2m_max: [28, 27, 26, 25, 24, 23, 22],
+							temperature_2m_min: [18, 17, 16, 15, 14, 13, 12],
+							sunrise: dates.map(() => "06:00"),
+							sunset: dates.map(() => "18:00"),
+						},
+						timezone: "America/Sao_Paulo",
+					}),
+				}),
+		);
+		await seedSetup(newtab, buildSeed({ folders: 1, cardsPerFolder: 2 }));
+		const widget = newtab.locator('[data-widget="weather"]').first();
+		await expect(widget).toContainText("24°", { timeout: 15000 });
+		await widget.click();
+		await expect(
+			newtab.getByRole("button", { name: /28°/ }).first(),
+		).toBeVisible({ timeout: 10000 });
+		await scanA11y(newtab, "weather forecast panel");
+	});
+
+	test("settings wallpaper custom image", async ({ newtab }) => {
+		// Seed the custom-wallpaper branch (slot button + pencil replace):
+		// the settings-category scan above only covers the empty slot.
+		const seed = buildSeed({ folders: 1, cardsPerFolder: 2 });
+		seed.state.settings.background = {
+			...seed.state.settings.background,
+			type: "image",
+			imageId: "custom-1",
+			customWallpaper: { id: "custom-1", name: "Photo" },
+		};
+		await seedSetup(newtab, seed);
+		await newtab.getByRole("button", { name: "Settings" }).click();
+		const settings = newtab.getByRole("dialog", { name: "Settings" });
+		await expect(settings).toBeVisible();
+		await settings
+			.getByRole("button", { name: "Wallpaper", exact: true })
+			.click();
+		await expect(
+			newtab.getByRole("heading", { name: "Wallpaper", exact: true }),
+		).toBeVisible();
+		// Non-vacuous: the custom branch itself must be on screen.
+		await expect(
+			newtab.getByRole("button", { name: /Custom image/ }).first(),
+		).toBeVisible();
+		await expect(
+			newtab.getByRole("button", { name: "Replace custom wallpaper" }),
+		).toBeVisible();
+		await scanA11y(newtab, "settings wallpaper (custom image)", {
+			include: '[role="dialog"]',
+		});
+	});
+
 	test("every settings category", async ({ newtab }) => {
 		await seedSetup(newtab, buildSeed({ folders: 1, cardsPerFolder: 2 }));
 		await newtab.getByRole("button", { name: "Settings" }).click();

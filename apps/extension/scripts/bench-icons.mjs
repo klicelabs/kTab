@@ -81,7 +81,7 @@ const SURFACE_EXPR = `(() => {
     return {
       source: app?.getAttribute("data-icon-source") ?? null,
       img: img ? hostOf(img.getAttribute("src")) : null,
-      letter: letter?.textContent ?? null,
+      letter: letter?.getAttribute("data-letter") ?? null,
       hasSvg: Boolean(svg),
     };
   };

@@ -130,7 +130,7 @@ const DUMP_EXPR = `(() => {
       // First bytes of the inline SVG identify the brand art (e.g. the
       // Google "G" paths vs the Drive triangle) without dumping markup.
       svgHead: svgEl ? svgEl.outerHTML.replace(/\\s+/g, " ").slice(0, 600) : null,
-      letter: app?.querySelector(".icon-fallback-letter")?.textContent ?? null,
+      letter: app?.querySelector(".icon-fallback-letter")?.getAttribute("data-letter") ?? null,
       tile,
       glyph: g,
       // Glyph inset as % of the plate side: parity loose <-> mini is the

@@ -379,7 +379,10 @@ export function WeatherWidgetView({
 				<button
 					key={day.date}
 					type="button"
-					aria-label={`${dayLabel}: ${dayCondition.label}, high ${high} degrees, low ${low} degrees`}
+					// No aria-label: the accessible name is the visible day
+					// label + temperatures (plus the sr-only description
+					// below), so name and visible label cannot drift (axe
+					// label-content-name-mismatch).
 					aria-pressed={isSelected}
 					title={`${dayLabel} · ${dayCondition.label}`}
 					onClick={() => setSelectedDate(index === 0 ? null : day.date)}
@@ -398,6 +401,9 @@ export function WeatherWidgetView({
 						className={`text-[11px] tabular-nums leading-none ${secondaryInk}`}
 					>
 						{low}°
+					</span>
+					<span className="sr-only">
+						{dayCondition.label}, high {high} degrees, low {low} degrees
 					</span>
 				</button>
 			);

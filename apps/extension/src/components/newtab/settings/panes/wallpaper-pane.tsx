@@ -769,9 +769,13 @@ export function WallpaperPane(): ReactNode {
 										type="button"
 										onClick={handleSelectCustom}
 										aria-label={
+											// Starts with the slot's visible text
+											// ("Custom image") so name and label
+											// cannot drift (axe
+											// label-content-name-mismatch).
 											customSelected
-												? "Use custom wallpaper (currently active)"
-												: "Use custom wallpaper"
+												? "Custom image, use custom wallpaper (currently active)"
+												: "Custom image, use custom wallpaper"
 										}
 										aria-pressed={customSelected}
 										className={cn(
@@ -802,11 +806,14 @@ export function WallpaperPane(): ReactNode {
 												<Icon name="pencil" size={12} aria-hidden="true" />
 											</span>
 										}
-										className="absolute top-2 right-2 z-30 size-5 space-y-0"
+										// 24px box: the WCAG 2.2 target-size minimum,
+										// met by the control itself (no hit-area
+										// trick for axe to miss).
+										className="absolute top-2 right-2 z-30 size-6 space-y-0"
 										classNames={{
-											root: "absolute top-2 right-2 size-5 space-y-0",
+											root: "absolute top-2 right-2 size-6 space-y-0",
 											dropzone:
-												"absolute inset-0 size-5 min-h-0 !rounded-full ![corner-shape:round] border border-white/20 bg-black/50 p-0 text-white shadow-sm hover:border-white/30 hover:bg-black/65 active:scale-95 dark:border-white/20 dark:bg-black/50 [--squircle-r:999px]",
+												"absolute inset-0 size-6 min-h-0 !rounded-full ![corner-shape:round] border border-white/20 bg-black/50 p-0 text-white shadow-sm hover:border-white/30 hover:bg-black/65 active:scale-95 dark:border-white/20 dark:bg-black/50 [--squircle-r:999px]",
 											queue: "hidden",
 										}}
 									/>
