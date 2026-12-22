@@ -29,6 +29,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useMeasuredWidth } from "../../../hooks/use-measured-width";
 import {
 	CARD_ASPECT_RATIO,
 	CARD_WIDTH_FACTOR,
@@ -36,6 +37,7 @@ import {
 } from "../../../lib/constants";
 import { folderOpenActionFor } from "../../../lib/folder-expand";
 import { getBreadcrumb } from "../../../lib/folder-tree";
+import { fitColumnCount } from "../../../lib/grid-fit";
 import { iconGridConfig } from "../../../lib/icon-layout";
 import {
 	getOrderedRefs,
@@ -162,10 +164,33 @@ export function LaunchpadView({
 			...ranked.sites.map((card) => ({ kind: "card" as const, id: card.id })),
 		];
 	}, [query, searchIndex, contextRefs, sort, nameOfRef]);
+	const iconGridMetrics = iconGridConfig(tileSize, false);
+	// Paged columns fit the measured viewport (the dashboard grid's own
+	// fitColumnCount): the setting caps the page, the available width
+	// decides how many icon cells actually fit — on a phone width the
+	// fixed-size icon tiles would otherwise overflow their cells and
+	// overlap. Pre-measurement (null width) keeps the setting verbatim.
+	const [viewportRef, viewportWidth] = useMeasuredWidth<HTMLDivElement>({
+		contentBox: true,
+	});
+	const effectiveCols =
+		dialLayout === "icon" && viewportWidth
+			? fitColumnCount(
+					viewportWidth - (viewportWidth >= 768 ? 80 : 48),
+					iconGridMetrics.cellWidth,
+					iconGridMetrics.columnGap,
+					iconGrid.cols,
+				)
+			: iconGrid.cols;
 	const pages = useMemo(
 		() =>
-			isPaged ? paginateLaunchpadItems(displayRefs, iconGrid) : [displayRefs],
-		[isPaged, displayRefs, iconGrid],
+			isPaged
+				? paginateLaunchpadItems(displayRefs, {
+						rows: iconGrid.rows,
+						cols: effectiveCols,
+					})
+				: [displayRefs],
+		[isPaged, displayRefs, iconGrid.rows, effectiveCols],
 	);
 	// Closed-folder previews for tile faces, built exactly like the home
 	// grid's and the expanded panel's (first ten ordered cards).
@@ -238,12 +263,11 @@ export function LaunchpadView({
 	const clampedPage =
 		pages.length === 0 ? 0 : Math.min(selectedPage, pages.length - 1);
 
-	const iconGridMetrics = iconGridConfig(tileSize, false);
 	const gridStyle: CSSProperties = {
 		...(dialLayout === "card"
 			? {
 					gridTemplateColumns: isPaged
-						? `repeat(${iconGrid.cols}, minmax(0, 1fr))`
+						? `repeat(${effectiveCols}, minmax(0, 1fr))`
 						: "repeat(auto-fill, minmax(min(150px, 100%), 168px))",
 					["--card-height-ratio" as string]: String(
 						CARD_ASPECT_RATIO[cardAspect] ?? CARD_ASPECT_RATIO.vertical,
@@ -254,7 +278,7 @@ export function LaunchpadView({
 				}
 			: {
 					gridTemplateColumns: isPaged
-						? `repeat(${iconGrid.cols}, minmax(0, 1fr))`
+						? `repeat(${effectiveCols}, minmax(0, 1fr))`
 						: `repeat(auto-fill, minmax(min(${iconGridMetrics.cellWidth}px, 100%), ${iconGridMetrics.cellWidth}px))`,
 					["--icon-cell-w" as string]: `${iconGridMetrics.cellWidth}px`,
 					["--icon-cell-h" as string]: `${iconGridMetrics.cellHeight}px`,
@@ -410,32 +434,36 @@ export function LaunchpadView({
 				</p>
 			</div>
 		) : isPaged ? (
-			<Carousel
-				opts={{ loop: false, align: "start", containScroll: "trimSnaps" }}
-				setApi={setCarouselApi}
-				className="min-h-0 flex-1"
-				data-launchpad-viewport="true"
-			>
-				<CarouselContent>
-					{pages.map((page, pageIndex) => (
-						<CarouselItem
-							key={
-								page[0] ? `${page[0].kind}:${page[0].id}` : `page-${pageIndex}`
-							}
-							className="min-w-0 basis-full overflow-hidden px-6 py-4 md:px-10"
-							data-launchpad-page={pageIndex}
-						>
-							<div
-								className="grid content-start justify-start"
-								style={{ ...gridStyle, gap: gridGap }}
-								data-launchpad-grid="true"
+			<div ref={viewportRef} className="flex min-h-0 flex-1 flex-col">
+				<Carousel
+					opts={{ loop: false, align: "start", containScroll: "trimSnaps" }}
+					setApi={setCarouselApi}
+					className="min-h-0 flex-1"
+					data-launchpad-viewport="true"
+				>
+					<CarouselContent>
+						{pages.map((page, pageIndex) => (
+							<CarouselItem
+								key={
+									page[0]
+										? `${page[0].kind}:${page[0].id}`
+										: `page-${pageIndex}`
+								}
+								className="min-w-0 basis-full overflow-hidden px-6 py-4 md:px-10"
+								data-launchpad-page={pageIndex}
 							>
-								{page.map(renderRef)}
-							</div>
-						</CarouselItem>
-					))}
-				</CarouselContent>
-			</Carousel>
+								<div
+									className="grid content-start justify-start"
+									style={{ ...gridStyle, gap: gridGap }}
+									data-launchpad-grid="true"
+								>
+									{page.map(renderRef)}
+								</div>
+							</CarouselItem>
+						))}
+					</CarouselContent>
+				</Carousel>
+			</div>
 		) : (
 			<div
 				className="h-full min-h-0 overflow-y-auto overscroll-contain px-6 py-3 md:px-10"

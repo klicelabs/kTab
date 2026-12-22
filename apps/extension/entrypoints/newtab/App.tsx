@@ -4249,6 +4249,19 @@ export default function App() {
 										</div>
 									</>
 								)}
+								{/* Launchpad open: the dashboard content leaves with
+								    the toolbar — only the wallpaper (frame layer)
+								    remains under the surface, like macOS. Layout
+								    stays measured (visibility, not display). */}
+								<div
+									className={
+										launchpadOpen
+											? "invisible pointer-events-none absolute inset-0"
+											: "contents"
+									}
+									aria-hidden={launchpadOpen || undefined}
+									inert={launchpadOpen}
+								>
 								<HomeSurface
 									restMode={restMode}
 									setupReady={setupReady}
@@ -4296,6 +4309,7 @@ export default function App() {
 									onSelectAll={handleSelectAll}
 									onHistoryOpenChange={setHistoryOpen}
 								/>
+								</div>
 							</SettingsMotionFrame>
 						</SidebarInset>
 
