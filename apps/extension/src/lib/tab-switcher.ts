@@ -1,5 +1,9 @@
 import { BREAKPOINTS } from "@ktab/ui/lib/breakpoints";
 import { SPRING_LAYOUT } from "@ktab/ui/lib/ease";
+import type {
+	KtabGlassSurfaceHandle as GlassSurfaceHandle,
+	KtabGlassSceneHandle as MoeratGlassScene,
+} from "@ktab/ui/product/glass-registration";
 import { animate } from "motion";
 import type { AccentColor } from "../types";
 import { ext } from "./extension-api";
@@ -1029,6 +1033,31 @@ export function mountTabSwitcher(
 	shadow.append(style, scrim);
 	document.documentElement.append(host);
 
+	// Live moerat glass for the selection highlight — newtab page world
+	// only: `KtabGlassScene` publishes its scene on the page `window`, and
+	// the receiver mounts this overlay in that same world. Everywhere else
+	// (arbitrary pages, content-script world) the CSS frost below stays the
+	// material, unchanged. The highlight wears the LIGHT toolbar recipe in
+	// both schemes (see buildStyles), so the surface pins light appearance;
+	// its inline backdrop filter goes off while registered (the canvas
+	// would double it) and the stylesheet's filter returns on cleanup.
+	let highlightSurface: GlassSurfaceHandle | null = null;
+	const glassScene = (
+		window as unknown as { __ktabGlassScene?: MoeratGlassScene }
+	).__ktabGlassScene;
+	if (glassScene && !glassScene.error) {
+		try {
+			highlightSurface = glassScene.addSurface(highlight, {
+				floating: true,
+				appearance: "light",
+			});
+			highlight.style.backdropFilter = "none";
+			highlight.style.setProperty("-webkit-backdrop-filter", "none");
+		} catch {
+			highlightSurface = null;
+		}
+	}
+
 	// Newtab only: the synchronous ink above came from the theme tone. If
 	// the wallpaper image behind the band measures to the other tone (a
 	// white photo under a dark theme), swap the stylesheet's ink once the
@@ -1171,6 +1200,8 @@ export function mountTabSwitcher(
 	cleanup = () => {
 		if (cleanedUp) return;
 		cleanedUp = true;
+		highlightSurface?.remove();
+		highlightSurface = null;
 		highlightAnimation?.stop();
 		document.removeEventListener("keydown", keydown, true);
 		document.removeEventListener("keyup", keyup, true);

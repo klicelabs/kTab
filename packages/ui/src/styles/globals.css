@@ -515,6 +515,17 @@
 	corner-shape: inherit;
 }
 
+/* Live moerat glass: the lib draws the material on a canvas behind the
+   content, so the element's own CSS backdrop-filter (the fallback material
+   in glass-variants) must not blur it a second time. The attribute is set
+   by useKtabGlassRegistration while the surface is registered and removed
+   on unregister, which restores the fallback everywhere the engine is
+   unavailable (Flat regions, popup, engines without WebGL2). */
+[data-ktab-glass-live="true"] {
+	-webkit-backdrop-filter: none !important;
+	backdrop-filter: none !important;
+}
+
 /* Squircle corners. `corner-shape: squircle` only renders in engines that
    support it; the @supports fallback swaps in a calibrated border-radius for
    Gecko/Zen. Both names remain available while feature code migrates to the

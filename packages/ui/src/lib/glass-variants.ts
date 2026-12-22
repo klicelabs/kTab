@@ -1,9 +1,22 @@
 /**
+ * Marker class carried by every non-repeated Liquid Glass surface that is
+ * rendered as a plain element (Base UI popups, menus, tooltips, extension
+ * panels) instead of through the `LiquidGlass` adapter node. The ui
+ * primitives read it to register their root element with the moerat scene;
+ * while registered, `data-ktab-glass-live` (globals.css) turns the CSS
+ * `backdrop-filter` below off so the glass is not doubled. Repeated
+ * per-card/per-tile chrome deliberately never carries the marker — it stays
+ * on this calm CSS material (see `glassCardMaterial`).
+ */
+export const KTAB_GLASS_SURFACE_CLASS = "ktab-glass-surface";
+
+/**
  * Shared Liquid Glass material family (CSS half of the system).
  *
  * The optical half lives in `packages/ui/src/product/glass.ts`:
  * `glassIntensityParams()` interpolates the global `glassIntensity` 0…100
- * slider into the LiquidGlass props (blur / refraction / saturation / bezel)
+ * slider into the LiquidGlass props (blur / saturation / brightness for the
+ * CSS fallback; the moerat scene tint amount carries the live value)
  * consumed through GlassSurface:
  *
  *   intensity 0   Ultra Clear:  clear blur 1.5, dense blur 8,

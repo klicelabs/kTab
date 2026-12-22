@@ -90,14 +90,16 @@ const ROLE_SHAPE: Record<GlassTier, GlassShape> = {
  * The single material entry point for product chrome — `KtabGlassSurface`.
  *
  * Components request a semantic ROLE (hero / toolbar / surface / search /
- * menu / tooltip / nested); raw glasscn details (liquid-refract vs liquid
- * vs subtle, blur / refraction / saturation from the global Glass
- * intensity) stay centralized here. Individual product components must NOT
- * contain raw Glass recipes.
+ * menu / tooltip / nested); the role → moerat material mapping stays
+ * centralized here. Individual product components must NOT contain raw
+ * Glass recipes.
  *
- *   - Liquid Glass → the role's glasscn tier through ONE LiquidGlass node
- *     (refractive lens only for hero; every other role is the calm CSS
- *     material so repeated panels never pay for the SVG filter).
+ *   - Liquid Glass → ONE LiquidGlass adapter node registered with the
+ *     moerat scene (product/glass-scene.tsx): hero/toolbar pay the clear
+ *     refractive material; every other role is the calm frosted material
+ *     (the tile role is the exception — repeated tiles keep registering
+ *     nothing and ride the CSS liquid-tile recipe behind the viewport
+ *     gate, because dozens of live WebGL surfaces would tax the pager).
  *   - Flat → the flat shadcn surface from semantic tokens. Zero Glass.
  *
  * All transparency lives inside the library styles — never hardcode
@@ -175,10 +177,18 @@ export function GlassSurface({
 		const denseTier =
 			glassVariant === "liquid-menu" || glassVariant === "liquid-sidebar";
 		const optics = glassLiquidProps(glassParams, denseTier ? "dense" : "clear");
+		// Panels that float above content (the expanded search results, menus,
+		// tooltips) take the lib's floating panel look; wallpaper-anchored
+		// chrome (toolbar, hero, sidebar, widgets) stays flush.
+		const floating =
+			effectiveVariant === "search" ||
+			effectiveVariant === "menu" ||
+			effectiveVariant === "tooltip";
 		return (
 			<LiquidGlass
 				{...props}
 				ref={rootRef}
+				floating={floating}
 				blur={
 					glassVariant === "liquid-sidebar"
 						? MAX_LIQUID_GLASS_BLUR
