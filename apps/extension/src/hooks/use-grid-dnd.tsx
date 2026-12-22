@@ -93,10 +93,11 @@ interface ActiveOverlay {
  * custom — grid lift → live-reorder → selection tiers
  * (use-touch-item-drag) and pill hold-to-reorder (folder-tabs) already
  * own those gestures over the same store operations, and a second touch
- * claimant would double-drive them. KeyboardSensor stays default:
- * Space/Enter on a focused tile starts a keyboard drag, arrows move,
- * Space/Enter/Tab drops, Escape cancels (the coordinator's own Escape
- * listener restores the order snapshot either way).
+ * claimant would double-drive them. KeyboardSensor stays default but
+ * does not engage from tile focus (focus lands on the tile's inner
+ * link/button, and Space there toggles selection) — keyboard drag stays
+ * unreachable, at parity with the HTML5 engine. Escape cancels either
+ * way: the coordinator's own listener restores the order snapshot.
  */
 export function GridDragDropProvider({ children }: { children: ReactNode }) {
 	const [visuals, setVisuals] = useState<GridVisualState>(EMPTY_GRID_VISUALS);
