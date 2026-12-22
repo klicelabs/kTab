@@ -11,6 +11,11 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useResolvedIcon } from "../../hooks/use-resolved-icon";
 import { renameCardTitle, resolveCardTitle } from "../../lib/card-title";
+import {
+	armLinkOpenFallback,
+	openLinkWithMode,
+	resolveLinkOpen,
+} from "../../lib/link-open-mode";
 import { expandSelectionToCards } from "../../lib/selection-model";
 import { REFRESH_STRINGS } from "../../lib/thumbnail-refresh";
 import {
@@ -65,6 +70,7 @@ export function DialCard({
 	const { isLiquid, resolvedDark } = useAppearance();
 	const getThumbnail = useImageStore((s) => s.getThumbnail);
 	const openInNewTab = useSetupStore((s) => s.settings.openInNewTab);
+	const linkOpenMode = useSetupStore((s) => s.settings.linkOpenMode);
 	const showTitle = useSetupStore((s) => s.settings.showTitle);
 	const dialLayout = useSetupStore((s) => s.settings.dialLayout);
 	const iconShowLabel = useSetupStore((s) => s.settings.iconShowLabel);
@@ -165,10 +171,34 @@ export function DialCard({
 	const label = resolveCardTitle(card, defaultTitleSource);
 	const savedTitle = card.title || card.url;
 
+	// Mobile app-vs-browser choice: the anchor keeps native navigation (and
+	// with it the grid's click-vs-drag suppression) on the resolved href;
+	// only a forced browser intent arms the refused-intent fallback.
+	const resolvedLink = resolveLinkOpen(
+		linkOpenMode,
+		card.url,
+		typeof navigator !== "undefined" ? navigator.userAgent : "",
+	);
+
+	function handleCardAnchorClick(e: React.MouseEvent) {
+		onClick?.(e);
+		if (e.defaultPrevented) return;
+		armLinkOpenFallback(resolvedLink, (url) => {
+			if (openInNewTab) {
+				// pi-lens-ignore: no-open-redirect
+				window.open(url, "_blank", "noopener,noreferrer");
+			} else {
+				window.location.assign(url);
+			}
+		});
+	}
+
 	function handleOpenNewTab() {
 		if (!isAbsoluteHttpUrl(card.url)) return;
-		// pi-lens-ignore: no-open-redirect
-		window.open(card.url, "_blank", "noopener,noreferrer");
+		openLinkWithMode(linkOpenMode, card.url, true, (url, target) => {
+			// pi-lens-ignore: no-open-redirect
+			window.open(url, target, "noopener,noreferrer");
+		});
 	}
 
 	function handleCommitRename(name: string) {
@@ -259,7 +289,7 @@ export function DialCard({
 		<KtabCardTile
 			variant={dialLayout === "icon" ? "icon" : "card"}
 			title={label}
-			url={card.url}
+			url={resolvedLink.href}
 			theme={isLiquid ? "glass" : "flat"}
 			selected={isSelected}
 			dragging={dragging}
@@ -270,7 +300,7 @@ export function DialCard({
 			titleAttr={dialLayout === "icon" ? `${label} · ${card.url}` : label}
 			linkTarget={openInNewTab ? "_blank" : "_self"}
 			linkRel={openInNewTab ? "noopener noreferrer" : undefined}
-			onOpen={onClick}
+			onOpen={handleCardAnchorClick}
 			onKeyDown={(e) => {
 				// Space toggles selection while selection mode is active
 				// (Enter keeps opening the link natively).

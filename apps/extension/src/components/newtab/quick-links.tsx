@@ -32,10 +32,15 @@ import {
 	useState,
 } from "react";
 import { hoverEffectParts } from "../../lib/hover-effect";
+import {
+	armLinkOpenFallback,
+	openLinkWithMode,
+	resolveLinkOpen,
+} from "../../lib/link-open-mode";
 import { faviconUrl } from "../../lib/url";
 import { cn } from "../../lib/utils";
 import { useSetupStore } from "../../stores/setup-store";
-import type { QuickLink } from "../../types";
+import type { LinkOpenMode, QuickLink } from "../../types";
 import { useAppearance } from "./appearance-provider";
 import { DialHoverVeil } from "./dial-hover-veil";
 import { ICON_MODE_SURFACE_CLASS, IconModeTile } from "./icon-mode-tile";
@@ -62,6 +67,7 @@ function QuickLinksImpl() {
 	const { isLiquid, resolvedDark } = useAppearance();
 	const quickLinks = useSetupStore((state) => state.settings.quickLinks);
 	const openInNewTab = useSetupStore((state) => state.settings.openInNewTab);
+	const linkOpenMode = useSetupStore((state) => state.settings.linkOpenMode);
 	const updateQuickLink = useSetupStore((state) => state.updateQuickLink);
 	const removeQuickLink = useSetupStore((state) => state.removeQuickLink);
 	const addQuickLink = useSetupStore((state) => state.addQuickLink);
@@ -77,11 +83,13 @@ function QuickLinksImpl() {
 	if (!quickLinks.enabled) return null;
 
 	function openLink(link: QuickLink) {
-		if (openInNewTab) {
-			window.open(link.url, "_blank", "noopener,noreferrer");
-			return;
-		}
-		window.location.assign(link.url);
+		openLinkWithMode(linkOpenMode, link.url, openInNewTab, (url, target) => {
+			if (target === "_blank") {
+				window.open(url, "_blank", "noopener,noreferrer");
+			} else {
+				window.location.assign(url);
+			}
+		});
 	}
 
 	const chips = quickLinks.items.map((link) => ({
@@ -90,6 +98,7 @@ function QuickLinksImpl() {
 			<QuickLinkChip
 				link={link}
 				openInNewTab={openInNewTab}
+				linkOpenMode={linkOpenMode}
 				isLiquid={isLiquid}
 				resolvedDark={resolvedDark}
 				onEdit={() => setEditor({ link })}
@@ -219,6 +228,7 @@ function QuickLinksCarousel({
 interface QuickLinkChipProps {
 	link: QuickLink;
 	openInNewTab: boolean;
+	linkOpenMode: LinkOpenMode;
 	isLiquid: boolean;
 	resolvedDark: boolean;
 	onOpen: () => void;
@@ -249,6 +259,7 @@ const CHIP_EDGE_PX = 56;
 function QuickLinkChip({
 	link,
 	openInNewTab,
+	linkOpenMode,
 	isLiquid,
 	resolvedDark,
 	onOpen,
@@ -502,14 +513,31 @@ function QuickLinkChip({
 			root.style.pointerEvents = previous;
 		};
 	}, [emblaApi, menuOpen]);
+	// Mobile app-vs-browser choice: native anchor navigation on the
+	// resolved href (the rail's own press/drag click-swallow still runs
+	// first, in capture); a forced intent only arms the fallback.
+	const resolvedLink = resolveLinkOpen(
+		linkOpenMode,
+		link.url,
+		typeof navigator !== "undefined" ? navigator.userAgent : "",
+	);
 	return (
 		<ContextMenu onOpenChange={setMenuOpen}>
 			<ContextMenuTrigger>
 				<a
 					onPointerDown={onChipPointerDown}
+					onClick={() =>
+						armLinkOpenFallback(resolvedLink, (url) => {
+							if (openInNewTab) {
+								window.open(url, "_blank", "noopener,noreferrer");
+							} else {
+								window.location.assign(url);
+							}
+						})
+					}
 					data-local-context-menu
 					data-hover-tile=""
-					href={link.url}
+					href={resolvedLink.href}
 					target={openInNewTab ? "_blank" : "_self"}
 					rel={openInNewTab ? "noopener noreferrer" : undefined}
 					aria-label={link.label}

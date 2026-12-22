@@ -34,6 +34,7 @@ import {
 	STORE_BG,
 } from "./idb";
 import { buildItemOrder, repairItemOrder } from "./item-order";
+import { normalizeLinkOpenMode } from "./link-open-mode";
 import { PEXELS_MAX_QUERY_LENGTH } from "./pexels";
 import { writeSetupSnapshot } from "./setup-snapshot";
 import { isAbsoluteHttpUrl } from "./url";
@@ -336,6 +337,10 @@ function normalizeSettings(
 			defaults.showDeleteButton,
 		),
 		openInNewTab: normalizeBoolean(raw.openInNewTab, defaults.openInNewTab),
+		linkOpenMode: normalizeLinkOpenMode(
+			raw.linkOpenMode,
+			defaults.linkOpenMode,
+		),
 		folderOpenBehavior: normalizeFolderOpenBehavior(
 			raw.folderOpenBehavior,
 			defaults.folderOpenBehavior,

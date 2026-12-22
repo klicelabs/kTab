@@ -47,6 +47,7 @@ import {
 	SEARCH_WIDTH_MIN,
 } from "../../../lib/constants";
 import { getBreadcrumb } from "../../../lib/folder-tree";
+import { openLinkWithMode } from "../../../lib/link-open-mode";
 import { createSearchIndex } from "../../../lib/search-index";
 import { SEARCH_ENGINE_TO_SVGL } from "../../../lib/svgl-mapping";
 import { faviconUrl } from "../../../lib/url";
@@ -157,6 +158,7 @@ export const UnifiedSearch = memo(
 		const updateSettings = useSetupStore((s) => s.updateSettings);
 		const { available } = searchAccess(search);
 		const openInNewTab = useSetupStore((s) => s.settings.openInNewTab);
+		const linkOpenMode = useSetupStore((s) => s.settings.linkOpenMode);
 		const quickLinks = useSetupStore((s) => s.settings.quickLinks.items);
 		const cards = useSetupStore((s) => s.cards);
 		const folders = useSetupStore((s) => s.folders);
@@ -624,14 +626,12 @@ export const UnifiedSearch = memo(
 
 		const navigate = useCallback(
 			(url: string) => {
-				window.open(
-					url,
-					openInNewTab ? "_blank" : "_self",
-					"noopener,noreferrer",
-				);
+				openLinkWithMode(linkOpenMode, url, openInNewTab, (href, target) => {
+					window.open(href, target, "noopener,noreferrer");
+				});
 				close();
 			},
-			[openInNewTab, close],
+			[linkOpenMode, openInNewTab, close],
 		);
 		const selectItem = (item: SearchItem) => {
 			if (

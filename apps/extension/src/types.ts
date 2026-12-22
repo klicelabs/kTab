@@ -137,6 +137,14 @@ export type DialLayout = "card" | "icon";
 export type FolderOpenBehavior = "navigate" | "expand";
 
 /**
+ * How http(s) links answer on mobile: let Android hand verified App Links
+ * to the installed app ("app", the shipped behavior) or keep them in this
+ * browser ("browser"). Desktop has no app interception either way — see
+ * lib/link-open-mode for the per-browser resolution and its limits.
+ */
+export type LinkOpenMode = "app" | "browser";
+
+/**
  * Shared corner roundness for the semantic shape roles (panel, section,
  * surface, control, pill and the search field). Toolbar capsules and card
  * thumbnails keep their own intentional geometry and do not follow this.
@@ -275,6 +283,8 @@ export interface Settings {
 	 */
 	showDeleteButton: boolean;
 	openInNewTab: boolean;
+	/** Mobile link opening: installed app when available, or always browser. */
+	linkOpenMode: LinkOpenMode;
 	/** Folder-tile activation: enter the folder page or expand it in place. */
 	folderOpenBehavior: FolderOpenBehavior;
 	/** Speed Dial display mode. */
