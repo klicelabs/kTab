@@ -23,6 +23,7 @@ Layout:
 - `playwright.config.ts` (in `apps/extension`) — one worker, one Chromium project, traces and screenshots kept on failure. Test files use the `*.e2e.ts` suffix so `bun test scripts/` never collects them.
 - `e2e/fixtures/extension.ts` — launches the extension through `scripts/bench-lib.mjs` (the launch flags and the storage seed live there, not in a second copy), opens the dashboard, serves a deterministic article page, and drives the popup against it. Each test gets a fresh profile, and seeds are written with `seedSetup` + reload so the product boots cold from storage.
 - `e2e/*.e2e.ts` — one file per flow.
+- `e2e/a11y.e2e.ts` + `e2e/fixtures/a11y.ts` — axe accessibility scans over the covered flows, see [Accessibility](#accessibility-axe-core).
 
 Covered flows: first use (empty Home, first bookmark from the empty-state CTA),
 adding a card (empty-state form and the popup, including the second save updating
@@ -31,6 +32,35 @@ folder from the tab bar, opening a folder and coming back, switching root
 folders, unified search (results, folder navigation, Escape), settings
 (categories, a toggle that survives a reload), and importing bookmarks from a
 Netscape HTML file.
+
+## Accessibility (axe-core)
+
+Two layers, both WCAG 2.0/2.1 A+AA via axe-core (`axe-core` + `@axe-core/playwright`):
+
+- `verify-a11y.test.ts` (bun suite) — renders the page/folder context menus, the
+  recent-actions dialog and the quick-link editor with the linkedom harness, then
+  runs `axe.run` over the serialized markup reparsed into jsdom. Axe's traversal
+  errors out under linkedom (every rule returns "incomplete"), which is why jsdom
+  (pinned to 26 — newer jsdom breaks under Bun's undici) does the axe run while
+  linkedom still does the rendering. Rules disabled **only here**:
+  `color-contrast` and `target-size`, because both need layout and jsdom has
+  none; the Playwright layer below gates them.
+- `e2e/a11y.e2e.ts` (Playwright) — the full rule set, contrast included, over the
+  real flows: fresh and seeded newtab home, folder view, every settings category
+  (sidebar + pane), search overlay and results, the popup, page context menu,
+  selection tray, folder-tab context menu, recent-actions dialog, and the
+  quick-link editor dialog. Dialog scans scope to the dialog subtree.
+
+Known violations live in `KNOWN_VIOLATIONS` (`e2e/fixtures/a11y.ts`): one rule on
+one target shape per entry, always with a reason and a link — no blanket rule
+disables. The list is empty today; the first scans surfaced real bugs that were
+fixed in product code instead: `aria-expanded` stamped on plain-div context-menu
+triggers (the trigger now gates the attribute on the child's effective role),
+`aria-orientation` on a `role="group"`, and white text on the user accent
+(~3.6:1) — solid text-bearing surfaces now use the decoupled
+`--ktab-nav-selection` blue, which holds 4.5:1 with white in both themes for
+every accent choice (the same reason the settings sidebar selection ignores
+the accent).
 
 ### Limited to Chromium
 
