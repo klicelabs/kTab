@@ -164,6 +164,14 @@ export function AppearancePane({ onOpenWallpaper }: AppearancePaneProps) {
 	const colorScheme = useSetupStore((s) => s.settings.colorScheme ?? "auto");
 	const accentColor = useSetupStore((s) => s.settings.accentColor ?? "blue");
 	const cornerScale = useSetupStore((s) => s.settings.cornerScale ?? "soft");
+	const launcherMode = useSetupStore((s) => s.settings.launcherMode);
+	const launchpadPresentation = useSetupStore(
+		(s) => s.settings.launchpadPresentation,
+	);
+	const launchpadBrowsingStyle = useSetupStore(
+		(s) => s.settings.launchpadBrowsingStyle,
+	);
+	const launchpadIconGrid = useSetupStore((s) => s.settings.launchpadIconGrid);
 	const bg = useSetupStore((s) => s.settings.background);
 
 	const updateSettings = useSetupStore((s) => s.updateSettings);
@@ -358,6 +366,113 @@ export function AppearancePane({ onOpenWallpaper }: AppearancePaneProps) {
 						}}
 					/>
 				</SettingRow>
+			</SectionCard>
+
+			{/* Launchpad: the launcher surface over the dashboard. Mode and
+			    presentation lead; browsing style and the paged icon grid
+			    form their own group below, visible in Launchpad mode. */}
+			<SectionCard>
+				<SettingRow
+					label="Launchpad mode"
+					icon="grid"
+					tooltip="Open new tabs on the Launchpad instead of the dashboard. Esc returns to the dashboard either way."
+				>
+					<SegmentedControl
+						label="Launchpad mode"
+						value={launcherMode}
+						options={[
+							{ value: "dashboard", label: "Dashboard" },
+							{ value: "launchpad", label: "Launchpad" },
+						]}
+						onChange={(value) => updateSettings({ launcherMode: value })}
+						className="w-[13.5rem]"
+					/>
+				</SettingRow>
+
+				{launcherMode === "launchpad" ? (
+					<>
+						<SettingRow
+							label="Presentation"
+							icon="layout"
+							tooltip="Full screen covers the tab; Window floats a glass panel over the dashboard."
+						>
+							<SegmentedControl
+								label="Presentation"
+								value={launchpadPresentation}
+								options={[
+									{ value: "fullscreen", label: "Full screen" },
+									{ value: "window", label: "Window" },
+								]}
+								onChange={(value) =>
+									updateSettings({ launchpadPresentation: value })
+								}
+								className="w-[13.5rem]"
+							/>
+						</SettingRow>
+
+						<fieldset
+							className="m-0 border-0 p-0"
+							aria-label="Launchpad browsing"
+						>
+							<SettingRow
+								label="Browsing style"
+								icon="layout"
+								tooltip="Paged moves one icon-grid page at a time; Scroll flows vertically."
+							>
+								<SegmentedControl
+									label="Browsing style"
+									value={launchpadBrowsingStyle}
+									options={[
+										{ value: "paged", label: "Paged" },
+										{ value: "scroll", label: "Scroll" },
+									]}
+									onChange={(value) =>
+										updateSettings({ launchpadBrowsingStyle: value })
+									}
+									className="w-[13.5rem]"
+								/>
+							</SettingRow>
+							{launchpadBrowsingStyle === "paged" ? (
+								<>
+									<SliderRow
+										label="Icon grid rows"
+										icon="grid"
+										value={launchpadIconGrid.rows}
+										min={1}
+										max={10}
+										step={1}
+										tooltip="Rows on one paged Launchpad page."
+										onChange={(rows) =>
+											updateSettings({
+												launchpadIconGrid: {
+													rows,
+													cols: launchpadIconGrid.cols,
+												},
+											})
+										}
+									/>
+									<SliderRow
+										label="Icon grid columns"
+										icon="columns"
+										value={launchpadIconGrid.cols}
+										min={1}
+										max={12}
+										step={1}
+										tooltip="Columns on one paged Launchpad page."
+										onChange={(cols) =>
+											updateSettings({
+												launchpadIconGrid: {
+													rows: launchpadIconGrid.rows,
+													cols,
+												},
+											})
+										}
+									/>
+								</>
+							) : null}
+						</fieldset>
+					</>
+				) : null}
 			</SectionCard>
 
 			{/* Wallpaper: compact preview is the entry point (title lives

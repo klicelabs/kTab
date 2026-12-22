@@ -268,6 +268,15 @@ export const DEFAULT_SETTINGS: Settings = {
 	linkOpenMode: "app",
 	/** Folder tiles enter their folder by default; expand is opt-in. */
 	folderOpenBehavior: "navigate",
+	/** New tabs open the dashboard by default; Launchpad is opt-in. */
+	launcherMode: "dashboard",
+	/** Full screen matches the macOS default Launchpad presentation. */
+	launchpadPresentation: "fullscreen",
+	/** Paged horizontal carousel is the macOS Launchpad default. */
+	launchpadBrowsingStyle: "paged",
+	launchpadSort: "manual",
+	/** 5 × 7 matches the paged page in the macOS reference photo. */
+	launchpadIconGrid: { rows: 5, cols: 7 },
 	dialLayout: "card",
 	cardAspect: "vertical",
 	iconShowLabel: true,
