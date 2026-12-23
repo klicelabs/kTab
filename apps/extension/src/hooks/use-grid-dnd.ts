@@ -162,8 +162,8 @@ function isValidItemDrop(
 /**
  * D4/NPD-4: same-document gesture epoch. Every local dragstart bumps it;
  * cross-window drops carry no epoch, so a zero epoch at a drop handler
- * means the payload came from another window — refuse (decisão NPD-4:
- * melhor recusar do que aceitar silenciosamente com histórico errado).
+ * means the payload came from another window — refuse (decision NPD-4:
+ * better to refuse than silently accept with a wrong history).
  */
 declare global {
 	// eslint-disable-next-line no-var
@@ -172,7 +172,7 @@ declare global {
 
 export function useGridDnd(handlers: GridDndHandlers) {
 	const [drag, setDrag] = useState<ItemRef | null>(null);
-	// H7/P2 (decisão A): a folder-preview cell refuses a multi-item group —
+	// H7/P2 (decision A): a folder-preview cell refuses a multi-item group —
 	// previews cannot position folders, and a cards-only silent move would
 	// abandon the rest of the selection. The refusal cue renders on the
 	// hovered cell so feedback is immediate.
@@ -449,7 +449,7 @@ export function useGridDnd(handlers: GridDndHandlers) {
 			if (zone === "center") {
 				// Only card-on-card combines; a folder cannot nest into a card.
 				if (dragged.kind !== "card" || foreign) return;
-				// H7/P2 (decisão A): a multi-item selection never combines —
+				// H7/P2 (decision A): a multi-item selection never combines —
 				// merging one member would strand the rest of the selection.
 				// Refuse with a cue instead of silently moving two items.
 				if ((h.onResolveDragGroup?.(dragged).length ?? 1) > 1) {
@@ -566,14 +566,14 @@ export function useGridDnd(handlers: GridDndHandlers) {
 			}
 			if (ref.kind === "card" && dragged.kind === "card" && zone === "center") {
 				// H7/P2: the refusal seen on hover holds at drop — a
-				// multi-item group never combines (decisão A).
+				// multi-item group never combines (decision A).
 				if ((h.onResolveDragGroup?.(dragged).length ?? 1) > 1) return;
 				h.onCombineCards(dragged.id, ref.id);
 				h.onDropSettled?.(dragged);
 				return;
 			}
 			if (!h.isInContainer(dragged)) {
-				// H9/P1 (decisão A): a foreign item dropped on an edge lands
+				// H9/P1 (decision A): a foreign item dropped on an edge lands
 				// EXACTLY at the indicated edge — the previewed position is the
 				// persisted one. Append (the old behavior) discarded the edge.
 				if (ref.kind === "folder" && zone === "center") {
@@ -586,7 +586,7 @@ export function useGridDnd(handlers: GridDndHandlers) {
 					dragged.kind === "card" &&
 					zone === "center"
 				) {
-					// H7/P2: multi-item groups never combine (decisão A).
+					// H7/P2: multi-item groups never combine (decision A).
 					if ((h.onResolveDragGroup?.(dragged).length ?? 1) > 1) return;
 					h.onCombineCards(dragged.id, ref.id);
 					h.onDropSettled?.(dragged);
@@ -779,7 +779,7 @@ export function useGridDnd(handlers: GridDndHandlers) {
 					if (!dragged || dragged.kind !== "card" || dragged.id === cardId)
 						return;
 					// H7/P2: the refusal seen on hover holds at drop — a multi-item
-					// group never preview-inserts (decisão A: recusar com cue).
+					// group never preview-inserts (decision A: refuse with cue).
 					if (refuseGroup === folderId) {
 						e.preventDefault();
 						e.stopPropagation();
