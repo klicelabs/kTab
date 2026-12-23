@@ -110,7 +110,7 @@ function createSetup(): Setup {
 }
 
 test("auto-captures any missing-thumbnail bookmark after navigation settles", {
-	timeout: 25_000,
+	timeout: 45_000,
 }, async () => {
 	// Other suites leave debounced popup writes queued in the shared process.
 	// Drain them against their original storage shim before installing ours:
@@ -143,6 +143,7 @@ test("auto-captures any missing-thumbnail bookmark after navigation settles", {
 	let captureShouldFail = false;
 	let captureFailOnce = false;
 	let capturePermissionGranted = false;
+	let visitWindowFocused = true;
 
 	const storageLocal = {
 		async get(key: string | string[]) {
@@ -216,7 +217,10 @@ test("auto-captures any missing-thumbnail bookmark after navigation settles", {
 				return "data:image/jpeg;base64,captured";
 			},
 		},
-		windows: { create: async () => undefined },
+		windows: {
+			create: async () => undefined,
+			get: async () => ({ focused: visitWindowFocused }),
+		},
 		webNavigation: { onCompleted: onNavigationCompleted },
 		action: {
 			setBadgeBackgroundColor: async () => undefined,
@@ -231,6 +235,15 @@ test("auto-captures any missing-thumbnail bookmark after navigation settles", {
 	) => callback();
 
 	await import("../entrypoints/background");
+
+	// Keep tab-switcher preview captures out of this auto-capture test: a
+	// registered switcher session makes the preview path ineligible (it
+	// would otherwise consume the shared capture lane and the counts
+	// below) without affecting the windows.get focus guard under test.
+	onMessage.emit(
+		{ type: "tab-switcher:opened", windowId: 1, activeTabId: tab.id },
+		{ tab: { id: tab.id } },
+	);
 
 	onUpdated.emit(
 		tab.id,
@@ -389,5 +402,27 @@ test("auto-captures any missing-thumbnail bookmark after navigation settles", {
 	onUpdated.emit(tab.id, { status: "complete" }, { ...tab });
 	await new Promise((resolve) => setTimeout(resolve, 4500));
 	expect(captureCount).toBe(7);
+	expect(storedSetup.cards[0]?.thumbId).toBe("thumb-captured");
+
+	// An active tab in an UNFOCUSED window has no rendered frame in real
+	// Chrome: the visit captures skip silently (no focus steal, no cooldown
+	// burned) and land on the next focused visit to the same tab.
+	const windowCard = {
+		...createSetup().cards[0],
+		id: "window-card",
+		url: "https://window.example/",
+	};
+	storedSetup.cards = [windowCard];
+	tab.url = windowCard.url;
+	visitWindowFocused = false;
+	onUpdated.emit(tab.id, { status: "loading", url: tab.url }, { ...tab });
+	onUpdated.emit(tab.id, { status: "complete" }, { ...tab });
+	await new Promise((resolve) => setTimeout(resolve, 2600));
+	expect(captureCount).toBe(7);
+	expect(storedSetup.cards[0]?.thumbId).toBeNull();
+	visitWindowFocused = true;
+	onUpdated.emit(tab.id, { status: "complete" }, { ...tab });
+	await new Promise((resolve) => setTimeout(resolve, 2600));
+	expect(captureCount).toBe(8);
 	expect(storedSetup.cards[0]?.thumbId).toBe("thumb-captured");
 });

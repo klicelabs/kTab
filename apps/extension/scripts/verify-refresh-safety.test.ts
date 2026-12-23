@@ -34,3 +34,11 @@ test(
 		await runFixture("scripts/fixtures/refresh-retry.ts", "window-fail");
 	},
 );
+
+test(
+	"refresh lane: 20 cards land through one focused lane tab (real-Chrome capture semantics)",
+	{ timeout: 240_000 },
+	async () => {
+		await runFixture("scripts/fixtures/refresh-retry.ts", "lane-reuse");
+	},
+);

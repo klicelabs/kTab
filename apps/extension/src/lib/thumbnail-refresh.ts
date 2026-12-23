@@ -200,6 +200,9 @@ export interface RefreshBatchState {
 	captureSurface?: "window" | "tabs";
 	captureTabId?: number | null;
 	pendingCaptureTabId?: number | null;
+	/** Firefox lane: user's tab/window to restore when the batch ends. */
+	laneReturnTabId?: number | null;
+	laneReturnWindowId?: number | null;
 }
 
 export function emptyRefreshState(): RefreshBatchState {
@@ -214,6 +217,8 @@ export function emptyRefreshState(): RefreshBatchState {
 		captureWindowId: null,
 		captureTabId: null,
 		pendingCaptureTabId: null,
+		laneReturnTabId: null,
+		laneReturnWindowId: null,
 	};
 }
 
@@ -246,6 +251,8 @@ export function isResumableRefreshState(value: unknown): boolean {
 		state.captureAnchorTabId,
 		state.captureTabId,
 		state.pendingCaptureTabId,
+		state.laneReturnTabId,
+		state.laneReturnWindowId,
 	]) {
 		if (id != null && (!Number.isInteger(id) || id < 0)) return false;
 	}

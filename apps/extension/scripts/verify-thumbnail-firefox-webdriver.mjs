@@ -217,6 +217,28 @@ try {
 				const real = bg.browser[area][method].bind(bg.browser[area]);
 				bg.browser[area][method] = async (...args) => {
 					const row = { at: Date.now(), method: `${area}.${method}`, args };
+					if (method === "captureVisibleTab" || method === "captureTab") {
+						// Focus discipline evidence: snapshot which tab is active
+						// and which window is focused at capture time (queries
+						// are not wrapped, so this cannot recurse).
+						try {
+							const scopedWindow =
+								typeof args[0] === "number" ? args[0] : undefined;
+							const actives = await bg.browser.tabs.query({
+								active: true,
+								...(scopedWindow !== undefined
+									? { windowId: scopedWindow }
+									: {}),
+							});
+							row.activeTabId = actives[0]?.id ?? null;
+							row.windowId = scopedWindow ?? actives[0]?.windowId ?? null;
+							const wins = await bg.browser.windows.getAll({
+								populate: false,
+							});
+							row.focusedWindowId =
+								wins.find((w) => w.focused)?.id ?? null;
+						} catch {}
+					}
 					bg.__apiTrace.push(row);
 					try {
 						const result = await real(...args);
@@ -423,17 +445,16 @@ try {
 				.slice(window.__traceCursor ?? 0)
 				.map((row) => row.method),
 		);
-		// The Firefox backend owns no secondary window: captureTab on inactive
-		// tabs only. windows.create or tabs.update (activation) in a run is a
-		// lifecycle bug. captureTab itself is captured as a direct reference at
-		// import (directTabCapture), so the wrapper cannot observe it; pixels
-		// and the tab census already prove capture ran.
+		// The Firefox backend owns no secondary window. The lane discipline
+		// (round-2 rework) activates the single lane tab before every
+		// capture, so tabs.update + exactly 2 tabs.create (anchor + lane)
+		// per run are expected; windows.create/remove would be a leak.
 		record(
-			`${name}: no window or activation in the run trace`,
+			`${name}: lane surface — no window created/removed, one lane tab activated`,
 			!runTrace.includes("windows.create") &&
 				!runTrace.includes("windows.remove") &&
-				!runTrace.includes("tabs.update") &&
-				runTrace.includes("tabs.create"),
+				runTrace.filter((m) => m === "tabs.create").length === 2 &&
+				runTrace.includes("tabs.update"),
 			[...new Set(runTrace)].join(","),
 		);
 		const leftovers = integrity.tabs.filter(
@@ -593,12 +614,12 @@ try {
 			.map((row) => row.method),
 	}));
 	record(
-		"cancel: batch stopped, session released, no window or activation",
+		"cancel: batch stopped, session released, lane surface reused",
 		!afterCancel.session &&
 			!afterCancel.trace.includes("windows.create") &&
 			!afterCancel.trace.includes("windows.remove") &&
-			!afterCancel.trace.includes("tabs.update") &&
-			afterCancel.trace.includes("tabs.create"),
+			afterCancel.trace.includes("tabs.create") &&
+			afterCancel.trace.includes("tabs.update"),
 		[...new Set(afterCancel.trace)].join(","),
 	);
 	record(
@@ -632,6 +653,499 @@ try {
 		async () => (await browser.runtime.getBackgroundPage()).__apiTrace,
 	);
 	report.events = await evaluate(() => window.__events);
+
+	// ── Lane reuse at scale: 20 thumb-less cards through ONE lane tab ──
+	// Driven by runtime message (no UI clicks, no manual focus): the lane
+	// must focus+activate+assert by itself for every capture, create
+	// exactly one anchor+lane pair, and restore the dashboard tab after.
+	{
+		const laneState0 = await readState();
+		const template = laneState0.cards[0];
+		const laneFolderId = template.folderId;
+		const laneCards = Array.from({ length: 20 }, (_, i) => ({
+			...template,
+			id: `lane-${i}`,
+			title: `Lane ${i}`,
+			url: `${fixtureBase}/target/${i}`,
+			thumbId: null,
+			capturedAt: null,
+			order: i,
+		}));
+		const laneItemOrder = {
+			...laneState0.itemOrder,
+			[laneFolderId]: laneCards.map((c) => `card:${c.id}`),
+		};
+		await evaluate(
+			async ({ cards, folders, itemOrder }) => {
+				const raw = (await browser.storage.local.get("perch-setup"))[
+					"perch-setup"
+				];
+				const envelope = JSON.parse(raw);
+				envelope.state.cards = cards;
+				envelope.state.folders = folders;
+				envelope.state.itemOrder = itemOrder;
+				await browser.storage.local.set({
+					"perch-setup": JSON.stringify(envelope),
+				});
+				const db = await new Promise((resolve, reject) => {
+					const r = indexedDB.open("perch-db");
+					r.onsuccess = () => resolve(r.result);
+					r.onerror = () => reject(r.error);
+				});
+				await new Promise((resolve, reject) => {
+					const rq = db
+						.transaction("bookmark-tree", "readwrite")
+						.objectStore("bookmark-tree")
+						.put({ cards, folders, itemOrder }, "current");
+					rq.onsuccess = () => resolve();
+					rq.onerror = () => reject(rq.error);
+				});
+				db.close();
+			},
+			{
+				cards: laneCards,
+				folders: laneState0.folders,
+				itemOrder: laneItemOrder,
+			},
+		);
+		await cmd("POST", "/refresh", {});
+		await waitFor(() => evaluate(() => !!document.querySelector("main")));
+		// The reload wiped the observer tap installed on the old page
+		// instance; reinstall it (the background API wrapper survives).
+		await evaluate(async () => {
+			window.__events = [];
+			window.__originalTab = await browser.tabs.getCurrent();
+			window.__originalWindows = await browser.windows.getAll();
+			browser.runtime.onMessage.addListener((m) => {
+				if (m?.type === "refresh:progress")
+					window.__events.push({ at: Date.now(), ...m });
+			});
+		});
+		await waitFor(
+			async () => (await readState()).cards.length === 20,
+			30000,
+		);
+		await sleep(1500);
+		const laneEventCursor = await evaluate(async () => {
+			window.__laneTraceCursor = (
+				await browser.runtime.getBackgroundPage()
+			).__apiTrace.length;
+			return window.__events.length;
+		});
+		await evaluate(
+			(ids) =>
+				browser.runtime.sendMessage({
+					type: "refresh:batch",
+					cardIds: ids,
+				}),
+			laneCards.map((c) => c.id),
+		);
+		await waitFor(
+			() =>
+				evaluate(
+					(offset) =>
+						window.__events
+							.slice(offset)
+							.some((e) => e.status === "done"),
+					laneEventCursor,
+				),
+			240000,
+		);
+		const laneTerminal = await evaluate(
+			(offset) =>
+				window.__events
+					.slice(offset)
+					.filter((e) => e.status === "done")
+					.at(-1),
+			laneEventCursor,
+		);
+		record(
+			"lane20: all 20 updated, none failed",
+			laneTerminal?.updated === 20 && laneTerminal?.failed === 0,
+			JSON.stringify({
+				updated: laneTerminal?.updated,
+				failed: laneTerminal?.failed,
+				errors: (laneTerminal?.recent || []).filter((r) => !r.ok),
+			}),
+		);
+		const laneState = await readState();
+		record(
+			"lane20: all 20 thumbs in storage",
+			laneState.cards.filter((c) => c.thumbId).length === 20,
+			`thumbed=${laneState.cards.filter((c) => c.thumbId).length}/20`,
+		);
+		const laneTrace = await evaluate(
+			async () =>
+				(await browser.runtime.getBackgroundPage()).__apiTrace.slice(
+					window.__laneTraceCursor ?? 0,
+				),
+		);
+		const laneCreates = laneTrace.filter((r) => r.method === "tabs.create");
+		const laneWindowCreates = laneTrace.filter(
+			(r) => r.method === "windows.create",
+		).length;
+		const laneCaptures = laneTrace.filter(
+			(r) => r.method === "tabs.captureVisibleTab",
+		);
+		const laneTabId = laneCreates[1]?.result?.id;
+		record(
+			"lane20: exactly anchor+lane tabs created, no windows",
+			laneCreates.length === 2 &&
+				laneWindowCreates === 0 &&
+				laneTabId !== undefined,
+			`tabs.create=${laneCreates.length} windows.create=${laneWindowCreates} lane=${laneTabId}`,
+		);
+		record(
+			"lane20: every capture ran with lane tab active in focused window",
+			laneCaptures.length === 20 &&
+				laneCaptures.every(
+					(c) =>
+						c.activeTabId === laneTabId &&
+						c.focusedWindowId === c.windowId,
+				),
+			JSON.stringify(
+				laneCaptures.map((c) => ({
+					a: c.activeTabId,
+					f: c.focusedWindowId,
+					w: c.windowId,
+				})),
+			),
+		);
+		const laneActive = await evaluate(async () => ({
+			active: (await browser.tabs.query({ active: true }))[0]?.id ?? null,
+			dash: window.__originalTab?.id ?? null,
+		}));
+		record(
+			"lane20: dashboard tab active again after batch",
+			laneActive.active === laneActive.dash && laneActive.dash !== null,
+			JSON.stringify(laneActive),
+		);
+		const laneFirst = laneState.cards.find((c) => c.id === "lane-0");
+		const lanePx = laneFirst?.thumbId
+			? await decode(laneFirst.thumbId).catch(() => null)
+			: null;
+		record(
+			"lane20: card lane-0 pixels match target/0",
+			!!lanePx &&
+				colors[0].every((v, i) => Math.abs(v - lanePx.rgb[i]) < 10),
+			lanePx ? { rgb: lanePx.rgb } : null,
+		);
+		report.lane20 = {
+			terminal: laneTerminal,
+			captures: laneCaptures.length,
+			laneTabId,
+		};
+	}
+
+	// ── Lane reuse on REAL public sites (round-2 addition) ──
+	// Local solid-color fixtures load instantly with no redirects or heavy
+	// JS — the conditions that break capture in the wild. This bulk leg
+	// seeds real URLs (http->https upgrades, apex<->www, heavy/SPA pages,
+	// slow loads) and drives the same single lane with no manual focus.
+	// A site that genuinely cannot be captured must surface as a per-item
+	// error after retries, never silently pass or vanish.
+	{
+		const REAL_URLS = [
+			"http://example.com/",
+			"https://example.com/",
+			"https://www.example.com/",
+			"http://www.example.com/",
+			"http://neverssl.com/",
+			"https://en.wikipedia.org/wiki/Calculator",
+			"https://en.wikipedia.org/wiki/Browser_extension",
+			"https://developer.mozilla.org/en-US/docs/Web",
+			"https://github.com/",
+			"https://news.ycombinator.com/",
+			"https://www.wikipedia.org/",
+			"https://openlibrary.org/",
+			"https://www.gutenberg.org/",
+			"https://archive.org/",
+			"https://www.python.org/",
+			"https://www.mozilla.org/en-US/firefox/",
+			"https://duckduckgo.com/",
+			"https://www.bbc.com/",
+			"https://www.w3.org/",
+			"https://www.ietf.org/",
+			"https://www.kernel.org/",
+			"https://www.rfc-editor.org/",
+		];
+		const realState0 = await readState();
+		const realTemplate = realState0.cards[0];
+		const realFolderId = realTemplate.folderId;
+		const realCards = REAL_URLS.map((url, i) => ({
+			...realTemplate,
+			id: `real-${i}`,
+			title: url,
+			url,
+			thumbId: null,
+			capturedAt: null,
+			order: i,
+		}));
+		const AUTO_REAL_URL = "https://www.iana.org/domains/root/db";
+		const autoRealCard = {
+			...realTemplate,
+			id: "real-auto",
+			title: AUTO_REAL_URL,
+			url: AUTO_REAL_URL,
+			thumbId: null,
+			capturedAt: null,
+			order: REAL_URLS.length,
+		};
+		const allRealCards = [...realCards, autoRealCard];
+		const realItemOrder = {
+			...realState0.itemOrder,
+			[realFolderId]: allRealCards.map((c) => `card:${c.id}`),
+		};
+		await evaluate(
+			async ({ cards, folders, itemOrder }) => {
+				const raw = (await browser.storage.local.get("perch-setup"))[
+					"perch-setup"
+				];
+				const envelope = JSON.parse(raw);
+				envelope.state.cards = cards;
+				envelope.state.folders = folders;
+				envelope.state.itemOrder = itemOrder;
+				await browser.storage.local.set({
+					"perch-setup": JSON.stringify(envelope),
+				});
+				const db = await new Promise((resolve, reject) => {
+					const r = indexedDB.open("perch-db");
+					r.onsuccess = () => resolve(r.result);
+					r.onerror = () => reject(r.error);
+				});
+				await new Promise((resolve, reject) => {
+					const rq = db
+						.transaction("bookmark-tree", "readwrite")
+						.objectStore("bookmark-tree")
+						.put({ cards, folders, itemOrder }, "current");
+					rq.onsuccess = () => resolve();
+					rq.onerror = () => reject(rq.error);
+				});
+				db.close();
+			},
+			{
+				cards: allRealCards,
+				folders: realState0.folders,
+				itemOrder: realItemOrder,
+			},
+		);
+		await cmd("POST", "/refresh", {});
+		await waitFor(() => evaluate(() => !!document.querySelector("main")));
+		await evaluate(async () => {
+			window.__events = [];
+			window.__originalTab = await browser.tabs.getCurrent();
+			window.__originalWindows = await browser.windows.getAll();
+			browser.runtime.onMessage.addListener((m) => {
+				if (m?.type === "refresh:progress")
+					window.__events.push({ at: Date.now(), ...m });
+			});
+		});
+		await waitFor(
+			async () =>
+				(await readState()).cards.length === REAL_URLS.length + 1,
+			30000,
+		);
+		await sleep(1500);
+		const realEventCursor = await evaluate(async () => {
+			window.__realTraceCursor = (
+				await browser.runtime.getBackgroundPage()
+			).__apiTrace.length;
+			return window.__events.length;
+		});
+		await evaluate(
+			(ids) =>
+				browser.runtime.sendMessage({
+					type: "refresh:batch",
+					cardIds: ids,
+				}),
+			realCards.map((c) => c.id),
+		);
+		await waitFor(
+			() =>
+				evaluate(
+					(offset) =>
+						window.__events
+							.slice(offset)
+							.some((e) => e.status === "done"),
+					realEventCursor,
+				),
+			600000,
+		);
+		const realTerminal = await evaluate(
+			(offset) =>
+				window.__events
+					.slice(offset)
+					.filter((e) => e.status === "done")
+					.at(-1),
+			realEventCursor,
+		);
+		const realState = await readState();
+		const realById = new Map(realState.cards.map((c) => [c.id, c]));
+		const realRecent = new Map(
+			(realTerminal?.recent || []).map((r) => [r.cardId, r]),
+		);
+		const unaccounted = realCards.filter((c) => {
+			const landed = !!realById.get(c.id)?.thumbId;
+			const failedWithError =
+				realRecent.get(c.id)?.ok === false &&
+				typeof realRecent.get(c.id)?.error === "string" &&
+				realRecent.get(c.id).error.length > 0;
+			return !landed && !failedWithError;
+		});
+		const landedCount = realCards.filter(
+			(c) => realById.get(c.id)?.thumbId,
+		).length;
+		record(
+			"lane-real: every item accounted (thumb landed or logged per-item error)",
+			unaccounted.length === 0 &&
+				(realTerminal?.updated ?? 0) + (realTerminal?.failed ?? 0) ===
+					REAL_URLS.length,
+			JSON.stringify({
+				updated: realTerminal?.updated,
+				failed: realTerminal?.failed,
+				landed: landedCount,
+				unaccounted: unaccounted.map((c) => c.id),
+				errors: (realTerminal?.recent || []).filter((r) => !r.ok),
+			}),
+		);
+		const realTrace = await evaluate(
+			async () =>
+				(await browser.runtime.getBackgroundPage()).__apiTrace.slice(
+					window.__realTraceCursor ?? 0,
+				),
+		);
+		const realCreates = realTrace.filter((r) => r.method === "tabs.create");
+		const realWindowCreates = realTrace.filter(
+			(r) => r.method === "windows.create",
+		).length;
+		const realCaptures = realTrace.filter(
+			(r) => r.method === "tabs.captureVisibleTab",
+		);
+		const realLaneTabId = realCreates[1]?.result?.id;
+		record(
+			"lane-real: exactly anchor+lane tabs created, no windows",
+			realCreates.length === 2 &&
+				realWindowCreates === 0 &&
+				realLaneTabId !== undefined,
+			`tabs.create=${realCreates.length} windows.create=${realWindowCreates} lane=${realLaneTabId}`,
+		);
+		record(
+			"lane-real: every capture ran with lane tab active in focused window",
+			realCaptures.length > 0 &&
+				realCaptures.every(
+					(c) =>
+						c.activeTabId === realLaneTabId &&
+						c.focusedWindowId === c.windowId,
+				),
+			JSON.stringify(
+				realCaptures.map((c) => ({
+					a: c.activeTabId,
+					f: c.focusedWindowId,
+					w: c.windowId,
+					err: c.error ?? null,
+				})),
+			),
+		);
+		const realActive = await evaluate(async () => ({
+			active: (await browser.tabs.query({ active: true }))[0]?.id ?? null,
+			dash: window.__originalTab?.id ?? null,
+		}));
+		record(
+			"lane-real: dashboard tab active again after batch",
+			realActive.active === realActive.dash && realActive.dash !== null,
+			JSON.stringify(realActive),
+		);
+		const realLanded = realCards
+			.map((c) => realById.get(c.id))
+			.filter((c) => c?.thumbId)
+			.slice(0, 3);
+		let realSizesOk = realLanded.length > 0;
+		for (const c of realLanded) {
+			const decoded = await decode(c.thumbId).catch(() => null);
+			if (!decoded?.dataUrl || decoded.dataUrl.length < 3000)
+				realSizesOk = false;
+		}
+		record(
+			"lane-real: landed thumbs are real screenshots (spot-checked sizes)",
+			realSizesOk,
+			`spotChecked=${realLanded.length}`,
+		);
+		// Auto-capture leg: opening the saved thumb-less site in an active
+		// tab (the user's own visit) must land its thumb with no extra
+		// product surface — no windows created by the capture pipeline.
+		await evaluate(async () => {
+			window.__realAutoCursor = (
+				await browser.runtime.getBackgroundPage()
+			).__apiTrace.length;
+		});
+		const autoTabCreated = await evaluate(
+			async (url) => await browser.tabs.create({ url, active: true }),
+			AUTO_REAL_URL,
+		);
+		let autoCard = null;
+		await waitFor(
+			async () => {
+				autoCard = (await readState()).cards.find(
+					(c) => c.id === "real-auto",
+				);
+				return autoCard?.thumbId ? autoCard : null;
+			},
+			45000,
+		).catch(() => null);
+		record(
+			"lane-real auto: visited thumb-less site gains thumb with no manual steps",
+			!!autoCard?.thumbId,
+			JSON.stringify(autoCard),
+		);
+		const autoTrace = await evaluate(
+			async () =>
+				(await browser.runtime.getBackgroundPage()).__apiTrace.slice(
+					window.__realAutoCursor ?? 0,
+				),
+		);
+		const autoCaptures = autoTrace.filter(
+			(r) => r.method === "tabs.captureVisibleTab",
+		);
+		record(
+			"lane-real auto: capture ran on the visited active tab in the focused window, no window created",
+			autoCaptures.length > 0 &&
+				autoCaptures.every(
+					(c) =>
+						c.activeTabId === autoTabCreated?.id &&
+						c.focusedWindowId === c.windowId,
+				) &&
+				autoTrace.filter((r) => r.method === "windows.create").length ===
+					0,
+			JSON.stringify(
+				autoCaptures.map((c) => ({
+					a: c.activeTabId,
+					f: c.focusedWindowId,
+					w: c.windowId,
+					err: c.error ?? null,
+				})),
+			),
+		);
+		if (autoTabCreated?.id !== undefined) {
+			await evaluate(
+				async (id) => await browser.tabs.remove(id).catch(() => undefined),
+				autoTabCreated.id,
+			);
+			await evaluate(async () => {
+				const dash = window.__originalTab?.id;
+				if (dash !== undefined)
+					await browser.tabs
+						.update(dash, { active: true })
+						.catch(() => undefined);
+			});
+		}
+		report.laneReal = {
+			terminal: realTerminal,
+			landed: landedCount,
+			unaccounted: unaccounted.map((c) => c.id),
+			captures: realCaptures.length,
+			laneTabId: realLaneTabId,
+		};
+	}
 
 	// ── corner scale + search shape morph (Gecko) ──
 	const cornerProbe = { morph: [] };

@@ -5,15 +5,20 @@
 //                  every card (no silent mass failure after item 1).
 //   window-fail:   first windows.create throws -> the batch must recreate
 //                  the surface and finish, not fail every remaining card.
+//   lane-reuse:    20 cards; captureVisibleTab refuses unfocused/no-active
+//                  windows (real-Chrome semantics), so only a lane that
+//                  focuses+activates before every capture can land all 20
+//                  while creating exactly 1 window and 1 lane tab.
 import { mock } from "bun:test";
 import { strict as assert } from "node:assert";
 import * as realIdb from "../../src/lib/idb";
 
 const mode = process.argv[2] ?? "flaky-capture";
 assert(
-	mode === "flaky-capture" || mode === "window-fail",
+	mode === "flaky-capture" || mode === "window-fail" || mode === "lane-reuse",
 	`unknown mode ${mode}`,
 );
+const CARD_COUNT = mode === "lane-reuse" ? 20 : 3;
 
 mock.module("../../src/lib/idb", () => ({
 	...realIdb,
@@ -56,6 +61,7 @@ let nextTabId = 100;
 let nextWindowId = 50;
 let captureCalls = 0;
 let windowCreateCalls = 0;
+let tabCreateCalls = 0;
 let sessionCleared = false;
 let setup: {
 	cards: Array<{ id: string; url: string; thumbId: string | null }>;
@@ -216,6 +222,7 @@ const api = {
 			active?: boolean;
 			openerTabId?: number;
 		}) => {
+			tabCreateCalls += 1;
 			const tab = addTab({
 				windowId: opts.windowId ?? userWindow.id,
 				url: opts.url ?? "",
@@ -242,9 +249,19 @@ const api = {
 			if (query.currentWindow) out = out.filter((t) => t.active);
 			return out.map((t) => ({ ...t }));
 		},
-		update: async (id: number, opts: { active?: boolean }) => {
+		update: async (id: number, opts: { active?: boolean; url?: string }) => {
 			const tab = tabs.get(id);
 			if (!tab) throw new Error("No tab with id");
+			if (opts.url !== undefined) {
+				tab.url = opts.url;
+				tab.status = "complete";
+				tab.discarded = false;
+				onUpdated.emit(
+					tab.id,
+					{ status: "complete", url: tab.url },
+					{ ...tab },
+				);
+			}
 			if (opts.active === true) {
 				for (const other of tabs.values())
 					if (other.windowId === tab.windowId) other.active = false;
@@ -256,8 +273,21 @@ const api = {
 		remove: async (id: number) => {
 			tabs.delete(id);
 		},
-		captureVisibleTab: async () => {
+		captureVisibleTab: async (windowId?: number) => {
 			captureCalls += 1;
+			// Real-Chrome semantics the round-1 code violated: a capture
+			// against an unfocused window (or with no active tab in it) has
+			// no rendered frame and fails. The lane must focus+activate
+			// before every capture — a stub that always succeeds hides the
+			// exact defect Joao hit manually.
+			const win = typeof windowId === "number" ? wins.get(windowId) : undefined;
+			const hasActiveTab = [...tabs.values()].some(
+				(t) => (windowId === undefined || t.windowId === windowId) && t.active,
+			);
+			if (!win?.focused || !hasActiveTab)
+				throw new Error(
+					"captureVisibleTab: window not focused or no active tab",
+				);
 			if (mode === "flaky-capture" && captureCalls === 1)
 				throw new Error("capture denied once");
 			return "data:image/jpeg;base64,x";
@@ -283,7 +313,8 @@ Object.assign(globalThis, {
 
 const { normalizeState } = await import("../../src/lib/storage");
 const initial = normalizeState(null);
-initial.cards = ["c1", "c2", "c3"].map((id, i) => ({
+const cardIds = Array.from({ length: CARD_COUNT }, (_, i) => `c${i + 1}`);
+initial.cards = cardIds.map((id, i) => ({
 	id,
 	folderId: initial.activeFolderId,
 	title: `Card ${id}`,
@@ -298,12 +329,12 @@ await import("../../entrypoints/background");
 
 const responses: unknown[] = [];
 api.runtime.onMessage.emit(
-	{ type: "refresh:batch", cardIds: ["c1", "c2", "c3"] },
+	{ type: "refresh:batch", cardIds },
 	{},
 	(result: unknown) => responses.push(result),
 );
 
-const deadline = Date.now() + 45_000;
+const deadline = Date.now() + (mode === "lane-reuse" ? 180_000 : 45_000);
 let terminal: Record<string, unknown> | undefined;
 while (Date.now() < deadline) {
 	terminal = [...progress]
@@ -317,15 +348,30 @@ try {
 	assert(terminal, "batch never reached a terminal progress event");
 	assert.equal(terminal?.status, "done", JSON.stringify(terminal));
 	assert.equal(terminal?.failed, 0, JSON.stringify(terminal));
-	assert.equal(terminal?.updated, 3, JSON.stringify(terminal));
+	assert.equal(terminal?.updated, CARD_COUNT, JSON.stringify(terminal));
 	assert(setup, "setup missing after batch");
 	for (const card of setup?.cards ?? [])
 		assert.equal(card.thumbId, "thumb-captured", `${card.id} thumb not set`);
-	if (mode === "flaky-capture")
+	// One lane for the whole batch: 1 window (its anchor tab comes from
+	// windows.create) + exactly 1 lane tab via tabs.create, however many
+	// cards (retries included) — never a tab per item.
+	assert.equal(
+		tabCreateCalls,
+		1,
+		`tab creates=${tabCreateCalls} (want the single lane tab=1)`,
+	);
+	assert.equal(tabs.size, 1, `tabs leaked: ${[...tabs.keys()].join(",")}`);
+	if (mode === "flaky-capture") {
 		assert.equal(captureCalls, 4, `capture calls=${captureCalls}`);
+		assert.equal(windowCreateCalls, 1, `create calls=${windowCreateCalls}`);
+	}
 	if (mode === "window-fail") {
 		assert.equal(windowCreateCalls, 2, `create calls=${windowCreateCalls}`);
 		assert.equal(captureCalls, 3, `capture calls=${captureCalls}`);
+	}
+	if (mode === "lane-reuse") {
+		assert.equal(windowCreateCalls, 1, `create calls=${windowCreateCalls}`);
+		assert.equal(captureCalls, CARD_COUNT, `capture calls=${captureCalls}`);
 	}
 	assert(sessionCleared, "refresh session state not cleared");
 	assert.equal(
