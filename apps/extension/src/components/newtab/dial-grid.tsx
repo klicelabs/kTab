@@ -676,7 +676,7 @@ function DialGridImpl({
 					(id) => allCards.find((c) => c.id === id)?.folderId,
 					canNestFolder,
 				);
-			// H8 (decisão P2-A): a mixed group whose folders cannot nest
+			// H8 (decision P2-A): a mixed group whose folders cannot nest
 			// refuses WHOLE — a cards-only move would strand the folders
 			// silently. Feedback beats partial silence.
 			if (movableCards.length > 0 && refusedFolders.length > 0) {
