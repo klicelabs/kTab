@@ -2573,6 +2573,26 @@ html[data-hover-effect="zoom"] .dial-grid .dial-icon-folder-cell {
 	padding-top: var(--speed-dial-space-medium);
 }
 
+/* Continuous pager paint containment: each offscreen neighbour page is its
+   own paint server, so the track's drag transform moves rasterized pages
+   instead of repainting two grids per frame. The slide box already clips
+   (overflow-hidden in App); containment only bounds invalidation. */
+[data-folder-pager-neighbor] {
+	contain: paint;
+}
+
+/* Continuous pager Glass freeze: while the finger drags, the pager hook
+   marks the actual Glass surfaces inside the sliding grids with
+   data-pager-frozen; they keep their tint/veil but drop the live
+   backdrop-filter — repainting a live blur behind a moving page is the
+   Glass-mode drag cost. The mark sits on each surface (never an ancestor
+   attribute), so toggling it invalidates only the surfaces themselves,
+   and the hook lifts it at idle after the settle. */
+[data-pager-frozen="true"] {
+	-webkit-backdrop-filter: none !important;
+	backdrop-filter: none !important;
+}
+
 /* Compact two-section stuck layout: search sticks at the top and the pill
    lane glides below it. The pager stage glides down by that exact drop with
    a composited transform instead of taller layout padding: stage height

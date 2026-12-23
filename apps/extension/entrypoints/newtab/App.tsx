@@ -170,6 +170,7 @@ import {
 import { faviconUrl } from "../../src/lib/url";
 import { cn } from "../../src/lib/utils";
 import { useHistoryStore } from "../../src/stores/history-store";
+import { setPagerDisplayRootId } from "../../src/stores/pager-display-store";
 import { useImageStore } from "../../src/stores/image-store";
 import { useRenameStore } from "../../src/stores/rename-store";
 import {
@@ -267,6 +268,8 @@ interface HomeSurfaceProps {
 	setupReady: boolean;
 	/** Locked pager direction (media undefer for that neighbour). */
 	pagerSide: "previous" | "next" | null;
+	/** Idle-preloaded neighbours decode media at mount, never at lock. */
+	pagerPreloaded: boolean;
 	/** Constant navigation for neighbour slides (memo-stable at commit). */
 	pagerStableNavigation: NavigationState;
 	/** Folders whose media already decoded once (never re-defer). */
@@ -355,6 +358,7 @@ const HomeSurface = memo(function HomeSurface({
 	restMode,
 	setupReady,
 	pagerSide,
+	pagerPreloaded,
 	pagerStableNavigation,
 	mediaUndeferredIds,
 	activeFolderId,
@@ -553,14 +557,17 @@ const HomeSurface = memo(function HomeSurface({
 									/>
 								) : undefined,
 								// Neighbour slides defer thumbnail
-								// decode until the gesture locks
-								// toward them (decodes then run
-								// during the drag, not at commit);
-								// the current slide never defers.
-								// Neighbours also get a stable
-								// navigation object so the memo
+								// decode only until they are mounted
+								// for real: idle-preloaded neighbours
+								// decode at their idle mount, a cold
+								// neighbour at the horizontal lock —
+								// never as a fresh decode wave during
+								// the drag itself. The current slide
+								// never defers. Neighbours also get a
+								// stable navigation object so the memo
 								// skips them on the commit render.
 								slot !== "current" &&
+									!pagerPreloaded &&
 									pagerSide !== slot &&
 									!mediaUndeferredIds.has(view.folderId),
 								slot === "current" ? undefined : pagerStableNavigation,
@@ -3183,9 +3190,6 @@ export default function App() {
 		(id: string) => handleSelectFolder(id, { instant: true }),
 		[handleSelectFolder],
 	);
-	const [pagerDisplayRootId, setPagerDisplayRootId] = useState<string | null>(
-		null,
-	);
 	const {
 		side: pagerSide,
 		preloaded: pagerPreloaded,
@@ -3197,11 +3201,12 @@ export default function App() {
 		activeRootId,
 		enabled: !restMode,
 		onCommit: handlePagerCommit,
+		// Mid-drag pill override lives in pager-display-store (written by
+		// this stable setter, read by NavigationToolbar): crossing the
+		// snap threshold re-renders the lane only, never this tree. The
+		// store commits the real folder at settle.
 		onDisplayChange: setPagerDisplayRootId,
 	});
-	// During a pager drag the pill lane already names the incoming folder
-	// once the page crosses the snap threshold; the store commits at settle.
-	const pillActiveRootId = pagerDisplayRootId ?? activeRootId;
 	// Constant navigation identity for neighbour slides: commits change
 	// the real navigation object, and neighbours must memo-skip that render.
 	const pagerStableNavigation = useMemo<NavigationState>(
@@ -4324,7 +4329,7 @@ export default function App() {
 			<NavigationToolbar
 				compactLayout={twoSectionCompact}
 				rootFolders={rootFolders}
-				activeRootId={pillActiveRootId}
+				activeRootId={activeRootId}
 				navigationDirection={navigation.direction}
 				breadcrumb={breadcrumb}
 				canGoBack={navigationHistory.back.length > 0}
@@ -4483,6 +4488,7 @@ export default function App() {
 									restMode={restMode}
 									setupReady={setupReady}
 									pagerSide={pagerSide}
+									pagerPreloaded={pagerPreloaded}
 									pagerStableNavigation={pagerStableNavigation}
 									mediaUndeferredIds={mediaUndeferredRef.current}
 									activeFolderId={activeFolderId}
