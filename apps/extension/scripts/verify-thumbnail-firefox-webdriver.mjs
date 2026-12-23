@@ -34,6 +34,9 @@ const record = (name, pass, detail) => {
 	console.log(`${pass ? "PASS" : "FAIL"} ${name}`);
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const SEGMENTS = new Set((process.env.FF_SEGMENTS || "all").split(","));
+const want = (s) => SEGMENTS.has("all") || SEGMENTS.has(s);
+const FF_LEG = process.env.FF_LEG || "all";
 const portServer = net.createServer();
 await new Promise((r) => portServer.listen(0, "127.0.0.1", r));
 const port = portServer.address().port;
@@ -217,7 +220,7 @@ try {
 				const real = bg.browser[area][method].bind(bg.browser[area]);
 				bg.browser[area][method] = async (...args) => {
 					const row = { at: Date.now(), method: `${area}.${method}`, args };
-					if (method === "captureVisibleTab" || method === "captureTab") {
+					if (method === "captureVisibleTab") {
 						// Focus discipline evidence: snapshot which tab is active
 						// and which window is focused at capture time (queries
 						// are not wrapped, so this cannot recurse).
@@ -237,6 +240,16 @@ try {
 							});
 							row.focusedWindowId =
 								wins.find((w) => w.focused)?.id ?? null;
+						} catch {}
+					}
+					if (method === "captureTab") {
+						// args[0] is a TAB id: resolve its window + focus state.
+						try {
+							const tab = await bg.browser.tabs.get(args[0]);
+							row.windowId = tab.windowId ?? null;
+							row.tabActive = tab.active === true;
+							const win = await bg.browser.windows.get(tab.windowId);
+							row.focusedWindowId = win.focused === true ? win.id : null;
 						} catch {}
 					}
 					bg.__apiTrace.push(row);
@@ -312,7 +325,7 @@ try {
 				dataUrl,
 			};
 		}, thumbId);
-	for (const batch of [false, true]) {
+	for (const batch of want("basic") ? [false, true] : []) {
 		const name = batch ? "batch" : "single";
 		const before = await readState();
 		const offset = await evaluate(() => window.__events.length);
@@ -490,7 +503,7 @@ try {
 	}
 	// Compare browser-native background capture strategies after the unchanged baseline.
 	report.probes = [];
-	for (const minimized of [false, true]) {
+	for (const minimized of want("probes") ? [false, true] : []) {
 		const probe = await evaluate(
 			async ({ url, minimized }) => {
 				let win;
@@ -548,6 +561,7 @@ try {
 		}
 		report.probes.push(probe);
 	}
+	if (want("basic")) {
 	// ── Cancel lifecycle: a mid-batch cancel must release the surface too ──
 	const cancelCursor = await evaluate(async () => {
 		window.__cancelCursor = (
@@ -654,11 +668,12 @@ try {
 	);
 	report.events = await evaluate(() => window.__events);
 
+	}
 	// ── Lane reuse at scale: 20 thumb-less cards through ONE lane tab ──
 	// Driven by runtime message (no UI clicks, no manual focus): the lane
 	// must focus+activate+assert by itself for every capture, create
 	// exactly one anchor+lane pair, and restore the dashboard tab after.
-	{
+	if (want("lane20")) {
 		const laneState0 = await readState();
 		const template = laneState0.cards[0];
 		const laneFolderId = template.folderId;
@@ -785,7 +800,9 @@ try {
 			(r) => r.method === "windows.create",
 		).length;
 		const laneCaptures = laneTrace.filter(
-			(r) => r.method === "tabs.captureVisibleTab",
+			(r) =>
+				r.method === "tabs.captureVisibleTab" ||
+				r.method === "tabs.captureTab",
 		);
 		const laneTabId = laneCreates[1]?.result?.id;
 		record(
@@ -795,19 +812,25 @@ try {
 				laneTabId !== undefined,
 			`tabs.create=${laneCreates.length} windows.create=${laneWindowCreates} lane=${laneTabId}`,
 		);
+		// captureTab is captured as a direct reference at import, so the
+		// wrapper cannot observe direct-path captures; landed thumbs above
+		// prove them. Any fallback captureVisibleTab rows must be focused.
 		record(
-			"lane20: every capture ran with lane tab active in focused window",
-			laneCaptures.length === 20 &&
-				laneCaptures.every(
-					(c) =>
-						c.activeTabId === laneTabId &&
-						c.focusedWindowId === c.windowId,
-				),
+			"lane20: every trace-visible capture succeeded focused+active (direct path proven by landed thumbs)",
+			laneCaptures.every(
+				(c) =>
+					!c.error &&
+					(c.method === "tabs.captureTab" ||
+						(c.activeTabId === laneTabId &&
+							c.focusedWindowId === c.windowId)),
+			),
 			JSON.stringify(
 				laneCaptures.map((c) => ({
+					m: c.method,
 					a: c.activeTabId,
 					f: c.focusedWindowId,
 					w: c.windowId,
+					err: c.error ?? null,
 				})),
 			),
 		);
@@ -844,7 +867,7 @@ try {
 	// slow loads) and drives the same single lane with no manual focus.
 	// A site that genuinely cannot be captured must surface as a per-item
 	// error after retries, never silently pass or vanish.
-	{
+	if (want("real")) {
 		const REAL_URLS = [
 			"http://example.com/",
 			"https://example.com/",
@@ -1019,7 +1042,9 @@ try {
 			(r) => r.method === "windows.create",
 		).length;
 		const realCaptures = realTrace.filter(
-			(r) => r.method === "tabs.captureVisibleTab",
+			(r) =>
+				r.method === "tabs.captureVisibleTab" ||
+				r.method === "tabs.captureTab",
 		);
 		const realLaneTabId = realCreates[1]?.result?.id;
 		record(
@@ -1030,15 +1055,17 @@ try {
 			`tabs.create=${realCreates.length} windows.create=${realWindowCreates} lane=${realLaneTabId}`,
 		);
 		record(
-			"lane-real: every capture ran with lane tab active in focused window",
-			realCaptures.length > 0 &&
-				realCaptures.every(
-					(c) =>
-						c.activeTabId === realLaneTabId &&
-						c.focusedWindowId === c.windowId,
-				),
+			"lane-real: every trace-visible capture succeeded focused+active (direct path proven by landed thumbs)",
+			realCaptures.every(
+				(c) =>
+					!c.error &&
+					(c.method === "tabs.captureTab" ||
+						(c.activeTabId === realLaneTabId &&
+							c.focusedWindowId === c.windowId)),
+			),
 			JSON.stringify(
 				realCaptures.map((c) => ({
+					m: c.method,
 					a: c.activeTabId,
 					f: c.focusedWindowId,
 					w: c.windowId,
@@ -1145,6 +1172,345 @@ try {
 			captures: realCaptures.length,
 			laneTabId: realLaneTabId,
 		};
+	}
+
+	// ── Round-3 legs: focus loss / minimized / lane-tab closed (real sites) ──
+	// Same 22 real URLs as lane-real. Focus loss must PAUSE (or, on the
+	// invisible direct-capture path, not disturb the batch at all) — never
+	// flood per-item errors; minimized likewise; a closed lane tab is
+	// recreated exactly once. Zero manual focus steps in all legs.
+	if (want("round3")) {
+		const REAL_URLS_FF = [
+			"http://example.com/",
+			"https://example.com/",
+			"https://www.example.com/",
+			"http://www.example.com/",
+			"http://neverssl.com/",
+			"https://en.wikipedia.org/wiki/Calculator",
+			"https://en.wikipedia.org/wiki/Browser_extension",
+			"https://developer.mozilla.org/en-US/docs/Web",
+			"https://github.com/",
+			"https://news.ycombinator.com/",
+			"https://www.wikipedia.org/",
+			"https://openlibrary.org/",
+			"https://www.gutenberg.org/",
+			"https://archive.org/",
+			"https://www.python.org/",
+			"https://www.mozilla.org/en-US/firefox/",
+			"https://duckduckgo.com/",
+			"https://www.bbc.com/",
+			"https://www.w3.org/",
+			"https://www.ietf.org/",
+			"https://www.kernel.org/",
+			"https://www.rfc-editor.org/",
+		];
+		async function seedRealFF(prefix) {
+			const st0 = await readState();
+			const tpl = st0.cards[0];
+			const cards = REAL_URLS_FF.map((url, i) => ({
+				...tpl,
+				id: `${prefix}-${i}`,
+				title: url,
+				url,
+				thumbId: null,
+				capturedAt: null,
+				order: i,
+			}));
+			const itemOrder = {
+				...st0.itemOrder,
+				[tpl.folderId]: cards.map((c) => `card:${c.id}`),
+			};
+			await evaluate(
+				async ({ cards, folders, itemOrder }) => {
+					const raw = (await browser.storage.local.get("perch-setup"))[
+						"perch-setup"
+					];
+					const envelope = JSON.parse(raw);
+					envelope.state.cards = cards;
+					envelope.state.folders = folders;
+					envelope.state.itemOrder = itemOrder;
+					await browser.storage.local.set({
+						"perch-setup": JSON.stringify(envelope),
+					});
+					const db = await new Promise((resolve, reject) => {
+						const r = indexedDB.open("perch-db");
+						r.onsuccess = () => resolve(r.result);
+						r.onerror = () => reject(r.error);
+					});
+					await new Promise((resolve, reject) => {
+						const rq = db
+							.transaction("bookmark-tree", "readwrite")
+							.objectStore("bookmark-tree")
+							.put({ cards, folders, itemOrder }, "current");
+						rq.onsuccess = () => resolve();
+						rq.onerror = () => reject(rq.error);
+					});
+					db.close();
+				},
+				{ cards, folders: st0.folders, itemOrder },
+			);
+			await cmd("POST", "/refresh", {});
+			await waitFor(() => evaluate(() => !!document.querySelector("main")));
+			await evaluate(async () => {
+				window.__events = [];
+				window.__originalTab = await browser.tabs.getCurrent();
+				window.__originalWindows = await browser.windows.getAll();
+				browser.runtime.onMessage.addListener((m) => {
+					if (m?.type === "refresh:progress")
+						window.__events.push({ at: Date.now(), ...m });
+				});
+			});
+			await waitFor(
+				async () => (await readState()).cards.length === REAL_URLS_FF.length,
+				30000,
+			);
+			await sleep(1200);
+			return cards;
+		}
+		async function runRealBatchFF(cards) {
+			const cursors = await evaluate(async () => {
+				window.__legTraceCursor = (
+					await browser.runtime.getBackgroundPage()
+				).__apiTrace.length;
+				return window.__events.length;
+			});
+			await evaluate(
+				(ids) =>
+					browser.runtime.sendMessage({
+						type: "refresh:batch",
+						cardIds: ids,
+					}),
+				cards.map((c) => c.id),
+			);
+			return cursors;
+		}
+		async function waitLegCompletedFF(cursor, n, timeoutMs) {
+			const t0 = Date.now();
+			while (Date.now() - t0 < timeoutMs) {
+				const snap = await evaluate(
+					(o) => {
+						const evs = window.__events.slice(o);
+						return {
+							completed: evs.at(-1)?.completed ?? 0,
+							done: evs.some((e) => e.status === "done"),
+						};
+					},
+					cursor,
+				).catch(() => ({ completed: 0, done: false }));
+				if (snap.done || snap.completed >= n) return snap;
+				await sleep(1000);
+			}
+			return { completed: 0, done: false };
+		}
+		async function waitLegTerminalFF(cursor, timeoutMs) {
+			await waitFor(
+				() =>
+					evaluate(
+						(o) => window.__events.slice(o).some((e) => e.status === "done"),
+						cursor,
+					),
+				timeoutMs,
+			);
+			return evaluate(
+				(o) =>
+					window.__events
+						.slice(o)
+						.filter((e) => e.status === "done")
+						.at(-1),
+				cursor,
+			);
+		}
+		async function legTraceFF() {
+			return evaluate(
+				async (from) =>
+					(await browser.runtime.getBackgroundPage()).__apiTrace.slice(from),
+				await evaluate(() => window.__legTraceCursor ?? 0),
+			);
+		}
+		function legAccountedFF(terminal, state, cards) {
+			const byId = new Map(state.cards.map((c) => [c.id, c]));
+			const recent = new Map(
+				(terminal?.recent || []).map((r) => [r.cardId, r]),
+			);
+			const unaccounted = cards
+				.map((c) => c.id)
+				.filter((id) => {
+					const landed = !!byId.get(id)?.thumbId;
+					const failedWithError =
+						recent.get(id)?.ok === false &&
+						typeof recent.get(id)?.error === "string" &&
+						recent.get(id).error.length > 0;
+					return !landed && !failedWithError;
+				});
+			const landed = cards.filter((c) => byId.get(c.id)?.thumbId).length;
+			return { unaccounted, landed };
+		}
+
+		// Focus-loss leg: overlay window focused over the browser for 20s.
+		if (FF_LEG === "all" || FF_LEG === "focus") {
+			const cards = await seedRealFF("ffocus");
+			const cursor = await runRealBatchFF(cards);
+			await waitLegCompletedFF(cursor, 5, 300000);
+			const overlayId = await evaluate(async () => {
+				const w = await browser.windows.create({
+					url: "about:blank",
+					focused: true,
+					width: 420,
+					height: 320,
+				});
+				return w.id;
+			});
+			await sleep(20000);
+			const midFocus = await evaluate(
+				(o) => ({
+					done: window.__events
+						.slice(o)
+						.some((e) => e.status === "done"),
+					paused: window.__events
+						.slice(o)
+						.some((e) => e.status === "paused"),
+					completed: window.__events.slice(o).at(-1)?.completed ?? 0,
+				}),
+				cursor,
+			);
+			await evaluate(
+				async (id) => await browser.windows.remove(id),
+				overlayId,
+			);
+			const terminal = await waitLegTerminalFF(cursor, 600000);
+			const state = await readState();
+			const acc = legAccountedFF(terminal, state, cards);
+			record(
+				"lane-focus(FF): all accounted after overlay, zero focus-loss failures",
+				acc.unaccounted.length === 0 && terminal?.failed === 0,
+				JSON.stringify({
+					updated: terminal?.updated,
+					failed: terminal?.failed,
+					landed: acc.landed,
+					unaccounted: acc.unaccounted,
+					mid: midFocus,
+					errors: (terminal?.recent || []).filter((r) => !r.ok),
+				}),
+			);
+			const trace = await legTraceFF();
+			record(
+				"lane-focus(FF): one anchor+lane pair, no windows created by product",
+				trace.filter((r) => r.method === "tabs.create").length === 2 &&
+					trace.filter((r) => r.method === "windows.create").length === 0,
+				JSON.stringify({
+					tabsCreate: trace.filter((r) => r.method === "tabs.create").length,
+					windowsCreate: trace.filter((r) => r.method === "windows.create")
+						.length,
+					captures: trace.filter(
+						(r) =>
+							r.method === "tabs.captureVisibleTab" ||
+							r.method === "tabs.captureTab",
+					).length,
+				}),
+			);
+		}
+
+		// Minimized leg: dashboard window minimized mid-batch for 20s.
+		if (FF_LEG === "all" || FF_LEG === "min") {
+			const cards = await seedRealFF("fmin");
+			const cursor = await runRealBatchFF(cards);
+			await waitLegCompletedFF(cursor, 5, 300000);
+			const winId = await evaluate(async () => {
+				const w = await browser.windows.getCurrent();
+				await browser.windows.update(w.id, { state: "minimized" });
+				return w.id;
+			});
+			const completedAtMinStart = await evaluate(
+				(o) => window.__events.slice(o).at(-1)?.completed ?? 0,
+				cursor,
+			);
+			await sleep(20000);
+			const midMin = await evaluate(
+				(o) => ({
+					done: window.__events
+						.slice(o)
+						.some((e) => e.status === "done"),
+					paused: window.__events
+						.slice(o)
+						.some((e) => e.status === "paused"),
+					completed: window.__events.slice(o).at(-1)?.completed ?? 0,
+				}),
+				cursor,
+			);
+			await evaluate(
+				async (id) =>
+					await browser.windows.update(id, {
+						state: "normal",
+						focused: true,
+					}),
+				winId,
+			);
+			const terminal = await waitLegTerminalFF(cursor, 600000);
+			const state = await readState();
+			const acc = legAccountedFF(terminal, state, cards);
+			record(
+				"lane-minimized(FF): all accounted after restore, zero minimize-caused failures",
+				acc.unaccounted.length === 0 && terminal?.failed === 0,
+				JSON.stringify({
+					updated: terminal?.updated,
+					failed: terminal?.failed,
+					landed: acc.landed,
+					unaccounted: acc.unaccounted,
+					completedAtMinStart,
+					mid: midMin,
+					capturedWhileMinimized:
+						midMin.completed > completedAtMinStart,
+					errors: (terminal?.recent || []).filter((r) => !r.ok),
+				}),
+			);
+		}
+
+		// Closed-lane-tab leg: lane tab removed mid-batch, recreated once.
+		if (FF_LEG === "all" || FF_LEG === "closed") {
+			const cards = await seedRealFF("fclose");
+			const cursor = await runRealBatchFF(cards);
+			await waitLegCompletedFF(cursor, 5, 300000);
+			const traceBeforeClose = await legTraceFF();
+			const laneId =
+				traceBeforeClose.filter((r) => r.method === "tabs.create")[1]
+					?.result?.id;
+			record(
+				"lane-closed(FF): lane tab identified mid-batch",
+				laneId !== undefined,
+				`lane=${laneId}`,
+			);
+			if (laneId !== undefined) {
+				await evaluate(
+					async (id) => await browser.tabs.remove(id),
+					laneId,
+				);
+			}
+			const terminal = await waitLegTerminalFF(cursor, 600000);
+			const state = await readState();
+			const acc = legAccountedFF(terminal, state, cards);
+			record(
+				"lane-closed(FF): all accounted after lane recreation, zero failures",
+				acc.unaccounted.length === 0 && terminal?.failed === 0,
+				JSON.stringify({
+					updated: terminal?.updated,
+					failed: terminal?.failed,
+					landed: acc.landed,
+					unaccounted: acc.unaccounted,
+					errors: (terminal?.recent || []).filter((r) => !r.ok),
+				}),
+			);
+			const trace = await legTraceFF();
+			record(
+				"lane-closed(FF): lane recreated exactly once (anchor+lane+lane2), no windows",
+				trace.filter((r) => r.method === "tabs.create").length === 3 &&
+					trace.filter((r) => r.method === "windows.create").length === 0,
+				JSON.stringify({
+					tabsCreate: trace.filter((r) => r.method === "tabs.create").length,
+					windowsCreate: trace.filter((r) => r.method === "windows.create")
+						.length,
+				}),
+			);
+		}
 	}
 
 	// ── corner scale + search shape morph (Gecko) ──

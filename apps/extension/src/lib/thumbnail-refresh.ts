@@ -27,6 +27,16 @@ export const REFRESH_CAPTURE_FRAME_SETTLE_MS = 500;
 export const REFRESH_NAVIGATION_TIMEOUT_MS = 12_000;
 
 /**
+ * How long a capture waits for the browser to regain focus before the
+ * attempt fails normally. Focus loss (any other app window over the
+ * browser) is a pause, not a failure: the queue waits, then resumes.
+ */
+export const REFRESH_FOCUS_PAUSE_TIMEOUT_MS = 10 * 60 * 1000;
+
+/** Poll cadence while paused waiting for browser focus. */
+export const REFRESH_FOCUS_POLL_MS = 250;
+
+/**
  * Attempts per card before it is marked failed. Real pages fail transiently
  * (slow load, discarded background tab, a capture window that lost its
  * footing); one retry of the whole per-card attempt — fresh target tab,
@@ -119,6 +129,7 @@ export type RefreshMessage =
 export type RefreshProgressStatus =
 	| "started"
 	| "capturing"
+	| "paused"
 	| "card-done"
 	| "card-failed"
 	| "done"
@@ -321,6 +332,7 @@ export const REFRESH_STRINGS = {
 	permissionError: "Could not request site access. Click refresh to try again.",
 	capturing: (done: number, total: number) =>
 		`Capturing ${done + 1} of ${total}…`,
+	pausedWaiting: "Paused — waiting for the browser to regain focus",
 	cancelRefresh: "Cancel refresh",
 	cancelledAt: (done: number, total: number) =>
 		`Cancelled at ${done} of ${total}`,

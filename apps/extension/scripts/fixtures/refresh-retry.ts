@@ -9,13 +9,22 @@
 //                  windows (real-Chrome semantics), so only a lane that
 //                  focuses+activates before every capture can land all 20
 //                  while creating exactly 1 window and 1 lane tab.
+//   focus-pause:   browser focus is blocked (overlay app) for the first
+//                  seconds -> the batch must PAUSE (paused progress event,
+//                  no per-item errors) and resume to completion on refocus.
+//   window-closed: capture window is removed mid-batch -> the lane is
+//                  recreated exactly once and the batch completes.
 import { mock } from "bun:test";
 import { strict as assert } from "node:assert";
 import * as realIdb from "../../src/lib/idb";
 
 const mode = process.argv[2] ?? "flaky-capture";
 assert(
-	mode === "flaky-capture" || mode === "window-fail" || mode === "lane-reuse",
+	mode === "flaky-capture" ||
+		mode === "window-fail" ||
+		mode === "lane-reuse" ||
+		mode === "focus-pause" ||
+		mode === "window-closed",
 	`unknown mode ${mode}`,
 );
 const CARD_COUNT = mode === "lane-reuse" ? 20 : 3;
@@ -62,6 +71,7 @@ let nextWindowId = 50;
 let captureCalls = 0;
 let windowCreateCalls = 0;
 let tabCreateCalls = 0;
+let focusBlocked = false;
 let sessionCleared = false;
 let setup: {
 	cards: Array<{ id: string; url: string; thumbId: string | null }>;
@@ -197,9 +207,15 @@ const api = {
 			const w = [...wins.values()].find((win) => win.focused) ?? userWindow;
 			return { id: w.id };
 		},
-		update: async (id: number, opts: { focused?: boolean }) => {
+		update: async (
+			id: number,
+			opts: { focused?: boolean; state?: string },
+		) => {
 			const w = wins.get(id);
 			if (!w) throw new Error("No window with id");
+			// Overlay-app simulation: while focus is blocked, an extension
+			// focus request simply does not take (OS foreground lock).
+			if (focusBlocked && opts.focused === true) return { ...w };
 			if (opts.focused !== undefined) {
 				for (const other of wins.values()) other.focused = false;
 				w.focused = opts.focused;
@@ -327,12 +343,35 @@ setup = initial as unknown as typeof setup;
 
 await import("../../entrypoints/background");
 
+if (mode === "focus-pause") {
+	// Overlay app over the browser: no browser window focused, and
+	// extension focus requests do not take until the overlay closes.
+	for (const w of wins.values()) w.focused = false;
+	focusBlocked = true;
+	setTimeout(() => {
+		focusBlocked = false;
+		userWindow.focused = true;
+	}, 6_000);
+}
+
 const responses: unknown[] = [];
 api.runtime.onMessage.emit(
 	{ type: "refresh:batch", cardIds },
 	{},
 	(result: unknown) => responses.push(result),
 );
+
+if (mode === "window-closed") {
+	// Close the capture window right after the first card lands.
+	const poll = setInterval(async () => {
+		if (!progress.some((e) => e.status === "card-done")) return;
+		clearInterval(poll);
+		const captureWin = [...wins.values()].find(
+			(w) => w.id !== userWindow.id,
+		);
+		if (captureWin) await api.windows.remove(captureWin.id);
+	}, 50);
+}
 
 const deadline = Date.now() + (mode === "lane-reuse" ? 180_000 : 45_000);
 let terminal: Record<string, unknown> | undefined;
@@ -354,11 +393,12 @@ try {
 		assert.equal(card.thumbId, "thumb-captured", `${card.id} thumb not set`);
 	// One lane for the whole batch: 1 window (its anchor tab comes from
 	// windows.create) + exactly 1 lane tab via tabs.create, however many
-	// cards (retries included) — never a tab per item.
+	// cards (retries included) — never a tab per item. window-closed
+	// recreates the lane exactly once after the forced close.
 	assert.equal(
 		tabCreateCalls,
-		1,
-		`tab creates=${tabCreateCalls} (want the single lane tab=1)`,
+		mode === "window-closed" ? 2 : 1,
+		`tab creates=${tabCreateCalls}`,
 	);
 	assert.equal(tabs.size, 1, `tabs leaked: ${[...tabs.keys()].join(",")}`);
 	if (mode === "flaky-capture") {
@@ -371,6 +411,18 @@ try {
 	}
 	if (mode === "lane-reuse") {
 		assert.equal(windowCreateCalls, 1, `create calls=${windowCreateCalls}`);
+		assert.equal(captureCalls, CARD_COUNT, `capture calls=${captureCalls}`);
+	}
+	if (mode === "focus-pause") {
+		assert(
+			progress.some((e) => e.status === "paused"),
+			"paused progress event never emitted during focus loss",
+		);
+		assert.equal(windowCreateCalls, 1, `create calls=${windowCreateCalls}`);
+		assert.equal(captureCalls, CARD_COUNT, `capture calls=${captureCalls}`);
+	}
+	if (mode === "window-closed") {
+		assert.equal(windowCreateCalls, 2, `create calls=${windowCreateCalls}`);
 		assert.equal(captureCalls, CARD_COUNT, `capture calls=${captureCalls}`);
 	}
 	assert(sessionCleared, "refresh session state not cleared");

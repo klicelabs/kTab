@@ -42,3 +42,19 @@ test(
 		await runFixture("scripts/fixtures/refresh-retry.ts", "lane-reuse");
 	},
 );
+
+test(
+	"refresh lane: focus loss pauses the batch and resumes without item errors",
+	{ timeout: 90_000 },
+	async () => {
+		await runFixture("scripts/fixtures/refresh-retry.ts", "focus-pause");
+	},
+);
+
+test(
+	"refresh lane: closing the capture window recreates the lane once and completes",
+	{ timeout: 90_000 },
+	async () => {
+		await runFixture("scripts/fixtures/refresh-retry.ts", "window-closed");
+	},
+);

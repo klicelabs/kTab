@@ -40,6 +40,8 @@ import {
 	isRefreshTargetUnchanged,
 	isResumableRefreshState,
 	REFRESH_CAPTURE_FRAME_SETTLE_MS,
+	REFRESH_FOCUS_PAUSE_TIMEOUT_MS,
+	REFRESH_FOCUS_POLL_MS,
 	REFRESH_MAX_ATTEMPTS,
 	REFRESH_NAVIGATION_TIMEOUT_MS,
 	REFRESH_PAGE_SETTLE_MS,
@@ -607,8 +609,9 @@ function scheduleRebuildDebounced(): void {
 const scheduleCapture = createCaptureScheduler();
 // SAFETY: Firefox adds captureTab to the Chrome-derived WXT type surface.
 // Its presence selects the lane surface (tabs in the user's window vs an
-// owned capture window); capture itself always runs activate-focus-assert
-// then captureVisibleTab, on both browsers.
+// owned capture window) and enables the invisible direct-capture primary
+// path on Firefox; Chrome (and Firefox fallback/borrowed tabs) always run
+// activate-focus-assert then captureVisibleTab, pausing on focus loss.
 const directTabCapture = (
 	ext.tabs as typeof ext.tabs & {
 		captureTab?: (
@@ -1888,6 +1891,14 @@ async function ensureRefreshWindow(
 		...REFRESH_WINDOW_GEOMETRY,
 		url: anchorUrl,
 	});
+	// Chromium rejects state:"minimized" at create; minimize right after
+	// creation instead (best effort — an unminimized lane still captures
+	// correctly via the focus step, it is just visible).
+	if (created?.id !== undefined) {
+		await ext.windows
+			.update(created.id, { state: "minimized" })
+			.catch(() => undefined);
+	}
 	if (!created || created.id === undefined)
 		throw new Error("window: capture window denied");
 	refreshHiddenWindowId = created.id;
@@ -2206,6 +2217,36 @@ async function resetRefreshSurface(state: RefreshBatchState): Promise<void> {
 }
 
 /**
+ * Pause the queue while the browser has no focused window (any other app
+ * over the browser). Progress is preserved in the persisted batch state;
+ * the wait ends when any browser window regains focus, on cancel, or at
+ * the pause timeout. Focus is never stolen while paused — the capture
+ * loop's normal focus step runs only after this returns.
+ */
+async function waitForCaptureWindowFocus(
+	state: RefreshBatchState,
+	cardId: string,
+): Promise<boolean> {
+	console.info(`[refresh] paused waiting for browser focus card=${cardId}`);
+	emitRefreshProgress({
+		...refreshProgressBase(state),
+		status: "paused",
+		currentCardId: cardId,
+		currentUrl: state.sites[cardId]?.url,
+		currentTitle: state.sites[cardId]?.title,
+	});
+	const deadline = Date.now() + REFRESH_FOCUS_PAUSE_TIMEOUT_MS;
+	let polls = 0;
+	while (!refreshCancelRequested && Date.now() < deadline) {
+		await sleep(REFRESH_FOCUS_POLL_MS);
+		polls += 1;
+		if (polls % 120 === 0) await writeRefreshState(state);
+		if ((await getFocusedWindowId()) !== null) return true;
+	}
+	return false;
+}
+
+/**
  * One attempt at refreshing one card: load its page in the capture surface,
  * capture it, and commit the thumbnail under the same card guards as before
  * (a concurrent edit/delete/reset always wins over the screenshot). The
@@ -2230,6 +2271,10 @@ async function attemptRefreshCard(
 	let focusedWindowId: number | null = null;
 	let focusRestoreTarget: number | null = null;
 	let focusRevisionBeforeFocus: number | undefined;
+	// Chrome lane window is owned: minimized between captures, un-minimized
+	// only for the capture instant. Borrowed/user windows are never minimized.
+	let laneOwnsWindow = false;
+	let unminimizedLaneWindow = false;
 	try {
 		const existing = await findActiveRefreshTarget(
 			card.url,
@@ -2243,6 +2288,7 @@ async function attemptRefreshCard(
 		} else {
 			const owned = await ensureRefreshWindow(state);
 			windowId = owned.windowId;
+			laneOwnsWindow = state.captureSurface === "window";
 			stage = "navigate";
 			targetTabId = await navigateCaptureLaneTab(state, windowId, card.url);
 		}
@@ -2291,81 +2337,140 @@ async function attemptRefreshCard(
 			throw new Error("state: card edited before capture");
 		}
 
-		// Focus discipline (the round-1 defect): activating a tab inside an
-		// unfocused/occluded capture window does not render it in real
-		// Chrome — the capture then fails until the user manually clicks
-		// into the window. So before EVERY capture: focus the capture
-		// window, activate the lane tab, let a frame settle, and ASSERT
-		// focused+active+complete+not-discarded on a fresh read. Only an
-		// asserted-ready tab is captured; the previous window's focus is
-		// restored in finally, after the capture.
+		// Capture discipline (round-1/2 defects): a visible-tab capture
+		// needs a rendered, focused window at the instant of capture in
+		// real Chrome — activating a tab inside an unfocused/occluded
+		// window does not render it, and the user clicking into the window
+		// is what used to make it suddenly work. And when ANY other app
+		// takes OS focus mid-batch, that must PAUSE the queue (see
+		// waitForCaptureWindowFocus), never flood per-item errors.
+		// Firefox lane tabs first try the invisible path: captureTab on
+		// the loaded-but-inactive lane tab, with this same focus
+		// discipline as the fallback when the engine refuses it.
 		stage = "capture";
-		let captureReady = false;
-		for (let round = 0; round < 2 && !captureReady; round += 1) {
-			const focusRevisionBeforeQuery = refreshFocusRevision;
-			const focusedBefore = await getFocusedWindowId();
-			const restoreTarget =
-				refreshFocusRevision === focusRevisionBeforeQuery
-					? focusedBefore
-					: refreshLastNonCaptureWindowId;
-			if (focusedBefore !== windowId) {
-				focusRestoreTarget = restoreTarget;
-				focusRevisionBeforeFocus = refreshFocusRevision;
-				await ext.windows
-					.update(windowId, { focused: true })
-					.catch(() => undefined);
-				focusedWindowId = windowId;
-			}
-			await ext.tabs.update(targetTabId, { active: true });
-			if (!borrowedTarget) {
-				state.captureTabId = targetTabId;
-				state.pendingCaptureTabId = null;
-				await writeRefreshState(state);
-			}
-			await sleep(REFRESH_CAPTURE_FRAME_SETTLE_MS);
-			if (refreshCancelRequested) {
-				state.activeCardId = null;
-				state.pendingCaptureTabId = null;
-				await writeRefreshState(state);
-				return { kind: "cancelled" };
-			}
-			const readyTab = await ext.tabs.get(targetTabId).catch(() => null);
-			const readyWindow =
-				typeof ext.windows.get === "function"
-					? await ext.windows.get(windowId).catch(() => null)
-					: null;
-			const windowFocused = readyWindow
-				? readyWindow.focused === true
-				: (await getFocusedWindowId()) === windowId;
-			captureReady =
-				!!readyTab &&
-				readyTab.windowId === windowId &&
-				readyTab.active === true &&
-				readyTab.status === "complete" &&
-				readyTab.discarded !== true &&
-				isThumbnailCaptureUrl(readyTab.url ?? "") &&
-				windowFocused;
+		const captureTabId = targetTabId;
+		let dataUrl: string | undefined;
+		let usedDirectCapture = false;
+		const directPrimary =
+			typeof directTabCapture === "function" && !borrowedTarget;
+		if (directPrimary) {
+			const laneNow = await ext.tabs.get(captureTabId).catch(() => null);
+			const laneDirectReady =
+				!!laneNow &&
+				laneNow.windowId === windowId &&
+				laneNow.status === "complete" &&
+				laneNow.discarded !== true &&
+				isThumbnailCaptureUrl(laneNow.url ?? "");
 			console.info(
-				`[refresh] capture-ready round=${round + 1} card=${cardId} tab=${targetTabId} window=${windowId} focused=${windowFocused} active=${readyTab?.active === true} status=${readyTab?.status ?? "missing"} discarded=${readyTab?.discarded === true} url=${readyTab?.url ?? ""}`,
+				`[refresh] capture-ready(direct) card=${cardId} tab=${captureTabId} window=${windowId} focused=direct active=${laneNow?.active === true} status=${laneNow?.status ?? "missing"} discarded=${laneNow?.discarded === true} url=${laneNow?.url ?? ""}`,
 			);
-			if (!captureReady && round === 1) {
+			if (!laneDirectReady) {
 				throw new Error("capture: target tab is not ready");
 			}
+			try {
+				dataUrl = await scheduleCapture(() =>
+					directTabCapture.call(ext.tabs, captureTabId, {
+						format: "jpeg",
+						quality: 82,
+					}),
+				);
+				usedDirectCapture = dataUrl?.startsWith("data:image") === true;
+			} catch {
+				dataUrl = undefined;
+			}
 		}
-
-		const captureTabId = targetTabId;
-		// One capture path for both browsers: the lane tab was just focused,
-		// activated, and asserted ready above; re-verify inside the lane so
-		// the throttle wait cannot slip a different tab under the capture.
-		const dataUrl = await scheduleCapture(async () => {
-			const activeTabs = await ext.tabs.query({ active: true, windowId });
-			if (activeTabs[0]?.id !== captureTabId)
-				throw new Error("capture: target tab lost activation");
-			return ext.tabs.captureVisibleTab(windowId, {
-				format: "jpeg",
-				quality: 82,
+		if (dataUrl === undefined || !dataUrl.startsWith("data:image")) {
+			// Focused path: Chrome always; Firefox borrowed tabs and direct
+			// failures. Focus the window, activate the lane tab, settle a
+			// frame, and ASSERT focused+active+complete+not-discarded on a
+			// fresh read before capturing; focus loss pauses instead of
+			// failing the item. Previous focus returns in finally.
+			let captureReady = false;
+			let focusRounds = 0;
+			while (!captureReady) {
+				focusRounds += 1;
+				const focusRevisionBeforeQuery = refreshFocusRevision;
+				const focusedBefore = await getFocusedWindowId();
+				const restoreTarget =
+					refreshFocusRevision === focusRevisionBeforeQuery
+						? focusedBefore
+						: refreshLastNonCaptureWindowId;
+				if (focusedBefore !== windowId) {
+					focusRestoreTarget = restoreTarget;
+					focusRevisionBeforeFocus = refreshFocusRevision;
+					await ext.windows
+						.update(
+							windowId,
+							laneOwnsWindow
+								? { state: "normal", focused: true }
+								: { focused: true },
+						)
+						.catch(() => undefined);
+					focusedWindowId = windowId;
+					unminimizedLaneWindow = laneOwnsWindow;
+				}
+				await ext.tabs.update(targetTabId, { active: true });
+				if (!borrowedTarget) {
+					state.captureTabId = targetTabId;
+					state.pendingCaptureTabId = null;
+					await writeRefreshState(state);
+				}
+				await sleep(REFRESH_CAPTURE_FRAME_SETTLE_MS);
+				if (refreshCancelRequested) {
+					state.activeCardId = null;
+					state.pendingCaptureTabId = null;
+					await writeRefreshState(state);
+					return { kind: "cancelled" };
+				}
+				const readyTab = await ext.tabs.get(targetTabId).catch(() => null);
+				const readyWindow =
+					typeof ext.windows.get === "function"
+						? await ext.windows.get(windowId).catch(() => null)
+						: null;
+				const windowFocused = readyWindow
+					? readyWindow.focused === true
+					: (await getFocusedWindowId()) === windowId;
+				captureReady =
+					!!readyTab &&
+					readyTab.windowId === windowId &&
+					readyTab.active === true &&
+					readyTab.status === "complete" &&
+					readyTab.discarded !== true &&
+					isThumbnailCaptureUrl(readyTab.url ?? "") &&
+					windowFocused;
+				console.info(
+					`[refresh] capture-ready round=${focusRounds} card=${cardId} tab=${targetTabId} window=${windowId} focused=${windowFocused} active=${readyTab?.active === true} status=${readyTab?.status ?? "missing"} discarded=${readyTab?.discarded === true} url=${readyTab?.url ?? ""}`,
+				);
+				if (captureReady) break;
+				if (!windowFocused) {
+					const resumed = await waitForCaptureWindowFocus(state, cardId);
+					if (refreshCancelRequested) {
+						state.activeCardId = null;
+						state.pendingCaptureTabId = null;
+						await writeRefreshState(state);
+						return { kind: "cancelled" };
+					}
+					if (!resumed) {
+						throw new Error("capture: target tab is not ready");
+					}
+					continue;
+				}
+				if (focusRounds >= 2) {
+					throw new Error("capture: target tab is not ready");
+				}
+			}
+			dataUrl = await scheduleCapture(async () => {
+				// Re-verify inside the lane: the throttle wait must not let an
+				// activation change slip a different tab under the capture.
+				const activeTabs = await ext.tabs.query({ active: true, windowId });
+				if (activeTabs[0]?.id !== captureTabId)
+					throw new Error("capture: target tab lost activation");
+				return ext.tabs.captureVisibleTab(windowId, {
+					format: "jpeg",
+					quality: 82,
+				});
 			});
-		});
+		}
 		if (!dataUrl?.startsWith("data:image")) {
 			throw new Error(
 				`capture: empty result (len=${dataUrl?.length ?? 0})`,
@@ -2394,7 +2499,7 @@ async function attemptRefreshCard(
 			tabAfterCapture.status !== "complete" ||
 			tabAfterCapture.discarded === true ||
 			!isThumbnailCaptureUrl(tabAfterCapture.url ?? "") ||
-			tabAfterCapture.active !== true
+			(!usedDirectCapture && tabAfterCapture.active !== true)
 		) {
 			throw new Error("capture: target changed during capture");
 		}
@@ -2492,6 +2597,13 @@ async function attemptRefreshCard(
 				);
 			} catch {
 				// Best effort: focus restoration must not mask the outcome.
+			}
+			if (unminimizedLaneWindow) {
+				// Back to minimized: the owned capture window stays out of
+				// the user's way between captures (taskbar icon only).
+				await ext.windows
+					.update(focusedWindowId, { state: "minimized" })
+					.catch(() => undefined);
 			}
 		}
 	}
