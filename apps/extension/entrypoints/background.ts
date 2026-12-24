@@ -638,10 +638,13 @@ function captureVisible(
 }
 
 /**
- * Chromium-only debugger capture. Attached once per lane tab for the whole
- * batch; Page.captureScreenshot photographs the lane tab without focusing or
- * un-minimizing the lane window. The Chrome "debugging this browser" infobar
- * and the tab itself stay inside the minimized owned window, unseen.
+ * Chromium-only debugger capture. Attached once per inactive lane tab for the
+ * whole batch; Page.captureScreenshot photographs that tab without activating
+ * it or touching window focus, even while the user's window is minimized or
+ * another app owns the foreground. Chrome's own GlobalConfirmInfoBar
+ * ("kTab started debugging this browser") is shown across tabs while the
+ * debugger is attached; its Cancel button detaches and switches the remaining
+ * batch to the focusedTab fallback.
  */
 interface RefreshDebuggerApi {
 	attach(target: { tabId: number }, requiredVersion: string): Promise<void>;

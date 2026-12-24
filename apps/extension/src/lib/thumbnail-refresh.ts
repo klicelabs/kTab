@@ -72,12 +72,11 @@ export const REFRESH_BATCH_STALE_MS = 10 * 60 * 1000;
 export const REFRESH_MIN_CAPTURE_CHARS = 10_000;
 
 /**
- * How long the freshly created Chrome lane window stays unminimized before
- * minimizing it. Chrome activates a new unfocused window roughly 0.6-0.8s
- * after creation when its first page finishes painting; minimizing before
- * that window raises it, so a minimized lane is created without any focus
- * steal (empirically verified on Chromium 153). A slow machine that misses
- * this window falls back to restoring focus once.
+ * How long the LEGACY focusedTab fallback keeps a freshly created Chrome
+ * window unminimized before minimizing it between captures. A new unfocused
+ * Chrome window can still be activated by the OS roughly 0.6-1s after
+ * creation; the fallback has a focus guard + pause-on-focus-loss for that.
+ * Primary mechanisms ("debugger" / "tabCapture") create no window at all.
  */
 export const REFRESH_LANE_ARM_MS = 250;
 
@@ -89,12 +88,14 @@ export const REFRESH_CAPTURE_QUALITY = 82;
 
 /**
  * How the background worker photographs a page:
- * - "debugger": Chrome CDP Page.captureScreenshot on a lane tab in one
- *   minimized owned window, attached once per lane tab. No focus needed.
- * - "tabCapture": Firefox tabs.captureTab on a background lane tab in the
- *   user's window. No focus needed.
+ * - "debugger": Chrome chrome.debugger Page.captureScreenshot on an inactive
+ *   lane tab in the user's existing window, attached once per lane tab. No
+ *   window is created; the lane tab is never activated or focused.
+ * - "tabCapture": Firefox tabs.captureTab on an inactive lane tab in the
+ *   user's window. No window is created; no focus needed.
  * - "focusedTab": legacy focus-the-window captureVisibleTab path (fallback
- *   when neither background mechanism is available or both fail).
+ *   when the background mechanism is unavailable, fails for an item, or the
+ *   user cancels Chrome's debugger infobar).
  */
 export type RefreshCaptureMechanism = "debugger" | "tabCapture" | "focusedTab";
 
@@ -102,12 +103,10 @@ export type RefreshCaptureMechanism = "debugger" | "tabCapture" | "focusedTab";
 export const REFRESH_SESSION_KEY = "ktab-refresh-batch";
 
 /**
- * Geometry for the Chrome lane window. Chrome rejects windows more than half
- * outside the visible work area and ignores/rejects state:"minimized" at
- * creation; create normal+unfocused with explicit bounds, then minimize once
- * the anchor tab has painted (before the new-window activation fires). The
- * lane window then stays minimized for the whole batch — capture runs through
- * the debugger API and never raises or focuses it.
+ * Geometry for the LEGACY focusedTab fallback window only (Chrome without a
+ * usable debugger session). Primary Chrome and Firefox capture never creates
+ * a window. The fallback creates it unfocused, minimizes it for capture, and
+ * un-minimizes/focuses it per item when the focused-tab path is required.
  */
 export const REFRESH_WINDOW_GEOMETRY = {
 	width: 800,
