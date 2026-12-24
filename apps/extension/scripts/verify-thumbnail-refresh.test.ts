@@ -354,4 +354,11 @@ test("isResumableRefreshState only resumes fresh running batches", () => {
 	).toBe(false);
 	expect(isResumableRefreshState(null)).toBe(false);
 	expect(isResumableRefreshState({ status: "running" })).toBe(false);
+	// Persisted capture mechanism must be one of the known mechanisms.
+	for (const captureMechanism of ["debugger", "tabCapture", "focusedTab"] as const) {
+		expect(isResumableRefreshState({ ...base, captureMechanism })).toBe(true);
+	}
+	expect(
+		isResumableRefreshState({ ...base, captureMechanism: "unknown" as never }),
+	).toBe(false);
 });

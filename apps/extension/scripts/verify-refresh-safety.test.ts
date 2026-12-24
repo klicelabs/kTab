@@ -58,3 +58,11 @@ test(
 		await runFixture("scripts/fixtures/refresh-retry.ts", "window-closed");
 	},
 );
+
+test(
+	"refresh lane: Chrome debugger background tabs — zero windows, zero focus/activation, one attach, one screenshot per card",
+	{ timeout: 90_000 },
+	async () => {
+		await runFixture("scripts/fixtures/refresh-retry.ts", "debugger-lane");
+	},
+);

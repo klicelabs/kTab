@@ -24,7 +24,8 @@ assert(
 		mode === "window-fail" ||
 		mode === "lane-reuse" ||
 		mode === "focus-pause" ||
-		mode === "window-closed",
+		mode === "window-closed" ||
+		mode === "debugger-lane",
 	`unknown mode ${mode}`,
 );
 const CARD_COUNT = mode === "lane-reuse" ? 20 : 3;
@@ -73,6 +74,11 @@ let windowCreateCalls = 0;
 let tabCreateCalls = 0;
 let focusBlocked = false;
 let sessionCleared = false;
+let windowUpdateCalls = 0;
+let debuggerAttachCalls = 0;
+let screenshotCalls = 0;
+let screencastCalls = 0;
+const activeUpdateTargets: number[] = [];
 let setup: {
 	cards: Array<{ id: string; url: string; thumbId: string | null }>;
 } | null = null;
@@ -211,6 +217,7 @@ const api = {
 			id: number,
 			opts: { focused?: boolean; state?: string },
 		) => {
+			windowUpdateCalls += 1;
 			const w = wins.get(id);
 			if (!w) throw new Error("No window with id");
 			// Overlay-app simulation: while focus is blocked, an extension
@@ -279,6 +286,7 @@ const api = {
 				);
 			}
 			if (opts.active === true) {
+				activeUpdateTargets.push(id);
 				for (const other of tabs.values())
 					if (other.windowId === tab.windowId) other.active = false;
 				tab.active = true;
@@ -309,6 +317,33 @@ const api = {
 			return "data:image/jpeg;base64,x";
 		},
 	},
+	// Chromium-only debugger surface. Present only in debugger-lane mode so the
+	// other fixtures keep exercising the focusedTab fallback path.
+	...(mode === "debugger-lane"
+		? {
+				debugger: {
+					onEvent: event(),
+					onDetach: event(),
+					attach: async () => {
+						debuggerAttachCalls += 1;
+					},
+					detach: async () => undefined,
+					sendCommand: async (
+						_target: { tabId: number },
+						method: string,
+					) => {
+						if (method === "Page.startScreencast") screencastCalls += 1;
+						if (method === "Page.screencastFrameAck") return {};
+						if (method === "Page.captureScreenshot") {
+							screenshotCalls += 1;
+							// Above REFRESH_MIN_CAPTURE_CHARS so no blank-frame retry.
+							return { data: "A".repeat(12_000) };
+						}
+						return {};
+					},
+				},
+			}
+		: {}),
 	contextMenus: {
 		onClicked: event(),
 		removeAll: async () => undefined,
@@ -397,10 +432,28 @@ try {
 	// recreates the lane exactly once after the forced close.
 	assert.equal(
 		tabCreateCalls,
-		mode === "window-closed" ? 2 : 1,
+		mode === "window-closed" || mode === "debugger-lane" ? 2 : 1,
 		`tab creates=${tabCreateCalls}`,
 	);
 	assert.equal(tabs.size, 1, `tabs leaked: ${[...tabs.keys()].join(",")}`);
+	if (mode === "debugger-lane") {
+		// Invisible Chrome lane: background tabs in the user's own window, zero
+		// windows created/focused/updated, zero lane activations, one debugger
+		// attach and one screenshot per card.
+		assert.equal(windowCreateCalls, 0, `window creates=${windowCreateCalls}`);
+		assert.equal(tabCreateCalls, 2, `tab creates=${tabCreateCalls}`);
+		assert.equal(windowUpdateCalls, 0, `window updates=${windowUpdateCalls}`);
+		assert.equal(debuggerAttachCalls, 1, `attaches=${debuggerAttachCalls}`);
+		assert.equal(screencastCalls, 1, `screencast starts=${screencastCalls}`);
+		assert.equal(screenshotCalls, CARD_COUNT, `screenshots=${screenshotCalls}`);
+		assert.equal(captureCalls, 0, `captureVisibleTab calls=${captureCalls}`);
+		// Only the release restores the user's original active tab.
+		assert.deepEqual(
+			activeUpdateTargets,
+			[100],
+			`active tab updates=${activeUpdateTargets.join(",")}`,
+		);
+	}
 	if (mode === "flaky-capture") {
 		assert.equal(captureCalls, 4, `capture calls=${captureCalls}`);
 		assert.equal(windowCreateCalls, 1, `create calls=${windowCreateCalls}`);
