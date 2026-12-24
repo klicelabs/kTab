@@ -53,6 +53,8 @@ function mergeRecentSites(
 interface RefreshStoreState {
 	/** A batch is acknowledged and progressing. */
 	active: boolean;
+	/** Paused waiting for the browser to regain focus (no capture running). */
+	paused: boolean;
 	total: number;
 	completed: number;
 	updated: number;
@@ -77,6 +79,7 @@ interface RefreshStoreState {
 
 const initial = {
 	active: false,
+	paused: false,
 	total: 0,
 	completed: 0,
 	updated: 0,
@@ -140,6 +143,7 @@ export const useRefreshStore = create<RefreshStoreState>()((set) => ({
 						: mergeRecentSites(state.sites, event.recent);
 					return {
 						active: true,
+						paused: false,
 						summary: null,
 						total: event.total,
 						completed: event.completed,
@@ -179,6 +183,7 @@ export const useRefreshStore = create<RefreshStoreState>()((set) => ({
 					}
 					return {
 						active: true,
+						paused: false,
 						summary: null,
 						total: event.total,
 						completed: event.completed,
@@ -202,6 +207,7 @@ export const useRefreshStore = create<RefreshStoreState>()((set) => ({
 						})) ?? state.sites;
 					return {
 						active: false,
+						paused: false,
 						total: event.total,
 						completed: event.completed,
 						updated: event.updated,
@@ -219,6 +225,19 @@ export const useRefreshStore = create<RefreshStoreState>()((set) => ({
 						},
 					};
 				}
+				case "paused":
+					return {
+						...state,
+						active: true,
+						paused: true,
+						total: event.total,
+						completed: event.completed,
+						updated: event.updated,
+						failed: event.failed,
+						currentCardId: event.currentCardId ?? state.currentCardId,
+						currentTitle: event.currentTitle ?? state.currentTitle,
+						queuedIds: event.queuedIds ?? state.queuedIds,
+					};
 				case "already-running":
 					// A rejected second start leaves the in-flight batch untouched.
 					return state;
