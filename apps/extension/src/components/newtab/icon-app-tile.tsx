@@ -74,16 +74,19 @@ export function IconAppTile({
 		if (resolved.status === "letter") {
 			const letter = deriveInitialLetter(url);
 			if (letter) {
+				// The glyph is CSS-generated (data-letter), never a text
+				// node: it is decorative (aria-hidden), and a text node here
+				// leaks into the visible text of any labelled ancestor
+				// (card links, tray drag handle) as a phantom mismatch.
 				media = (
 					<span
 						aria-hidden="true"
+						data-letter={letter}
 						className={cn(
 							"icon-fallback-letter relative z-10 select-none",
 							swap,
 						)}
-					>
-						{letter}
-					</span>
+					/>
 				);
 			}
 		} else if (resolved.status === "svg" && resolved.svgXml) {

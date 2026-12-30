@@ -415,7 +415,6 @@ function HistoryControls({
 			<GlassButtonGroup
 				glassVariant="liquid-refract"
 				aria-label="Navigation history"
-				aria-orientation="horizontal"
 				className={groupClassName}
 				data-history-controls="true"
 				surfaceClassName={glassLensVeil("toolbar", resolvedDark)}
@@ -435,7 +434,6 @@ function HistoryControls({
 	return (
 		<ButtonGroup
 			aria-label="Navigation history"
-			aria-orientation="horizontal"
 			className={cn(
 				ktabShape("toolbarGroup"),
 				flatSurface("floating"),

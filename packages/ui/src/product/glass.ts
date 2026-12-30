@@ -320,7 +320,7 @@ export function glassDropdownItem(
 	void resolvedDark;
 	const shape = `${glassShape("menuControl")} px-3 py-2 text-[13px] font-normal transition-colors duration-100 motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-40`;
 	// Pill-owned rows: the motion pill is the single background (active rows
-	// get the accent pill + accent foreground from the menu primitive; the
+	// get the selection pill + its foreground from the menu primitive; the
 	// foreground classes below still apply). Never stack a native wash under it.
 	const hoverPaint =
 		opts?.pillOwned || !isLiquid
@@ -330,7 +330,7 @@ export function glassDropdownItem(
 			: "hover:bg-foreground/[0.08] hover:text-[var(--ktab-glass-foreground-primary)]";
 	const focusPaint = opts?.pillOwned
 		? ""
-		: "focus:bg-[var(--ktab-accent)] focus:text-[var(--ktab-accent-foreground)]";
+		: "focus:bg-[var(--ktab-nav-selection)] focus:text-[var(--ktab-nav-selection-foreground)]";
 	if (isLiquid) {
 		return `${shape} ${glassForeground()} ${hoverPaint} ${focusPaint}`;
 	}
@@ -350,9 +350,9 @@ export function glassDropdownItemPill(
 	const shape =
 		"rounded-full px-3 py-2 text-[13px] font-normal transition-colors duration-100 motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-40";
 	if (isLiquid) {
-		return `${shape} ${glassForeground()} hover:bg-foreground/[0.08] hover:text-[var(--ktab-glass-foreground-primary)] focus:bg-[var(--ktab-accent)] focus:text-[var(--ktab-accent-foreground)]`;
+		return `${shape} ${glassForeground()} hover:bg-foreground/[0.08] hover:text-[var(--ktab-glass-foreground-primary)] focus:bg-[var(--ktab-nav-selection)] focus:text-[var(--ktab-nav-selection-foreground)]`;
 	}
-	return `${shape} text-flat-ink hover:bg-flat-sunken-raised focus:bg-[var(--ktab-accent)] focus:text-[var(--ktab-accent-foreground)]`;
+	return `${shape} text-flat-ink hover:bg-flat-sunken-raised focus:bg-[var(--ktab-nav-selection)] focus:text-[var(--ktab-nav-selection-foreground)]`;
 }
 
 /**

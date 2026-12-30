@@ -123,8 +123,11 @@ export const SETTINGS_INPUT = `squircle ${SETTINGS_RADIUS.control} border-neutra
 export const SETTINGS_ACTION =
 	"h-8 gap-1.5 border-0 bg-neutral-900/[0.05] px-2.5 text-neutral-800 text-xs shadow-none transition-[background-color,color,transform] duration-150 hover:bg-neutral-900/[0.09] active:scale-[0.98] dark:bg-white/[0.06] dark:text-neutral-100 dark:hover:bg-white/[0.1]";
 
+// Primary actions carry white text, so the fill is the decoupled selection
+// blue: white on the user accent fails 4.5:1 (~3.6:1 on the default accent),
+// while --ktab-nav-selection holds it in both themes for every accent.
 export const SETTINGS_ACTION_PRIMARY =
-	"h-8 gap-1.5 border-0 bg-[var(--ktab-accent)] px-3 font-medium text-[var(--ktab-accent-foreground)] text-xs shadow-none transition-[filter,transform] duration-150 hover:brightness-95 active:scale-[0.98]";
+	"h-8 gap-1.5 border-0 bg-[var(--ktab-nav-selection)] px-3 font-medium text-[var(--ktab-nav-selection-foreground)] text-xs shadow-none transition-[filter,transform] duration-150 hover:brightness-95 active:scale-[0.98]";
 
 export const SETTINGS_ACTION_DANGER =
 	"h-8 gap-1.5 border-0 bg-transparent px-2.5 text-red-600 text-xs shadow-none transition-[background-color,color,transform] duration-150 hover:bg-red-500/10 hover:text-red-500 active:scale-[0.98] dark:text-red-400 dark:hover:text-red-300";

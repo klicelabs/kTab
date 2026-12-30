@@ -9,7 +9,10 @@ import { expect, seedSetup, test } from "./fixtures/extension";
 test.describe("search", () => {
 	test.beforeEach(async ({ newtab }) => {
 		await seedSetup(newtab, buildInteractionSeed());
-		await newtab.getByRole("button", { name: /Search saved pages/ }).click();
+		// Settled launcher name is the seeded placeholder ("Search the web",
+		// bench-lib buildSeed); auto-wait lands after hydration instead of
+		// racing the pre-hydration fallback label.
+		await newtab.getByRole("button", { name: "Search the web" }).click();
 		// The overlay focuses its input after the open transition; typing before
 		// that lands nowhere and the list stays empty.
 		await expect(newtab.getByRole("combobox")).toBeFocused();

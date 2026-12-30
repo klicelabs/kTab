@@ -649,7 +649,7 @@ function SelectionTrayImpl({
 													}
 										}
 										className={cn(
-											"inline-flex h-9 w-full shrink-0 items-center justify-center bg-[var(--ktab-accent)] px-3.5 font-medium text-[12px] text-[var(--ktab-accent-foreground)] accent-action-shadow transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+											"inline-flex h-9 w-full shrink-0 items-center justify-center bg-[var(--ktab-nav-selection)] px-3.5 font-medium text-[12px] text-[var(--ktab-nav-selection-foreground)] accent-action-shadow transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
 											glassShape("control"),
 										)}
 									>

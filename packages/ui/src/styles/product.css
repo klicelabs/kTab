@@ -629,6 +629,12 @@ body {
 	color: rgb(0 0 0 / 0.46);
 }
 
+/* Glyph via generated content, not a text node (see IconAppTile): decorative
+   letters must not leak into the visible text of labelled ancestors. */
+.icon-fallback-letter::after {
+	content: attr(data-letter);
+}
+
 .dark .icon-fallback-letter {
 	color: rgb(255 255 255 / 0.6);
 }
