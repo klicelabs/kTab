@@ -19,9 +19,9 @@
  * scenario: all 22 landed, no failures; anchor + one lane tab in the user's
  * window, zero windows created/removed/updated, zero lane-tab activations,
  * zero focus events to any other browser window, invisible tabCapture path
- * only (SW logs prove
- * capture-ready(tabCapture) and zero focused-fallback rounds / captureVisibleTab
- * during the batch), background work continues while overlay/minimized,
+ * only (SW logs prove capture-ready(tabCapture), zero focused-fallback rounds,
+ * zero refresh-quality captureVisibleTab during the batch, and via=api|bridge
+ * per shot), background work continues while overlay/minimized,
  * closed lane recreated once, user window/tab preserved, no leftovers.
  *
  * Window-visibility instrumentation (real evidence, no fixtures):
@@ -682,7 +682,14 @@ async function runLeg(legName, hooks) {
 	record(`${tag}: Firefox resolved the invisible tabCapture mechanism (no focused fallback, no debugger)`, tabCaptureReady.length >= cards.length && focusedReady.length === 0 && debuggerReady.length === 0, { captureReadyTabCapture: tabCaptureReady.length, captureReadyFocused: focusedReady.length, captureReadyDebugger: debuggerReady.length });
 	record(`${tag}: all ${cards.length} captures went through tabCapture (${forceBridge ? "stale-background bridge" : "background/bridge path"})`, viaApi.length + viaBridge.length === cards.length && (!forceBridge || viaBridge.length === cards.length), { viaApi: viaApi.length, viaBridge: viaBridge.length, bgCaptureTab, captureWarns: captureWarns.map((l) => l.text) });
 	const captureVisibleDuringBatch = s.captureVisibleTabRows.filter((r) => r.at >= batchStartedAt && r.at <= (terminal?.at ?? Date.now()));
-	record(`${tag}: invisible tabCapture path only (zero captureVisibleTab calls during the batch)`, captureVisibleDuringBatch.length === 0, { captureVisibleDuringBatch, captureVisibleTabRows: s.captureVisibleTabRows });
+	// Bulk refresh's focused fallback captures with quality 82 (see
+	// captureVisible(windowId, 82)); the tab-switcher gallery preview also uses
+	// captureVisibleTab on the user's active dashboard tab, with quality 42, and
+	// can land inside the batch window when the dashboard re-activates mid-leg.
+	// Only refresh-quality captures count as a fallback escape here.
+	const refreshCaptureVisibleDuringBatch = captureVisibleDuringBatch.filter((r) => r.args?.[1]?.quality === 82);
+	const previewCaptureVisibleDuringBatch = captureVisibleDuringBatch.filter((r) => r.args?.[1]?.quality !== 82);
+	record(`${tag}: invisible tabCapture path only (zero refresh-quality captureVisibleTab calls during the batch)`, refreshCaptureVisibleDuringBatch.length === 0, { refreshCaptureVisibleDuringBatch, previewCaptureVisibleDuringBatch, captureVisibleTabRows: s.captureVisibleTabRows });
 	record(`${tag}: ${hooks.expectedTabsCreate} background tabs per lane lifecycle`, s.tabCreatesCount === hooks.expectedTabsCreate, { tabCreates: s.tabCreatesCount, expected: hooks.expectedTabsCreate, rows: s.tabCreateRows.map((r) => r.args?.[0]) });
 	record(`${tag}: user dashboard tab/window preserved and active again`, uiAfter.tabId === dashboardTabId && uiAfter.tabActive === true && uiAfter.activeTabIds.includes(dashboardTabId) && uiAfter.windowState === "normal", { dashboardTabId, uiAfter });
 	record(`${tag}: no leftover lane tabs or extra windows`, s.laneTabIds.every((id) => !uiAfter.allTabIds.includes(id)) && s.anchorTabIds.every((id) => !uiAfter.allTabIds.includes(id)) && uiAfter.allWindowIds.length === 1 && (await evaluate(async () => (await browser.tabs.query({})).length)) === uiAfter.allTabIds.length, { pendingLaneTabs, tabCount: uiAfter.allTabIds.length, windowIds: uiAfter.allWindowIds });
