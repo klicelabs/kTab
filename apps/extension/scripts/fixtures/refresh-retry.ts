@@ -14,6 +14,11 @@
 //                  no per-item errors) and resume to completion on refocus.
 //   window-closed: capture window is removed mid-batch -> the lane is
 //                  recreated exactly once and the batch completes.
+//   tabcapture-bridge: Firefox runtime whose background namespace predates
+//                  the <all_urls> grant (no tabs.captureTab on the background
+//                  object). The anchor capture.html bridge performs the real
+//                  capture through runtime.sendMessage; zero windows, zero
+//                  focus/activation updates, zero captureVisibleTab calls.
 import { mock } from "bun:test";
 import { strict as assert } from "node:assert";
 import * as realIdb from "../../src/lib/idb";
@@ -25,7 +30,8 @@ assert(
 		mode === "lane-reuse" ||
 		mode === "focus-pause" ||
 		mode === "window-closed" ||
-		mode === "debugger-lane",
+		mode === "debugger-lane" ||
+		mode === "tabcapture-bridge",
 	`unknown mode ${mode}`,
 );
 const CARD_COUNT = mode === "lane-reuse" ? 20 : 3;
@@ -78,6 +84,8 @@ let windowUpdateCalls = 0;
 let debuggerAttachCalls = 0;
 let screenshotCalls = 0;
 let screencastCalls = 0;
+let bridgeCaptureCalls = 0;
+const bridgeErrors: string[] = [];
 const activeUpdateTargets: number[] = [];
 let setup: {
 	cards: Array<{ id: string; url: string; thumbId: string | null }>;
@@ -162,13 +170,48 @@ const api = {
 		onChanged: event(),
 	},
 	runtime: {
+		...(mode === "tabcapture-bridge"
+			? {
+					getBrowserInfo: async () => ({
+						name: "Firefox",
+						version: "162.0",
+						vendor: "Mozilla",
+					}),
+				}
+			: {}),
 		getURL: (part: string) => `extension://id/${part.replace(/^\//, "")}`,
 		onInstalled: event(),
 		onStartup: event(),
 		onMessage: event(),
 		lastError: undefined,
 		sendMessage: async (message: Record<string, unknown>) => {
+			if (
+				mode === "tabcapture-bridge" &&
+				message?.type === "ktab:capture-tab"
+			) {
+				bridgeCaptureCalls += 1;
+				// Emulate capture.html#<token>: only the current anchor's
+				// token may answer, and only for the loaded lane tab.
+				const anchorToken =
+					[...tabs.values()]
+						.map((t) => t.url.split("#")[1] ?? "")
+						.find(Boolean) ?? "";
+				const lane = tabs.get(Number(message.tabId));
+				if (!anchorToken || message.token !== anchorToken) {
+					bridgeErrors.push("token mismatch");
+					return { ok: false, error: "token mismatch" };
+				}
+				if (!lane || !lane.url.startsWith("https://example")) {
+					bridgeErrors.push("lane not loaded");
+					return { ok: false, error: "lane not loaded" };
+				}
+				return {
+					ok: true,
+					dataUrl: `data:image/jpeg;base64,${"A".repeat(12_000)}`,
+				};
+			}
 			progress.push(message);
+			return undefined;
 		},
 	},
 	windows: {
@@ -432,7 +475,11 @@ try {
 	// recreates the lane exactly once after the forced close.
 	assert.equal(
 		tabCreateCalls,
-		mode === "window-closed" || mode === "debugger-lane" ? 2 : 1,
+		mode === "window-closed" ||
+			mode === "debugger-lane" ||
+			mode === "tabcapture-bridge"
+			? 2
+			: 1,
 		`tab creates=${tabCreateCalls}`,
 	);
 	assert.equal(tabs.size, 1, `tabs leaked: ${[...tabs.keys()].join(",")}`);
@@ -453,6 +500,27 @@ try {
 			[100],
 			`active tab updates=${activeUpdateTargets.join(",")}`,
 		);
+	}
+	if (mode === "tabcapture-bridge") {
+		// Firefox stale-background lane: the background lacks tabs.captureTab,
+		// the anchor-page bridge performs every capture. Zero windows, zero
+		// window updates, zero captureVisibleTab calls, zero lane activations;
+		// only release restores the user's original active tab.
+		assert.equal(windowCreateCalls, 0, `window creates=${windowCreateCalls}`);
+		assert.equal(windowUpdateCalls, 0, `window updates=${windowUpdateCalls}`);
+		assert.equal(captureCalls, 0, `captureVisibleTab calls=${captureCalls}`);
+		assert.equal(
+			bridgeCaptureCalls,
+			CARD_COUNT,
+			`bridge captures=${bridgeCaptureCalls}`,
+		);
+		assert.deepEqual(bridgeErrors, [], `bridge errors=${bridgeErrors.join("; ")}`);
+		assert.deepEqual(
+			activeUpdateTargets,
+			[100],
+			`active tab updates=${activeUpdateTargets.join(",")}`,
+		);
+		assert.equal(tabCreateCalls, 2, `tab creates=${tabCreateCalls}`);
 	}
 	if (mode === "flaky-capture") {
 		assert.equal(captureCalls, 4, `capture calls=${captureCalls}`);

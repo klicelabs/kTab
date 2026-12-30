@@ -612,19 +612,83 @@ function scheduleRebuildDebounced(): void {
  * current window), so we only pass it when we actually have one.
  */
 const scheduleCapture = createCaptureScheduler();
-// SAFETY: Firefox adds captureTab to the Chrome-derived WXT type surface.
-// Its presence selects the lane surface (tabs in the user's window vs an
-// owned capture window) and enables the invisible direct-capture primary
-// path on Firefox; Chrome (and Firefox fallback/borrowed tabs) always run
-// activate-focus-assert then captureVisibleTab, pausing on focus loss.
-const directTabCapture = (
-	ext.tabs as typeof ext.tabs & {
-		captureTab?: (
-			tabId: number,
-			options: { format: "jpeg"; quality: number },
-		) => Promise<string>;
+
+type TabCaptureFn = (
+	tabId: number,
+	options: { format: "jpeg"; quality: number },
+) => Promise<string>;
+
+/**
+ * Firefox only exposes tabs.captureTab once the literal `<all_urls>` host
+ * permission is granted. That permission is optional and granted from the
+ * Refresh click / Settings consent while the background document is already
+ * alive — so reading `ext.tabs.captureTab` once at module load (as the old
+ * `directTabCapture` const did) caches `undefined` for the whole worker life
+ * and silently drops Firefox onto the visible focused-window path. Resolve it
+ * at call time instead. If the background namespace still lacks it (a worker
+ * whose document predates the grant), the anchor capture.html page created
+ * after the grant has it and runs the call through a message bridge.
+ */
+function getTabCaptureApi(): TabCaptureFn | undefined {
+	const capture = (ext.tabs as typeof ext.tabs & { captureTab?: TabCaptureFn })
+		.captureTab;
+	return typeof capture === "function" ? capture : undefined;
+}
+
+function isFirefoxRuntime(): boolean {
+	return (
+		typeof (
+			ext.runtime as typeof ext.runtime & { getBrowserInfo?: unknown }
+		).getBrowserInfo === "function"
+	);
+}
+
+interface CaptureTabBridgeResponse {
+	ok?: boolean;
+	dataUrl?: string;
+	error?: string;
+}
+
+async function captureTabInPage(
+	state: RefreshBatchState,
+	tabId: number,
+	cardId: string,
+): Promise<string> {
+	const options = { format: "jpeg" as const, quality: REFRESH_CAPTURE_QUALITY };
+	const direct = getTabCaptureApi();
+	if (direct) {
+		const dataUrl = await direct.call(ext.tabs, tabId, options);
+		console.info(`[refresh] capture-tabCapture card=${cardId} via=api len=${dataUrl.length}`);
+		return dataUrl;
 	}
-).captureTab;
+	const anchorTabId = state.captureAnchorTabId;
+	const token = state.captureOwnerToken;
+	if (
+		anchorTabId === null ||
+		anchorTabId === undefined ||
+		!token
+	) {
+		throw new Error("tabCapture: anchor tab missing");
+	}
+	// runtime.sendMessage reaches every extension context; the bridge answers
+	// only when its own URL hash carries this batch's token, so no tab id is
+	// needed and a reloaded/newtab page can never answer for the anchor.
+	const response = (await ext.runtime.sendMessage({
+		type: "ktab:capture-tab",
+		token,
+		tabId,
+		options,
+	})) as CaptureTabBridgeResponse | undefined;
+	if (!response?.ok || typeof response.dataUrl !== "string") {
+		throw new Error(
+			`tabCapture: bridge failed (${response?.error ?? "no response"})`,
+		);
+	}
+	console.info(
+		`[refresh] capture-tabCapture card=${cardId} via=bridge len=${response.dataUrl.length}`,
+	);
+	return response.dataUrl;
+}
 function captureVisible(
 	windowId: number | undefined,
 	quality: number,
@@ -684,10 +748,17 @@ function supportsDebuggerCapture(): boolean {
 	);
 }
 
-/** Mechanism this browser can run; persisted on the batch for a resumed worker. */
+/**
+ * Mechanism this browser can run; persisted on the batch for a resumed worker.
+ * Chrome/Chromium ships the debugger API; Firefox has no debugger API and uses
+ * its invisible tabs.captureTab lane (directly when the background namespace
+ * has it, otherwise through the anchor-page bridge). The focusedTab fallback
+ * remains for contexts without either background mechanism (and unit shims).
+ */
 function initialCaptureMechanism(): RefreshCaptureMechanism {
-	if (typeof directTabCapture === "function") return "tabCapture";
 	if (supportsDebuggerCapture()) return "debugger";
+	if (isFirefoxRuntime() || typeof getTabCaptureApi() === "function")
+		return "tabCapture";
 	return "focusedTab";
 }
 
@@ -2155,15 +2226,16 @@ async function ensureRefreshWindow(
 	const anchorUrl = refreshAnchorUrl(state);
 	if (!anchorUrl) throw new Error("window: missing capture owner");
 	if (
-		typeof directTabCapture === "function" ||
+		state.captureMechanism === "tabCapture" ||
 		state.captureMechanism === "debugger"
 	) {
 		// Lane tabs in the user's last-focused window — NO secondary window is
-		// ever created. Firefox captures with tabs.captureTab; Chrome captures
-		// with chrome.debugger Page.captureScreenshot (attach once per lane tab).
-		// Neither activates/focuses the lane tab or the window, so the refresh
-		// is invisible and keeps working while another app has focus or the
-		// browser is minimized. The user's previous tab is restored on release.
+		// ever created. Firefox captures with tabs.captureTab (directly or via
+		// the anchor-page bridge); Chrome captures with chrome.debugger
+		// Page.captureScreenshot (attach once per lane tab). Neither activates
+		// or focuses the lane tab or the window, so the refresh is invisible
+		// and keeps working while another app has focus or the browser is
+		// minimized. The user's previous tab is restored on release.
 		state.captureSurface = "tabs";
 		await writeRefreshState(state);
 		let host: { id?: number } | undefined;
@@ -2678,15 +2750,19 @@ async function attemptRefreshCard(
 		}
 
 		// Capture discipline:
-		// - Chrome debugger lane: Page.captureScreenshot on the lane tab of the
-		//   minimized owned window. No window is focused/restored; the batch keeps
-		//   running while another app has focus or the browser is minimized.
-		// - Firefox tabCapture lane: tabs.captureTab on the background lane tab in
-		//   the user's window. Invisible and focus-free in the same states.
-		// - focusedTab fallback (no background mechanism, or it failed for this
-		//   item): focus the window, activate the lane tab, settle a frame, and
-		//   ASSERT focused+active+complete+not-discarded before captureVisibleTab;
-		//   focus loss PAUSES the queue (never per-item error floods).
+		// - Chrome debugger lane: Page.captureScreenshot on the inactive lane
+		//   tab in the user's window (attached once per lane tab). No window is
+		//   created/focused; the batch keeps running while another app has focus
+		//   or the browser is minimized.
+		// - Firefox tabCapture lane: tabs.captureTab on the inactive lane tab in
+		//   the user's window (directly or via the anchor capture.html bridge).
+		//   Invisible and focus-free in the same states.
+		// - focusedTab fallback (no background mechanism for this browser/
+		//   context, or Chrome's debugger was cancelled): focus the window,
+		//   activate the lane tab, settle a frame, and ASSERT focused+active+
+		//   complete+not-discarded before captureVisibleTab; focus loss PAUSES
+		//   the queue (never per-item error floods). Firefox's tabCapture
+		//   mechanism never reaches this path (see the throw below).
 		stage = "capture";
 		const captureTabId = targetTabId;
 		let dataUrl: string | undefined;
@@ -2742,27 +2818,32 @@ async function attemptRefreshCard(
 				dataUrl = undefined;
 			}
 		}
-		const directPrimary =
-			mechanism === "tabCapture" &&
-			typeof directTabCapture === "function" &&
-			!borrowedTarget;
-		if (!usedBackgroundCapture && directPrimary) {
+		const tabCapturePrimary = mechanism === "tabCapture" && !borrowedTarget;
+		if (!usedBackgroundCapture && tabCapturePrimary) {
 			const laneNow = await laneReadyFor();
 			console.info(
-				`[refresh] capture-ready(direct) card=${cardId} tab=${captureTabId} window=${windowId} focused=direct active=${laneNow?.active === true} status=${laneNow?.status ?? "missing"} discarded=${laneNow?.discarded === true} url=${laneNow?.url ?? ""}`,
+				`[refresh] capture-ready(tabCapture) card=${cardId} tab=${captureTabId} window=${windowId} active=${laneNow?.active === true} status=${laneNow?.status ?? "missing"} discarded=${laneNow?.discarded === true} url=${laneNow?.url ?? ""}`,
 			);
 			try {
 				dataUrl = await scheduleCapture(() =>
-					directTabCapture.call(ext.tabs, captureTabId, {
-						format: "jpeg",
-						quality: REFRESH_CAPTURE_QUALITY,
-					}),
+					captureTabInPage(state, captureTabId, cardId),
 				);
 				usedBackgroundCapture = dataUrl?.startsWith("data:image") === true;
 				if (!usedBackgroundCapture) dataUrl = undefined;
-			} catch {
+			} catch (error) {
+				console.warn(
+					`[refresh] tabCapture capture failed card=${cardId}: ${error instanceof Error ? error.message : String(error)}`,
+				);
 				dataUrl = undefined;
 			}
+		}
+		if (!usedBackgroundCapture && mechanism === "tabCapture") {
+			// Firefox's tabCapture lane is the invisibility guarantee: if a shot
+			// fails, fail this attempt (the queue retries the item on a fresh
+			// lane tab) instead of falling through to the focused path, which
+			// would activate the lane tab inside the user's window and swap the
+			// page they are looking at.
+			throw new Error("capture: tabCapture failed");
 		}
 		if (!usedBackgroundCapture) {
 			// Focused fallback path: focus the window, activate the lane tab,

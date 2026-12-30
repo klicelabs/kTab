@@ -66,3 +66,11 @@ test(
 		await runFixture("scripts/fixtures/refresh-retry.ts", "debugger-lane");
 	},
 );
+
+test(
+	"refresh lane: Firefox stale-background captureTab bridge — zero windows, zero focus/activation, zero captureVisibleTab, one bridge capture per card",
+	{ timeout: 90_000 },
+	async () => {
+		await runFixture("scripts/fixtures/refresh-retry.ts", "tabcapture-bridge");
+	},
+);
