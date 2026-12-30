@@ -527,7 +527,7 @@ export const useSetupStore = create<SetupStore>()(
 					const undoPutFolders = s.folders
 						.filter((f) => removedFolderIds.has(f.id))
 						.map((f) => ({ ...f }));
-					// P3 (decisão A): bytes are tombstoned on the entry, NOT deleted
+					// P3 (decision A): bytes are tombstoned on the entry, NOT deleted
 					// at the act — an undo must find every thumbnail back.
 					const thumbIds = [
 						...new Set(

@@ -312,14 +312,18 @@ test("flat-mode hot paths stay off the per-frame paths", () => {
 
 test("the pill badge switches mid-gesture at the snap threshold", () => {
 	// The pager reports the incoming folder once the dragged page crosses
-	// the commit fraction; App feeds it to the toolbar as the displayed
-	// active root (lane-local reveal follows), reverting on snap-back.
+	// the commit fraction; the override lives in pager-display-store and
+	// NavigationToolbar subscribes (lane-local reveal follows), reverting
+	// on snap-back. Keeping it out of App state means the crossing frame
+	// re-renders the lane only, never the whole newtab tree.
 	const pagerHook = read("../src/hooks/use-folder-pager.ts");
 	expect(pagerHook).toContain("onDisplayChange");
 	expect(pagerHook).toContain("FOLDER_SWIPE_COMMIT_FRACTION");
 	expect(pagerHook).toContain("clearDisplay");
-	expect(appEntry).toContain("pillActiveRootId");
+	expect(appEntry).not.toContain("pillActiveRootId");
 	expect(appEntry).toContain("onDisplayChange: setPagerDisplayRootId");
+	expect(navigationToolbar).toContain("usePagerDisplayStore");
+	expect(navigationToolbar).toContain("pagerDisplayRootId ?? storeActiveRootId");
 });
 
 test("cold start paints the dark canvas first and commits the photo early", () => {
