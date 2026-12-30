@@ -68,6 +68,21 @@ import { useCrossTabSync } from "../../src/hooks/use-cross-tab-sync";
 import { useFolderPager } from "../../src/hooks/use-folder-pager";
 import { usePersistenceErrorToast } from "../../src/hooks/use-persistence-error-toast";
 import { useTwoSectionCompactViewport } from "../../src/hooks/use-two-section-compact-viewport";
+import {
+	type BackNavSession,
+	entryStateFor,
+	isFreshTabNavigation,
+	pushBackNavEntry,
+	readBackNavSession,
+	readCurrentBackNavEntry,
+	recordFolderScroll,
+	replaceBackNavEntry,
+	resolveBootFolder,
+	scrollTopForFolder,
+	sessionFromEntryState,
+	stepBackNavHistory,
+	writeBackNavSession,
+} from "../../src/lib/back-nav-session";
 import { resolveFrozenDragGroup } from "../../src/lib/drag-group";
 import { neighborRootId } from "../../src/lib/folder-swipe";
 import {
@@ -155,6 +170,7 @@ import {
 import { faviconUrl } from "../../src/lib/url";
 import { cn } from "../../src/lib/utils";
 import { useHistoryStore } from "../../src/stores/history-store";
+import { setPagerDisplayRootId } from "../../src/stores/pager-display-store";
 import { useImageStore } from "../../src/stores/image-store";
 import { useRenameStore } from "../../src/stores/rename-store";
 import {
@@ -252,6 +268,8 @@ interface HomeSurfaceProps {
 	setupReady: boolean;
 	/** Locked pager direction (media undefer for that neighbour). */
 	pagerSide: "previous" | "next" | null;
+	/** Idle-preloaded neighbours decode media at mount, never at lock. */
+	pagerPreloaded: boolean;
 	/** Constant navigation for neighbour slides (memo-stable at commit). */
 	pagerStableNavigation: NavigationState;
 	/** Folders whose media already decoded once (never re-defer). */
@@ -340,6 +358,7 @@ const HomeSurface = memo(function HomeSurface({
 	restMode,
 	setupReady,
 	pagerSide,
+	pagerPreloaded,
 	pagerStableNavigation,
 	mediaUndeferredIds,
 	activeFolderId,
@@ -538,14 +557,17 @@ const HomeSurface = memo(function HomeSurface({
 									/>
 								) : undefined,
 								// Neighbour slides defer thumbnail
-								// decode until the gesture locks
-								// toward them (decodes then run
-								// during the drag, not at commit);
-								// the current slide never defers.
-								// Neighbours also get a stable
-								// navigation object so the memo
+								// decode only until they are mounted
+								// for real: idle-preloaded neighbours
+								// decode at their idle mount, a cold
+								// neighbour at the horizontal lock —
+								// never as a fresh decode wave during
+								// the drag itself. The current slide
+								// never defers. Neighbours also get a
+								// stable navigation object so the memo
 								// skips them on the commit render.
 								slot !== "current" &&
+									!pagerPreloaded &&
 									pagerSide !== slot &&
 									!mediaUndeferredIds.has(view.folderId),
 								slot === "current" ? undefined : pagerStableNavigation,
@@ -890,10 +912,75 @@ export default function App() {
 	);
 	const navigationReadyRef = useRef(false);
 	const navigationLocationRef = useRef<string | null>(null);
+	// Browser-Back tie (lib/back-nav-session): owned history entries above
+	// the root entry, the deepest owned depth reached (forward entries live
+	// below it), and the scroll each folder was left at. The scroll/flight
+	// helpers are defined far below; these refs are assigned after them so
+	// the navigation callbacks above can stay ordering-free.
+	const folderScrollRef = useRef<Record<string, number>>({});
+	const backNavDepthRef = useRef(0);
+	const backNavMaxDepthRef = useRef(0);
+	const backNavForwardRef = useRef(false);
+	const pendingScrollRestoreRef = useRef<{
+		folderId: string;
+		scrollTop: number;
+	} | null>(null);
+	const readFolderScrollRef = useRef<() => number>(() => 0);
+	const writeFolderScrollRef = useRef<(value: number) => void>(() => undefined);
+	const cancelFlightRef = useRef<() => void>(() => undefined);
 
 	const commitNavigationHistory = useCallback((next: NavigationHistory) => {
 		navigationHistoryRef.current = next;
 		setNavigationHistory(next);
+	}, []);
+
+	const snapshotBackNavSession = useCallback((): BackNavSession => {
+		return {
+			folderId: useSetupStore.getState().activeFolderId,
+			history: navigationHistoryRef.current,
+			scrollByFolder: folderScrollRef.current,
+		};
+	}, []);
+
+	const saveBackNavSession = useCallback(
+		(session?: BackNavSession) => {
+			writeBackNavSession(session ?? snapshotBackNavSession());
+		},
+		[snapshotBackNavSession],
+	);
+
+	/** Remember where the current folder is scrolled before leaving it. */
+	const recordCurrentFolderScroll = useCallback(() => {
+		const folderId = useSetupStore.getState().activeFolderId;
+		folderScrollRef.current = recordFolderScroll(
+			snapshotBackNavSession(),
+			folderId,
+			readFolderScrollRef.current(),
+		).scrollByFolder;
+	}, [snapshotBackNavSession]);
+
+	/** Queue the scroll a Back arrival restores; a manual arrival clears it. */
+	const queueScrollRestore = useCallback((folderId: string) => {
+		pendingScrollRestoreRef.current = {
+			folderId,
+			scrollTop: scrollTopForFolder(
+				{
+					folderId,
+					history: navigationHistoryRef.current,
+					scrollByFolder: folderScrollRef.current,
+				},
+				folderId,
+			),
+		};
+	}, []);
+
+	const applyPendingScrollRestore = useCallback(() => {
+		const pending = pendingScrollRestoreRef.current;
+		if (!pending) return;
+		if (useSetupStore.getState().activeFolderId !== pending.folderId) return;
+		pendingScrollRestoreRef.current = null;
+		cancelFlightRef.current();
+		writeFolderScrollRef.current(pending.scrollTop);
 	}, []);
 
 	// Persisted activeFolderId is the starting location only. Hydration marks
@@ -913,8 +1000,78 @@ export default function App() {
 
 	useEffect(() => {
 		const initializeNavigation = () => {
-			navigationLocationRef.current = useSetupStore.getState().activeFolderId;
+			const state = useSetupStore.getState();
+			const validFolderIds = new Set(state.folders.map((folder) => folder.id));
+			// Per-tab session (lib/back-nav-session): present only when this
+			// tab already ran the extension, so a return/reload restores the
+			// folder and scroll it left, while a brand-new tab starts at the
+			// first root folder. Boot itself is never a Back entry.
+			const storedSession = readBackNavSession();
+			const session =
+				storedSession && validFolderIds.has(storedSession.folderId)
+					? storedSession
+					: null;
+			const boot = resolveBootFolder({
+				sessionFolderId: session?.folderId ?? null,
+				persistedFolderId: state.activeFolderId,
+				firstRootFolderId: getChildren(state.folders, null)[0]?.id ?? "",
+				freshTab: isFreshTabNavigation(),
+			});
+			folderScrollRef.current = session?.scrollByFolder ?? {};
+			if (session) {
+				const historyValidIds = new Set(validFolderIds);
+				historyValidIds.delete(boot.folderId);
+				commitNavigationHistory(
+					pruneNavigationHistory(session.history, historyValidIds),
+				);
+				const bootScrollTop = scrollTopForFolder(session, boot.folderId);
+				if (bootScrollTop > 0) {
+					pendingScrollRestoreRef.current = {
+						folderId: boot.folderId,
+						scrollTop: bootScrollTop,
+					};
+				}
+			}
+			navigationLocationRef.current = boot.folderId;
 			navigationReadyRef.current = true;
+			if (boot.folderId !== state.activeFolderId) {
+				setActiveFolder(boot.folderId);
+			}
+			// Adopt the entry this document loaded on when it is already ours
+			// (a return deep in the stack); otherwise stamp it as the root
+			// entry the first Back press will leave from.
+			const currentEntry = readCurrentBackNavEntry();
+			if (currentEntry && boot.source === "session") {
+				backNavDepthRef.current = currentEntry.ktabDepth;
+				backNavMaxDepthRef.current = currentEntry.ktabDepth;
+			} else if (
+				replaceBackNavEntry(
+					entryStateFor(
+						{
+							folderId: boot.folderId,
+							history: navigationHistoryRef.current,
+							scrollByFolder: folderScrollRef.current,
+						},
+						0,
+					),
+				)
+			) {
+				backNavDepthRef.current = 0;
+				backNavMaxDepthRef.current = 0;
+			}
+			backNavForwardRef.current = false;
+			saveBackNavSession({
+				folderId: boot.folderId,
+				history: navigationHistoryRef.current,
+				scrollByFolder: folderScrollRef.current,
+			});
+			// Same-folder boots never refire the active-folder effect, so the
+			// restored scroll lands here once layout has settled.
+			if (pendingScrollRestoreRef.current) {
+				requestAnimationFrame(() => {
+					requestAnimationFrame(applyPendingScrollRestore);
+				});
+			}
 		};
 
 		if (useSetupStore.persist.hasHydrated()) {
@@ -927,7 +1084,15 @@ export default function App() {
 			initializeNavigation();
 			sweepOrphans();
 		});
-	}, []);
+		// Every dependency is a stable callback or the store's stable
+		// setter, so listing them keeps this a mount-only initialization.
+	}, [
+		applyPendingScrollRestore,
+		commitNavigationHistory,
+		saveBackNavSession,
+		setActiveFolder,
+		sweepOrphans,
+	]);
 
 	// Navigation always settles any stray rename session first (an input
 	// unmounted by navigation never blurs, so without this a stale session
@@ -954,6 +1119,26 @@ export default function App() {
 				id,
 			);
 			commitNavigationHistory(nextHistory);
+			// Own one browser entry for this visit, so browser Back walks the
+			// same stack the in-app buttons walk. The store still shows the
+			// outgoing folder here, which is whose scroll gets recorded.
+			recordCurrentFolderScroll();
+			pendingScrollRestoreRef.current = null;
+			const steppedSession: BackNavSession = {
+				folderId: id,
+				history: nextHistory,
+				scrollByFolder: folderScrollRef.current,
+			};
+			if (
+				pushBackNavEntry(
+					entryStateFor(steppedSession, backNavDepthRef.current + 1),
+				)
+			) {
+				backNavDepthRef.current += 1;
+				backNavMaxDepthRef.current = backNavDepthRef.current;
+			}
+			backNavForwardRef.current = false;
+			saveBackNavSession(steppedSession);
 			setNavigation({
 				...getNavigationState(state.folders, state.activeFolderId, id),
 				// Pager commits already slid the pages under the finger; the
@@ -964,7 +1149,13 @@ export default function App() {
 			navigationLocationRef.current = id;
 			setActiveFolder(id);
 		},
-		[cancelRename, commitNavigationHistory, setActiveFolder],
+		[
+			cancelRename,
+			commitNavigationHistory,
+			recordCurrentFolderScroll,
+			saveBackNavSession,
+			setActiveFolder,
+		],
 	);
 
 	const canNestFolder = useCallback(
@@ -1073,6 +1264,14 @@ export default function App() {
 
 	const handleBack = useCallback(() => {
 		if (!navigationReadyRef.current) return;
+		// Browser-backed Back: stepping the browser stack lets the popstate
+		// handler commit, so this button and the browser gesture are one
+		// movement. The internal walk below is only the fallback for when
+		// the browser never accepted our entries.
+		if (backNavDepthRef.current > 0) {
+			recordCurrentFolderScroll();
+			if (stepBackNavHistory("back")) return;
+		}
 		const state = useSetupStore.getState();
 		const validFolderIds = new Set(state.folders.map((folder) => folder.id));
 		const traversal = traverseBack(
@@ -1083,6 +1282,7 @@ export default function App() {
 		commitNavigationHistory(traversal.history);
 		if (!traversal.targetId) return;
 
+		recordCurrentFolderScroll();
 		cancelRename();
 		setNavigation(
 			getNavigationState(
@@ -1094,10 +1294,23 @@ export default function App() {
 		);
 		navigationLocationRef.current = traversal.targetId;
 		setActiveFolder(traversal.targetId);
-	}, [cancelRename, commitNavigationHistory, setActiveFolder]);
+		queueScrollRestore(traversal.targetId);
+		saveBackNavSession();
+	}, [
+		cancelRename,
+		commitNavigationHistory,
+		queueScrollRestore,
+		recordCurrentFolderScroll,
+		saveBackNavSession,
+		setActiveFolder,
+	]);
 
 	const handleForward = useCallback(() => {
 		if (!navigationReadyRef.current) return;
+		if (backNavForwardRef.current) {
+			recordCurrentFolderScroll();
+			if (stepBackNavHistory("forward")) return;
+		}
 		const state = useSetupStore.getState();
 		const validFolderIds = new Set(state.folders.map((folder) => folder.id));
 		const traversal = traverseForward(
@@ -1108,6 +1321,7 @@ export default function App() {
 		commitNavigationHistory(traversal.history);
 		if (!traversal.targetId) return;
 
+		recordCurrentFolderScroll();
 		cancelRename();
 		setNavigation(
 			getNavigationState(
@@ -1119,7 +1333,16 @@ export default function App() {
 		);
 		navigationLocationRef.current = traversal.targetId;
 		setActiveFolder(traversal.targetId);
-	}, [cancelRename, commitNavigationHistory, setActiveFolder]);
+		queueScrollRestore(traversal.targetId);
+		saveBackNavSession();
+	}, [
+		cancelRename,
+		commitNavigationHistory,
+		queueScrollRestore,
+		recordCurrentFolderScroll,
+		saveBackNavSession,
+		setActiveFolder,
+	]);
 
 	// Folder deletion, reset, and cross-tab repair can change the store's
 	// location without being navigation. Reconcile those changes without
@@ -1145,6 +1368,93 @@ export default function App() {
 			pruneNavigationHistory(navigationHistoryRef.current, validFolderIds),
 		);
 	}, [activeFolderId, commitNavigationHistory, folders]);
+
+	// The browser's Back/Forward walks the entries handleSelectFolder owns.
+	// An entry state that is not ours belongs to another owner (the compact
+	// Settings sheet pushes its own above ours and unwinds them on close),
+	// so it is ignored here and handled there. Landing back on our own
+	// entry after such an unwind only moves the depth bookkeeping.
+	useEffect(() => {
+		const onPopState = () => {
+			if (!navigationReadyRef.current) return;
+			const entry = readCurrentBackNavEntry();
+			if (!entry) return;
+			const state = useSetupStore.getState();
+			const validFolderIds = new Set(state.folders.map((folder) => folder.id));
+			const previousDepth = backNavDepthRef.current;
+			backNavDepthRef.current = entry.ktabDepth;
+			backNavMaxDepthRef.current = Math.max(
+				backNavMaxDepthRef.current,
+				entry.ktabDepth,
+			);
+			backNavForwardRef.current = entry.ktabDepth < backNavMaxDepthRef.current;
+			if (
+				entry.folderId === state.activeFolderId ||
+				!validFolderIds.has(entry.folderId)
+			) {
+				return;
+			}
+			recordCurrentFolderScroll();
+			cancelRename();
+			const historyValidIds = new Set(validFolderIds);
+			historyValidIds.delete(entry.folderId);
+			commitNavigationHistory(
+				pruneNavigationHistory(
+					sessionFromEntryState(entry, folderScrollRef.current).history,
+					historyValidIds,
+				),
+			);
+			setNavigation(
+				getNavigationState(
+					state.folders,
+					state.activeFolderId,
+					entry.folderId,
+					entry.ktabDepth > previousDepth ? "forward" : "back",
+				),
+			);
+			navigationLocationRef.current = entry.folderId;
+			setActiveFolder(entry.folderId);
+			queueScrollRestore(entry.folderId);
+			saveBackNavSession();
+		};
+		window.addEventListener("popstate", onPopState);
+		return () => window.removeEventListener("popstate", onPopState);
+	}, [
+		cancelRename,
+		commitNavigationHistory,
+		queueScrollRestore,
+		recordCurrentFolderScroll,
+		saveBackNavSession,
+		setActiveFolder,
+	]);
+
+	// Leaving for an external site (same-tab navigation, a backgrounded tab,
+	// or bfcache freeze) snapshots the session so the return — bfcache,
+	// reload, or discarded-tab remount — restores folder and scroll.
+	useEffect(() => {
+		const save = () => {
+			recordCurrentFolderScroll();
+			saveBackNavSession();
+		};
+		const onVisibilityChange = () => {
+			if (document.visibilityState === "hidden") save();
+		};
+		window.addEventListener("pagehide", save);
+		document.addEventListener("visibilitychange", onVisibilityChange);
+		return () => {
+			window.removeEventListener("pagehide", save);
+			document.removeEventListener("visibilitychange", onVisibilityChange);
+		};
+	}, [recordCurrentFolderScroll, saveBackNavSession]);
+
+	// A Back arrival restores the scroll its folder was left at. The restore
+	// cancels any section flight first, so a two-section toolbar flight to
+	// the grid top never fights the position being restored.
+	useEffect(() => {
+		if (pendingScrollRestoreRef.current?.folderId === activeFolderId) {
+			applyPendingScrollRestore();
+		}
+	}, [activeFolderId, applyPendingScrollRestore]);
 
 	// Item count per folder (cards only).
 	const cardCounts = useMemo(() => {
@@ -1742,6 +2052,10 @@ export default function App() {
 		},
 		[],
 	);
+	// Browser-Back session reads/writes go through these refs (assigned
+	// during render, before any effect or navigation callback can fire).
+	readFolderScrollRef.current = () => readScrollTop();
+	writeFolderScrollRef.current = (value) => writeScrollTop(value);
 	const enterReturnClamp = useCallback((offset: number) => {
 		const scroller = speedDialScrollRef.current;
 		const hero = heroSectionRef.current;
@@ -2446,6 +2760,7 @@ export default function App() {
 		stopSectionFlight,
 		syncGateLock,
 	]);
+	cancelFlightRef.current = cancelSectionFlight;
 
 	const startSectionFlight = useCallback(
 		(
@@ -2875,9 +3190,6 @@ export default function App() {
 		(id: string) => handleSelectFolder(id, { instant: true }),
 		[handleSelectFolder],
 	);
-	const [pagerDisplayRootId, setPagerDisplayRootId] = useState<string | null>(
-		null,
-	);
 	const {
 		side: pagerSide,
 		preloaded: pagerPreloaded,
@@ -2889,11 +3201,12 @@ export default function App() {
 		activeRootId,
 		enabled: !restMode,
 		onCommit: handlePagerCommit,
+		// Mid-drag pill override lives in pager-display-store (written by
+		// this stable setter, read by NavigationToolbar): crossing the
+		// snap threshold re-renders the lane only, never this tree. The
+		// store commits the real folder at settle.
 		onDisplayChange: setPagerDisplayRootId,
 	});
-	// During a pager drag the pill lane already names the incoming folder
-	// once the page crosses the snap threshold; the store commits at settle.
-	const pillActiveRootId = pagerDisplayRootId ?? activeRootId;
 	// Constant navigation identity for neighbour slides: commits change
 	// the real navigation object, and neighbours must memo-skip that render.
 	const pagerStableNavigation = useMemo<NavigationState>(
@@ -4016,7 +4329,7 @@ export default function App() {
 			<NavigationToolbar
 				compactLayout={twoSectionCompact}
 				rootFolders={rootFolders}
-				activeRootId={pillActiveRootId}
+				activeRootId={activeRootId}
 				navigationDirection={navigation.direction}
 				breadcrumb={breadcrumb}
 				canGoBack={navigationHistory.back.length > 0}
@@ -4175,6 +4488,7 @@ export default function App() {
 									restMode={restMode}
 									setupReady={setupReady}
 									pagerSide={pagerSide}
+									pagerPreloaded={pagerPreloaded}
 									pagerStableNavigation={pagerStableNavigation}
 									mediaUndeferredIds={mediaUndeferredRef.current}
 									activeFolderId={activeFolderId}

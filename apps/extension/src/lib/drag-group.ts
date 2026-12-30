@@ -158,7 +158,7 @@ export interface FolderDropPlan {
 }
 
 /**
- * H8 (decisão P2-A): plan a group drop onto a folder. Callers refuse the
+ * H8 (decision P2-A): plan a group drop onto a folder. Callers refuse the
  * WHOLE drop when cards would move but folders would be stranded — a
  * cards-only partial move silently abandons the folders.
  */
