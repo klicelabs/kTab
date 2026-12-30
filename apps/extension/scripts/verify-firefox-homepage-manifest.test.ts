@@ -26,5 +26,14 @@ test("the homepage override is the only key Firefox adds", () => {
 	const { chrome_settings_overrides: _firefoxOnly, ...firefox } =
 		createManifest({ browser: "firefox" });
 	const chrome = createManifest({ browser: "chrome" });
-	expect(firefox).toEqual(chrome);
+	// Chromium's background thumbnail refresh uses chrome.debugger
+	// (Page.captureScreenshot). Firefox has no such API and captures through
+	// tabs.captureTab, so the permission is Chromium-only.
+	const chromePermissions = chrome.permissions ?? [];
+	expect(chromePermissions).toContain("debugger");
+	expect(firefox.permissions).not.toContain("debugger");
+	expect(firefox).toEqual({
+		...chrome,
+		permissions: chromePermissions.filter((permission) => permission !== "debugger"),
+	});
 });

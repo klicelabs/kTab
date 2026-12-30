@@ -104,6 +104,33 @@ export function canonicalizeForAutoCapture(rawUrl: string): string | null {
 }
 
 /**
+ * Host-only identity for the auto-capture fallback: scheme and a leading
+ * "www." are dropped so the http→https upgrade (Chrome HTTPS-First) and
+ * www↔apex redirects still count as the same site. Subdomains other than
+ * the www alias and non-default ports stay distinct. Returns null for
+ * non-http(s) URLs.
+ */
+export function autoCaptureHostKey(rawUrl: string): string | null {
+	if (hasNonHttpScheme(rawUrl)) return null;
+	try {
+		const url = new URL(normalizeUrl(rawUrl));
+		if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+		let host = url.hostname.toLowerCase();
+		if (host.startsWith("www.")) host = host.slice(4);
+		if (!host) return null;
+		if (
+			(url.protocol === "http:" && url.port === "80") ||
+			(url.protocol === "https:" && url.port === "443")
+		) {
+			return host;
+		}
+		return url.port ? `${host}:${url.port}` : host;
+	} catch {
+		return null;
+	}
+}
+
+/**
  * Canonical form for MANUAL-save identity: origin + pathname, with query,
  * hash, and trailing slash stripped. Different paths stay different cards
  * (saving /article/2 never overwrites /article/1) — the path-preserving
