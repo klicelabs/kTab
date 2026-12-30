@@ -27,22 +27,86 @@ export const REFRESH_CAPTURE_FRAME_SETTLE_MS = 500;
 export const REFRESH_NAVIGATION_TIMEOUT_MS = 12_000;
 
 /**
+ * How long a capture waits for the browser to regain focus before the
+ * attempt fails normally. Focus loss (any other app window over the
+ * browser) is a pause, not a failure: the queue waits, then resumes.
+ */
+export const REFRESH_FOCUS_PAUSE_TIMEOUT_MS = 10 * 60 * 1000;
+
+/** Poll cadence while paused waiting for browser focus. */
+export const REFRESH_FOCUS_POLL_MS = 250;
+
+/**
+ * Attempts per card before it is marked failed. Real pages fail transiently
+ * (slow load, discarded background tab, a capture window that lost its
+ * footing); one retry of the whole per-card attempt — fresh target tab,
+ * same card guards — recovers most of those without masking permanent
+ * failures, which still surface per item after the last attempt.
+ */
+export const REFRESH_MAX_ATTEMPTS = 3;
+
+/** Backoff before retry attempt 2, 3, … (index 0 = first retry). */
+export const REFRESH_RETRY_BACKOFF_MS = [800, 2_000] as const;
+
+export function refreshRetryBackoffMs(attempt: number): number {
+	const index = attempt - 2;
+	if (index < 0) return 0;
+	return REFRESH_RETRY_BACKOFF_MS[
+		Math.min(index, REFRESH_RETRY_BACKOFF_MS.length - 1)
+	];
+}
+
+/**
  * A persisted "running" batch older than this is considered stale (crashed
  * worker, closed browser) and will not auto-resume — it is marked cancelled
  * instead so a new batch can start clean.
  */
 export const REFRESH_BATCH_STALE_MS = 10 * 60 * 1000;
 
+/**
+ * Raw data-URL length under which a debugger screenshot is almost certainly
+ * an unpainted/blank white frame (a uniform 1000x760 JPEG at q82 is ~5-9k
+ * chars; real content previews are >40k). Below this the queue waits and
+ * re-shoots before committing, so throttled hidden pages get time to paint.
+ */
+export const REFRESH_MIN_CAPTURE_CHARS = 10_000;
+
+/**
+ * How long the LEGACY focusedTab fallback keeps a freshly created Chrome
+ * window unminimized before minimizing it between captures. A new unfocused
+ * Chrome window can still be activated by the OS roughly 0.6-1s after
+ * creation; the fallback has a focus guard + pause-on-focus-loss for that.
+ * Primary mechanisms ("debugger" / "tabCapture") create no window at all.
+ */
+export const REFRESH_LANE_ARM_MS = 250;
+
+/** Chrome debugger protocol version for Page.captureScreenshot. */
+export const REFRESH_DEBUGGER_PROTOCOL_VERSION = "1.3";
+
+/** CDP screenshot quality (matches the visible-capture quality). */
+export const REFRESH_CAPTURE_QUALITY = 82;
+
+/**
+ * How the background worker photographs a page:
+ * - "debugger": Chrome chrome.debugger Page.captureScreenshot on an inactive
+ *   lane tab in the user's existing window, attached once per lane tab. No
+ *   window is created; the lane tab is never activated or focused.
+ * - "tabCapture": Firefox tabs.captureTab on an inactive lane tab in the
+ *   user's window. No window is created; no focus needed.
+ * - "focusedTab": legacy focus-the-window captureVisibleTab path (fallback
+ *   when the background mechanism is unavailable, fails for an item, or the
+ *   user cancels Chrome's debugger infobar).
+ */
+export type RefreshCaptureMechanism = "debugger" | "tabCapture" | "focusedTab";
+
 /** chrome.storage.session key for the crash-resumable batch state. */
 export const REFRESH_SESSION_KEY = "ktab-refresh-batch";
 
 /**
- * Geometry for the reused capture window. Chrome rejects windows that are
- * more than half outside the visible work area; minimized-window capture is
- * not a documented guarantee. Keep a normal, non-topmost window and load each
- * target in an inactive tab. Some Chromium builds focus it when a target tab is
- * activated; the queue restores prior focus promptly after activation if the
- * user has not switched windows.
+ * Geometry for the LEGACY focusedTab fallback window only (Chrome without a
+ * usable debugger session). Primary Chrome and Firefox capture never creates
+ * a window. The fallback creates it unfocused, minimizes it for capture, and
+ * un-minimizes/focuses it per item when the focused-tab path is required.
  */
 export const REFRESH_WINDOW_GEOMETRY = {
 	width: 800,
@@ -99,6 +163,7 @@ export type RefreshMessage =
 export type RefreshProgressStatus =
 	| "started"
 	| "capturing"
+	| "paused"
 	| "card-done"
 	| "card-failed"
 	| "done"
@@ -180,6 +245,11 @@ export interface RefreshBatchState {
 	captureSurface?: "window" | "tabs";
 	captureTabId?: number | null;
 	pendingCaptureTabId?: number | null;
+	/** Firefox lane: user's tab/window to restore when the batch ends. */
+	laneReturnTabId?: number | null;
+	laneReturnWindowId?: number | null;
+	/** Selected capture mechanism; persisted so a resumed worker matches. */
+	captureMechanism?: RefreshCaptureMechanism;
 }
 
 export function emptyRefreshState(): RefreshBatchState {
@@ -194,6 +264,8 @@ export function emptyRefreshState(): RefreshBatchState {
 		captureWindowId: null,
 		captureTabId: null,
 		pendingCaptureTabId: null,
+		laneReturnTabId: null,
+		laneReturnWindowId: null,
 	};
 }
 
@@ -226,6 +298,8 @@ export function isResumableRefreshState(value: unknown): boolean {
 		state.captureAnchorTabId,
 		state.captureTabId,
 		state.pendingCaptureTabId,
+		state.laneReturnTabId,
+		state.laneReturnWindowId,
 	]) {
 		if (id != null && (!Number.isInteger(id) || id < 0)) return false;
 	}
@@ -235,6 +309,14 @@ export function isResumableRefreshState(value: unknown): boolean {
 		state.captureSurface != null &&
 		state.captureSurface !== "window" &&
 		state.captureSurface !== "tabs"
+	) {
+		return false;
+	}
+	if (
+		state.captureMechanism != null &&
+		state.captureMechanism !== "debugger" &&
+		state.captureMechanism !== "tabCapture" &&
+		state.captureMechanism !== "focusedTab"
 	) {
 		return false;
 	}
@@ -285,7 +367,7 @@ export const REFRESH_STRINGS = {
 	batchAction: (n: number) => `Refresh previews (${n})`,
 	missingAction: (n: number) => `Refresh missing previews (${n})`,
 	confirmMany: (n: number) =>
-		`Refresh ${n} previews? Pages load in inactive tabs; some browsers may briefly show a capture window or shift focus.`,
+		`Refresh ${n} previews? Pages load in the background; you can keep working while previews update.`,
 	alreadyRunning: "A refresh is already running.",
 	needsPermission:
 		"Site access was removed. Click refresh again to allow capture.",
@@ -294,6 +376,7 @@ export const REFRESH_STRINGS = {
 	permissionError: "Could not request site access. Click refresh to try again.",
 	capturing: (done: number, total: number) =>
 		`Capturing ${done + 1} of ${total}…`,
+	pausedWaiting: "Paused — waiting for the browser to regain focus",
 	cancelRefresh: "Cancel refresh",
 	cancelledAt: (done: number, total: number) =>
 		`Cancelled at ${done} of ${total}`,
