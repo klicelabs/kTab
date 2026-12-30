@@ -4,12 +4,7 @@ import { GlassButtonGroup } from "@ktab/ui/components/glass-button-group";
 import { Icon } from "@ktab/ui/icons/icon";
 import { ktabShape } from "@ktab/ui/lib/shapes";
 import { flatSeparator, flatSurface } from "@ktab/ui/lib/surface";
-import {
-	glassClearTint,
-	glassForeground,
-	glassLensVeil,
-	glassLiquidProps,
-} from "@ktab/ui/product/glass";
+import { glassForeground } from "@ktab/ui/product/glass";
 import {
 	TOOLBAR,
 	TOOLBAR_ICON,
@@ -19,7 +14,7 @@ import {
 import { MorphSegment } from "@ktab/ui/components/motion/expandable-control";
 import { useEffect, useRef } from "react";
 import { cn } from "../../../lib/utils";
-import { useAppearance, useGlassAppearance } from "../appearance-provider";
+import { useAppearance } from "../appearance-provider";
 
 interface ToolbarActionsProps {
 	onSettings: () => void;
@@ -33,8 +28,7 @@ export function ToolbarActions({
 	onSearch,
 	compactSearch = false,
 }: ToolbarActionsProps) {
-	const { isLiquid, resolvedDark } = useAppearance();
-	const { glassParams } = useGlassAppearance();
+	const { isLiquid } = useAppearance();
 	const searchButtonRef = useRef<HTMLButtonElement>(null);
 	const settingsButtonRef = useRef<HTMLButtonElement>(null);
 	const prevCompactSearchRef = useRef(compactSearch);
@@ -49,7 +43,6 @@ export function ToolbarActions({
 		}
 	}, [compactSearch]);
 
-	const optics = glassLiquidProps(glassParams, "clear");
 	const segment = cn(
 		"relative h-full hover:bg-transparent active:bg-transparent active:translate-y-px aria-expanded:bg-transparent",
 		TOOLBAR.controlWidth,
@@ -131,15 +124,6 @@ export function ToolbarActions({
 		<GlassButtonGroup
 			{...groupProps}
 			glassVariant="liquid-refract"
-			surfaceClassName={glassLensVeil("toolbar", resolvedDark)}
-			liquidProps={{
-				blur: optics.blur,
-				refraction: optics.refraction,
-				saturation: optics.saturation,
-				brightness: optics.brightness,
-				bezel: optics.bezel,
-				tint: glassClearTint(glassParams, resolvedDark),
-			}}
 		>
 			{buttons}
 		</GlassButtonGroup>

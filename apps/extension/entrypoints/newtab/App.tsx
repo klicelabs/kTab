@@ -19,7 +19,6 @@ import { KtabGlassScene } from "@ktab/ui/product/glass-scene";
 import {
 	AppearanceProvider,
 	useAppearance,
-	useGlassAppearance,
 } from "../../src/components/newtab/appearance-provider";
 import { ClockWidget } from "../../src/components/newtab/clock-widget";
 import {
@@ -228,12 +227,10 @@ function setDomAttribute(
  */
 function GlassSceneGate({ children }: { children: ReactNode }) {
 	const { isLiquid, resolvedDark } = useAppearance();
-	const { glassIntensity } = useGlassAppearance();
 	return (
 		<KtabGlassScene
 			enabled={isLiquid}
 			resolvedDark={resolvedDark}
-			glassIntensity={glassIntensity}
 			className="relative flex h-full min-h-0 w-full flex-col"
 		>
 			{children}

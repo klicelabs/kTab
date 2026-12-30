@@ -1051,6 +1051,13 @@ export function mountTabSwitcher(
 				floating: true,
 				appearance: "light",
 			});
+			// The lib canvas is the only material: the page-wide
+			// [data-ktab-glass-live] reset cannot reach inside this closed shadow
+			// root, so the highlight's CSS glass (fill, rim border, shadow,
+			// backdrop blur) is switched off inline while the surface is live.
+			highlight.style.background = "transparent";
+			highlight.style.borderColor = "transparent";
+			highlight.style.boxShadow = "none";
 			highlight.style.backdropFilter = "none";
 			highlight.style.setProperty("-webkit-backdrop-filter", "none");
 		} catch {

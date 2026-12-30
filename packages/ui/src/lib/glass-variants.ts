@@ -1,45 +1,32 @@
 /**
- * Marker class carried by every non-repeated Liquid Glass surface that is
- * rendered as a plain element (Base UI popups, menus, tooltips, extension
- * panels) instead of through the `LiquidGlass` adapter node. The ui
- * primitives read it to register their root element with the moerat scene;
- * while registered, `data-ktab-glass-live` (globals.css) turns the CSS
- * `backdrop-filter` below off so the glass is not doubled. Repeated
- * per-card/per-tile chrome deliberately never carries the marker — it stays
- * on this calm CSS material (see `glassCardMaterial`).
+ * Marker class carried by every Liquid Glass surface that is rendered as a
+ * plain element (Base UI popups, menus, tooltips, extension panels, folder
+ * tiles, motion popovers) instead of through the `LiquidGlass` adapter node.
+ * The primitives/hooks read it to register the root element with the moerat
+ * scene. While registered, `[data-ktab-glass-live]` (globals.css) switches
+ * every CSS glass layer below off, so the lib canvas is the only material.
  */
 export const KTAB_GLASS_SURFACE_CLASS = "ktab-glass-surface";
 
 /**
- * Shared Liquid Glass material family (CSS half of the system).
+ * CSS FALLBACK material recipes (pre-live frame and no-scene contexts only).
  *
- * The optical half lives in `packages/ui/src/product/glass.ts`:
- * `glassIntensityParams()` interpolates the global `glassIntensity` 0…100
- * slider into the LiquidGlass props (blur / saturation / brightness for the
- * CSS fallback; the moerat scene tint amount carries the live value)
- * consumed through GlassSurface:
+ * The live material is `@moerat/liquid-glass`: the role → lib variant mapping
+ * lives in `product/glass-surface.tsx` / `components/liquid-glass.tsx`
+ * (clear + role tint for hero/toolbar, regular [+ floating] for panels).
+ * There is no Glass intensity setting any more; the optics below are fixed
+ * constants in globals.css.
  *
- *   intensity 0   Ultra Clear:  clear blur 1.5, dense blur 8,
- *                               refraction 12, low veil opacity
- *   intensity 60  Default:      clear blur 3.6, dense blur 10.4,
- *                               refraction 26, restrained veil opacity
- *   intensity 100 Fully Tinted: clear blur 5, dense blur 12,
- *                               refraction 36, denser veil opacity
- * (saturation pairs are dark / light: Light stays near-neutral so the
- * toolbar can't pick up a blue cast from the wallpaper.)
+ * These classes are what a surface paints BEFORE its registration lands and
+ * wherever no lib scene exists (Flat page regions, popup, engines without
+ * WebGL2). Once the surface carries `data-ktab-glass-live="true"` the fill,
+ * sheen gradient, hairline border, bevel shadows and backdrop blur below are
+ * all neutralised — a live surface never paints a second glass layer behind
+ * or inside the lib's canvas.
  *
- * Hard ceiling: blur never exceeds 12px (MAX_LIQUID_GLASS_BLUR). The CSS
- * below is intentionally static — blur/backdrop/refraction are NEVER
- * animated (transform/opacity only), and prefers-contrast: more is served
- * by selecting the dense tier, never by brightening this file.
- *
- * LENS NOTE: nodes rendered through `<LiquidGlass>` get their
- * backdrop-filter from INLINE style, which overrides the Tailwind
- * backdrop-* utilities below — so on-lens density must come from `bg-*`
- * opacity + lens props (blur / brightness / saturation) only. The
- * backdrop-* utilities here serve only the CSS-class path (glassMaterial
- * on plain divs). Recipes are light-first with `dark:` overrides (the
- * `.dark` class is set by AppearanceProvider).
+ * Hard ceiling: blur never exceeds 12px. Blur/backdrop are never animated
+ * (transform/opacity only). Recipes are light-first with `dark:` overrides
+ * (the `.dark` class is set by AppearanceProvider).
  */
 export type FrostGlassVariant =
 	| "clear"

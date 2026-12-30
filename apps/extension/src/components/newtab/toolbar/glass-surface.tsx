@@ -3,7 +3,7 @@ import {
 	type KtabGlassSurfaceProps,
 } from "@ktab/ui/product/glass-surface";
 import type { WidgetAppearance } from "../../../types";
-import { useAppearance, useGlassAppearance } from "../appearance-provider";
+import { useAppearance } from "../appearance-provider";
 
 /**
  * Store adapter for the shared `KtabGlassSurface`.
@@ -20,18 +20,12 @@ type KtabGlassAppearance = {
 	isLiquid: boolean;
 	resolvedDark: boolean;
 	prefersContrastMore: boolean;
-	cornerScale: number;
-	glassParams?: ReturnType<typeof useGlassAppearance>["glassParams"];
+	cornerScale: string;
 };
 
 export function GlassSurface(props: GlassSurfaceProps) {
-	const {
-		isLiquid,
-		resolvedDark,
-		prefersContrastMore,
-		cornerScale,
-	} = useAppearance();
-	const { glassParams } = useGlassAppearance();
+	const { isLiquid, resolvedDark, prefersContrastMore, cornerScale } =
+		useAppearance();
 	return (
 		<KtabGlassSurface
 			{...props}
@@ -39,7 +33,6 @@ export function GlassSurface(props: GlassSurfaceProps) {
 			resolvedDark={resolvedDark}
 			prefersContrastMore={prefersContrastMore}
 			cornerScale={cornerScale}
-			glassParams={glassParams}
 		/>
 	);
 }

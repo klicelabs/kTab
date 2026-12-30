@@ -1,9 +1,3 @@
-import {
-	clampGlassIntensity,
-	type GlassIntensityParams,
-	glassCssVariables,
-	glassIntensityParams,
-} from "@ktab/ui/product/glass";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { ACCENT_COLORS } from "../../lib/accent";
 import { useSetupStore } from "../../stores/setup-store";
@@ -24,17 +18,10 @@ export interface AppearanceContextValue {
 	colorScheme: ColorScheme;
 	accentColor: AccentColor;
 	resolvedDark: boolean;
-	/** prefers-contrast: more — forces dense veils + strong ink. */
+	/** prefers-contrast: more — promotes broad surfaces to the frosted recipe. */
 	prefersContrastMore: boolean;
 	/** Corner-scale preference; geometry consumers re-measure on change. */
 	cornerScale: CornerScale;
-}
-
-export interface GlassAppearanceContextValue {
-	/** Liquid Glass intensity 0 (Ultra Clear) … 100 (Fully Tinted). */
-	glassIntensity: number;
-	/** Optical recipe derived from glassIntensity (blur ≤12, refraction…). */
-	glassParams: GlassIntensityParams;
 }
 
 const AppearanceContext = createContext<AppearanceContextValue>({
@@ -48,11 +35,6 @@ const AppearanceContext = createContext<AppearanceContextValue>({
 	cornerScale: "soft",
 });
 
-const GlassAppearanceContext = createContext<GlassAppearanceContextValue>({
-	glassIntensity: 60,
-	glassParams: glassIntensityParams(60),
-});
-
 export function AppearanceProvider({
 	children,
 }: {
@@ -61,9 +43,6 @@ export function AppearanceProvider({
 	const mode = useSetupStore((s) => s.settings.appearanceMode);
 	const colorScheme = useSetupStore((s) => s.settings.colorScheme ?? "auto");
 	const accentColor = useSetupStore((s) => s.settings.accentColor ?? "blue");
-	const glassIntensity = useSetupStore((s) =>
-		clampGlassIntensity(s.settings.glassIntensity),
-	);
 	const cornerScale = useSetupStore((s) => s.settings.cornerScale ?? "soft");
 	const hoverEffect = useSetupStore(
 		(s) => s.settings.hoverEffect ?? "selection",
@@ -101,10 +80,6 @@ export function AppearanceProvider({
 		colorScheme === "dark" || (colorScheme === "auto" && systemDark);
 	const accent = ACCENT_COLORS[accentColor] ?? ACCENT_COLORS.blue;
 	const material: MaterialMode = mode === "liquid" ? "glass" : "flat";
-	const glassParams = useMemo(
-		() => glassIntensityParams(glassIntensity, resolvedDark),
-		[glassIntensity, resolvedDark],
-	);
 
 	useEffect(() => {
 		if (typeof document === "undefined") return;
@@ -140,36 +115,17 @@ export function AppearanceProvider({
 		// Glass mode no forgotten Flat chrome. Styles that need the mode
 		// (e.g. the toolbar disabled-ink gate) read this attribute.
 		root.dataset.ktabMaterial = material;
-		// High-contrast users get dense veils + strong ink (GlassSurface
-		// upgrades `surface` to the dense `menu` tier; helpers already pick
-		// the strong-ink branch off resolvedDark). Never a separate theme.
+		// High-contrast users get the frosted recipe for broad surfaces
+		// (GlassSurface upgrades `surface` to the menu variant).
 		root.dataset.ktabContrast = prefersContrastMore ? "more" : "less";
 		// The corner scale drives tokens.css' --shape-* variables, so every
-		// semantic shape role re-renders instantly (live settings preview).
+		// semantic shape role re-renders instantly (live settings preview) and
+		// registered lib surfaces re-read their radius from the same token.
 		root.dataset.ktabCorner = cornerScale;
 		// Hover effect for cards, icons and Quick Links: one attribute, so CSS
 		// owns the look and a change lands on every surface at once.
 		root.dataset.hoverEffect = hoverEffect;
-		// Continuous intensity and optical values keep CSS-driven surfaces and
-		// inline SVG lens nodes on one recipe. This is the only runtime writer
-		// for Glass material variables.
-		root.style.setProperty(
-			"--ktab-glass-intensity",
-			String(glassIntensity / 100),
-		);
-		for (const [name, value] of Object.entries(
-			glassCssVariables(glassParams),
-		)) {
-			root.style.setProperty(name, value);
-		}
-	}, [
-		glassParams,
-		glassIntensity,
-		hoverEffect,
-		material,
-		prefersContrastMore,
-		cornerScale,
-	]);
+	}, [hoverEffect, material, prefersContrastMore, cornerScale]);
 
 	const value = useMemo(
 		() => ({
@@ -192,24 +148,14 @@ export function AppearanceProvider({
 			cornerScale,
 		],
 	);
-	const glassValue = useMemo(
-		() => ({ glassIntensity, glassParams }),
-		[glassIntensity, glassParams],
-	);
 
 	return (
 		<AppearanceContext.Provider value={value}>
-			<GlassAppearanceContext.Provider value={glassValue}>
-				{children}
-			</GlassAppearanceContext.Provider>
+			{children}
 		</AppearanceContext.Provider>
 	);
 }
 
 export function useAppearance(): AppearanceContextValue {
 	return useContext(AppearanceContext);
-}
-
-export function useGlassAppearance(): GlassAppearanceContextValue {
-	return useContext(GlassAppearanceContext);
 }

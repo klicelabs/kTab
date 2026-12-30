@@ -5,7 +5,6 @@ import {
 	cleanSurfaceCss,
 	GRADIENTS,
 } from "../../../../lib/constants";
-import { clampGlassIntensity } from "@ktab/ui/product/glass";
 import { cn } from "../../../../lib/utils";
 import { useImageStore } from "../../../../stores/image-store";
 import { useSetupStore } from "../../../../stores/setup-store";
@@ -15,7 +14,6 @@ import { ToolbarIconButton } from "../../toolbar/toolbar-icon-button";
 import { SectionCard } from "../shared/section-card";
 import { SegmentedControl } from "../shared/segmented-control";
 import { SettingRow } from "../shared/setting-row";
-import { SettingsExpandable } from "../shared/settings-expandable";
 import {
 	SETTINGS_FOCUS_RING,
 	SETTINGS_PAGE,
@@ -158,9 +156,6 @@ function getCurrentWallpaperLabel(background: Settings["background"]): string {
 export function AppearancePane({ onOpenWallpaper }: AppearancePaneProps) {
 	const appearanceMode = useSetupStore((s) => s.settings.appearanceMode);
 	const isLiquidGlass = appearanceMode === "liquid";
-	const glassIntensity = useSetupStore((s) =>
-		clampGlassIntensity(s.settings.glassIntensity),
-	);
 	const colorScheme = useSetupStore((s) => s.settings.colorScheme ?? "auto");
 	const accentColor = useSetupStore((s) => s.settings.accentColor ?? "blue");
 	const cornerScale = useSetupStore((s) => s.settings.cornerScale ?? "soft");
@@ -415,21 +410,6 @@ export function AppearancePane({ onOpenWallpaper }: AppearancePaneProps) {
 						</div>
 					</div>
 				</SettingRow>
-
-				{/* Glass intensity belongs directly after the preview so the
-				material control reads before the wallpaper image adjustments. */}
-				<SettingsExpandable expanded={isLiquidGlass} label="Glass intensity">
-					<SliderRow
-						label="Glass intensity"
-						icon="blend"
-						value={glassIntensity}
-						min={0}
-						max={100}
-						step={1}
-						tooltip="Controls how strongly the Liquid Glass material tints and diffuses the wallpaper."
-						onChange={(v) => updateSettings({ glassIntensity: v })}
-					/>
-				</SettingsExpandable>
 
 				<SliderRow
 					label="Opacity"

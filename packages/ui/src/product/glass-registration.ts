@@ -32,16 +32,18 @@ export function useKtabGlassScene(): GlassScene | null {
 /**
  * Register one element as a live moerat glass surface while `enabled` and a
  * scene exists. While registered the element carries
- * `data-ktab-glass-live="true"`, which kills its CSS `backdrop-filter` (the
- * lib draws the glass on a canvas behind the content; the CSS blur would
- * double it). Unmount, disable, scene loss or a failed engine all remove the
- * registration and the attribute, restoring the CSS fallback material.
+ * `data-ktab-glass-live="true"`, which switches off ALL legacy glass paint
+ * on the root (globals.css: fill, gradients, border, shadow, backdrop blur)
+ * so the lib canvas is the only material. Unmount, disable, scene loss or a
+ * failed engine all remove the registration and the attribute, restoring the
+ * CSS fallback material.
  *
  * `depsKey` is the caller-owned identity of the surface options (role,
- * material, floating, corner tier, clear-surface tint): when it changes,
- * the live surface is updated in place via `handle.update` (the lib
- * re-reads geometry and redraws), never unregistered. The options object
- * itself is read fresh on every change.
+ * material, floating, corner tier, tint): when it changes, the live surface
+ * is updated in place via `handle.update` — including `radius: undefined`,
+ * which forces the lib to re-read the element's current border-radius (the
+ * `--shape-*` token can change with the Corner rounding preference without a
+ * resize). The surface is never unregistered for an option change.
  */
 export function useKtabGlassRegistration(
 	element: HTMLElement | null,
@@ -77,10 +79,11 @@ export function useKtabGlassRegistration(
 		};
 	}, [enabled, scene, element]);
 
-	// Live option changes (Glass intensity tint on clear surfaces, corner
-	// tier) update the SAME worker surface in place — no unregister, no
-	// recapture storm. `depsKey` is the caller's identity of the options;
-	// the registration effect above deliberately excludes it.
+	// Live option changes (tint, material, corner tier) update the SAME
+	// worker surface in place — no unregister, no recapture storm. `depsKey`
+	// is the caller's identity of the options; the registration effect above
+	// deliberately excludes it. Passing `radius: undefined` explicitly makes
+	// the lib drop its cached radii and re-read the element's --shape-* token.
 	const registeredKeyRef = useRef<string | null>(null);
 	useEffect(() => {
 		if (registeredKeyRef.current === null) {
@@ -89,7 +92,8 @@ export function useKtabGlassRegistration(
 		}
 		if (registeredKeyRef.current === depsKey) return;
 		registeredKeyRef.current = depsKey;
-		handleRef.current?.update(optionsRef.current);
+		const next = optionsRef.current;
+		handleRef.current?.update({ ...next, radius: next.radius });
 	}, [depsKey]);
 
 	return live;

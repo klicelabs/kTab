@@ -255,27 +255,39 @@ test("General no longer owns clock, date or greeting rows", async () => {
 	expect(document.body.textContent).not.toContain("Your name");
 });
 
-test("sidebar follows the Flat and Glass material settings", async () => {
-	useSetupStore.setState((state) => ({
-		settings: { ...state.settings, appearanceMode: "classic" },
-	}));
-	await mountPanel();
-	let surface = document.querySelector("[data-settings-sidebar-column]");
-	expect(surface?.getAttribute("data-glass-role")).toBe("sidebar");
-	expect(surface?.className).toContain("bg-[#f2f2f5]");
-	expect(surface?.className).not.toContain("backdrop-blur");
-
-	await act(async () => root?.unmount());
-	root = null;
-	document.body.innerHTML = "<div id=app></div>";
+test("the Settings window is the single glass surface; rail and content are tinted contents", async () => {
+	// Glass: the window panel carries the panel shape token and registers with
+	// the lib scene; the rail is a plain tinted column (no own glass recipe),
+	// the content column stays transparent so the lib panel is the only glass.
 	useSetupStore.setState((state) => ({
 		settings: { ...state.settings, appearanceMode: "liquid" },
 	}));
 	await mountPanel();
-	surface = document.querySelector("[data-settings-sidebar-column]");
-	expect(surface?.getAttribute("data-glass-role")).toBe("sidebar");
-	expect(surface?.className).toContain("backdrop-blur");
-	expect(surface?.className).not.toContain("bg-[#f2f2f5]");
+	let panel = document.querySelector("[data-settings-panel]");
+	let rail = document.querySelector("[data-settings-sidebar-column]");
+	let content = document.querySelector("[data-settings-content-column]");
+	expect(panel?.className).toContain("rounded-[var(--shape-panel");
+	expect(panel?.getAttribute("data-settings-panel")).toBe("true");
+	expect(rail?.getAttribute("data-glass-role")).toBeNull();
+	expect(rail?.className).not.toContain("backdrop-blur");
+	expect(rail?.className).toContain("bg-black/[0.035]");
+	expect(content?.className).not.toContain("bg-white");
+
+	await act(async () => root?.unmount());
+	root = null;
+	document.body.innerHTML = "<div id=app></div>";
+	// Flat: the columns return to their opaque faces; no glass tint, no lib.
+	useSetupStore.setState((state) => ({
+		settings: { ...state.settings, appearanceMode: "classic" },
+	}));
+	await mountPanel();
+	panel = document.querySelector("[data-settings-panel]");
+	rail = document.querySelector("[data-settings-sidebar-column]");
+	content = document.querySelector("[data-settings-content-column]");
+	expect(rail?.className).toContain("bg-[#f2f2f5]");
+	expect(rail?.className).not.toContain("bg-black/[0.035]");
+	expect(content?.className).toContain("bg-white");
+	expect(panel?.getAttribute("data-ktab-glass-live")).toBeNull();
 });
 
 test("the modal makes Home inert while it is on screen", async () => {

@@ -49,17 +49,22 @@
 	--foreground-on-wallpaper-muted: rgb(255 255 255 / 0.84);
 	--foreground-on-wallpaper-subtle: rgb(255 255 255 / 0.64);
 	--ktab-glass-intensity: 0.6;
-	/* Liquid Glass optical defaults. The extension overrides these from the
-	   single Glass intensity recipe; package consumers still get a coherent
-	   clear/dense fallback without inventing their own blur values. */
-	--ktab-glass-blur-clear: 2px;
+	/* CSS fallback material optics (pre-live frame and engines without the
+	   lib scene). Fixed constants — the Glass intensity setting is gone; the
+	   live glass comes from the moerat variants. */
+	--ktab-glass-blur-clear: 3.6px;
 	--ktab-glass-blur-dense: 10.4px;
-	--ktab-glass-saturation-clear: 1.04;
-	--ktab-glass-saturation-dense: 1.12;
-	--ktab-glass-brightness-clear: 1.02;
+	--ktab-glass-saturation-clear: 1.058;
+	--ktab-glass-saturation-dense: 1.06;
+	--ktab-glass-brightness-clear: 1.026;
 	--ktab-glass-brightness-dense: 1;
 	--liquid-glass-rim-light: rgb(255 255 255 / 0.16);
 	--liquid-glass-rim-dark: rgb(18 18 22 / 0.1);
+	/* Clear-material wash per role (lib `tint` overlay; see glassClearTint).
+	   Theme-aware: follows Light/Dark live because the lib resolves the
+	   variable on the surface element every frame. */
+	--ktab-glass-clear-toolbar-tint: rgb(255 255 255 / 0.4);
+	--ktab-glass-clear-hero-tint: rgb(255 255 255 / 0.28);
 }
 
 .dark {
@@ -73,12 +78,14 @@
 	--foreground-on-wallpaper: #ffffff;
 	--foreground-on-wallpaper-muted: rgb(255 255 255 / 0.84);
 	--foreground-on-wallpaper-subtle: rgb(255 255 255 / 0.64);
-	--ktab-glass-blur-clear: 2px;
+	--ktab-glass-blur-clear: 3.6px;
 	--ktab-glass-blur-dense: 10.4px;
-	--ktab-glass-saturation-clear: 1.12;
-	--ktab-glass-saturation-dense: 1.35;
-	--ktab-glass-brightness-clear: 0.92;
+	--ktab-glass-saturation-clear: 1.208;
+	--ktab-glass-saturation-dense: 1.336;
+	--ktab-glass-brightness-clear: 0.868;
 	--ktab-glass-brightness-dense: 0.912;
+	--ktab-glass-clear-toolbar-tint: rgb(0 0 0 / 0.13);
+	--ktab-glass-clear-hero-tint: rgb(0 0 0 / 0.11);
 	--liquid-glass-rim-light: rgb(255 255 255 / 0.24);
 	--liquid-glass-rim-dark: rgb(0 0 0 / 0.18);
 	--card: #252525;
@@ -515,13 +522,22 @@
 	corner-shape: inherit;
 }
 
-/* Live moerat glass: the lib draws the material on a canvas behind the
-   content, so the element's own CSS backdrop-filter (the fallback material
-   in glass-variants) must not blur it a second time. The attribute is set
-   by useKtabGlassRegistration while the surface is registered and removed
-   on unregister, which restores the fallback everywhere the engine is
-   unavailable (Flat regions, popup, engines without WebGL2). */
+/* Live moerat glass — the SINGLE-SURFACE contract.
+   While the scene owns a surface (data-ktab-glass-live, set by
+   useKtabGlassRegistration), the lib canvas is the only material. Every
+   legacy glass layer the element could still carry is switched off in one
+   place: the pre-live CSS fallback recipe (glass-variants: fill, sheen
+   gradients, hairline border, bevel shadows, backdrop blur) and any
+   utility fill/border/shadow a component added to the root. That is what
+   removed the double card / double outline / radius-mismatch class of bugs:
+   the DOM root no longer paints a second card on top of (or behind) the lib.
+   Unregistering (Flat, popup, pre-engine, no WebGL2, closed overlays) drops
+   the attribute and the CSS fallback paints again. */
 [data-ktab-glass-live="true"] {
+	background: transparent !important;
+	background-image: none !important;
+	border-color: transparent !important;
+	box-shadow: none !important;
 	-webkit-backdrop-filter: none !important;
 	backdrop-filter: none !important;
 }

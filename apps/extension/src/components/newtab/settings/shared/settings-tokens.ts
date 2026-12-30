@@ -72,8 +72,14 @@ export const SETTINGS_FOCUS_RING =
 /** The floating window's two columns: a tinted sidebar and a paper content area. */
 export const SETTINGS_SIDEBAR_COLUMN =
 	"flex h-full w-[248px] shrink-0 flex-col items-stretch text-neutral-900 dark:text-neutral-100";
+/**
+ * Spacious content column: transparent on the Settings window's lib glass
+ * (the panel is the single regular surface), so the column carries only ink
+ * and its divider. The compact full-page shell owns its opaque theme surface
+ * separately (`data-settings-mobile-shell`).
+ */
 export const SETTINGS_CONTENT_COLUMN =
-	"flex min-h-0 min-w-0 flex-1 flex-col border-black/[0.08] border-l bg-white text-neutral-900 max-[760px]:border-l-0 max-[760px]:border-t dark:border-white/[0.08] dark:bg-[#1e1e1e] dark:text-neutral-100";
+	"relative flex min-h-0 min-w-0 flex-1 flex-col border-black/[0.08] border-l text-neutral-900 max-[760px]:border-l-0 max-[760px]:border-t dark:border-white/[0.08] dark:text-neutral-100";
 
 /** Category title above a card, matching System Settings' group labels. */
 export const SETTINGS_GROUP_TITLE =

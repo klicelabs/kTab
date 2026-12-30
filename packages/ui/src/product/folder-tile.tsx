@@ -1,4 +1,10 @@
-import type { DragEvent, KeyboardEvent, MouseEvent, ReactNode } from "react";
+import {
+	type DragEvent,
+	type KeyboardEvent,
+	type MouseEvent,
+	type ReactNode,
+	useState,
+} from "react";
 import {
 	ContextMenu,
 	ContextMenuTrigger,
@@ -14,6 +20,7 @@ import {
 	glassForeground,
 	glassMaterial,
 } from "./glass";
+import { useKtabGlassRegistration } from "./glass-registration";
 
 export interface KtabFolderTileProps {
 	variant: "icon" | "card";
@@ -101,13 +108,35 @@ export function KtabFolderTile({
 	const label =
 		ariaLabel ??
 		`${showOpenAction ? "Select" : "Open"} folder ${name}${selected ? ", selected" : ""}`;
+	// Folder card (card mode) and the icon tile (icon mode without the opt-in
+	// glass pane wrapper) are lib surfaces: the lib draws the single glass
+	// body from the element's own --shape-* radius; the CSS recipe only paints
+	// before registration / without a scene.
+	const [cardSurface, setCardSurface] = useState<HTMLElement | null>(null);
+	const [iconFolderSurface, setIconFolderSurface] =
+		useState<HTMLElement | null>(null);
+	useKtabGlassRegistration(
+		cardSurface,
+		variant === "card" && isLiquid,
+		{ material: "regular" },
+		"folder-tile-card",
+	);
+	useKtabGlassRegistration(
+		iconFolderSurface,
+		variant === "icon" && isLiquid && !tileSurface,
+		{ material: "regular" },
+		"folder-tile-icon",
+	);
 
 	const iconTile = (
 		<>
 			<div
+				ref={setIconFolderSurface}
 				className={cn(
 					"icon-folder-tile squircle",
-					glassMaterial(isLiquid, "menu", "dense"),
+					// When the opt-in pane wraps the tile (GlassSurface tile) the
+					// wrapper IS the lib surface: the inner tile paints no glass.
+					tileSurface ? "bg-transparent" : glassMaterial(isLiquid, "menu", "dense"),
 					dropActive && "icon-folder-tile-drop-active",
 					insertion === "before" && "icon-drop-insert-before",
 					insertion === "after" && "icon-drop-insert-after",
@@ -179,7 +208,10 @@ export function KtabFolderTile({
 					className,
 				)}
 			>
-				<div className="relative flex h-full w-full min-w-0 flex-col">
+				<div
+					ref={setCardSurface}
+					className="relative flex h-full w-full min-w-0 flex-col"
+				>
 					{selectionControl}
 					{variant === "icon" ? (
 						<div className="icon-folder-layout flex h-full w-full min-w-0 flex-col items-center text-left">

@@ -148,11 +148,6 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
 		label: "Wallpaper",
 		keywords: "background image photo",
 	},
-	{
-		pane: "appearance",
-		label: "Glass intensity",
-		keywords: "blur tint transparency liquid",
-	},
 	{ pane: "appearance", label: "Opacity", keywords: "background transparency" },
 	{ pane: "appearance", label: "Blur", keywords: "background blur" },
 	{

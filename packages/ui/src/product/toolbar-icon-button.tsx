@@ -3,13 +3,7 @@ import type { IconName } from "@ktab/ui/icons/icon";
 import { Icon } from "@ktab/ui/icons/icon";
 import { flatControl, flatFocusRing } from "@ktab/ui/lib/surface";
 import { cn } from "../lib/utils";
-import {
-	glassFocusRing,
-	glassForeground,
-	glassIntensityParams,
-	glassLensVeil,
-	glassLiquidProps,
-} from "./glass";
+import { glassFocusRing, glassForeground } from "./glass";
 import {
 	TOOLBAR,
 	TOOLBAR_ICON,
@@ -34,7 +28,8 @@ export interface ToolbarIconButtonProps {
 	/** Injected appearance — the extension reads its stores, the landing its theme. */
 	isLiquid?: boolean;
 	resolvedDark?: boolean;
-	glassParams?: ReturnType<typeof glassIntensityParams>;
+	/** @deprecated Ignored; the lib variant mapping replaced the intensity recipe. */
+	glassParams?: unknown;
 }
 
 /**
@@ -62,11 +57,10 @@ export function ToolbarIconButton({
 	insideSurface = false,
 	size = "default",
 	isLiquid = false,
-	resolvedDark = false,
-	glassParams: hostGlassParams,
+	resolvedDark: _resolvedDark = false,
+	glassParams: _hostGlassParams,
 }: ToolbarIconButtonProps) {
 	const isLarge = size === "large";
-	const glassParams = hostGlassParams ?? glassIntensityParams(60, resolvedDark);
 
 	// One glyph token drives every toolbar icon: the box size and the class
 	// both come from TOOLBAR_ICON, so a chevron and the Settings gear reach the
@@ -82,18 +76,10 @@ export function ToolbarIconButton({
 	);
 
 	if (isLiquid && !insideSurface) {
-		const optics = glassLiquidProps(glassParams, "clear");
 		return (
 			<GlassIcon
 				glassVariant="liquid-refract"
-				liquidProps={{
-					blur: optics.blur,
-					refraction: optics.refraction,
-					saturation: optics.saturation,
-					brightness: optics.brightness,
-					bezel: optics.bezel,
-				}}
-				surfaceClassName={glassLensVeil("toolbar", resolvedDark)}
+				liquidProps={{ tint: "var(--ktab-glass-clear-toolbar-tint)" }}
 				onClick={onClick}
 				aria-label={label}
 				aria-pressed={active}

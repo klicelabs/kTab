@@ -282,7 +282,7 @@ function AudioOutputPicker({
 				type="button"
 				aria-label="Choose audio output for this tab"
 				data-widget-audio-output-trigger="true"
-				className={`grid size-8 place-items-center rounded-full transition-colors duration-150 hover:bg-current/10 focus-visible:outline-2 focus-visible:outline-[var(--ktab-accent)] focus-visible:outline-offset-2 ${compact ? "bg-black/30 text-white ring-1 ring-white/15 backdrop-blur-sm hover:bg-black/45" : ""}`}
+				className={`grid size-8 place-items-center rounded-full transition-colors duration-150 hover:bg-current/10 focus-visible:outline-2 focus-visible:outline-[var(--ktab-accent)] focus-visible:outline-offset-2 ${compact ? "bg-black/30 text-white ring-1 ring-white/15 hover:bg-black/45" : ""}`}
 			>
 				<Icon name="headphones" size={18} aria-hidden="true" />
 			</PopoverTrigger>
@@ -683,7 +683,7 @@ export function MusicWidgetView({
 						aria-label="Load album artwork from this tab"
 						disabled={artworkLoading}
 						onClick={() => void requestArtwork()}
-						className="squircle absolute top-2 left-2 z-20 grid size-7 place-items-center rounded-lg bg-black/45 text-white backdrop-blur-sm transition-[background-color,opacity] duration-150 hover:bg-black/65 focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2 disabled:opacity-60"
+						className="squircle absolute top-2 left-2 z-20 grid size-7 place-items-center rounded-lg bg-black/45 text-white transition-[background-color,opacity] duration-150 hover:bg-black/65 focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2 disabled:opacity-60"
 					>
 						<Icon name="refresh" size={13} aria-hidden="true" />
 					</button>

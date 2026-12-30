@@ -61,6 +61,7 @@ function GlassIcon({
   if (glassVariant === "liquid-refract") {
     return (
       <LiquidGlass
+        tint="var(--ktab-glass-clear-toolbar-tint)"
         {...liquidProps}
         // The chip owns its own corner role; passing it in keeps exactly one
         // shape on the surface instead of relying on stylesheet order.

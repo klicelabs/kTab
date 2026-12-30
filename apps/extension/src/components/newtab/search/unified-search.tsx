@@ -54,7 +54,7 @@ import { cn } from "../../../lib/utils";
 import { fetchAllSvgs } from "../../../services/svgl";
 import { useSetupStore } from "../../../stores/setup-store";
 import { SvgIcon } from "../../shared/svg-icon";
-import { useAppearance, useGlassAppearance } from "../appearance-provider";
+import { useAppearance } from "../appearance-provider";
 import { GlassSurface } from "../toolbar/glass-surface";
 import { searchAccess } from "./search-access";
 import {
@@ -143,13 +143,11 @@ export const UnifiedSearch = memo(
 	) {
 		const { isLiquid, resolvedDark, prefersContrastMore, cornerScale } =
 			useAppearance();
-		const { glassParams } = useGlassAppearance();
 		const fieldAppearance = {
 			isLiquid,
 			resolvedDark,
 			prefersContrastMore,
 			cornerScale,
-			glassParams,
 		};
 		const reduceMotion = useReducedMotion() ?? false;
 		const search = useSetupStore((s) => s.settings.search);

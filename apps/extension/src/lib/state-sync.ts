@@ -7,7 +7,6 @@ export type RealtimeSettings = Pick<
 	| "appearanceMode"
 	| "colorScheme"
 	| "accentColor"
-	| "glassIntensity"
 	| "cornerScale"
 	| "background"
 	| "dialLayout"
@@ -31,7 +30,6 @@ export function realtimeSettings(settings: Settings): RealtimeSettings {
 		appearanceMode: settings.appearanceMode,
 		colorScheme: settings.colorScheme,
 		accentColor: settings.accentColor,
-		glassIntensity: settings.glassIntensity,
 		cornerScale: settings.cornerScale,
 		background: settings.background,
 		dialLayout: settings.dialLayout,

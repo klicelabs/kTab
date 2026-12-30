@@ -5,10 +5,7 @@ import { Icon } from "@ktab/ui/icons/icon";
 import { ktabShape } from "@ktab/ui/lib/shapes";
 import { flatSeparator, flatSurface } from "@ktab/ui/lib/surface";
 import {
-	glassClearTint,
 	glassForeground,
-	glassLensVeil,
-	glassLiquidProps,
 	HERO_TEXT_SHADOW,
 	wallpaperText,
 } from "@ktab/ui/product/glass";
@@ -31,7 +28,7 @@ import {
 import { cn } from "../../../lib/utils";
 import type { InsertPosition } from "../../../stores/setup-store";
 import type { Folder } from "../../../types";
-import { useAppearance, useGlassAppearance } from "../appearance-provider";
+import { useAppearance } from "../appearance-provider";
 import { FolderTabs } from "./folder-tabs";
 
 interface NavigationToolbarProps {
@@ -366,8 +363,6 @@ function HistoryControls({
 	// role. Segment geometry, the seam and disabled state stay owned by the
 	// group implementation.
 	// Hooks below are unconditional so every render path shares one order.
-	const { resolvedDark } = useAppearance();
-	const { glassParams } = useGlassAppearance();
 	// Shared spring-navigation gate: a Back/Forward dwell that just fired
 	// locks both segments briefly so one held pointer cannot chain
 	// Back → Back → Back (or straddle the divider into Forward) by accident.
@@ -404,7 +399,6 @@ function HistoryControls({
 	);
 
 	if (isLiquid) {
-		const optics = glassLiquidProps(glassParams, "clear");
 		return (
 			<GlassButtonGroup
 				glassVariant="liquid-refract"
@@ -412,15 +406,6 @@ function HistoryControls({
 				aria-orientation="horizontal"
 				className={groupClassName}
 				data-history-controls="true"
-				surfaceClassName={glassLensVeil("toolbar", resolvedDark)}
-				liquidProps={{
-					blur: optics.blur,
-					refraction: optics.refraction,
-					saturation: optics.saturation,
-					brightness: optics.brightness,
-					bezel: optics.bezel,
-					tint: glassClearTint(glassParams, resolvedDark),
-				}}
 			>
 				{groupButtons}
 			</GlassButtonGroup>

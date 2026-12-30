@@ -317,8 +317,6 @@ export const DEFAULT_SETTINGS: Settings = {
 	appearanceMode: "liquid",
 	colorScheme: "auto",
 	accentColor: "blue",
-	/** Calibrated middle default: survives arbitrary wallpapers (see glass.ts). */
-	glassIntensity: 60,
 	/** "soft" reproduces the shipped panel geometry for existing installs. */
 	cornerScale: "soft",
 };
