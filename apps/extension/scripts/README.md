@@ -1,3 +1,53 @@
+# Test and bench tooling
+
+- `verify-*.test.ts(x)` — the product test suite (`bun test --isolate scripts/`), unit and behavior level.
+- `verify-*-e2e.mjs`, `bench-*.mjs` — diagnostic browser harnesses, **not** tests: see [Diagnostic bench tooling](#diagnostic-bench-tooling).
+- `e2e/` — the Playwright end-to-end suite, see [End-to-end tests](#end-to-end-tests-playwright).
+
+## End-to-end tests (Playwright)
+
+The only suite that drives the real product in a real browser. It loads the built
+Chrome MV3 extension from `.output/chrome-mv3` into a persistent Chromium profile
+(`launchPersistentContext` with `--disable-extensions-except` / `--load-extension`)
+and covers the flows a user meets first. A run therefore needs a build first:
+
+```bash
+cd apps/extension
+bun run e2e:install   # once per machine: downloads the Chromium the runner uses
+bun run build
+bun run e2e           # headless; add --headed to watch, or --ui for the inspector
+```
+
+Layout:
+
+- `playwright.config.ts` (in `apps/extension`) — one worker, one Chromium project, traces and screenshots kept on failure. Test files use the `*.e2e.ts` suffix so `bun test scripts/` never collects them.
+- `e2e/fixtures/extension.ts` — launches the extension through `scripts/bench-lib.mjs` (the launch flags and the storage seed live there, not in a second copy), opens the dashboard, serves a deterministic article page, and drives the popup against it. Each test gets a fresh profile, and seeds are written with `seedSetup` + reload so the product boots cold from storage.
+- `e2e/*.e2e.ts` — one file per flow.
+
+Covered flows: first use (empty Home, first bookmark from the empty-state CTA),
+adding a card (empty-state form and the popup, including the second save updating
+instead of duplicating), reordering a card by drag-and-drop, creating a root
+folder from the tab bar, opening a folder and coming back, switching root
+folders, unified search (results, folder navigation, Escape), settings
+(categories, a toggle that survives a reload), and importing bookmarks from a
+Netscape HTML file.
+
+### Limited to Chromium
+
+Extension loading here uses Chromium's `--load-extension`. A Firefox project
+needs the temporary add-on flow (`web-ext run` or a signed build) and its own
+harness, so Firefox-only behavior — homepage manifest, thumbnail capture
+permission, tab switcher — stays covered by the `verify-*-firefox-*.mjs` probes
+until that harness exists. No covered flow is mobile-specific; mobile stays
+emulator-first (Vivaldi for Chrome/MV3, Firefox Android for Firefox).
+
+CI runs this suite in the `extension-e2e` job, in parallel with
+`extension-checks` in the same workflow, and uploads the report, traces and
+screenshots when it fails. It is not part of the required `extension-checks`
+gate yet: a Chromium download or browser flake must not block the
+compile/test/build loop. Promote it to required once it has a green track
+record on `main`.
+
 # Diagnostic bench tooling
 
 These scripts are diagnostic harnesses, not product tests.
