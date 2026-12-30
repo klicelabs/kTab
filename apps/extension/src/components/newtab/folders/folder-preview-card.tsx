@@ -75,7 +75,7 @@ interface FolderPreviewCardProps {
 	/** Highlight: a dragged item hovers the body — drop moves it inside. */
 	dropActive?: boolean;
 	/**
-	 * H7/P2 (decisão A): the hovered preview refuses this drag — a
+	 * H7/P2 (decision A): the hovered preview refuses this drag — a
 	 * multi-item group cannot be positioned inside a folder preview.
 	 */
 	refuseGroup?: boolean;

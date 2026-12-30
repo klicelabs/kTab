@@ -9,6 +9,7 @@
  */
 
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { parseHTML } from "linkedom";
 import {
 	FOLDER_SWIPE_COMMIT_FRACTION,
@@ -257,4 +258,157 @@ test("plain page content is free to swipe", () => {
 		false,
 	);
 	expect(isFolderSwipeBlockedStart(null, null)).toBe(true);
+});
+
+// ---- Continuous pager frame budget -------------------------------------------
+//
+// 120fps drag contract (card 43e8f812): the pointermove path records and
+// coalesces, one vsync frame writes; neighbour/preload/layout work happens
+// at lock or idle, never per move; Glass backdrops freeze while dragging;
+// the pill override never re-renders App. These are source contracts over
+// the shipped hook/App/CSS the same way verify-flight-frame-budget pins
+// the pager warm-up path.
+
+const read = (relative: string) =>
+	readFileSync(new URL(relative, import.meta.url), "utf8").replace(
+		/\r\n/g,
+		"\n",
+	);
+const pagerHookSrc = read("../src/hooks/use-folder-pager.ts");
+const appSrc = read("../entrypoints/newtab/App.tsx");
+const toolbarSrc = read(
+	"../src/components/newtab/toolbar/navigation-toolbar.tsx",
+);
+const pagerDisplayStoreSrc = read("../src/stores/pager-display-store.ts");
+const productCssSrc = read("../../../packages/ui/src/styles/product.css");
+
+function sliceBetween(source: string, start: string, end: string): string {
+	const from = source.indexOf(start);
+	const to = source.indexOf(end, from + start.length);
+	expect(from).toBeGreaterThan(-1);
+	expect(to).toBeGreaterThan(from);
+	return source.slice(from, to);
+}
+
+test("pointermove records the delta; one vsync frame writes the transform", () => {
+	const move = sliceBetween(
+		pagerHookSrc,
+		"function onPointerMove",
+		"function onPointerUp",
+	);
+	// The move handler itself writes no style and derives nothing: it
+	// records velocity samples + the latest delta and schedules a frame.
+	expect(move).toContain("gesture.pendingDeltaX = deltaX");
+	expect(move).toContain("scheduleDragFrame(gesture)");
+	expect(move).not.toContain("style.transform");
+	expect(pagerHookSrc).toContain("window.requestAnimationFrame");
+	// The frame write rounds to whole pixels (stable compositor texture).
+	const apply = sliceBetween(
+		pagerHookSrc,
+		"const applyDragOffset",
+		"const runDragFrame",
+	);
+	expect(apply).toContain("Math.round(");
+	expect(apply).toContain("translate3d(");
+	// Release/cancel land from the finger's final position, and both
+	// settle paths cancel any pending frame before transitioning.
+	const up = sliceBetween(
+		pagerHookSrc,
+		"function onPointerUp",
+		"function onPointerCancel",
+	);
+	expect(up).toContain("applyDragOffset(gesture, event.clientX - gesture.startX)");
+	const settleBack = sliceBetween(
+		pagerHookSrc,
+		"const settleBack",
+		"const settleCommit",
+	);
+	expect(settleBack).toContain("cancelDragFrame(gesture)");
+	expect(pagerHookSrc).toContain("window.cancelAnimationFrame");
+});
+
+test("neighbour and width resolve once at lock; the frame path reads no layout", () => {
+	const move = sliceBetween(
+		pagerHookSrc,
+		"function onPointerMove",
+		"function onPointerUp",
+	);
+	expect(move).toContain("gesture.neighborId = neighborRootId(");
+	const frame = sliceBetween(
+		pagerHookSrc,
+		"const runDragFrame",
+		"const scheduleDragFrame",
+	);
+	// Frame path: cached neighbour only — no lane re-derivation, no
+	// clientWidth/layout read, no per-event menu query storm (the menu
+	// check runs here, once per frame at most).
+	expect(frame).toContain("gesture.neighborId");
+	expect(frame).not.toContain("neighborRootId(");
+	expect(frame).not.toContain("clientWidth");
+	expect(frame).toContain('document.querySelector("[data-context-menu-portal]")');
+	// Pre-lock moves never query the menu either: the check sits behind
+	// horizontal intent, so vertical scrolls pay no DOM query per move.
+	const lockGate = move.indexOf("if (!intent) return;");
+	const menuCheck = move.indexOf('document.querySelector("[data-context-menu-portal]")');
+	expect(lockGate).toBeGreaterThan(-1);
+	expect(menuCheck).toBeGreaterThan(lockGate);
+});
+
+test("glass backdrops freeze only while dragging and restore at idle", () => {
+	// Per-surface marks only: an ancestor attribute on the track would
+	// invalidate the whole grid subtree at lock and at reset (measured
+	// +100ms/+300ms at 4x CPU) — the hook must never set one.
+	expect(pagerHookSrc).toContain('surface.dataset.pagerFrozen = "true"');
+	expect(pagerHookSrc).toContain("delete surface.dataset.pagerFrozen");
+	expect(pagerHookSrc).not.toContain("dataset.pagerDragging");
+	// The freeze query is scoped to real Glass surfaces inside the track.
+	expect(pagerHookSrc).toContain("[data-glass-role], .icon-glass-tile");
+	// A cold neighbour mounts after the lock-time query (setSide render),
+	// so the first drag frame re-freezes once to catch its surfaces.
+	expect(pagerHookSrc).toContain("frozeColdNeighbor");
+	// Cleanup clears the pill override even for an already-settling
+	// gesture (whose settle timer cleanup cancels before clearDisplay).
+	expect(pagerHookSrc).toContain("latestRef.current.onDisplayChange?.(null)");
+	expect(productCssSrc).toContain('[data-pager-frozen="true"]');
+	expect(productCssSrc).toContain("backdrop-filter: none !important");
+	// Neighbour pages are paint-contained servers: the drag transform
+	// moves rasterized pages instead of repainting two grids per frame.
+	expect(productCssSrc).toContain("[data-folder-pager-neighbor]");
+	expect(productCssSrc).toContain("contain: paint");
+});
+
+test("the mid-drag pill override never re-renders App", () => {
+	expect(appSrc).not.toContain("pillActiveRootId");
+	expect(appSrc).toContain("onDisplayChange: setPagerDisplayRootId");
+	expect(pagerDisplayStoreSrc).toContain("usePagerDisplayStore");
+	expect(toolbarSrc).toContain("usePagerDisplayStore");
+	expect(toolbarSrc).toContain("pagerDisplayRootId ?? storeActiveRootId");
+});
+
+test("idle-preloaded neighbours decode at mount; cold neighbours at lock", () => {
+	// Preload (idle) mounts decode thumbnails then — the lock frame must
+	// not start a decode wave. A never-preloaded neighbour still undefer
+	// at horizontal lock via pagerSide.
+	expect(appSrc).toContain("pagerPreloaded={pagerPreloaded}");
+	expect(appSrc).toContain("!pagerPreloaded &&");
+	expect(appSrc).toContain("pagerSide !== slot");
+});
+
+test("commit rotation flushes the swap; the side clears after the paint", () => {
+	const commit = sliceBetween(
+		pagerHookSrc,
+		"const settleCommit",
+		"const suppressNextClick",
+	);
+	expect(commit).toContain("flushSync(() => {");
+	expect(commit).toContain("setDeferSide(direction);");
+	expect(commit).toContain("latestRef.current.onCommit(neighborId);");
+	// setSide(null) stays OUTSIDE the flushSync: folding it in merges the
+	// rotation render and the side-clear render into one long commit task
+	// (measured worse max frame at 4x CPU). After the flush the DOM is
+	// already correct (deferSide hides the new outer neighbour), so the
+	// clear can land in a follow-up render after the landed frame paints.
+	expect(commit.indexOf("setSide(null);")).toBeGreaterThan(
+		commit.indexOf("resetTrack();"),
+	);
 });

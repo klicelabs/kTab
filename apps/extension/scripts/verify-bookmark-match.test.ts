@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
 	findBookmarkInFolder,
+	findBookmarksByDomain,
 	findBookmarksWithoutScreenshot,
 	isThumbnailCaptureUrl,
 } from "../src/lib/bookmark-match";
@@ -80,6 +81,52 @@ test("navigation matching ignores cards that already have a screenshot", () => {
 			["https://example.com/", "https://example.com/home"],
 		).map((item) => item.id),
 	).toEqual(["missing"]);
+});
+
+test("auto-capture domain match falls back across scheme and www upgrades", () => {
+	const savedHttp = card("saved-http", "http://example.com/article");
+	const savedWww = card("saved-www", "https://www.example.org/article");
+	const cards = [savedHttp, savedWww, card("other", "https://other.net/")];
+
+	// HTTPS-First upgrade: http card, https visit.
+	expect(
+		findBookmarksByDomain(cards, ["https://example.com/other"]).map(
+			(item) => item.id,
+		),
+	).toEqual(["saved-http"]);
+	// www redirect: https://www visited for a bare-host card and vice versa.
+	expect(
+		findBookmarksByDomain(cards, ["https://www.example.com/"]).map(
+			(item) => item.id,
+		),
+	).toEqual(["saved-http"]);
+	expect(
+		findBookmarksByDomain(cards, ["http://example.org/article"]).map(
+			(item) => item.id,
+		),
+	).toEqual(["saved-www"]);
+	// Exact-origin matches still win over the fallback when both exist.
+	const both = [
+		card("exact", "https://www.example.com/a"),
+		card("fallback", "http://example.com/b"),
+	];
+	expect(
+		findBookmarksByDomain(both, ["https://www.example.com/c"]).map(
+			(item) => item.id,
+		),
+	).toEqual(["exact"]);
+	// Other subdomains and non-default ports stay distinct.
+	expect(findBookmarksByDomain(cards, ["https://sub.example.com/"])).toEqual(
+		[],
+	);
+	expect(
+		findBookmarksByDomain(cards, ["https://example.com:8443/"]),
+	).toEqual([]);
+	// Cards that already have a thumbnail never match in either pass.
+	const thumbed = card("thumbed", "http://example.com/a", "folder-1", "thumb-1");
+	expect(findBookmarksByDomain([thumbed], ["https://www.example.com/"])).toEqual(
+		[],
+	);
 });
 
 test("automatic thumbnail capture accepts only ordinary web URLs", () => {
