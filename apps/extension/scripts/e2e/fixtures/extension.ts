@@ -9,7 +9,7 @@ import {
 // flags that keep animations running while the window is covered. The e2e
 // suite reuses it instead of keeping a second copy of those flags.
 // @ts-expect-error — plain .mjs harness, typed by its JSDoc contract only.
-import { launchExtension, seedSetup } from "../../bench-lib.mjs";
+import { launchExtension } from "../../bench-lib.mjs";
 
 export interface Extension {
 	context: BrowserContext;
@@ -81,7 +81,54 @@ export async function settleUi(
 	);
 }
 
-/** Open the dashboard, optionally seeding storage first (seed + reload). */
+/**
+ * Seed storage, then boot the dashboard cold from it.
+ *
+ * The envelope is written from the popup page (an extension page that never
+ * boots the dashboard), the per-tab session is cleared, and the newtab opens
+ * as a fresh document with a clean history entry. Reloading the pre-seed
+ * dashboard instead would carry that document's per-tab back-nav session and
+ * history state into the seeded boot, where they can name folders the seed no
+ * longer has.
+ */
+export async function seedSetup(page: Page, seed: unknown): Promise<void> {
+	const extensionId = new URL(page.url()).host;
+	await page.goto(`chrome-extension://${extensionId}/popup.html`);
+	await page.evaluate(async (data) => {
+		sessionStorage.clear();
+		await chrome.storage.local.set({ "perch-setup": JSON.stringify(data) });
+	}, seed);
+	await page.goto(`chrome-extension://${extensionId}/newtab.html`);
+	await waitForDashboard(page);
+}
+
+/**
+ * Wait until the app's navigation init has stamped the boot history entry
+ * (lib/back-nav-session) with the boot folder at depth 0. Until then the
+ * hydration-time initializer is still pending, and folder pushes or Back
+ * clicks race it; once the entry names the boot folder the stack is live.
+ */
+export async function waitForNavigationSettled(
+	page: Page,
+	bootFolderId: string,
+): Promise<void> {
+	await expect
+		.poll(() =>
+			page.evaluate(() => {
+				const state = window.history.state as {
+					ktabBackNav?: boolean;
+					ktabDepth?: number;
+					folderId?: string;
+				} | null;
+				return state?.ktabBackNav === true
+					? `${state.folderId}:${state.ktabDepth}`
+					: null;
+			}),
+		)
+		.toBe(`${bootFolderId}:0`);
+}
+
+/** Open the dashboard, optionally seeding storage first (seed + cold boot). */
 export async function openNewtab(
 	extension: Extension,
 	seed?: unknown,
@@ -179,4 +226,4 @@ export const test = base.extend<ExtensionFixtures>({
 	},
 });
 
-export { expect, seedSetup };
+export { expect };

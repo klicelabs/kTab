@@ -4,6 +4,7 @@ import { buildInteractionSeed, buildSeed } from "../bench-lib.mjs";
 import { scanA11y } from "./fixtures/a11y";
 import {
 	expect,
+	openNewtab,
 	openPopup,
 	seedSetup,
 	serveArticle,
@@ -67,9 +68,12 @@ test.describe("accessibility", () => {
 		await scanA11y(newtab, "folder view");
 	});
 
-	test("weather forecast panel", async ({ extension, newtab }) => {
-		// Deterministic forecast: intercept open-meteo so the day buttons
-		// render identically offline and in CI.
+	test("weather forecast panel", async ({ extension }) => {
+		// Deterministic forecast: intercept open-meteo BEFORE the dashboard
+		// first navigates. The weather runtime caches a reading in IndexedDB, so
+		// a single un-intercepted early load (real network, CI slow path) would
+		// otherwise be restored fresh by the seeded reload and win over this
+		// payload.
 		const dates = [
 			"2026-12-22",
 			"2026-12-23",
@@ -110,7 +114,10 @@ test.describe("accessibility", () => {
 					}),
 				}),
 		);
-		await seedSetup(newtab, buildSeed({ folders: 1, cardsPerFolder: 2 }));
+		const newtab = await openNewtab(
+			extension,
+			buildSeed({ folders: 1, cardsPerFolder: 2 }),
+		);
 		const widget = newtab.locator('[data-widget="weather"]').first();
 		await expect(widget).toContainText("24°", { timeout: 15000 });
 		await widget.click();

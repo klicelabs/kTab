@@ -1,6 +1,11 @@
 // @ts-expect-error — plain .mjs harness, typed by its JSDoc contract only.
 import { buildInteractionSeed } from "../bench-lib.mjs";
-import { expect, seedSetup, test } from "./fixtures/extension";
+import {
+	expect,
+	seedSetup,
+	test,
+	waitForNavigationSettled,
+} from "./fixtures/extension";
 
 /**
  * Folder navigation is the product's spine: a folder in the grid opens into
@@ -9,8 +14,13 @@ import { expect, seedSetup, test } from "./fixtures/extension";
  */
 test.describe("folders", () => {
 	test.beforeEach(async ({ newtab }) => {
-		await seedSetup(newtab, buildInteractionSeed());
+		const seed = buildInteractionSeed();
+		await seedSetup(newtab, seed);
 		await expect(newtab.locator('[data-marquee-id="card-1"]')).toBeVisible();
+		// The folder stack and browser Back are live only after navigation init
+		// stamps the boot entry; pressing Back or opening a folder before that
+		// races the hydration-time initializer.
+		await waitForNavigationSettled(newtab, seed.state.activeFolderId);
 	});
 
 	test("opening a folder shows its contents and Back returns to the parent", async ({

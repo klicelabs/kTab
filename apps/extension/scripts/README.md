@@ -21,7 +21,7 @@ bun run e2e           # headless; add --headed to watch, or --ui for the inspect
 Layout:
 
 - `playwright.config.ts` (in `apps/extension`) — one worker, one Chromium project, traces and screenshots kept on failure. Test files use the `*.e2e.ts` suffix so `bun test scripts/` never collects them.
-- `e2e/fixtures/extension.ts` — launches the extension through `scripts/bench-lib.mjs` (the launch flags and the storage seed live there, not in a second copy), opens the dashboard, serves a deterministic article page, and drives the popup against it. Each test gets a fresh profile, and seeds are written with `seedSetup` + reload so the product boots cold from storage.
+- `e2e/fixtures/extension.ts` — launches the extension through `scripts/bench-lib.mjs` (the launch flags live there, not in a second copy), opens the dashboard, serves a deterministic article page, and drives the popup against it. Each test gets a fresh profile; `seedSetup` writes the storage seed from the popup page (clearing the per-tab session) and then opens newtab as a fresh document, so the product boots cold from storage without the pre-seed document's back-nav session or history entry.
 - `e2e/*.e2e.ts` — one file per flow.
 - `e2e/a11y.e2e.ts` + `e2e/fixtures/a11y.ts` — axe accessibility scans over the covered flows, see [Accessibility](#accessibility-axe-core).
 
