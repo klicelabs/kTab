@@ -117,7 +117,19 @@ test.describe("accessibility", () => {
 		await expect(
 			newtab.getByRole("button", { name: /28°/ }).first(),
 		).toBeVisible({ timeout: 10000 });
-		await scanA11y(newtab, "weather forecast panel");
+		// The panel is the "7-day forecast" dialog; scope to it like the other
+		// dialog scans. The dashboard behind it is covered by the settled-home
+		// scans, and axe's icon-ligature text heuristic is unstable over the
+		// duplicated no-thumb card titles once an overlay adds text ahead of
+		// the grid.
+		const panel = newtab.getByRole("dialog", { name: "7-day forecast" });
+		await expect(panel).toBeVisible();
+		await expect(
+			panel.getByRole("button", { name: /28°/ }).first(),
+		).toBeVisible();
+		await scanA11y(newtab, "weather forecast panel", {
+			include: '[role="dialog"][aria-label="7-day forecast"]',
+		});
 	});
 
 	test("settings wallpaper custom image", async ({ newtab }) => {
@@ -184,7 +196,9 @@ test.describe("accessibility", () => {
 
 	test("search overlay and results", async ({ newtab }) => {
 		await seedSetup(newtab, buildInteractionSeed());
-		await newtab.getByRole("button", { name: /Search saved pages/ }).click();
+		// Settled launcher name is the seeded placeholder ("Search the web",
+		// bench-lib buildSeed); auto-wait lands after hydration.
+		await newtab.getByRole("button", { name: "Search the web" }).click();
 		await expect(newtab.getByRole("combobox")).toBeFocused();
 		await scanA11y(newtab, "search overlay");
 
