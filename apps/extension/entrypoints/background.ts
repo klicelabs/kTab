@@ -282,12 +282,13 @@ async function cancelOrWaitForVisiblePreview(tabId: number): Promise<void> {
  */
 async function readSwitcherAppearance(): Promise<SwitcherAppearance> {
 	const setup = (await readSetup()) ?? normalizeState(null);
-	const { colorScheme, appearanceMode, glassIntensity, accentColor } =
-		setup.settings;
+	const { colorScheme, appearanceMode, accentColor } = setup.settings;
 	return {
 		colorScheme,
 		liquid: appearanceMode === "liquid",
-		intensity: glassIntensity,
+		// The Glass intensity setting was removed with the lib migration; the
+		// overlay band keeps its calibrated mid value (60) as a constant.
+		intensity: 60,
 		accent: accentColor,
 	};
 }

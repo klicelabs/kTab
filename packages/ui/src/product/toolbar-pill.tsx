@@ -1,4 +1,5 @@
 import type {
+	CSSProperties,
 	DragEvent,
 	HTMLAttributes,
 	KeyboardEvent,
@@ -37,6 +38,10 @@ import {
 } from "./glass";
 import type { GlassAppearance } from "./glass-surface";
 import { KtabGlassSurface } from "./glass-surface";
+import {
+	GlassSegmented,
+	GlassSegmentedItem,
+} from "./liquid-components";
 import { KtabToolbarIconButton } from "./toolbar-icon-button";
 import {
 	TOOLBAR,
@@ -116,7 +121,12 @@ export interface KtabToolbarPillProps extends GlassAppearance {
  * active state, drop intent, rename writes and overflow actions. The component
  * owns only geometry, material, the shared Tabs primitive and the "⋯" menu.
  */
-export function KtabToolbarPill({
+export function KtabToolbarPill(props: KtabToolbarPillProps) {
+	if (props.isLiquid) return <LiquidToolbarPill {...props} />;
+	return <FlatToolbarPill {...props} />;
+}
+
+function FlatToolbarPill({
 	folders,
 	activeId,
 	overflow,
@@ -315,6 +325,338 @@ export function KtabToolbarPill({
 			{overflowButton}
 		</KtabGlassSurface>
 	);
+}
+
+// Round 4: segmented uses the LIB STANDARD selection colour (its default
+// `--lg-segment-selected-color` / `--lg-selection` blue, reference Day/Week/
+// Month). Only kTab's toolbar geometry (height/padding/gap) is overridden;
+// the selected label ink and lens tint stay lib default.
+const LIQUID_SPACIOUS_VARS = {
+	"--lg-segmented-padding": "3px",
+	"--lg-segment-height": "28px",
+	"--lg-segment-gap": "2px",
+} as CSSProperties;
+
+const LIQUID_COMPACT_VARS = {
+	"--lg-segmented-padding": "0px",
+	"--lg-segment-height": "34px",
+	"--lg-segment-padding": "0px",
+	"--lg-segment-gap": "0px",
+} as CSSProperties;
+
+/**
+ * Glass top-folders navbar: the lib's `GlassSegmented` owns the surface, the
+ * active lens and the roving keyboard. Spacious mounts ONE segmented bar for
+ * all folders; the add/overflow actions are sibling toolbar pills OUTSIDE the
+ * tablist, so the lib lens never steals their pointer events and the tablist
+ * owns only role="tab" children (axe aria-required-children). Compact mounts
+ * one single-segment bar per pill because each compact pill is its own
+ * free-scrolling surface - the carousel geometry that predates segmented
+ * controls.
+ */
+function LiquidToolbarPill({
+	folders,
+	activeId,
+	overflow,
+	navigationDirection: _navigationDirection,
+	showAddButton = false,
+	onAddRoot,
+	onSelectFolder,
+	onToggleSelect,
+	barRef,
+	barHandlers,
+	className,
+	compact = false,
+	isLiquid: _isLiquid,
+	resolvedDark,
+	prefersContrastMore,
+	cornerScale,
+}: KtabToolbarPillProps) {
+	const compactLaneRef = useRef<HTMLDivElement | null>(null);
+
+	useEffect(() => {
+		if (!compact) return;
+		const lane = compactLaneRef.current;
+		if (!lane) return;
+		const active = Array.from(
+			lane.querySelectorAll<HTMLElement>("[data-tab-id]"),
+		).find((el) => el.dataset.tabId === activeId);
+		if (active) scrollCarouselToTarget(lane, active);
+	}, [compact, activeId]);
+
+	const addButton = showAddButton && (
+		<button
+			type="button"
+			onClick={onAddRoot}
+			aria-label="New folder"
+			title="New folder"
+			className={cn(
+				TOOLBAR.standaloneSize,
+				"flex shrink-0 items-center justify-center rounded-full transition-colors duration-150",
+				glassFocusRing(true),
+				glassForeground(),
+				"hover:bg-foreground/[0.10] hover:text-[var(--ktab-glass-foreground-primary)] active:bg-foreground/15",
+			)}
+		>
+			<Icon name="plus" size={15} strokeWidth={TOOLBAR_ICON.strokeWidth} />
+		</button>
+	);
+	const overflowButton = overflow.folders.length > 0 && (
+		<KtabToolbarOverflow
+			{...overflow}
+			isLiquid
+			resolvedDark={resolvedDark}
+		/>
+	);
+	const renderPill = (folder: KtabFolderPillItem) => (
+		<KtabFolderPillLiquid
+			key={folder.id}
+			folder={folder}
+			compact={compact}
+			onToggleSelect={onToggleSelect}
+			onSelectFolder={onSelectFolder}
+		/>
+	);
+	// Inline rename is its own sibling glass pill, NOT a child of the
+	// GlassSegmented tablist: a tablist must only own role=tab children
+	// (aria-required-children) and a role=tab containing the focused rename
+	// input would be nested-interactive. The input keeps its own key handling,
+	// so the lib lens never steals typing; on commit the folder returns to the
+	// segmented bar as a normal GlassSegmentedItem.
+	const renderEditingPill = (folder: KtabFolderPillItem) => (
+		<KtabGlassSurface
+			key={`editing-${folder.id}`}
+			shadowless
+			variant="toolbar"
+			isLiquid
+			resolvedDark={resolvedDark}
+			prefersContrastMore={prefersContrastMore}
+			cornerScale={cornerScale}
+			data-tab-editing="true"
+			data-tab-id={folder.id}
+			className={cn(
+				"h-[34px] shrink-0 px-3",
+				compact ? "w-[124px] max-w-[124px]" : "w-[150px] max-w-[180px]",
+			)}
+		>
+			{folder.renameControl}
+		</KtabGlassSurface>
+	);
+	const tabFolders = folders.filter((folder) => !folder.editing);
+	const editingFolders = folders.filter((folder) => folder.editing);
+
+	if (compact) {
+		return (
+			<div
+				ref={compactLaneRef}
+				data-toolbar-pill-carousel="true"
+				className={cn(
+					"scrollbar-hidden flex min-w-0 max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain py-1",
+					className,
+				)}
+			>
+				<div
+					ref={barRef}
+					role="none"
+					className="flex min-w-0 shrink-0 items-center gap-2"
+					{...barHandlers}
+				>
+					{folders.map((folder) =>
+						folder.editing ? (
+							renderEditingPill(folder)
+						) : (
+							<GlassSegmented
+								key={folder.id}
+								value={folder.active ? folder.id : null}
+								onValueChange={(value) => onSelectFolder(value)}
+								kind="tabs"
+								aria-label={folder.name}
+								material="regular"
+								radius="capsule"
+								labelsInGlass={false}
+								data-compact-pill-surface="true"
+								className="shrink-0 justify-center p-0"
+								style={LIQUID_COMPACT_VARS}
+							>
+								{renderPill(folder)}
+							</GlassSegmented>
+						),
+					)}
+				</div>
+				{showAddButton && (
+					<KtabGlassSurface
+						shadowless
+						variant="toolbar"
+						isLiquid
+						resolvedDark={resolvedDark}
+						prefersContrastMore={prefersContrastMore}
+						cornerScale={cornerScale}
+						className="shrink-0 justify-center p-0"
+					>
+						{addButton}
+					</KtabGlassSurface>
+				)}
+				{overflow.folders.length > 0 && (
+					<KtabGlassSurface
+						shadowless
+						variant="toolbar"
+						isLiquid
+						resolvedDark={resolvedDark}
+						prefersContrastMore={prefersContrastMore}
+						cornerScale={cornerScale}
+						className="h-[34px] w-[34px] shrink-0 justify-center p-0"
+					>
+						{overflowButton}
+					</KtabGlassSurface>
+				)}
+			</div>
+		);
+	}
+
+	return (
+		<div
+			ref={barRef}
+			role="none"
+			className={cn(
+				"flex min-w-0 max-w-full items-center gap-2",
+				className,
+			)}
+			{...barHandlers}
+		>
+			<GlassSegmented
+				value={activeId}
+				onValueChange={(value) => onSelectFolder(value)}
+				kind="tabs"
+				aria-label="Folders"
+				material="regular"
+				radius="capsule"
+				labelsInGlass={false}
+				data-ktab-toolbar-pill="true"
+				className={cn(
+					TOOLBAR.groupPadding,
+					"w-max min-w-0 max-w-full gap-0.5",
+				)}
+				style={LIQUID_SPACIOUS_VARS}
+			>
+				{tabFolders.map(renderPill)}
+			</GlassSegmented>
+			{editingFolders.map(renderEditingPill)}
+			{showAddButton && (
+				<KtabGlassSurface
+					shadowless
+					variant="toolbar"
+					isLiquid
+					resolvedDark={resolvedDark}
+					prefersContrastMore={prefersContrastMore}
+					cornerScale={cornerScale}
+					className="shrink-0 justify-center p-0"
+				>
+					{addButton}
+				</KtabGlassSurface>
+			)}
+			{overflow.folders.length > 0 && (
+				<KtabGlassSurface
+					shadowless
+					variant="toolbar"
+					isLiquid
+					resolvedDark={resolvedDark}
+					prefersContrastMore={prefersContrastMore}
+					cornerScale={cornerScale}
+					className="h-[34px] w-[34px] shrink-0 justify-center p-0"
+				>
+					{overflowButton}
+				</KtabGlassSurface>
+			)}
+		</div>
+	);
+}
+
+interface KtabFolderPillLiquidProps {
+	folder: KtabFolderPillItem;
+	compact?: boolean;
+	onToggleSelect?: (id: string) => void;
+	onSelectFolder?: (id: string) => void;
+}
+
+function KtabFolderPillLiquid({
+	folder,
+	compact = false,
+	onToggleSelect,
+	onSelectFolder,
+}: KtabFolderPillLiquidProps) {
+	const {
+		id,
+		name,
+		active = false,
+		selected = false,
+		insertion = null,
+		nestActive = false,
+		blocked = false,
+		onDragStart,
+		onDragEnd,
+		touchDragProps,
+		wrap,
+	} = folder;
+
+	const baseClass = cn(
+		"relative z-10 flex-none select-none truncate px-3 text-[13px] [-webkit-user-drag:element]",
+		compact ? "max-w-[120px]" : "max-w-[160px]",
+		glassFocusRing(true),
+		active && "font-medium",
+		toolbarControlLiquid(active),
+		compact && TOOLBAR.groupHeight,
+		selected && "ring-1 ring-foreground/40 ring-inset",
+	);
+	const dropClass = nestActive
+		? cn("bg-foreground/10 ring-1 ring-foreground/30", glassForeground())
+		: "";
+
+	const trigger = (
+		<ContextMenuTrigger title={name}>
+			<GlassSegmentedItem
+				value={id}
+				data-local-context-menu
+				data-tab-id={id}
+				data-drop-blocked={blocked || undefined}
+				title={name}
+				draggable
+				onClick={(event) => {
+					if (event.metaKey || event.ctrlKey) {
+						event.preventDefault();
+						onToggleSelect?.(id);
+						// Consume FolderTabs' suppressed-navigation flag even when
+						// the meta-click landed on the already-active tab (the lib
+						// segmented control only reports value CHANGES).
+						onSelectFolder?.(id);
+					}
+				}}
+				onDragStart={onDragStart}
+				onDragEnd={onDragEnd}
+				{...touchDragProps}
+				onFocus={
+					compact
+						? (event) => {
+								const lane = event.currentTarget.closest<HTMLElement>(
+									"[data-toolbar-pill-carousel]",
+								);
+								if (lane) {
+									scrollCarouselToTarget(lane, event.currentTarget);
+								}
+							}
+						: undefined
+				}
+				className={cn(
+					baseClass,
+					dropClass,
+					insertion === "before" && "tab-insert-before",
+					insertion === "after" && "tab-insert-after",
+				)}
+			>
+				<span className="truncate">{name}</span>
+			</GlassSegmentedItem>
+		</ContextMenuTrigger>
+	);
+	return wrap ? wrap(trigger) : <ContextMenu>{trigger}</ContextMenu>;
 }
 
 interface KtabFolderPillProps {
@@ -716,20 +1058,24 @@ function KtabToolbarOverflow({
 									: "No folders found"}
 							</div>
 						) : (
-							filtered.map((folder) =>
-								editingId === folder.id ? (
+							filtered.map((folder, index) => {
+								// The bottom-most row follows the menu container's
+								// concentric edge radius (lib menu edge rule: container
+								// radius - inset).
+								const edge =
+									index === filtered.length - 1
+										? "ktab-menu-edge-bottom"
+										: undefined;
+								return editingId === folder.id ? (
 									<div
 										key={folder.id}
 										className={cn(
 											"flex w-full items-center gap-2",
 											glassDropdownItem(isLiquid, resolvedDark),
+											edge,
 										)}
 									>
-										<Icon
-											name="folder"
-											size={14}
-											className={cn("shrink-0", isLiquid && glassForeground())}
-										/>
+										<Icon name="folder" size={14} className="shrink-0" />
 										{renameControl?.(folder) ?? <span>{folder.name}</span>}
 									</div>
 								) : (
@@ -747,50 +1093,34 @@ function KtabToolbarOverflow({
 											className={cn(
 												"flex w-full items-center gap-2",
 												glassDropdownItem(isLiquid, resolvedDark),
+												edge,
 												folder.id === activeId
 													? isLiquid
-														? "bg-foreground/10"
+														? "ktab-menu-row-active"
 														: "bg-muted"
 													: "",
 												dropId === folder.id &&
 													(isLiquid
 														? cn(
-																"bg-foreground/15 ring-1 ring-foreground/30",
-																glassForeground(),
+																"bg-[color-mix(in_srgb,var(--ktab-accent)_28%,transparent)] ring-1 ring-[var(--ktab-accent)]",
+																"text-[var(--ktab-accent-foreground)]",
 															)
 														: "bg-accent text-accent-foreground ring-1 ring-ring"),
 												justCreatedId === folder.id &&
 													(isLiquid
-														? cn(
-																"bg-foreground/10 ring-1 ring-foreground/25",
-																glassForeground(),
-															)
+														? "bg-[color-mix(in_srgb,var(--ktab-accent)_22%,transparent)] ring-1 ring-[var(--ktab-accent)]"
 														: "bg-accent/70 text-accent-foreground ring-1 ring-ring/40"),
 											)}
 										>
-											<Icon
-												name="folder"
-												size={14}
-												className={cn(
-													"shrink-0",
-													isLiquid && glassForeground(),
-												)}
-											/>
+											<Icon name="folder" size={14} className="shrink-0" />
 											<span className="truncate">{folder.name}</span>
 											{folder.id === activeId && (
-												<Icon
-													name="check"
-													size={13}
-													className={cn(
-														"ml-auto shrink-0",
-														isLiquid && glassForeground(),
-													)}
-												/>
+												<Icon name="check" size={13} className="ml-auto shrink-0" />
 											)}
 										</button>
 									</RowMenu>
-								),
-							)
+								);
+							})
 						)}
 					</div>
 				</div>

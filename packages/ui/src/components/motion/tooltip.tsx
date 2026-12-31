@@ -26,6 +26,8 @@ import { useDismiss } from "@ktab/ui/lib/hooks/use-dismiss";
 import { useHoverGesture } from "@ktab/ui/lib/hooks/use-hover-gesture";
 import { useTapGesture } from "@ktab/ui/lib/hooks/use-tap-gesture";
 import { cn } from "@ktab/ui/lib/utils";
+import { KTAB_GLASS_SURFACE_CLASS } from "@ktab/ui/lib/glass-variants";
+import { useKtabGlassRegistration } from "@ktab/ui/product/glass-registration";
 
 type Side = "top" | "right" | "bottom" | "left";
 
@@ -124,6 +126,15 @@ export function Tooltip({
     null,
   );
   const id = useId();
+  const [surfaceElement, setSurfaceElement] = useState<HTMLElement | null>(
+    null,
+  );
+  useKtabGlassRegistration(
+    surfaceElement,
+    open && (className?.includes(KTAB_GLASS_SURFACE_CLASS) ?? false),
+    { floating: true },
+    "motion-tooltip-content",
+  );
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const anchorRef = useRef<HTMLSpanElement>(null);
   const hover = useHoverGesture();
@@ -270,6 +281,7 @@ export function Tooltip({
                   }}
                 >
                   <motion.span
+                    ref={setSurfaceElement}
                     id={id}
                     role="tooltip"
                     variants={variants}

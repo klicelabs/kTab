@@ -4,7 +4,9 @@
 
 import { usePopoverPortalPosition } from "@ktab/ui/components/motion/popover-position";
 import { EASE_OUT, SPRING_PANEL } from "@ktab/ui/lib/ease";
+import { KTAB_GLASS_SURFACE_CLASS } from "@ktab/ui/lib/glass-variants";
 import { cn } from "@ktab/ui/lib/utils";
+import { useKtabGlassRegistration } from "@ktab/ui/product/glass-registration";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
 	cloneElement,
@@ -259,6 +261,19 @@ export function MorphPopoverContent({
 	const ctx = useMorphContext("MorphPopoverContent");
 	const reduce = useReducedMotion() ?? false;
 	const [portalReady, setPortalReady] = useState(false);
+	// Glass popovers (caller passes the marker-bearing glassMenu classes) are
+	// live lib surfaces, like the motion context menus. Flat callers never
+	// carry the marker and render exactly as before.
+	const [surfaceElement, setSurfaceElement] = useState<HTMLElement | null>(
+		null,
+	);
+	useKtabGlassRegistration(
+		surfaceElement,
+		typeof className === "string" &&
+			className.includes(KTAB_GLASS_SURFACE_CLASS),
+		{ floating: true },
+		"morph-popover-content",
+	);
 	// The content mounts on every open, so the token is re-read per opening
 	// and a Corner-rounding change is honoured on the next open.
 	const resolvedRadius =
@@ -325,7 +340,10 @@ export function MorphPopoverContent({
 					className="fixed z-[var(--speed-dial-layer-popover,70)]"
 				>
 					<motion.div
-						ref={ctx.contentRef}
+						ref={(node) => {
+							ctx.contentRef.current = node;
+							setSurfaceElement(node);
+						}}
 						id={ctx.contentId}
 						role="dialog"
 						aria-labelledby={ctx.triggerId}

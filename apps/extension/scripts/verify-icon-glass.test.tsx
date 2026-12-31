@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GlassSurface } from "../src/components/newtab/toolbar/glass-surface";
 
-test("a dense Icon surfaces grid does not create a masked compositor rim for every tile", () => {
+test("a dense Icon surfaces grid renders one lib surface per tile, no masked rim", () => {
 	const { document } = parseHTML(
 		renderToStaticMarkup(
 			createElement(
@@ -20,20 +20,23 @@ test("a dense Icon surfaces grid does not create a masked compositor rim for eve
 			),
 		),
 	);
+	// Every tile is a lib surface element (registered at runtime; offscreen ones
+	// are culled by the lib itself). No CSS masked rim, no pre-live gating.
 	expect(document.querySelectorAll('[data-glass-role="tile"]')).toHaveLength(
 		113,
 	);
-	expect(
-		document.querySelectorAll('[data-glass-backdrop="idle"]'),
-	).toHaveLength(113);
+	expect(document.querySelectorAll("[data-glass-backdrop]")).toHaveLength(0);
 	expect(document.querySelectorAll('[style*="mask:"]')).toHaveLength(0);
 });
 
-test("hero glass keeps its existing optical rim", () => {
+test("hero glass is a single lib surface: no masked CSS rim span", () => {
 	const { document } = parseHTML(
 		renderToStaticMarkup(
 			createElement(GlassSurface, { variant: "hero" }, "Search"),
 		),
 	);
-	expect(document.querySelectorAll('[style*="mask:"]')).toHaveLength(1);
+	expect(document.querySelectorAll('[data-glass-role="hero"]')).toHaveLength(1);
+	// The old glasscn hairline rim was a masked span; the lib draws its own rim.
+	expect(document.querySelectorAll('[style*="mask:"]')).toHaveLength(0);
+	expect(document.querySelectorAll('[style*="mask"]')).toHaveLength(0);
 });

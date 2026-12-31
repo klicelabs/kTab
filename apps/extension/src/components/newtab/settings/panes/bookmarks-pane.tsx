@@ -14,7 +14,7 @@ import {
 	DropdownMenuTrigger,
 } from "@ktab/ui/components/dropdown-menu";
 import { Input } from "@ktab/ui/components/input";
-import { Switch } from "@ktab/ui/components/switch";
+import { Switch } from "../shared/settings-switch";
 import { Icon } from "@ktab/ui/icons/icon";
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";

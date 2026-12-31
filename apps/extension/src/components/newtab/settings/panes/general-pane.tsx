@@ -1,4 +1,4 @@
-import { Switch } from "@ktab/ui/components/switch";
+import { Switch } from "../shared/settings-switch";
 import type { IconName } from "@ktab/ui/icons/icon";
 import { HOVER_EFFECTS, type HoverEffect } from "../../../../lib/hover-effect";
 import { useTwoSectionCompactViewport } from "../../../../hooks/use-two-section-compact-viewport";

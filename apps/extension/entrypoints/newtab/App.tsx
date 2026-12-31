@@ -15,6 +15,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { KtabGlassScene } from "@ktab/ui/product/glass-scene";
 import {
 	AppearanceProvider,
 	useAppearance,
@@ -232,6 +233,26 @@ function setDomAttribute(
 		return;
 	}
 	if (element.getAttribute(name) !== value) element.setAttribute(name, value);
+}
+
+/**
+ * The one moerat glass scene for the page (see KtabGlassScene): the lib
+ * GlassScene provider mounts once with the page and follows the resolved
+ * theme. In Flat the provider stays mounted (no subtree remount on Material
+ * toggles) but roots its scene at a detached inert element and exposes no
+ * scene to surfaces — calm CSS, zero live roots, zero canvases.
+ */
+function GlassSceneGate({ children }: { children: ReactNode }) {
+	const { isLiquid, resolvedDark } = useAppearance();
+	return (
+		<KtabGlassScene
+			enabled={isLiquid}
+			resolvedDark={resolvedDark}
+			className="relative flex h-full min-h-0 w-full flex-col"
+		>
+			{children}
+		</KtabGlassScene>
+	);
 }
 
 /**
@@ -4359,6 +4380,7 @@ export default function App() {
 
 	return (
 		<AppearanceProvider>
+			<GlassSceneGate>
 			<PageContextMenu
 				onOpenShortcutSettings={() => handleOpenSettings("bookmarks")}
 				onAddQuickLink={() =>
@@ -4542,6 +4564,7 @@ export default function App() {
 					<RefreshProgressToast />
 				</SettingsMotionWorkspace>
 			</PageContextMenu>
+			</GlassSceneGate>
 		</AppearanceProvider>
 	);
 }

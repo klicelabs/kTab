@@ -255,27 +255,55 @@ test("General no longer owns clock, date or greeting rows", async () => {
 	expect(document.body.textContent).not.toContain("Your name");
 });
 
-test("sidebar follows the Flat and Glass material settings", async () => {
-	useSetupStore.setState((state) => ({
-		settings: { ...state.settings, appearanceMode: "classic" },
-	}));
-	await mountPanel();
-	let surface = document.querySelector("[data-settings-sidebar-column]");
-	expect(surface?.getAttribute("data-glass-role")).toBe("sidebar");
-	expect(surface?.className).toContain("bg-[#f2f2f5]");
-	expect(surface?.className).not.toContain("backdrop-blur");
-
-	await act(async () => root?.unmount());
-	root = null;
-	document.body.innerHTML = "<div id=app></div>";
+test("round 3: glass only on the Settings sidebar rail; content is calm and opaque", async () => {
+	// Glass: the rail column IS the one lib surface (left panel corners via
+	// --shape-panel, flush right edge); the content column is the calm opaque
+	// theme surface (Light #fff / Dark #1e1e1e), never glass.
 	useSetupStore.setState((state) => ({
 		settings: { ...state.settings, appearanceMode: "liquid" },
 	}));
 	await mountPanel();
-	surface = document.querySelector("[data-settings-sidebar-column]");
-	expect(surface?.getAttribute("data-glass-role")).toBe("sidebar");
-	expect(surface?.className).toContain("backdrop-blur");
-	expect(surface?.className).not.toContain("bg-[#f2f2f5]");
+	let panel = document.querySelector("[data-settings-panel]");
+	let rail = document.querySelector("[data-settings-sidebar-column]");
+	let content = document.querySelector("[data-settings-content-column]");
+	expect(panel?.getAttribute("data-settings-panel")).toBe("true");
+	// The window aside no longer carries the lib surface itself.
+	expect(panel?.getAttribute("data-ktab-glass-live")).toBeNull();
+	expect(rail?.getAttribute("data-glass-role")).toBeNull();
+	expect(rail?.className).toContain("rounded-l-[var(--shape-panel,28px)]");
+	expect(rail?.className).toContain("rounded-r-none");
+	// No lib scene in this unit mount: the rail keeps its CSS fallback classes
+	// and the registration is asserted at the source level in
+	// verify-glass-moerat.test.ts (sidebar rail only, regular material).
+	// Calm content column: opaque paper, no glass registration.
+	expect(content?.getAttribute("data-ktab-glass-live")).toBeNull();
+	expect(content?.className).toContain("bg-white");
+	expect(content?.className).toContain("dark:bg-[#1e1e1e]");
+	expect(content?.className).not.toContain("backdrop-blur");
+	// Round 4: rail and right container explicitly own the SAME outer panel
+	// radius token (left vs right corners), each clipping its own surface.
+	expect(rail?.className).toContain("overflow-hidden");
+	expect(content?.className).toContain("rounded-r-[var(--shape-panel,28px)]");
+	expect(content?.className).toContain("overflow-hidden");
+
+	await act(async () => root?.unmount());
+	root = null;
+	document.body.innerHTML = "<div id=app></div>";
+	// Flat: the rail returns to its opaque face; no lib surface anywhere.
+	useSetupStore.setState((state) => ({
+		settings: { ...state.settings, appearanceMode: "classic" },
+	}));
+	await mountPanel();
+	panel = document.querySelector("[data-settings-panel]");
+	rail = document.querySelector("[data-settings-sidebar-column]");
+	content = document.querySelector("[data-settings-content-column]");
+	expect(rail?.className).toContain("bg-[#f2f2f5]");
+	// Flat keeps the same panel radii on the two columns (no aside clip).
+	expect(rail?.className).toContain("rounded-l-[var(--shape-panel,28px)]");
+	expect(content?.className).toContain("rounded-r-[var(--shape-panel,28px)]");
+	expect(content?.className).toContain("bg-white");
+	expect(panel?.getAttribute("data-ktab-glass-live")).toBeNull();
+	expect(rail?.getAttribute("data-ktab-glass-live")).toBeNull();
 });
 
 test("the modal makes Home inert while it is on screen", async () => {

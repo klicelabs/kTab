@@ -240,6 +240,7 @@ export const DEFAULT_SEARCH: SearchSettings = {
 	engine: "google",
 	placeholder: "",
 	iconMode: "engine",
+	borderBeam: false,
 };
 
 /** Common destinations shown to first-time users above their bookmark grid. */
@@ -317,8 +318,6 @@ export const DEFAULT_SETTINGS: Settings = {
 	appearanceMode: "liquid",
 	colorScheme: "auto",
 	accentColor: "blue",
-	/** Calibrated middle default: survives arbitrary wallpapers (see glass.ts). */
-	glassIntensity: 60,
 	/** "soft" reproduces the shipped panel geometry for existing installs. */
 	cornerScale: "soft",
 };

@@ -5,7 +5,6 @@ import {
 	cleanSurfaceCss,
 	GRADIENTS,
 } from "../../../../lib/constants";
-import { clampGlassIntensity } from "@ktab/ui/product/glass";
 import { cn } from "../../../../lib/utils";
 import { useImageStore } from "../../../../stores/image-store";
 import { useSetupStore } from "../../../../stores/setup-store";
@@ -15,11 +14,12 @@ import { ToolbarIconButton } from "../../toolbar/toolbar-icon-button";
 import { SectionCard } from "../shared/section-card";
 import { SegmentedControl } from "../shared/segmented-control";
 import { SettingRow } from "../shared/setting-row";
-import { SettingsExpandable } from "../shared/settings-expandable";
+import { Switch } from "../shared/settings-switch";
 import {
 	SETTINGS_FOCUS_RING,
 	SETTINGS_PAGE,
 	SETTINGS_RADIUS,
+	SETTINGS_SWITCH,
 } from "../shared/settings-tokens";
 import { SliderRow } from "../shared/slider-row";
 
@@ -158,12 +158,12 @@ function getCurrentWallpaperLabel(background: Settings["background"]): string {
 export function AppearancePane({ onOpenWallpaper }: AppearancePaneProps) {
 	const appearanceMode = useSetupStore((s) => s.settings.appearanceMode);
 	const isLiquidGlass = appearanceMode === "liquid";
-	const glassIntensity = useSetupStore((s) =>
-		clampGlassIntensity(s.settings.glassIntensity),
-	);
 	const colorScheme = useSetupStore((s) => s.settings.colorScheme ?? "auto");
 	const accentColor = useSetupStore((s) => s.settings.accentColor ?? "blue");
 	const cornerScale = useSetupStore((s) => s.settings.cornerScale ?? "soft");
+	const searchBorderBeam = useSetupStore(
+		(s) => s.settings.search.borderBeam ?? false,
+	);
 	const bg = useSetupStore((s) => s.settings.background);
 
 	const updateSettings = useSetupStore((s) => s.updateSettings);
@@ -358,6 +358,26 @@ export function AppearancePane({ onOpenWallpaper }: AppearancePaneProps) {
 						}}
 					/>
 				</SettingRow>
+
+				<SettingRow
+					label="Border beam"
+					icon="sparkles"
+					tooltip="Optional animated light sweep around the expanded search field. Off by default; the search surface itself is plain glass either way."
+				>
+					<Switch
+						className={SETTINGS_SWITCH}
+						aria-label="Show border beam around the expanded search field"
+						checked={searchBorderBeam}
+						onCheckedChange={(checked: boolean) =>
+							updateSettings({
+								search: {
+									...useSetupStore.getState().settings.search,
+									borderBeam: checked,
+								},
+							})
+						}
+					/>
+				</SettingRow>
 			</SectionCard>
 
 			{/* Wallpaper: compact preview is the entry point (title lives
@@ -415,21 +435,6 @@ export function AppearancePane({ onOpenWallpaper }: AppearancePaneProps) {
 						</div>
 					</div>
 				</SettingRow>
-
-				{/* Glass intensity belongs directly after the preview so the
-				material control reads before the wallpaper image adjustments. */}
-				<SettingsExpandable expanded={isLiquidGlass} label="Glass intensity">
-					<SliderRow
-						label="Glass intensity"
-						icon="blend"
-						value={glassIntensity}
-						min={0}
-						max={100}
-						step={1}
-						tooltip="Controls how strongly the Liquid Glass material tints and diffuses the wallpaper."
-						onChange={(v) => updateSettings({ glassIntensity: v })}
-					/>
-				</SettingsExpandable>
 
 				<SliderRow
 					label="Opacity"

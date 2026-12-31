@@ -68,15 +68,18 @@ test("search morph keeps the grid-track morph outside the section flight", () =>
 	expect(morph).toContain("clipPath: expanded");
 });
 
-test("liquid glass defers lens-map rebuilds across small interactive morphs", () => {
-	// The Search segment expanding is a small width-only change: rebuilding
-	// the displacement map synchronously re-rasterized the refracting SVG
-	// filter on the Landing frame. Small width morphs keep the existing map
-	// stretched (preserveAspectRatio="none") and rebuild in idle time.
-	expect(liquidGlass).toContain("morphingWidthOnly");
-	expect(liquidGlass).toContain("scheduleDeferred(next)");
-	expect(liquidGlass).toContain('preserveAspectRatio="none"');
-	expect(liquidGlass).toContain("cancelDeferred");
+test("liquid glass renders through the moerat scene, no SVG lens on the morph path", () => {
+	// The vendored glasscn engine rebuilt a PNG displacement map per size
+	// and re-rasterized its SVG filter on the Landing frame when the Search
+	// segment morphed. The moerat engine draws refraction in a WebGL2
+	// worker off the main thread, so a morph never rebuilds anything here:
+	// the adapter only registers the surface and keeps the CSS fallback.
+	expect(liquidGlass).toContain("useKtabGlassRegistration");
+	expect(liquidGlass).not.toContain("createDisplacementMap");
+	expect(liquidGlass).not.toContain("feDisplacementMap");
+	expect(liquidGlass).not.toContain("morphingWidthOnly");
+	// Fallback ceiling stays inside the same blur budget off-scene.
+	expect(liquidGlass).toContain("MAX_LIQUID_GLASS_BLUR");
 });
 
 test("icon resolution heavy continuations wait for interaction quiet", () => {

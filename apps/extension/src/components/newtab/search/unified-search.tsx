@@ -54,7 +54,7 @@ import { cn } from "../../../lib/utils";
 import { fetchAllSvgs } from "../../../services/svgl";
 import { useSetupStore } from "../../../stores/setup-store";
 import { SvgIcon } from "../../shared/svg-icon";
-import { useAppearance, useGlassAppearance } from "../appearance-provider";
+import { useAppearance } from "../appearance-provider";
 import { GlassSurface } from "../toolbar/glass-surface";
 import { searchAccess } from "./search-access";
 import {
@@ -143,16 +143,17 @@ export const UnifiedSearch = memo(
 	) {
 		const { isLiquid, resolvedDark, prefersContrastMore, cornerScale } =
 			useAppearance();
-		const { glassParams } = useGlassAppearance();
 		const fieldAppearance = {
 			isLiquid,
 			resolvedDark,
 			prefersContrastMore,
 			cornerScale,
-			glassParams,
 		};
 		const reduceMotion = useReducedMotion() ?? false;
 		const search = useSetupStore((s) => s.settings.search);
+		// Optional border beam (Appearance setting, default off). The lib has no
+		// beam prop for its search field, so this gates our BorderBeam wrapper.
+		const borderBeamEnabled = search.borderBeam ?? false;
 		const updateSearch = useSetupStore((s) => s.updateSearch);
 		const updateSettings = useSetupStore((s) => s.updateSettings);
 		const { available } = searchAccess(search);
@@ -858,7 +859,7 @@ export const UnifiedSearch = memo(
 										aria-label="Open search"
 										onClick={openSearch}
 									>
-										<Icon name="send" size={15} aria-hidden="true" />
+										<Icon name="arrow-up" size={16} aria-hidden="true" />
 									</button>
 								}
 							/>
@@ -1002,43 +1003,62 @@ export const UnifiedSearch = memo(
 											disabled={!activeItem}
 											onClick={submitActive}
 										>
-											<Icon name="send" size={15} aria-hidden="true" />
+											{/* Composer-reference glyph: plain up arrow. */}
+											<Icon name="arrow-up" size={16} aria-hidden="true" />
 										</button>
 									}
-									fieldWrapper={(node) => (
-										<BorderBeam
-											size="md"
-											colorVariant="colorful"
-											theme={resolvedDark ? "dark" : "light"}
-											strength={resolvedDark ? 1 : 1.25}
-											brightness={resolvedDark ? 1.6 : 1.75}
-											glowSize={1.1}
-											duration={6}
-											active={beamActive}
-											// The beam wrapper IS the field's contour: it carries the same
-											// corner role as the surface inside, in all three tiers, so its
-											// overflow cut can never disagree with the field (a radius-less
-											// wrapper squared the ring off at the sides and let the round
-											// field cut the beam's ends).
-											className={cn(
-												"ktab-search-beam",
-												ktabShape("searchCollapsed"),
-											)}
-											// The package clips every light layer with
-											// `inset(0 round R)`, whose corner is ALWAYS a circle,
-											// and paints the ring with its own radius. kTab's field
-											// is a squircle (or a capsule in Rounded), so a circular
-											// clip draws a second, rounder outline right beside the
-											// field's edge — the "two inputs" the bar showed in Soft
-											// and Discreet. Its own rules outrank plain overrides, so
-											// the clip goes away with !important, and the layers take
-											// the wrapper's geometry instead: now the ring, the halo
-											// and the bloom all trace the field's contour.
-											css={`[data-beam="{id}"]::after, [data-beam="{id}"]::before, [data-beam="{id}"] [data-beam-bloom] { clip-path: none !important; border-radius: inherit !important; corner-shape: inherit; }`}
-										>
-											{node}
-										</BorderBeam>
-									)}
+									fieldWrapper={(node) =>
+										borderBeamEnabled ? (
+											<BorderBeam
+												size="md"
+												colorVariant="colorful"
+												theme={resolvedDark ? "dark" : "light"}
+												strength={resolvedDark ? 1 : 1.25}
+												brightness={resolvedDark ? 1.6 : 1.75}
+												glowSize={1.1}
+												duration={6}
+												active={beamActive}
+												// The beam wrapper IS the field's contour: it carries the same
+												// corner role as the surface inside, in all three tiers, so its
+												// overflow cut can never disagree with the field (a radius-less
+												// wrapper squared the ring off at the sides and let the round
+												// field cut the beam's ends).
+												className={cn(
+													"ktab-search-beam",
+													ktabShape("searchCollapsed"),
+												)}
+												// The package clips every light layer with
+												// `inset(0 round R)`, whose corner is ALWAYS a circle,
+												// and paints the ring with its own radius. kTab's field
+												// is a squircle (or a capsule in Rounded), so a circular
+												// clip draws a second, rounder outline right beside the
+												// field's edge - the "two inputs" the bar showed in Soft
+												// and Discreet. Its own rules outrank plain overrides, so
+												// the clip goes away with !important, and the layers take
+												// the wrapper's geometry instead: now the ring, the halo
+												// and the bloom all trace the field's contour.
+												css={`[data-beam="{id}"]::after, [data-beam="{id}"]::before, [data-beam="{id}"] [data-beam-bloom] { clip-path: none !important; border-radius: inherit !important; corner-shape: inherit; }`}
+											>
+												{node}
+											</BorderBeam>
+										) : (
+											// Round 4: the morph wrapper is UNCONDITIONAL. Before the glass
+											// swap the expanded field unfolded from the launcher's measured
+											// width through this element's width transition (@starting-style
+											// seed -> 100%, and back to the seed on close). Leaving BorderBeam
+											// off by default must not remove the morph itself — when the
+											// optional beam is off this plain div carries the exact same
+											// `.ktab-search-beam` contour + width transition without lights.
+											<div
+												className={cn(
+													"ktab-search-beam",
+													ktabShape("searchCollapsed"),
+												)}
+											>
+												{node}
+											</div>
+										)
+									}
 								/>
 								{/* beUI morphing-search: the panel is a sheet that tucks back into the
 							field. The entrance is the glass settling on one shared clock
@@ -1114,7 +1134,10 @@ export const UnifiedSearch = memo(
 														inset={6}
 														activeKey={activeItem?.id ?? null}
 														pillClassName={cn(
-															ktabShape("control"),
+															// Same quiet row radius as the lib menus
+															// (menuControl) so the highlight never reads as a
+															// nested card inside the frosted panel.
+															ktabShape("menuControl"),
 															"ktab-search-option-pill",
 														)}
 													>
@@ -1132,7 +1155,7 @@ export const UnifiedSearch = memo(
 																		data-search-index={index}
 																		className={cn(
 																			"ktab-search-option",
-																			ktabShape("control"),
+																			ktabShape("menuControl"),
 																		)}
 																		onMouseEnter={() => setActiveId(item.id)}
 																		onPointerDown={(event) => {

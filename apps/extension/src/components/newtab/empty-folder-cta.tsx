@@ -1,15 +1,10 @@
-import { LiquidGlass } from "@ktab/ui/components/liquid-glass";
 import { Button as MotionButton } from "@ktab/ui/components/motion/button/base";
 import { Icon } from "@ktab/ui/icons/icon";
 import { flatSurface } from "@ktab/ui/lib/surface";
-import {
-	glassFocusRing,
-	glassForeground,
-	glassLensVeil,
-	glassLiquidProps,
-} from "@ktab/ui/product/glass";
+import { glassFocusRing, glassForeground } from "@ktab/ui/product/glass";
 import { cn } from "../../lib/utils";
-import { useAppearance, useGlassAppearance } from "./appearance-provider";
+import { useAppearance } from "./appearance-provider";
+import { GlassSurface } from "./toolbar/glass-surface";
 
 interface EmptyFolderCtaProps {
 	/** Opens the existing add-link flow — the only path this state offers. */
@@ -22,9 +17,7 @@ interface EmptyFolderCtaProps {
  * toolbar and context menu already use, so there is no second path.
  */
 export function EmptyFolderCta({ onAdd }: EmptyFolderCtaProps) {
-	const { isLiquid, resolvedDark } = useAppearance();
-	const { glassParams } = useGlassAppearance();
-	const optics = glassLiquidProps(glassParams, "clear");
+	const { isLiquid } = useAppearance();
 
 	const button = (
 		<MotionButton
@@ -56,19 +49,11 @@ export function EmptyFolderCta({ onAdd }: EmptyFolderCtaProps) {
 	return (
 		<div className="flex justify-center px-6 pt-8 pb-20">
 			{isLiquid ? (
-				<LiquidGlass
-					data-glass-variant="liquid-refract"
-					blur={optics.blur}
-					refract
-					refraction={optics.refraction}
-					saturation={optics.saturation}
-					brightness={optics.brightness}
-					bezel={optics.bezel}
-					shape="toolbarControl"
-					className={glassLensVeil("hero", resolvedDark)}
-				>
+				// The shared seam owns the hero veil + optics (toolbar pill
+				// geometry, moerat scene registration) — no local glass recipe.
+				<GlassSurface variant="hero" shape="toolbarControl">
 					{button}
-				</LiquidGlass>
+				</GlassSurface>
 			) : (
 				<>{button}</>
 			)}

@@ -3,6 +3,7 @@
 // beui.dev/components/motion/context-menu
 
 import { EASE_OUT, SPRING_LAYOUT, SPRING_PANEL } from "@ktab/ui/lib/ease";
+import { KTAB_GLASS_SURFACE_CLASS } from "@ktab/ui/lib/glass-variants";
 import { KtabShape } from "@ktab/ui/lib/shapes";
 import {
 	hapticTick,
@@ -12,6 +13,7 @@ import {
 	TOUCH_GESTURE_CONTENT_CLASS,
 } from "@ktab/ui/lib/touch";
 import { cn } from "@ktab/ui/lib/utils";
+import { useKtabGlassRegistration } from "@ktab/ui/product/glass-registration";
 import { Check, ChevronRight } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
@@ -419,6 +421,22 @@ export function ContextMenuContent({
 	const [morphReady, setMorphReady] = useState(false);
 	const typeahead = useRef("");
 	const typeaheadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+	// Live moerat surface while open: the portal motion div is the glass
+	// root (its ref already lives in context.contentRef), and the caller's
+	// liquid classes carry the registration marker. The clip-path morph
+	// clips the canvas child with the surface, so the entrance is unchanged.
+	const [surfaceElement, setSurfaceElement] = useState<HTMLElement | null>(
+		null,
+	);
+	useLayoutEffect(() => {
+		setSurfaceElement(context.open ? context.contentRef.current : null);
+	}, [context.open, context.contentRef, morphReady]);
+	useKtabGlassRegistration(
+		surfaceElement,
+		context.open && (className?.includes(KTAB_GLASS_SURFACE_CLASS) ?? false),
+		{ floating: true },
+		"motion-context-menu-content",
+	);
 
 	useEffect(() => setMounted(true), []);
 
@@ -710,7 +728,7 @@ function ContextMenuItemBase({
 						// reads as a different menu at an identical radius. Opt into
 						// the row's role so surface, rows and highlight share BOTH the
 						// radius and the corner formula in every corner tier.
-						"absolute inset-0 -z-10",
+						"ktab-menu-active-pill absolute inset-0 -z-10",
 						KtabShape.menuControl,
 						tone === "destructive"
 							? "bg-destructive/10"
@@ -908,7 +926,7 @@ export function ContextMenuSubTrigger({
 				<motion.span
 					layoutId={`${parent.menuId}-active`}
 					className={cn(
-						"absolute inset-0 -z-10 bg-[var(--ktab-nav-selection)]",
+						"ktab-menu-active-pill absolute inset-0 -z-10 bg-[var(--ktab-nav-selection)]",
 						KtabShape.menuControl,
 					)}
 					transition={parent.reduce ? { duration: 0 } : SPRING_LAYOUT}
@@ -981,6 +999,21 @@ export function ContextMenuSubContent({
 			setActiveId,
 		}),
 		[parent, menuId, sub.contentRef, activeId],
+	);
+
+	// Same live-surface registration as the parent menu (see
+	// ContextMenuContent): callers pass the same marked surface classes.
+	const [surfaceElement, setSurfaceElement] = useState<HTMLElement | null>(
+		null,
+	);
+	useLayoutEffect(() => {
+		setSurfaceElement(sub.open ? sub.contentRef.current : null);
+	}, [sub.open, sub.contentRef]);
+	useKtabGlassRegistration(
+		surfaceElement,
+		sub.open && (className?.includes(KTAB_GLASS_SURFACE_CLASS) ?? false),
+		{ floating: true },
+		"motion-context-menu-sub-content",
 	);
 
 	if (!sub.open) return null;

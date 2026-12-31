@@ -11,6 +11,8 @@ packages/ui/src/product/
 ├── search-field.tsx       KtabSearchField
 ├── toolbar-pill.tsx       KtabToolbarPill (+ KtabToolbarOverflow)
 ├── glass-surface.tsx      KtabGlassSurface (shared material)
+├── glass-scene.tsx        KtabGlassScene (lib GlassScene provider + bridge)
+├── liquid-components.ts   re-export of adopted @moerat/liquid-glass components
 ├── toolbar-icon-button.tsx
 ├── glass.ts               glass/footer/material tokens
 ├── toolbar-tokens.ts      toolbar heights, radii and glyphs
@@ -31,8 +33,8 @@ import { KtabSearchField } from "@ktab/ui/product/search-field";
 import { KtabGlassSurface } from "@ktab/ui/product/glass-surface";
 ```
 
-The landing page supplies only the **appearance** (theme and glass intensity) and
-**already resolved data**. Example:
+The landing page supplies only the **appearance** (resolved Light/Dark, Glass/Flat,
+corner scale) and **already resolved data**. Example:
 
 ```tsx
 const appearance = {
@@ -101,7 +103,8 @@ surface (`KtabSearchField`, `KtabToolbarPill`, `KtabGlassSurface`) spread the
 
 `mode` (`collapsed`/`expanded`), `value`, `onChange`, `placeholder`, `icon`,
 `expanded` (aria), `badge`, `dismiss` (clear/close), `send` (primary action, the
-paper plane), `hidden`, `fieldWrapper` (for the `BorderBeam`), `launcherRef`,
+circular up-arrow composer button), `hidden`, `fieldWrapper` (optional
+`BorderBeam`), `launcherRef`,
 `inputRef`, `inputProps` (aria-*) and the appearance object. The field is only the
 visual shell: engine icons, results, scopes and navigation belong to the host.
 

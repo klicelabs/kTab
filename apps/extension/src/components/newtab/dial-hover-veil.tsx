@@ -9,12 +9,19 @@ interface DialHoverVeilProps {
 }
 
 /**
- * One shared Home hover frame, the switcher's selection container translated
- * to the grid: it springs between items with SPRING_LAYOUT instead of fading
- * per cell. Rendered as the FIRST CHILD of its coordinate container — being
- * inside it is what lets the frame resolve grid-owned icon vars
+ * One shared Home hover highlight, the switcher's selection container
+ * translated to the grid: it springs between items with SPRING_LAYOUT instead
+ * of fading per cell. Rendered as the FIRST CHILD of its coordinate container
+ * — being inside it is what lets the frame resolve grid-owned icon vars
  * (--icon-size, --icon-glass-pad) for its squircle radii, and cells paint
- * above it by DOM order while its backdrop samples the wallpaper.
+ * above it by DOM order.
+ *
+ * Round 3: this is a STATE HIGHLIGHT (not a glass surface - no backdrop
+ * blur, rim, shadow or lib canvas), so it never reads as a second card
+ * behind the hovered tile. Round 4: the wash is the solid lib-surface accent
+ * selection, the same clearly visible interaction language as menu rows and
+ * search results; cards paint above it so it reads as an accent frame around
+ * the hovered tile.
  *
  * The Quick Links rail mounts the same frame so its items answer hover
  * exactly like bookmark cards; outside a .dial-grid every item resolves to
@@ -86,8 +93,10 @@ export function DialHoverVeil({ resetKey }: DialHoverVeilProps) {
 				hide();
 				return;
 			}
-			if (cell.querySelector("[data-dragging='true']") ||
-				cell.matches("[data-dragging='true']")) {
+			if (
+				cell.querySelector("[data-dragging='true']") ||
+				cell.matches("[data-dragging='true']")
+			) {
 				hide();
 				return;
 			}

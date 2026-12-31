@@ -36,6 +36,22 @@ Object.assign(globalThis, {
 		disconnect() {}
 		unobserve() {}
 	},
+	// The lib GlassSwitch measures its track/thumb and observes them through
+	// the global getComputedStyle/MutationObserver (linkedom ships neither).
+	MutationObserver: class {
+		observe() {}
+		disconnect() {}
+		takeRecords() {
+			return [];
+		}
+	},
+	getComputedStyle: () => ({
+		getPropertyValue: () => "",
+		width: "36px",
+		height: "20px",
+		insetInlineStart: "2px",
+		direction: "ltr",
+	}),
 	requestAnimationFrame: (callback: FrameRequestCallback) =>
 		setTimeout(() => callback(Date.now()), 0) as unknown as number,
 	cancelAnimationFrame: (handle: number) => clearTimeout(handle),

@@ -4,7 +4,7 @@ import {
 	type FrostGlassVariantProp,
 	glassVariantStyles,
 } from "@ktab/ui/lib/glass-variants";
-import { ktabShape, type KtabShapeName } from "@ktab/ui/lib/shapes";
+import { type KtabShapeName, ktabShape } from "@ktab/ui/lib/shapes";
 import { cn } from "@ktab/ui/lib/utils";
 
 import { ButtonGroup } from "./button-group";
@@ -26,15 +26,10 @@ type GlassButtonGroupProps = React.ComponentProps<typeof ButtonGroup> &
 	};
 
 /**
- * Glasscn's grouped button material. The refractive surface owns one shared
- * material while ButtonGroup owns segment clipping and focus order.
- *
- * The group is ONE object: the surface cannot carry a different corner role
- * from the segments inside it. Passing `shape` through to both — instead of
- * letting each layer append its own `rounded-*` class — is what guarantees
- * that, because the kTab corner roles are plain CSS classes and two of them
- * on one element would both apply, with only stylesheet order deciding which
- * one rendered.
+ * Grouped button material: one clear lib surface behind the group (tint +
+ * shape read from the shared role) while ButtonGroup owns segment clipping
+ * and focus order. The segments stay transparent so the lib is the only
+ * material; hover/active washes are content-level tints above the glass.
  */
 function GlassButtonGroup({
 	className,

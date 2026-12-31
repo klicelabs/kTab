@@ -64,7 +64,7 @@ export function SettingsMobileList({
 										data-settings-mobile-row={pane}
 										onClick={() => onSelectPane(pane)}
 										className={cn(
-											"flex min-h-12 w-full items-center gap-3 px-3 text-left transition-colors duration-150 hover:bg-neutral-900/[0.04] active:bg-neutral-900/[0.06] dark:active:bg-white/[0.07] dark:hover:bg-white/[0.05]",
+											"flex min-h-12 w-full items-center gap-3 px-3 text-left transition-colors duration-150 hover:bg-[var(--ktab-nav-selection)] hover:text-[var(--ktab-nav-selection-foreground)] active:bg-[var(--ktab-nav-selection)] active:text-[var(--ktab-nav-selection-foreground)]",
 											SETTINGS_FOCUS_RING,
 										)}
 									>

@@ -6,12 +6,8 @@ import { Icon } from "@ktab/ui/icons/icon";
 import { isBelowBreakpoint } from "@ktab/ui/lib/breakpoints";
 import { ktabShape } from "@ktab/ui/lib/shapes";
 import { flatSurface } from "@ktab/ui/lib/surface";
-import {
-	glassForeground,
-	glassLensVeil,
-	glassLiquidProps,
-	glassShape,
-} from "@ktab/ui/product/glass";
+import { glassForeground, glassShape } from "@ktab/ui/product/glass";
+import { useKtabGlassRegistration } from "@ktab/ui/product/glass-registration";
 import { AnimatePresence, motion } from "motion/react";
 import {
 	startTransition,
@@ -30,8 +26,7 @@ import {
 } from "../../../lib/page-motion";
 import { cn } from "../../../lib/utils";
 import { useHistoryStore } from "../../../stores/history-store";
-import { useAppearance, useGlassAppearance } from "../appearance-provider";
-import { GlassSurface } from "../toolbar/glass-surface";
+import { useAppearance } from "../appearance-provider";
 import { AdvancedPane } from "./panes/advanced-pane";
 import { AppearancePane } from "./panes/appearance-pane";
 import { BookmarksPane } from "./panes/bookmarks-pane";
@@ -111,9 +106,12 @@ export function SettingsSidebar({
 	initialPane,
 	initialAction,
 }: SettingsSidebarProps) {
-	const { isLiquid, resolvedDark } = useAppearance();
-	const { glassParams } = useGlassAppearance();
-	const backOptics = glassLiquidProps(glassParams, "clear");
+	const { isLiquid } = useAppearance();
+	// Glass lives ONLY on the settings SIDEBAR rail (round 3): the rail column
+	// is the one lib regular surface (left corners = --shape-panel token, right
+	// flush against the content column). The main content area is the calm
+	// opaque theme surface; compact mobile is an opaque full page with no glass.
+	const [railElement, setRailElement] = useState<HTMLElement | null>(null);
 	const [navigation, setNavigation] = useState<SettingsNavigationState>(() =>
 		createSettingsNavigation(initialPane),
 	);
@@ -128,6 +126,15 @@ export function SettingsSidebar({
 	const [panelRef, panelWidth] = useMeasuredWidth<HTMLDivElement>();
 	const compact =
 		panelWidth !== null && isBelowBreakpoint("compact", panelWidth);
+	// Glass rail in the spacious shell only; the radius is read from the rail's
+	// own class (rounded-l-[var(--shape-panel)] rounded-r-none) and re-read
+	// live whenever Corner rounding changes (glass-registration observer).
+	useKtabGlassRegistration(
+		railElement,
+		isLiquid && !compact,
+		{ material: "regular" },
+		`settings-sidebar-rail:${isLiquid ? "glass" : "flat"}`,
+	);
 	// Motion 13's hook snapshots this preference at mount. A retained drawer
 	// must also react to changes, or CSS can stop motion while JS awaits its end.
 	const reduceMotion = useSyncExternalStore(
@@ -573,14 +580,6 @@ export function SettingsSidebar({
 												: "Back to Home"
 										}
 										glassVariant="liquid-refract"
-										surfaceClassName={glassLensVeil("toolbar", resolvedDark)}
-										liquidProps={{
-											blur: backOptics.blur,
-											refraction: backOptics.refraction,
-											saturation: backOptics.saturation,
-											brightness: backOptics.brightness,
-											bezel: backOptics.bezel,
-										}}
 										className="h-11 shrink-0"
 									>
 										<Button
@@ -719,15 +718,19 @@ export function SettingsSidebar({
 						</div>
 					) : (
 						<>
-							<GlassSurface
-								variant="sidebar"
-								shape="none"
-								shadowless
-								observeBackdrop
-								flatClassName="bg-[#f2f2f5] dark:bg-[#28282a]"
+							<div
+								ref={setRailElement}
 								className={cn(
 									SETTINGS_SIDEBAR_COLUMN,
-									"!border-0 !shadow-none rounded-none",
+									"relative",
+									// Round 4: the rail and the calm content column each own
+									// the SAME outer panel radius token (left vs right corners);
+									// the aside is transparent and no longer clips a second
+									// background/outline. Both columns clip themselves so the lib
+									// canvas bleed never spills into the content column.
+									"overflow-hidden rounded-l-[var(--shape-panel,28px)] rounded-r-none",
+									// Glass: the rail IS the lib surface. Flat: opaque flat face.
+									isLiquid ? "" : "bg-[#f2f2f5] dark:bg-[#28282a]",
 									"max-[760px]:grid max-[760px]:h-auto max-[760px]:w-full max-[760px]:grid-cols-[auto_1fr] max-[760px]:grid-rows-[auto_auto_auto]",
 								)}
 								data-settings-sidebar-column="true"
@@ -834,7 +837,7 @@ export function SettingsSidebar({
 										</p>
 									)}
 								</nav>
-							</GlassSurface>
+							</div>
 
 							<div
 								className={SETTINGS_CONTENT_COLUMN}
@@ -946,7 +949,7 @@ export function SettingsSidebar({
 																	data-settings-search-result={hit.pane}
 																	onClick={() => navigateTo(hit.pane)}
 																	className={cn(
-																		"flex min-h-12 w-full items-center gap-3 border-black/[0.06] border-t px-3 py-2.5 text-left transition-colors duration-150 first:border-t-0 hover:bg-neutral-900/[0.045] dark:border-white/[0.07] dark:hover:bg-white/[0.05]",
+																		"flex min-h-12 w-full items-center gap-3 border-black/[0.06] border-t px-3 py-2.5 text-left transition-colors duration-150 first:border-t-0 hover:bg-[var(--ktab-nav-selection)] hover:text-[var(--ktab-nav-selection-foreground)] dark:border-white/[0.07]",
 																		SETTINGS_FOCUS_RING,
 																	)}
 																>

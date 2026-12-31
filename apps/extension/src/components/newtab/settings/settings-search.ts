@@ -145,13 +145,13 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
 	},
 	{
 		pane: "appearance",
-		label: "Wallpaper",
-		keywords: "background image photo",
+		label: "Border beam",
+		keywords: "search glow border animation beam",
 	},
 	{
 		pane: "appearance",
-		label: "Glass intensity",
-		keywords: "blur tint transparency liquid",
+		label: "Wallpaper",
+		keywords: "background image photo",
 	},
 	{ pane: "appearance", label: "Opacity", keywords: "background transparency" },
 	{ pane: "appearance", label: "Blur", keywords: "background blur" },

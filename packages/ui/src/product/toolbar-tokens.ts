@@ -151,7 +151,10 @@ export function toolbarIconClass(name: IconName): string {
 
 export function toolbarControlLiquid(active: boolean): string {
 	if (active) {
-		return `${TOOLBAR.controlHeight} ${TOOLBAR.radius} ${TOOLBAR.transition} bg-foreground/10 text-[var(--ktab-glass-foreground-primary)]`;
+		// The sliding Tabs indicator (one shared pill) owns the active face;
+		// painting a second bg-foreground/10 on the active trigger doubled the
+		// selection pill. The trigger only carries ink here.
+		return `${TOOLBAR.controlHeight} ${TOOLBAR.radius} ${TOOLBAR.transition} text-[var(--ktab-glass-foreground-primary)]`;
 	}
 	return `${TOOLBAR.controlHeight} ${TOOLBAR.radius} ${TOOLBAR.transition} text-[var(--ktab-glass-foreground-secondary)] hover:text-[var(--ktab-glass-foreground-primary)] hover:bg-foreground/[0.10] active:bg-foreground/15`;
 }

@@ -1,5 +1,9 @@
 import { BREAKPOINTS } from "@ktab/ui/lib/breakpoints";
 import { SPRING_LAYOUT } from "@ktab/ui/lib/ease";
+import type {
+	KtabGlassSurfaceHandle as GlassSurfaceHandle,
+	KtabGlassSceneHandle as MoeratGlassScene,
+} from "@ktab/ui/product/glass-registration";
 import { animate } from "motion";
 import type { AccentColor } from "../types";
 import { ext } from "./extension-api";
@@ -755,6 +759,13 @@ function buildStyles(appearance: SwitcherAppearance, ink: SwitcherInk): string {
 	return `
 :host{all:initial;color-scheme:light dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 *{box-sizing:border-box}
+/* The lib scene normally injects these canvas rules into the document head;
+   this overlay lives in a closed shadow root, so document CSS never reaches
+   its canvas. Without them the canvas is an inline static child and the glass
+   body paints offset by its bleed (the displaced highlight bug, round 4). */
+[data-lg-canvas]{position:absolute;display:block;z-index:-1;pointer-events:none;margin:0;padding:0;border:0;max-width:none;max-height:none;background:none}
+[data-lg-surface]{isolation:isolate}
+[data-lg-fallback]>[data-lg-canvas]{display:none}
 .ktab-switcher{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:5vh 32px;overflow:hidden}
 .stage{position:relative;display:flex;width:100%;max-width:min(1200px,100%);max-height:100%}
 .band{position:absolute;inset:-520px calc(50% - 50vw);background:transparent;${bandFilter}pointer-events:none;-webkit-mask-image:${bandMask};mask-image:${bandMask}}
@@ -1029,6 +1040,38 @@ export function mountTabSwitcher(
 	shadow.append(style, scrim);
 	document.documentElement.append(host);
 
+	// Live moerat glass for the selection highlight — newtab page world
+	// only: `KtabGlassScene` publishes its scene on the page `window`, and
+	// the receiver mounts this overlay in that same world. Everywhere else
+	// (arbitrary pages, content-script world) the CSS frost below stays the
+	// material, unchanged. The highlight wears the LIGHT toolbar recipe in
+	// both schemes (see buildStyles), so the surface pins light appearance;
+	// its inline backdrop filter goes off while registered (the canvas
+	// would double it) and the stylesheet's filter returns on cleanup.
+	let highlightSurface: GlassSurfaceHandle | null = null;
+	const glassScene = (
+		window as unknown as { __ktabGlassScene?: MoeratGlassScene }
+	).__ktabGlassScene;
+	if (glassScene && !glassScene.error) {
+		try {
+			highlightSurface = glassScene.addSurface(highlight, {
+				floating: true,
+				appearance: "light",
+			});
+			// The lib canvas is the only material: the page-wide
+			// [data-ktab-glass-live] reset cannot reach inside this closed shadow
+			// root, so the highlight's CSS glass (fill, rim border, shadow,
+			// backdrop blur) is switched off inline while the surface is live.
+			highlight.style.background = "transparent";
+			highlight.style.borderColor = "transparent";
+			highlight.style.boxShadow = "none";
+			highlight.style.backdropFilter = "none";
+			highlight.style.setProperty("-webkit-backdrop-filter", "none");
+		} catch {
+			highlightSurface = null;
+		}
+	}
+
 	// Newtab only: the synchronous ink above came from the theme tone. If
 	// the wallpaper image behind the band measures to the other tone (a
 	// white photo under a dark theme), swap the stylesheet's ink once the
@@ -1171,6 +1214,8 @@ export function mountTabSwitcher(
 	cleanup = () => {
 		if (cleanedUp) return;
 		cleanedUp = true;
+		highlightSurface?.remove();
+		highlightSurface = null;
 		highlightAnimation?.stop();
 		document.removeEventListener("keydown", keydown, true);
 		document.removeEventListener("keyup", keyup, true);

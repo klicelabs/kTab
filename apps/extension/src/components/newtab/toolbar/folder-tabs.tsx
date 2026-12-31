@@ -35,7 +35,7 @@ import {
 } from "../../../stores/setup-store";
 import type { Folder } from "../../../types";
 import { InlineRenameInput } from "../../shared/inline-rename-input";
-import { useAppearance, useGlassAppearance } from "../appearance-provider";
+import { useAppearance } from "../appearance-provider";
 import { FolderContextMenu } from "./folder-context-menu";
 
 interface FolderTabsProps {
@@ -158,7 +158,6 @@ export function FolderTabs({
 }: FolderTabsProps) {
 	const { isLiquid, resolvedDark, prefersContrastMore, cornerScale } =
 		useAppearance();
-	const { glassParams } = useGlassAppearance();
 	const sorted = [...folders].sort((a, b) => a.order - b.order);
 	const barRef = useRef<HTMLDivElement | null>(null);
 	const [intent, setIntent] = useState<TabIntent | null>(null);
@@ -755,7 +754,7 @@ export function FolderTabs({
 			resolvedDark={resolvedDark}
 			prefersContrastMore={prefersContrastMore}
 			cornerScale={cornerScale}
-			glassParams={glassParams}
+
 		/>
 	);
 }

@@ -1,4 +1,5 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select";
+import { useKtabMarkedGlassSurface } from "@ktab/ui/product/glass-registration";
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import type * as React from "react";
 import { cn } from "../lib/utils";
@@ -67,6 +68,11 @@ function SelectContent({
 		SelectPrimitive.Positioner.Props,
 		"align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"
 	>) {
+	const glassRef = useKtabMarkedGlassSurface(
+		className,
+		{ floating: true },
+		"select-content",
+	);
 	return (
 		<SelectPrimitive.Portal>
 			<SelectPrimitive.Positioner
@@ -85,6 +91,7 @@ function SelectContent({
 						className,
 					)}
 					{...props}
+					ref={glassRef}
 				>
 					<SelectScrollUpButton />
 					<SelectPrimitive.List>{children}</SelectPrimitive.List>
@@ -120,7 +127,7 @@ function SelectItem({
 		<SelectPrimitive.Item
 			data-slot="select-item"
 			className={cn(
-				"squircle relative flex w-full cursor-default select-none items-center gap-2 rounded-md py-1.5 pr-7 pl-2.5 font-normal text-xs outline-hidden [--squircle-r:calc((var(--radius)-2px)*0.6)] hover:bg-flat-sunken-raised focus:bg-flat-sunken-raised focus:text-flat-ink data-disabled:pointer-events-none data-disabled:opacity-50",
+				"squircle relative flex w-full cursor-default select-none items-center gap-2 rounded-md py-1.5 pr-7 pl-2.5 font-normal text-xs outline-hidden [--squircle-r:calc((var(--radius)-2px)*0.6)] hover:bg-[var(--ktab-nav-selection)] hover:text-[var(--ktab-nav-selection-foreground)] focus:bg-[var(--ktab-nav-selection)] focus:text-[var(--ktab-nav-selection-foreground)] data-highlighted:bg-[var(--ktab-nav-selection)] data-highlighted:text-[var(--ktab-nav-selection-foreground)] data-disabled:pointer-events-none data-disabled:opacity-50",
 				className,
 			)}
 			{...props}

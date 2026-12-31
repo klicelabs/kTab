@@ -3,7 +3,7 @@ import {
 	Archive,
 	ArrowDownToLine,
 	ArrowLeft,
-	ArrowUpFromLine,
+	ArrowUp,
 	Blend,
 	Bookmark,
 	Camera,
@@ -152,7 +152,7 @@ export const iconMap = {
 	scan: Scan,
 	moon: Moon,
 	magic: WandSparkles,
-	"arrow-up": ArrowUpFromLine,
+	"arrow-up": ArrowUp,
 	// Second refinement pass — one glyph per concept so nothing is reused
 	// across unrelated rows (colour, theme mode, glass, backup, engine, you).
 	"sun-moon": SunMoon,

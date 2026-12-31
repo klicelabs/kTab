@@ -1,5 +1,5 @@
 import { Input } from "@ktab/ui/components/input";
-import { Switch } from "@ktab/ui/components/switch";
+import { Switch } from "../shared/settings-switch";
 import { cn } from "../../../../lib/utils";
 import { useSetupStore } from "../../../../stores/setup-store";
 import { SectionCard } from "../shared/section-card";

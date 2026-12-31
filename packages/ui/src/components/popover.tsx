@@ -1,5 +1,6 @@
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { cn } from "@ktab/ui/lib/utils";
+import { useKtabMarkedGlassSurface } from "@ktab/ui/product/glass-registration";
 
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {
 	return <PopoverPrimitive.Root data-slot="popover" {...props} />;
@@ -27,6 +28,11 @@ function PopoverPositioner({
 }
 
 function PopoverPopup({ className, ...props }: PopoverPrimitive.Popup.Props) {
+	const glassRef = useKtabMarkedGlassSurface(
+		className,
+		{ floating: true },
+		"popover-popup",
+	);
 	return (
 		<PopoverPrimitive.Popup
 			data-slot="popover-popup"
@@ -35,6 +41,7 @@ function PopoverPopup({ className, ...props }: PopoverPrimitive.Popup.Props) {
 				className,
 			)}
 			{...props}
+			ref={glassRef}
 		/>
 	);
 }

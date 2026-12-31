@@ -1,6 +1,6 @@
 import { Combobox } from "@base-ui/react/combobox";
 import { Input } from "@ktab/ui/components/input";
-import { Switch } from "@ktab/ui/components/switch";
+import { Switch } from "../shared/settings-switch";
 import { Icon } from "@ktab/ui/icons/icon";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { useSetupStore } from "../../../../stores/setup-store";

@@ -190,12 +190,6 @@ function normalizeAccentColor(
 		: fallback;
 }
 
-/** Clamp the Glass intensity slider to its 0…100 contract. */
-function normalizeGlassIntensity(value: unknown, fallback: number): number {
-	if (!isFiniteNumber(value)) return fallback;
-	return Math.min(100, Math.max(0, Math.round(value)));
-}
-
 function normalizeBoundedNumber(
 	value: unknown,
 	fallback: number,
@@ -416,6 +410,10 @@ function normalizeSettings(
 				search.iconMode === "search" || search.iconMode === "engine"
 					? search.iconMode
 					: DEFAULT_SEARCH.iconMode,
+			borderBeam: normalizeBoolean(
+				search.borderBeam,
+				DEFAULT_SEARCH.borderBeam,
+			),
 		},
 		quickLinks: {
 			enabled: normalizeBoolean(
@@ -515,10 +513,8 @@ function normalizeSettings(
 		),
 		colorScheme: normalizeColorScheme(raw.colorScheme, defaults.colorScheme),
 		accentColor: normalizeAccentColor(raw.accentColor, defaults.accentColor),
-		glassIntensity: normalizeGlassIntensity(
-			raw.glassIntensity,
-			defaults.glassIntensity,
-		),
+		// A legacy persisted `glassIntensity` key is ignored on purpose: the
+		// setting was removed with the lib migration (lib variants replaced it).
 		cornerScale:
 			raw.cornerScale === "discreet" ||
 			raw.cornerScale === "soft" ||

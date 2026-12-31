@@ -1,5 +1,5 @@
 import { Input } from "@ktab/ui/components/input";
-import { Switch } from "@ktab/ui/components/switch";
+import { Switch } from "../shared/settings-switch";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { clearWeatherCache } from "../../../../lib/idb";
 import { cn } from "../../../../lib/utils";
@@ -279,7 +279,7 @@ export function WeatherSettings() {
 											type="button"
 											onClick={() => chooseLocation(location)}
 											className={cn(
-												"block min-h-10 w-full px-3 py-2 text-start text-[13px] text-neutral-800 leading-[1.4] hover:bg-neutral-900/[0.05] dark:text-neutral-100 dark:hover:bg-white/[0.06]",
+												"block min-h-10 w-full px-3 py-2 text-start text-[13px] text-neutral-800 leading-[1.4] hover:bg-[var(--ktab-nav-selection)] hover:text-[var(--ktab-nav-selection-foreground)] dark:text-neutral-100",
 												SETTINGS_RADIUS.control,
 												SETTINGS_FOCUS_RING,
 											)}
