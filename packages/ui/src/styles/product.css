@@ -3084,8 +3084,10 @@ html[data-search-receding] .ktab-search-recede-veil {
 .ktab-search-option[aria-selected="true"] {
 	color: var(--ktab-nav-selection-foreground);
 }
+/* Selected row detail stays full-opacity selection ink: even 0.82 opacity
+   over the dark selection blue dropped the 12px detail below 4.5:1 (axe). */
 .ktab-search-option[aria-selected="true"] .ktab-search-result-copy small {
-	opacity: 0.82;
+	opacity: 1;
 }
 .ktab-search-result-icon {
 	position: relative;
@@ -3891,6 +3893,14 @@ html[data-search-receding] .ktab-search-recede-veil {
 	> :is([role^="menuitem"], [data-slot$="-item"]):last-child {
 	border-end-start-radius: var(--ktab-menu-edge-used);
 	border-end-end-radius: var(--ktab-menu-edge-used);
+}
+
+/* Active (current) folder row in the liquid overflow menu: same solid
+   selection fill + white ink as hover/focus on the other rows. Kept as a
+   class so the Flat toolbar's neutral-wash contract stays untouched. */
+.ktab-menu-row-active {
+	background: var(--ktab-nav-selection);
+	color: var(--ktab-nav-selection-foreground);
 }
 
 /* Settings Select popup: popup p-1 (4) + group p-1 (4) = 8px outer inset, so

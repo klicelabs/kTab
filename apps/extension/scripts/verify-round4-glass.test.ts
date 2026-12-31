@@ -157,6 +157,10 @@ test("round 4 hover/selection uses the solid lib-surface selection fill locally"
 		"../src/components/newtab/settings/panes/weather-settings.tsx",
 	);
 	expect(weather).toContain("hover:bg-[var(--ktab-nav-selection)]");
+	expect(toolbarPill).toContain("ktab-menu-row-active");
+	expect(cssBlock(productCss, ".ktab-menu-row-active {")).toContain(
+		"background: var(--ktab-nav-selection);",
+	);
 });
 
 test("round 4 menu rows follow the container edge curve (lib --_lg-edge formula)", () => {
