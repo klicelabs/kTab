@@ -1096,7 +1096,7 @@ function KtabToolbarOverflow({
 												edge,
 												folder.id === activeId
 													? isLiquid
-														? "bg-[var(--ktab-accent)] text-[var(--ktab-accent-foreground)] hover:bg-[var(--ktab-accent)] hover:text-[var(--ktab-accent-foreground)]"
+														? "bg-[var(--ktab-nav-selection)] text-[var(--ktab-nav-selection-foreground)] hover:bg-[var(--ktab-nav-selection)] hover:text-[var(--ktab-nav-selection-foreground)]"
 														: "bg-muted"
 													: "",
 												dropId === folder.id &&

@@ -659,8 +659,19 @@ test("flight wiring: spring owns scrollTop, gestures interrupt, reduced lands in
 	// presented offset on cancel) in ONE write — never per frame.
 	expect(appSource).toContain("SPRING.section");
 	// Every flight presents via the composited stage translate; scrollTop
-	// is written only at landing/cancel — never per frame.
-	expect(appSource).not.toContain("writeScrollTop(value");
+	// is written only at landing/cancel — never per frame. The one
+	// writeScrollTop(value) call outside the flight is the Browser-Back
+	// scroll-restore ref assignment (lib/back-nav-session): it fires once
+	// per Back arrival from applyPendingScrollRestore, never per frame, so
+	// it is stripped before the flight-source check.
+	const flightSource = appSource.replace(
+		"writeFolderScrollRef.current = (value) => writeScrollTop(value);",
+		"",
+	);
+	expect(flightSource).not.toContain("writeScrollTop(value");
+	expect(appSource).toContain(
+		"writeFolderScrollRef.current(pending.scrollTop)",
+	);
 	expect(appSource).toContain(
 		"flightStageOffset({ stageScrollTop, presented: value })",
 	);

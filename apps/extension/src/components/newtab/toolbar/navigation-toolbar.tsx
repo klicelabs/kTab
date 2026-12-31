@@ -37,6 +37,7 @@ import {
 	toolbarLayout,
 } from "../../../lib/responsive";
 import { cn } from "../../../lib/utils";
+import { usePagerDisplayStore } from "../../../stores/pager-display-store";
 import type { InsertPosition } from "../../../stores/setup-store";
 import type { Folder } from "../../../types";
 import { useAppearance } from "../appearance-provider";
@@ -95,7 +96,7 @@ interface NavigationToolbarProps {
 export function NavigationToolbar({
 	compactLayout = false,
 	rootFolders,
-	activeRootId,
+	activeRootId: storeActiveRootId,
 	navigationDirection,
 	breadcrumb,
 	canGoBack,
@@ -116,6 +117,12 @@ export function NavigationToolbar({
 	canNestFolder,
 }: NavigationToolbarProps) {
 	const { isLiquid } = useAppearance();
+	// Continuous pager mid-drag override (pager-display-store): once the
+	// dragged page crosses the snap threshold the lane already names the
+	// incoming folder; null outside a drag falls back to the store root.
+	// Subscribing here keeps the threshold crossing off App's render path.
+	const pagerDisplayRootId = usePagerDisplayStore((s) => s.displayRootId);
+	const activeRootId = pagerDisplayRootId ?? storeActiveRootId;
 
 	const sorted = useMemo(
 		() => [...rootFolders].sort((a, b) => a.order - b.order),
@@ -421,7 +428,6 @@ function HistoryControls({
 		return (
 			<GlassToolbar
 				aria-label="Navigation history"
-				aria-orientation="horizontal"
 				className={groupClassName}
 				data-history-controls="true"
 				material="regular"
@@ -442,7 +448,6 @@ function HistoryControls({
 	return (
 		<ButtonGroup
 			aria-label="Navigation history"
-			aria-orientation="horizontal"
 			className={cn(
 				ktabShape("toolbarGroup"),
 				flatSurface("floating"),

@@ -155,7 +155,7 @@ export function CreateFolderFromSelectionDialog({
 								glassShape("control"),
 								SETTINGS_ACTION_PRIMARY,
 								SETTINGS_FOCUS_RING,
-								"bg-[var(--ktab-accent)] text-[var(--ktab-accent-foreground)] hover:brightness-95 disabled:pointer-events-none disabled:opacity-40",
+								"bg-[var(--ktab-nav-selection)] text-[var(--ktab-nav-selection-foreground)] hover:brightness-95 disabled:pointer-events-none disabled:opacity-40",
 							)}
 						>
 							<Icon name="folder-plus" size={14} aria-hidden="true" />

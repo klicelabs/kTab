@@ -153,6 +153,7 @@ function RefreshRunningCard() {
 	);
 	const total = useRefreshStore((s) => s.total);
 	const completed = useRefreshStore((s) => s.completed);
+	const paused = useRefreshStore((s) => s.paused);
 	const currentTitle = useRefreshStore((s) => s.currentTitle);
 	const sites = useRefreshStore((s) => s.sites);
 
@@ -170,7 +171,9 @@ function RefreshRunningCard() {
 				<ProgressRing fraction={fraction} />
 				<div role="status" aria-live="polite" className="min-w-0 flex-1">
 					<p className="truncate font-medium text-[13px] leading-tight">
-						{REFRESH_STRINGS.capturing(completed, total)}
+						{paused
+							? REFRESH_STRINGS.pausedWaiting
+							: REFRESH_STRINGS.capturing(completed, total)}
 					</p>
 					{currentTitle ? (
 						<p className="truncate text-[12px] opacity-70">{currentTitle}</p>

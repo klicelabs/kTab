@@ -93,41 +93,43 @@ test("round 4 switches use the lib standard GlassSwitch with resolved theme", ()
 	expect(settingsSwitch).toContain("if (isLiquid)");
 });
 
-test("round 4 hover/selection uses the solid lib-surface accent locally", () => {
+test("round 4 hover/selection uses the solid lib-surface selection fill locally", () => {
 	const veil = cssBlock(productCss, ".dial-hover-veil {");
-	expect(veil).toContain("background: var(--ktab-accent);");
+	expect(veil).toContain("background: var(--ktab-nav-selection);");
 	expect(veil).not.toContain("color-mix");
 	expect(cssBlock(productCss, ".dial-hover-veil.on {")).toContain(
 		"opacity: 1;",
 	);
 
 	const pill = cssBlock(productCss, ".ktab-search-option-pill {");
-	expect(pill).toContain("background: var(--ktab-accent);");
+	expect(pill).toContain("background: var(--ktab-nav-selection);");
 	const selected = cssBlock(
 		productCss,
 		'.ktab-search-option[aria-selected="true"] {',
 	);
-	expect(selected).toContain("color: var(--ktab-accent-foreground);");
+	expect(selected).toContain("color: var(--ktab-nav-selection-foreground);");
 	expect(selected).not.toContain("background");
 	const scope = cssBlock(
 		productCss,
 		'.ktab-search-scope[aria-pressed="true"] {',
 	);
-	expect(scope).toContain("background: var(--ktab-accent);");
-	expect(scope).toContain("color: var(--ktab-accent-foreground);");
+	expect(scope).toContain("background: var(--ktab-nav-selection);");
+	expect(scope).toContain("color: var(--ktab-nav-selection-foreground);");
 
-	// Dropdown rows (Glass + Flat), menu active pills, select highlight.
+	// Solid selection fills pair with white ink, so they use the decoupled
+	// contrast-safe selection blue (the axe a11y contract: white on the user
+	// accent fails 4.5:1 for some accents).
 	expect(glass).toContain(
-		"hover:bg-[var(--ktab-accent)] hover:text-[var(--ktab-accent-foreground)]",
+		"hover:bg-[var(--ktab-nav-selection)] hover:text-[var(--ktab-nav-selection-foreground)]",
 	);
 	expect(glass).toContain(
-		"focus:bg-[var(--ktab-accent)] focus:text-[var(--ktab-accent-foreground)]",
+		"focus:bg-[var(--ktab-nav-selection)] focus:text-[var(--ktab-nav-selection-foreground)]",
 	);
 	expect(
 		contextMenu.match(/ktab-menu-active-pill/g)?.length,
 	).toBeGreaterThanOrEqual(2);
 	expect(select).toContain(
-		"data-highlighted:bg-[var(--ktab-accent)] data-highlighted:text-[var(--ktab-accent-foreground)]",
+		"data-highlighted:bg-[var(--ktab-nav-selection)] data-highlighted:text-[var(--ktab-nav-selection-foreground)]",
 	);
 	// Settings nav / rows / mobile / search-hits / weather results.
 	expect(settingsTokens).toContain(
@@ -140,19 +142,21 @@ test("round 4 hover/selection uses the solid lib-surface accent locally", () => 
 		"hover:bg-[color-mix(in_srgb,var(--ktab-accent)_14%,transparent)]",
 	);
 	expect(settingsTokens).toContain("rounded-[var(--shape-menu-control,10px)]");
-	expect(settingsSidebar).toContain("hover:bg-[var(--ktab-accent)]");
+	expect(settingsSidebar).toContain("hover:bg-[var(--ktab-nav-selection)]");
 	expect(settingsSidebar).toContain(
-		"hover:text-[var(--ktab-accent-foreground)]",
+		"hover:text-[var(--ktab-nav-selection-foreground)]",
 	);
 	const mobileList = read(
 		"../src/components/newtab/settings/settings-mobile-list.tsx",
 	);
-	expect(mobileList).toContain("hover:bg-[var(--ktab-accent)]");
-	expect(mobileList).toContain("hover:text-[var(--ktab-accent-foreground)]");
+	expect(mobileList).toContain("hover:bg-[var(--ktab-nav-selection)]");
+	expect(mobileList).toContain(
+		"hover:text-[var(--ktab-nav-selection-foreground)]",
+	);
 	const weather = read(
 		"../src/components/newtab/settings/panes/weather-settings.tsx",
 	);
-	expect(weather).toContain("hover:bg-[var(--ktab-accent)]");
+	expect(weather).toContain("hover:bg-[var(--ktab-nav-selection)]");
 });
 
 test("round 4 menu rows follow the container edge curve (lib --_lg-edge formula)", () => {

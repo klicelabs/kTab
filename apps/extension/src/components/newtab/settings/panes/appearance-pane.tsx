@@ -269,7 +269,7 @@ export function AppearancePane({ onOpenWallpaper }: AppearancePaneProps) {
 												}
 												className={cn(
 													SETTINGS_RADIUS.pill,
-													"bg-[var(--ktab-accent)] px-2.5 py-1 font-medium text-[11px] text-[var(--ktab-accent-foreground)] leading-none",
+													"bg-[var(--ktab-nav-selection)] px-2.5 py-1 font-medium text-[11px] text-[var(--ktab-nav-selection-foreground)] leading-none",
 												)}
 											>
 												{mode.label}

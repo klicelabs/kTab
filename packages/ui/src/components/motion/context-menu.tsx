@@ -209,6 +209,23 @@ export function ContextMenu({
 	);
 }
 
+/** Roles the ARIA spec allows `aria-expanded` on (axe aria-allowed-attr). */
+const EXPANDED_ROLES = new Set([
+	"application",
+	"button",
+	"checkbox",
+	"combobox",
+	"gridcell",
+	"link",
+	"menuitem",
+	"menuitemcheckbox",
+	"menuitemradio",
+	"row",
+	"rowheader",
+	"switch",
+	"treeitem",
+]);
+
 export interface ContextMenuTriggerProps
 	extends Omit<TriggerElementProps, "children"> {
 	children: ReactElement<TriggerElementProps>;
@@ -253,6 +270,24 @@ export function ContextMenuTrigger({
 
 	const childProps = children.props;
 	const childRef = children.props.ref;
+
+	// aria-haspopup/aria-expanded/aria-controls only belong on a trigger whose
+	// role can carry them. Most triggers here are plain divs (tiles, the page
+	// surface, widget slots) or role="tab" pills: those accept none of the
+	// three, and stamping them anyway fails axe's aria-allowed-attr. The
+	// effective role is the render-prop's (Tabs stamps role="tab" through
+	// triggerProps), else the child's own, else the tag's implicit role.
+	const effectiveRole =
+		(triggerProps as { role?: string }).role ??
+		childProps.role ??
+		(children.type === "button" || children.type === "summary"
+			? "button"
+			: children.type === "a" && (childProps as { href?: string }).href
+				? "link"
+				: children.type === "select"
+					? "combobox"
+					: undefined);
+	const supportsExpanded = effectiveRole !== undefined && EXPANDED_ROLES.has(effectiveRole);
 
 	const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
 		childProps.onPointerDown?.(event);
@@ -327,9 +362,9 @@ export function ContextMenuTrigger({
 			context.triggerRef.current = node;
 			assignRef(childRef, node);
 		},
-		"aria-controls": context.open ? context.menuId : undefined,
-		"aria-haspopup": "menu",
-		"aria-expanded": context.open,
+		"aria-controls": supportsExpanded && context.open ? context.menuId : undefined,
+		"aria-haspopup": supportsExpanded ? "menu" : undefined,
+		"aria-expanded": supportsExpanded ? context.open : undefined,
 		// The long press is ours: without this iOS runs its own on the same
 		// gesture and drops the selection callout and its handles on top of the
 		// menu we just opened. Only the press gesture is ours though — the child
@@ -674,11 +709,13 @@ function ContextMenuItemBase({
 					? "text-destructive"
 					: "text-[var(--ktab-glass-foreground-primary)]",
 				className,
-				// Active (hover / keyboard) row: accent highlight, macOS-style.
+				// Active (hover / keyboard) row: selection highlight, macOS-style.
 				// Placed after the caller's surface classes so the highlight wins.
+				// The decoupled selection blue (not the user accent) keeps the
+				// white row text at 4.5:1 for every accent choice.
 				active &&
 					tone !== "destructive" &&
-					"text-[var(--ktab-accent-foreground)]",
+					"text-[var(--ktab-nav-selection-foreground)]",
 			)}
 		>
 			{active ? (
@@ -695,7 +732,7 @@ function ContextMenuItemBase({
 						KtabShape.menuControl,
 						tone === "destructive"
 							? "bg-destructive/10"
-							: "bg-[var(--ktab-accent)]",
+							: "bg-[var(--ktab-nav-selection)]",
 					)}
 					transition={context.reduce ? { duration: 0 } : SPRING_LAYOUT}
 				/>
@@ -882,14 +919,14 @@ export function ContextMenuSubTrigger({
 				"disabled:pointer-events-none disabled:opacity-40",
 				"text-[var(--ktab-glass-foreground-primary)]",
 				className,
-				active && "text-[var(--ktab-accent-foreground)]",
+				active && "text-[var(--ktab-nav-selection-foreground)]",
 			)}
 		>
 			{active ? (
 				<motion.span
 					layoutId={`${parent.menuId}-active`}
 					className={cn(
-						"ktab-menu-active-pill absolute inset-0 -z-10 bg-[var(--ktab-accent)]",
+						"ktab-menu-active-pill absolute inset-0 -z-10 bg-[var(--ktab-nav-selection)]",
 						KtabShape.menuControl,
 					)}
 					transition={parent.reduce ? { duration: 0 } : SPRING_LAYOUT}

@@ -68,6 +68,13 @@ export function createManifest({
 
 	if (browser === "firefox") {
 		manifest.chrome_settings_overrides = { homepage: FIREFOX_HOMEPAGE };
+	} else {
+		// Chrome's background thumbnail refresh photographs the lane tab via
+		// Page.captureScreenshot (chrome.debugger), which works while the lane
+		// window stays minimized and unfocused. Firefox has no chrome.debugger
+		// API and uses tabs.captureTab instead, so the permission stays
+		// Chromium-only.
+		manifest.permissions = [...(manifest.permissions ?? []), "debugger"];
 	}
 
 	return manifest;

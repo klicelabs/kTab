@@ -949,7 +949,7 @@ export function SettingsSidebar({
 																	data-settings-search-result={hit.pane}
 																	onClick={() => navigateTo(hit.pane)}
 																	className={cn(
-																		"flex min-h-12 w-full items-center gap-3 border-black/[0.06] border-t px-3 py-2.5 text-left transition-colors duration-150 first:border-t-0 hover:bg-[var(--ktab-accent)] hover:text-[var(--ktab-accent-foreground)] dark:border-white/[0.07]",
+																		"flex min-h-12 w-full items-center gap-3 border-black/[0.06] border-t px-3 py-2.5 text-left transition-colors duration-150 first:border-t-0 hover:bg-[var(--ktab-nav-selection)] hover:text-[var(--ktab-nav-selection-foreground)] dark:border-white/[0.07]",
 																		SETTINGS_FOCUS_RING,
 																	)}
 																>
