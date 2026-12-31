@@ -347,10 +347,12 @@ const LIQUID_COMPACT_VARS = {
 /**
  * Glass top-folders navbar: the lib's `GlassSegmented` owns the surface, the
  * active lens and the roving keyboard. Spacious mounts ONE segmented bar for
- * all folders (plus the add/overflow actions inside the same surface, exactly
- * like the previous Tabs shell). Compact mounts one single-segment bar per
- * pill because each compact pill is its own free-scrolling surface — the
- * carousel geometry that predates segmented controls.
+ * all folders; the add/overflow actions are sibling toolbar pills OUTSIDE the
+ * tablist, so the lib lens never steals their pointer events and the tablist
+ * owns only role="tab" children (axe aria-required-children). Compact mounts
+ * one single-segment bar per pill because each compact pill is its own
+ * free-scrolling surface - the carousel geometry that predates segmented
+ * controls.
  */
 function LiquidToolbarPill({
 	folders,
@@ -389,8 +391,7 @@ function LiquidToolbarPill({
 			aria-label="New folder"
 			title="New folder"
 			className={cn(
-				TOOLBAR.innerSize,
-				compact && TOOLBAR.standaloneSize,
+				TOOLBAR.standaloneSize,
 				"flex shrink-0 items-center justify-center rounded-full transition-colors duration-150",
 				glassFocusRing(true),
 				glassForeground(),
@@ -416,6 +417,33 @@ function LiquidToolbarPill({
 			onSelectFolder={onSelectFolder}
 		/>
 	);
+	// Inline rename is its own sibling glass pill, NOT a child of the
+	// GlassSegmented tablist: a tablist must only own role=tab children
+	// (aria-required-children) and a role=tab containing the focused rename
+	// input would be nested-interactive. The input keeps its own key handling,
+	// so the lib lens never steals typing; on commit the folder returns to the
+	// segmented bar as a normal GlassSegmentedItem.
+	const renderEditingPill = (folder: KtabFolderPillItem) => (
+		<KtabGlassSurface
+			key={`editing-${folder.id}`}
+			shadowless
+			variant="toolbar"
+			isLiquid
+			resolvedDark={resolvedDark}
+			prefersContrastMore={prefersContrastMore}
+			cornerScale={cornerScale}
+			data-tab-editing="true"
+			data-tab-id={folder.id}
+			className={cn(
+				"h-[34px] shrink-0 px-3",
+				compact ? "w-[124px] max-w-[124px]" : "w-[150px] max-w-[180px]",
+			)}
+		>
+			{folder.renameControl}
+		</KtabGlassSurface>
+	);
+	const tabFolders = folders.filter((folder) => !folder.editing);
+	const editingFolders = folders.filter((folder) => folder.editing);
 
 	if (compact) {
 		return (
@@ -433,23 +461,27 @@ function LiquidToolbarPill({
 					className="flex min-w-0 shrink-0 items-center gap-2"
 					{...barHandlers}
 				>
-					{folders.map((folder) => (
-						<GlassSegmented
-							key={folder.id}
-							value={folder.active ? folder.id : null}
-							onValueChange={(value) => onSelectFolder(value)}
-							kind="tabs"
-							aria-label={folder.name}
-							material="regular"
-							radius="capsule"
-							labelsInGlass={false}
-							data-compact-pill-surface="true"
-							className="shrink-0 justify-center p-0"
-							style={LIQUID_COMPACT_VARS}
-						>
-							{renderPill(folder)}
-						</GlassSegmented>
-					))}
+					{folders.map((folder) =>
+						folder.editing ? (
+							renderEditingPill(folder)
+						) : (
+							<GlassSegmented
+								key={folder.id}
+								value={folder.active ? folder.id : null}
+								onValueChange={(value) => onSelectFolder(value)}
+								kind="tabs"
+								aria-label={folder.name}
+								material="regular"
+								radius="capsule"
+								labelsInGlass={false}
+								data-compact-pill-surface="true"
+								className="shrink-0 justify-center p-0"
+								style={LIQUID_COMPACT_VARS}
+							>
+								{renderPill(folder)}
+							</GlassSegmented>
+						),
+					)}
 				</div>
 				{showAddButton && (
 					<KtabGlassSurface
@@ -472,7 +504,7 @@ function LiquidToolbarPill({
 						resolvedDark={resolvedDark}
 						prefersContrastMore={prefersContrastMore}
 						cornerScale={cornerScale}
-						className="shrink-0 justify-center p-0"
+						className="h-[34px] w-[34px] shrink-0 justify-center p-0"
 					>
 						{overflowButton}
 					</KtabGlassSurface>
@@ -485,7 +517,10 @@ function LiquidToolbarPill({
 		<div
 			ref={barRef}
 			role="none"
-			className={cn("flex min-w-0 max-w-full items-center", className)}
+			className={cn(
+				"flex min-w-0 max-w-full items-center gap-2",
+				className,
+			)}
 			{...barHandlers}
 		>
 			<GlassSegmented
@@ -503,10 +538,35 @@ function LiquidToolbarPill({
 				)}
 				style={LIQUID_SPACIOUS_VARS}
 			>
-				{folders.map(renderPill)}
-				{addButton}
-				{overflowButton}
+				{tabFolders.map(renderPill)}
 			</GlassSegmented>
+			{editingFolders.map(renderEditingPill)}
+			{showAddButton && (
+				<KtabGlassSurface
+					shadowless
+					variant="toolbar"
+					isLiquid
+					resolvedDark={resolvedDark}
+					prefersContrastMore={prefersContrastMore}
+					cornerScale={cornerScale}
+					className="shrink-0 justify-center p-0"
+				>
+					{addButton}
+				</KtabGlassSurface>
+			)}
+			{overflow.folders.length > 0 && (
+				<KtabGlassSurface
+					shadowless
+					variant="toolbar"
+					isLiquid
+					resolvedDark={resolvedDark}
+					prefersContrastMore={prefersContrastMore}
+					cornerScale={cornerScale}
+					className="h-[34px] w-[34px] shrink-0 justify-center p-0"
+				>
+					{overflowButton}
+				</KtabGlassSurface>
+			)}
 		</div>
 	);
 }
@@ -532,32 +592,11 @@ function KtabFolderPillLiquid({
 		insertion = null,
 		nestActive = false,
 		blocked = false,
-		editing = false,
-		renameControl,
 		onDragStart,
 		onDragEnd,
 		touchDragProps,
 		wrap,
 	} = folder;
-
-	if (editing) {
-		const editingNode = (
-			<div
-				data-lg-segment=""
-				data-value={id}
-				data-tab-id={id}
-				data-tab-editing="true"
-				className={cn(
-					"relative z-10 flex items-center px-3",
-					compact ? "max-w-[120px]" : "max-w-[160px]",
-					compact && TOOLBAR.groupHeight,
-				)}
-			>
-				{renameControl}
-			</div>
-		);
-		return wrap ? wrap(editingNode) : editingNode;
-	}
 
 	const baseClass = cn(
 		"relative z-10 flex-none select-none truncate px-3 text-[13px] [-webkit-user-drag:element]",

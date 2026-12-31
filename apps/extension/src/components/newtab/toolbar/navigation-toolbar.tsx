@@ -160,21 +160,26 @@ export function NavigationToolbar({
 		// Derived from the height system rather than duplicated as literals:
 		// the Tabbar shell pads by the group inset on both sides, and the
 		// overflow pill and the "+" affordance are both one control wide.
+		// Glass renders the folder tablist and each action as sibling surfaces
+		// (the actions must stay outside role=tablist), so each action is a
+		// full 34px toolbar pill with an 8px lane gap.
 		const surfacePadding = TOOLBAR_HEIGHT.inset * 2;
-		const overflowPillWidth = TOOLBAR_HEIGHT.control;
-		const addButtonWidth = TOOLBAR_HEIGHT.control;
+		const actionWidth = isLiquid
+			? TOOLBAR_HEIGHT.surface
+			: TOOLBAR_HEIGHT.control;
+		const actionGap = isLiquid ? 8 : tabGap;
 		const widths = tabNodes.map((node) => node.offsetWidth);
 		const totalNatural = widths.reduce(
 			(total, width, index) => total + width + (index > 0 ? tabGap : 0),
 			surfacePadding,
 		);
 
-		if (totalNatural + tabGap + addButtonWidth <= available) {
+		if (totalNatural + actionGap + actionWidth <= available) {
 			setVisibleCount(sorted.length);
 			return;
 		}
 
-		const budget = available - overflowPillWidth - tabGap;
+		const budget = available - actionWidth - actionGap;
 		let fit = 0;
 		let used = surfacePadding;
 		for (const [index, width] of widths.entries()) {
@@ -185,7 +190,7 @@ export function NavigationToolbar({
 		}
 
 		setVisibleCount(fit);
-	}, [sorted]);
+	}, [isLiquid, sorted]);
 
 	useEffect(() => {
 		updateOverflow();

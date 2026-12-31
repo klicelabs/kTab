@@ -178,7 +178,21 @@ test("round 3 lib components adopted: GlassToolbar, GlassSegmented, GlassSwitch"
 	// segments keep the per-pill carousel surface) with our drag/menu contracts.
 	expect(toolbarPill).toContain("GlassSegmentedItem");
 	expect(toolbarPill).toContain("<GlassSegmented");
-	expect(toolbarPill).toContain("data-lg-segment");
+	expect(toolbarPill).toContain("data-tab-id");
+	// The Folders tablist owns ONLY GlassSegmentedItem role=tab children
+	// (axe aria-required-children / nested-interactive): add/overflow actions
+	// and the inline-rename pill are sibling surfaces outside GlassSegmented.
+	expect(toolbarPill).toContain('aria-label="Folders"');
+	expect(toolbarPill).toContain("renderEditingPill");
+	expect(toolbarPill).toContain("tabFolders.map(renderPill)");
+	const foldersStart = toolbarPill.indexOf('aria-label="Folders"');
+	const foldersEnd = toolbarPill.indexOf("</GlassSegmented>", foldersStart);
+	expect(foldersStart).toBeGreaterThan(-1);
+	const foldersTablist = toolbarPill.slice(foldersStart, foldersEnd);
+	expect(foldersTablist).toContain("tabFolders.map(renderPill)");
+	expect(foldersTablist).not.toContain("addButton");
+	expect(foldersTablist).not.toContain("overflowButton");
+	expect(foldersTablist).not.toContain("renderEditingPill");
 	// Settings toggles render the lib GlassSwitch in Glass; Base UI in Flat.
 	expect(settingsSwitch).toContain("GlassSwitch");
 	expect(settingsSwitch).toContain("BaseSwitch");
