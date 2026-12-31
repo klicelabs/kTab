@@ -172,15 +172,16 @@ export function glassDropdownItem(
 	// Pill-owned rows: the motion pill is the single background (active rows
 	// get the accent pill + accent foreground from the menu primitive; the
 	// foreground classes below still apply). Never stack a native wash under it.
+	// Round 4: list rows use the clearly visible lib-surface accent selection
+	// (solid accent fill + accent-foreground ink) in Glass AND Flat, never a
+	// faint wash; keyboard focus shares the same accent row.
 	const hoverPaint =
-		opts?.pillOwned || !isLiquid
-			? opts?.pillOwned
-				? ""
-				: "hover:bg-flat-sunken-raised"
-			: "hover:bg-foreground/[0.08] hover:text-[var(--ktab-glass-foreground-primary)]";
-	const focusPaint = opts?.pillOwned
-		? ""
-		: "focus:bg-[var(--ktab-accent)] focus:text-[var(--ktab-accent-foreground)]";
+		"hover:bg-[var(--ktab-accent)] hover:text-[var(--ktab-accent-foreground)]";
+	const focusPaint =
+		"focus:bg-[var(--ktab-accent)] focus:text-[var(--ktab-accent-foreground)]";
+	if (opts?.pillOwned) {
+		return `${shape} ${isLiquid ? glassForeground() : "text-flat-ink"}`;
+	}
 	if (isLiquid) {
 		return `${shape} ${glassForeground()} ${hoverPaint} ${focusPaint}`;
 	}
@@ -225,7 +226,14 @@ export function glassMenuInset(): string {
  */
 export function glassMenu(isLiquid: boolean, resolvedDark = true): string {
 	void resolvedDark;
-	const layout = cn("min-w-44", glassMenuInset(), glassShape("section"));
+	// `ktab-menu` opts the panel into the edge-item radius contract
+	// (product.css): rows at the top/bottom of the menu follow the container's
+	// radius minus its inset, mirroring the lib menu's --_lg-edge formula.
+	const layout = cn(
+		"ktab-menu min-w-44",
+		glassMenuInset(),
+		glassShape("section"),
+	);
 
 	if (isLiquid) {
 		return cn(layout, glassMaterial(true, "menu", "dense"), glassForeground());
@@ -238,13 +246,16 @@ export function glassMenu(isLiquid: boolean, resolvedDark = true): string {
  * Quiet inset field for use INSIDE a menu surface (e.g. the overflow
  * dropdown's search/create input). The parent surface already provides the
  * material, so this only draws a hairline boundary directly on it: no second
- * filled panel, no raised inner card, no brightness jump — just a restrained
- * border that firms up on focus.
+ * filled panel, no raised inner card, no brightness jump - just a restrained
+ * border that firms up on focus. Its radius is the menu's concentric edge
+ * radius (container `--shape-section` minus the menu inset
+ * `--shape-section - --shape-control` = `--shape-control`), so it tracks
+ * Corner rounding live tier-for-tier with the surrounding menu.
  */
 export function glassField(isLiquid: boolean): string {
 	if (isLiquid) {
 		return cn(
-			glassShape("menuControl"),
+			glassShape("control"),
 			"border border-black/[0.14] bg-transparent text-[var(--ktab-glass-foreground-primary)] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--ktab-glass-foreground-secondary)] motion-reduce:transition-none dark:border-white/[0.16]",
 			"focus:border-[var(--ktab-accent)] focus:ring-1 focus:ring-[var(--ktab-accent)]/30",
 			"focus-within:border-[var(--ktab-accent)] focus-within:ring-1 focus-within:ring-[var(--ktab-accent)]/30",
@@ -252,7 +263,7 @@ export function glassField(isLiquid: boolean): string {
 		);
 	}
 	return cn(
-		glassShape("menuControl"),
+		glassShape("control"),
 		flatSunken("controlPressed"),
 		"text-flat-ink placeholder-flat-ink-muted outline-none transition-[box-shadow,color] duration-150 motion-reduce:transition-none",
 		"focus-within:ring-1 focus-within:ring-ring/35 focus:ring-1 focus:ring-ring/35",

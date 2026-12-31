@@ -280,6 +280,11 @@ test("round 3: glass only on the Settings sidebar rail; content is calm and opaq
 	expect(content?.className).toContain("bg-white");
 	expect(content?.className).toContain("dark:bg-[#1e1e1e]");
 	expect(content?.className).not.toContain("backdrop-blur");
+	// Round 4: rail and right container explicitly own the SAME outer panel
+	// radius token (left vs right corners), each clipping its own surface.
+	expect(rail?.className).toContain("overflow-hidden");
+	expect(content?.className).toContain("rounded-r-[var(--shape-panel,28px)]");
+	expect(content?.className).toContain("overflow-hidden");
 
 	await act(async () => root?.unmount());
 	root = null;
@@ -293,7 +298,9 @@ test("round 3: glass only on the Settings sidebar rail; content is calm and opaq
 	rail = document.querySelector("[data-settings-sidebar-column]");
 	content = document.querySelector("[data-settings-content-column]");
 	expect(rail?.className).toContain("bg-[#f2f2f5]");
-	expect(rail?.className).not.toContain("rounded-l-[var(--shape-panel");
+	// Flat keeps the same panel radii on the two columns (no aside clip).
+	expect(rail?.className).toContain("rounded-l-[var(--shape-panel,28px)]");
+	expect(content?.className).toContain("rounded-r-[var(--shape-panel,28px)]");
 	expect(content?.className).toContain("bg-white");
 	expect(panel?.getAttribute("data-ktab-glass-live")).toBeNull();
 	expect(rail?.getAttribute("data-ktab-glass-live")).toBeNull();

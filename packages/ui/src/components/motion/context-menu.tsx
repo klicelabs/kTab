@@ -691,7 +691,7 @@ function ContextMenuItemBase({
 						// reads as a different menu at an identical radius. Opt into
 						// the row's role so surface, rows and highlight share BOTH the
 						// radius and the corner formula in every corner tier.
-						"absolute inset-0 -z-10",
+						"ktab-menu-active-pill absolute inset-0 -z-10",
 						KtabShape.menuControl,
 						tone === "destructive"
 							? "bg-destructive/10"
@@ -889,7 +889,7 @@ export function ContextMenuSubTrigger({
 				<motion.span
 					layoutId={`${parent.menuId}-active`}
 					className={cn(
-						"absolute inset-0 -z-10 bg-[var(--ktab-accent)]",
+						"ktab-menu-active-pill absolute inset-0 -z-10 bg-[var(--ktab-accent)]",
 						KtabShape.menuControl,
 					)}
 					transition={parent.reduce ? { duration: 0 } : SPRING_LAYOUT}

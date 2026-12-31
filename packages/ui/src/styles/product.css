@@ -85,9 +85,9 @@ textarea,
       preference without per-component overrides.
    3. Search geometry (--shape-search-*): the field follows the section step
       (12/22/28px; 28px is the capsule ceiling at half the 56px field
-      height). Soft/Discreet results share the field radius and calibrated
-      Gecko fallback. Rounded keeps a capsule field and a separate,
-      softer squircle panel for the results.
+      height). Round 4: the results panel is deliberately a smaller radius
+      than the field in every tier (8/16/24px) so the dropdown reads lighter
+      and less pill-like while still tracking Corner rounding live.
 
    Deliberately OUTSIDE the scale (intentional geometry):
    - toolbar surfaces and controls: always true capsules (--ktab-toolbar-
@@ -120,10 +120,11 @@ textarea,
 	--shape-pill-fallback: 9px;
 	--shape-thumb: 12px;
 	--shape-thumb-fallback: 7px;
-	/* Share field/list geometry in Soft/Discreet; Rounded overrides the list. */
+	/* Results sit one step softer than the field (round 4: 8/16/24 across
+	   Discreet/Soft/Rounded) and keep their calibrated Gecko fallback. */
 	--shape-search-collapsed: 22px;
-	--shape-search-results: var(--shape-search-collapsed);
-	--shape-search-results-fallback: var(--shape-section-fallback);
+	--shape-search-results: 16px;
+	--shape-search-results-fallback: 10px;
 	/* Icon corner geometry — the one shape role that is a FRACTION of the
 	   icon size, because icons come in three sizes (64/76/92) and every
 	   corner tier has to move them together.
@@ -157,6 +158,8 @@ textarea,
 	--shape-thumb: 8px;
 	--shape-thumb-fallback: 5px;
 	--shape-search-collapsed: 12px;
+	--shape-search-results: 8px;
+	--shape-search-results-fallback: 5px;
 	/* Icons stay rounder than furniture, but they follow the tier: a
 	   discreet icon is closer to a rounded square, a rounded one reads as a
 	   true squircle. */
@@ -182,11 +185,11 @@ textarea,
 	--shape-pill-fallback: 10px;
 	--shape-thumb: 16px;
 	--shape-thumb-fallback: 10px;
-	/* The field is a capsule at this tier; the list keeps its own
-	   larger squircle geometry, independently of the field height. */
+	/* The field is a capsule at this tier; the list keeps its own smaller
+	   squircle geometry (round 4: 24px, down from 46px). */
 	--shape-search-collapsed: 28px;
-	--shape-search-results: 46px;
-	--shape-search-results-fallback: 28px;
+	--shape-search-results: 24px;
+	--shape-search-results-fallback: 15px;
 	/* The expressive end: icons become the roundest silhouette in the app,
 	   close to a home-screen icon. */
 	--icon-radius-ratio: 0.38;
@@ -1434,10 +1437,12 @@ body {
 	z-index: 1;
 }
 
-/* Hover highlight: a quiet translucent wash that glides between items. It is
-   a STATE layer, not a material — no backdrop blur, no rim, no shadow and no
-   lib surface — so hovering never draws a second glass card behind the tile
-   (round 3: the glass veil read as a card inside a card). */
+/* Hover selection: the lib-surface accent fill (reference: blue Surface
+   button) glides between items. Still one STATE layer - no backdrop blur,
+   rim, shadow or lib canvas - so it can never read as a second glass card;
+   it is simply clearly visible: solid accent fill around the hovered tile
+   (cards paint above it, so it frames them with an 8px accent selection),
+   matching the menu/search accent selection language. */
 .dial-hover-veil {
 	--veil-radius: calc(var(--shape-card, 18px) + 8px);
 	position: absolute;
@@ -1450,7 +1455,7 @@ body {
 	opacity: 0;
 	border-radius: var(--veil-radius);
 	corner-shape: squircle;
-	background: rgb(255 255 255 / 0.06);
+	background: var(--ktab-accent);
 	transition: opacity 180ms var(--ease-out);
 	will-change: transform;
 }
@@ -1469,7 +1474,7 @@ body {
 }
 
 :root.light .dial-hover-veil {
-	background: rgb(0 0 0 / 0.04);
+	background: var(--ktab-accent);
 }
 
 .dial-hover-veil.on {
@@ -1733,13 +1738,15 @@ body {
 	width: min(900px, 100%);
 	height: min(640px, 100%);
 	max-height: 100%;
-	overflow: hidden;
+	/* Round 4: single surface per column - no outer clip and no outer hairline
+	   ring doubling the rail canvas rim. Each column owns its outer corners
+	   from the same --shape-panel token. */
+	overflow: visible;
 	opacity: 0;
 	visibility: hidden;
 	transform: translate3d(0, 12px, 0) scale(0.98);
 	transform-origin: 50% 50%;
 	box-shadow:
-		0 0 0 0.5px rgb(0 0 0 / 0.12),
 		0 28px 80px rgb(0 0 0 / 0.34),
 		0 2px 8px rgb(0 0 0 / 0.16);
 	transition:
@@ -1760,7 +1767,6 @@ body {
 
 .dark [data-settings-sidebar-slot] > [data-slot="sidebar"] {
 	box-shadow:
-		0 0 0 0.5px rgb(255 255 255 / 0.1),
 		0 28px 90px rgb(0 0 0 / 0.6),
 		0 2px 10px rgb(0 0 0 / 0.35);
 }
@@ -1814,6 +1820,7 @@ body {
 	width: 100%;
 	height: 100%;
 	max-height: none;
+	overflow: hidden;
 	border-radius: 0;
 	box-shadow: none;
 	transform: translate3d(0, 16px, 0);
@@ -3010,7 +3017,8 @@ html[data-search-receding] .ktab-search-recede-veil {
 	--squircle-r: 9999px;
 }
 .ktab-search-scope[aria-pressed="true"] {
-	background: color-mix(in srgb, currentColor 12%, transparent);
+	background: var(--ktab-accent);
+	color: var(--ktab-accent-foreground);
 	font-weight: 500;
 	opacity: 1;
 }
@@ -3039,10 +3047,17 @@ html[data-search-receding] .ktab-search-recede-veil {
 	text-align: left;
 	outline: none;
 }
-/* The selection pill rendered by SharedLayoutBg: same wash the old
-   aria-selected rows painted, but ONE surface that slides between rows. */
+/* The selection pill rendered by SharedLayoutBg: the lib-surface accent
+   selection (solid accent fill + accent-foreground row text) sliding between
+   rows as ONE highlight, clearly visible on the frosted panel. */
 .ktab-search-option-pill {
-	background: color-mix(in srgb, currentColor 11%, transparent);
+	background: var(--ktab-accent);
+}
+.ktab-search-option[aria-selected="true"] {
+	color: var(--ktab-accent-foreground);
+}
+.ktab-search-option[aria-selected="true"] .ktab-search-result-copy small {
+	opacity: 0.82;
 }
 .ktab-search-result-icon {
 	position: relative;
@@ -3786,4 +3801,97 @@ html[data-search-receding] .ktab-search-recede-veil {
 ::selection {
 	background: var(--selection, rgba(10, 132, 255, 0.4));
 	color: var(--selection-foreground, #ffffff);
+}
+
+/* =========================================================
+   Round 4 - menu edge rounding (lib --_lg-edge contract)
+   =========================================================
+   Rows at a menu's outer edges follow the container curve: radius =
+   max(row radius, container radius - menu inset). Our menu padding is
+   calc(--shape-section - --shape-control), so the edge resolves to the
+   control tier (soft 16 / discreet 8 / rounded 20) while inner rows keep
+   the quiet --shape-menu-control radius. The lib inserts a canvas as the
+   first child of a live menu, so the edge selectors key off the first/last
+   `button[role^=menuitem]` type sibling rather than :first-child. */
+.ktab-menu {
+	--ktab-menu-pad: calc(
+		var(--shape-section, 22px) - var(--shape-control, 16px)
+	);
+	--ktab-menu-edge: max(
+		var(--shape-menu-control, 10px),
+		calc(var(--shape-section, 22px) - var(--ktab-menu-pad))
+	);
+	--ktab-menu-edge-used: var(--ktab-menu-edge);
+}
+@supports not (corner-shape: squircle) {
+	.ktab-menu {
+		--ktab-menu-edge-used: max(
+			var(--shape-menu-control-fallback, 6px),
+			calc(var(--shape-section-fallback, 13px) - var(--ktab-menu-pad))
+		);
+	}
+}
+.ktab-menu > button[role^="menuitem"]:first-of-type,
+.ktab-menu .ktab-menu-edge-top {
+	border-start-start-radius: var(--ktab-menu-edge-used);
+	border-start-end-radius: var(--ktab-menu-edge-used);
+}
+.ktab-menu > button[role^="menuitem"]:last-of-type,
+.ktab-menu .ktab-menu-edge-bottom {
+	border-end-start-radius: var(--ktab-menu-edge-used);
+	border-end-end-radius: var(--ktab-menu-edge-used);
+}
+.ktab-menu > button[role^="menuitem"]:first-of-type > .ktab-menu-active-pill,
+.ktab-menu .ktab-menu-edge-top > .ktab-menu-active-pill {
+	border-start-start-radius: var(--ktab-menu-edge-used);
+	border-start-end-radius: var(--ktab-menu-edge-used);
+}
+.ktab-menu > button[role^="menuitem"]:last-of-type > .ktab-menu-active-pill,
+.ktab-menu .ktab-menu-edge-bottom > .ktab-menu-active-pill {
+	border-end-start-radius: var(--ktab-menu-edge-used);
+	border-end-end-radius: var(--ktab-menu-edge-used);
+}
+/* Grouped menu items (Base UI DropdownMenu groups etc.): first/last in group. */
+.ktab-menu
+	[role="group"]
+	> :is([role^="menuitem"], [data-slot$="-item"]):first-child {
+	border-start-start-radius: var(--ktab-menu-edge-used);
+	border-start-end-radius: var(--ktab-menu-edge-used);
+}
+.ktab-menu
+	[role="group"]
+	> :is([role^="menuitem"], [data-slot$="-item"]):last-child {
+	border-end-start-radius: var(--ktab-menu-edge-used);
+	border-end-end-radius: var(--ktab-menu-edge-used);
+}
+
+/* Settings Select popup: popup p-1 (4) + group p-1 (4) = 8px outer inset, so
+   the first/last option rounds as section - 8px (max row radius). */
+[data-slot="select-content"] {
+	--ktab-select-inset: 8px;
+	--ktab-select-edge: max(
+		var(--shape-menu-control, 10px),
+		calc(var(--shape-section, 22px) - var(--ktab-select-inset))
+	);
+	--ktab-select-edge-used: var(--ktab-select-edge);
+}
+@supports not (corner-shape: squircle) {
+	[data-slot="select-content"] {
+		--ktab-select-edge-used: max(
+			var(--shape-menu-control-fallback, 6px),
+			calc(var(--shape-section-fallback, 13px) - var(--ktab-select-inset))
+		);
+	}
+}
+[data-slot="select-content"]
+	[data-slot="select-group"]
+	> [data-slot="select-item"]:first-child {
+	border-start-start-radius: var(--ktab-select-edge-used);
+	border-start-end-radius: var(--ktab-select-edge-used);
+}
+[data-slot="select-content"]
+	[data-slot="select-group"]
+	> [data-slot="select-item"]:last-child {
+	border-end-start-radius: var(--ktab-select-edge-used);
+	border-end-end-radius: var(--ktab-select-edge-used);
 }

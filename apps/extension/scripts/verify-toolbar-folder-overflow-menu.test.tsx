@@ -109,8 +109,13 @@ test("the overflow uses context-menu materials and corner roles, not menu pills"
 	expect(inset).toContain("--shape-control");
 	expect(glassMenu(true)).toContain(inset);
 	expect(glassMenu(true)).toContain(KtabShape.section);
+	// Round 4: menus carry the edge-radius contract class and the inset field
+	// uses the concentric edge role (container section minus menu inset =
+	// control), so it tracks Corner rounding live with the menu.
+	expect(glassMenu(true)).toContain("ktab-menu");
 	expect(glassDropdownItem(true)).toContain(KtabShape.menuControl);
-	expect(glassField(true)).toContain(KtabShape.menuControl);
+	expect(glassField(true)).toContain(KtabShape.control);
+	expect(glassField(false)).toContain(KtabShape.control);
 	expect(overflowSource).not.toContain("px-0 pt-0");
 	// Soft, Discreet and Rounded all define both roles; the helpers read the
 	// tokens instead of pinning a radius, so the panel and its rows move with
@@ -125,27 +130,34 @@ test("the overflow uses context-menu materials and corner roles, not menu pills"
 	}
 });
 
-test("the field and menu rows resolve to one computed radius in all three tiers", () => {
-	// Both surfaces go through the same shape role — the field must never win
-	// a rounder utility from InputGroup's base `rounded-4xl`, nor fall back to
-	// a capsule class. The role is shared, not a local override on the field.
-	const surfaces = [
-		glassField(true),
-		glassField(false),
+test("the field follows the concentric edge role and menu rows share menuControl in all three tiers", () => {
+	// Round 4: the inset search-folders field sits at the menu's outer edge,
+	// so it follows the container radius minus inset (the control role:
+	// 8/16/20px), while inner rows keep the quieter menuControl role
+	// (6/10/15px). Neither may win a rounder utility from InputGroup's base
+	// `rounded-4xl` nor fall back to a capsule class.
+	const fieldRadiusClass = KtabShape.control.match(/rounded-\[[^\]]+\]/)?.[0];
+	const rowRadiusClass = KtabShape.menuControl.match(
+		/rounded-\[[^\]]+\]/,
+	)?.[0];
+	expect(fieldRadiusClass).toBeTruthy();
+	expect(rowRadiusClass).toBeTruthy();
+	for (const classes of [glassField(true), glassField(false)]) {
+		expect(classes).toContain(KtabShape.control);
+		expect(classes).toContain(fieldRadiusClass ?? "");
+		expect(classes).not.toMatch(/rounded-(?:full|4xl|lg|xl)\b/);
+	}
+	for (const classes of [
 		glassDropdownItem(true),
 		glassDropdownItem(false),
-	];
-	const radiusClass = KtabShape.menuControl.match(/rounded-\[[^\]]+\]/)?.[0];
-	expect(radiusClass).toBeTruthy();
-	for (const classes of surfaces) {
+	]) {
 		expect(classes).toContain(KtabShape.menuControl);
-		expect(classes).toContain(radiusClass ?? "");
+		expect(classes).toContain(rowRadiusClass ?? "");
 		expect(classes).not.toMatch(/rounded-(?:full|4xl|lg|xl)\b/);
 	}
 
-	// The role's radius token is the same --radius the motion menu's active
-	// row uses (`rounded-lg` = --radius), so field, row and highlighted row
-	// share one number per tier. Verified in Brave: 6 / 10 / 15 px.
+	// The menu-control role's radius token is the same --radius the motion
+	// menu's active row uses (`rounded-lg` = --radius): 6 / 10 / 15 px.
 	expect(tokens).toContain("--shape-menu-control: var(--radius)");
 	expect(uiGlobals).toContain("--radius-lg: var(--radius)");
 	expect({
@@ -178,11 +190,13 @@ test("every menu surface and the real highlight use one corner formula", () => {
 	for (const classes of [
 		glassDropdownItem(true),
 		glassDropdownItem(false),
-		glassField(true),
-		glassField(false),
 	]) {
 		expect(classes).toContain("ktab-squircle");
 		expect(classes).toContain(KtabShape.menuControl);
+	}
+	for (const classes of [glassField(true), glassField(false)]) {
+		expect(classes).toContain("ktab-squircle");
+		expect(classes).toContain(KtabShape.control);
 	}
 	expect(KtabShape.section).toContain("--shape-section");
 	expect(KtabShape.menuControl).toContain("--shape-menu-control");
@@ -416,7 +430,7 @@ test("right-click on an overflow row opens the same actions as a visible tab", a
 	expect(row?.className).toContain("px-3");
 	const field = document.querySelector('input[aria-label="Search folders"]');
 	expect(field?.parentElement?.className).toContain("h-9");
-	expect(field?.parentElement?.className).toContain(KtabShape.menuControl);
+	expect(field?.parentElement?.className).toContain(KtabShape.control);
 	expect(field?.parentElement?.className).not.toMatch(
 		/rounded-(?:full|4xl|lg|xl)\b/,
 	);

@@ -2,49 +2,37 @@
 
 import { Switch as BaseSwitch } from "@ktab/ui/components/switch";
 import { GlassSwitch } from "@ktab/ui/product/liquid-components";
-import type { ComponentProps, CSSProperties } from "react";
+import type { ComponentProps } from "react";
 import { useAppearance } from "../../appearance-provider";
 
 type BaseSwitchProps = ComponentProps<typeof BaseSwitch>;
 export type SettingsSwitchProps = Omit<
 	BaseSwitchProps,
-	"className" | "checked" | "defaultChecked" | "onCheckedChange"
+	"className" | "checked" | "defaultChecked" | "onCheckedChange" | "size"
 > & {
 	className?: string;
 	checked?: boolean;
 	defaultChecked?: boolean;
 	onCheckedChange?: (checked: boolean) => void;
+	size?: "sm" | "default";
 };
 
-// kTab's 36x20 pill (the Base UI Switch geometry) expressed through the lib's
-// own CSS variables so the lib switch's drag travel is computed from the same
-// numbers it paints.
-const LIQUID_SWITCH_STYLE = {
-	"--lg-switch-width": "36px",
-	"--lg-switch-height": "20px",
-	"--lg-switch-thumb-width": "16px",
-	"--lg-switch-inset": "2px",
-	// Theme-aware track: the lib default uses light-dark(), which follows the
-	// CSS color-scheme property (not our .dark class), so a Dark window would
-	// otherwise paint the light off-track. currentColor tracks the settings
-	// ink ladder; the on-face follows the user's accent (Appearance).
-	"--lg-switch-off": "color-mix(in srgb, currentColor 18%, transparent)",
-	"--lg-switch-on": "var(--ktab-accent)",
-} as CSSProperties;
-
 /**
- * Settings toggle. Glass uses the lib's GlassSwitch (glass thumb lens that
- * springs between sides and can be dragged); Flat keeps the calm Base UI
- * Switch so Flat stays a pure CSS surface with no lib surface at all.
+ * Settings toggle. Glass uses the LIB STANDARD GlassSwitch (`appearance`
+ * resolved from the app theme so the library's light-dark() track colors pick
+ * the right scheme; its native 54×24 geometry, green on-track and glass thumb
+ * are kept untouched). Flat keeps the calm Base UI Switch so Flat stays a pure
+ * CSS surface with no lib surface at all.
  */
 export function Switch({
 	className,
 	checked,
 	defaultChecked,
 	onCheckedChange,
+	size,
 	...props
 }: SettingsSwitchProps) {
-	const { isLiquid } = useAppearance();
+	const { isLiquid, resolvedDark } = useAppearance();
 	if (isLiquid) {
 		return (
 			<GlassSwitch
@@ -52,8 +40,7 @@ export function Switch({
 				checked={checked}
 				defaultChecked={defaultChecked}
 				onCheckedChange={onCheckedChange}
-				className={className}
-				style={LIQUID_SWITCH_STYLE}
+				appearance={resolvedDark ? "dark" : "light"}
 			/>
 		);
 	}
@@ -61,6 +48,7 @@ export function Switch({
 		<BaseSwitch
 			{...props}
 			className={className}
+			size={size}
 			checked={checked}
 			defaultChecked={defaultChecked}
 			onCheckedChange={onCheckedChange}

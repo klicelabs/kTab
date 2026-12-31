@@ -57,9 +57,19 @@ test("no active row means no pill at all", () => {
 });
 
 test("the painted per-row selection background is gone from the CSS", () => {
-	expect(productCss).not.toContain('.ktab-search-option[aria-selected="true"] {');
-	expect(productCss).toContain(".ktab-search-option-pill {");
-	expect(productCss).toContain(
+	// Round 4: the selected row only switches ink to accent-foreground; the
+	// background stays exclusively on the one shared pill - now the solid
+	// lib-surface accent selection instead of a faint 11% wash.
+	const rowStart = productCss.indexOf('.ktab-search-option[aria-selected="true"] {');
+	expect(rowStart).toBeGreaterThan(-1);
+	const rowRule = productCss.slice(rowStart, productCss.indexOf("}", rowStart));
+	expect(rowRule).toContain("color: var(--ktab-accent-foreground)");
+	expect(rowRule).not.toContain("background");
+	const pillStart = productCss.indexOf(".ktab-search-option-pill {");
+	expect(pillStart).toBeGreaterThan(-1);
+	const pillRule = productCss.slice(pillStart, productCss.indexOf("}", pillStart));
+	expect(pillRule).toContain("background: var(--ktab-accent)");
+	expect(productCss).not.toContain(
 		"background: color-mix(in srgb, currentColor 11%, transparent);",
 	);
 });

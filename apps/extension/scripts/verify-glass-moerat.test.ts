@@ -246,7 +246,13 @@ test("round 3 optional Border beam: default off, Appearance toggle, wrapper guar
 	expect(settingsSearch).toContain("Border beam");
 	expect(unifiedSearch).toContain("search.borderBeam");
 	expect(unifiedSearch).toContain("borderBeamEnabled");
-	expect(unifiedSearch).toContain("!borderBeamEnabled ? (");
+	// Round 4: the beamless branch still renders the `.ktab-search-beam`
+	// morph wrapper (width transition + @starting-style seed), so the search
+	// open animation never depends on the optional beam being on.
+	expect(unifiedSearch).toContain("borderBeamEnabled ? (");
+	expect(unifiedSearch).toMatch(
+		/<div\s+className=\{cn\(\s*"ktab-search-beam",\s*ktabShape\("searchCollapsed"\),?\s*\)\}\s*>\s*\{node\}\s*<\/div>/,
+	);
 });
 
 test("Glass intensity setting is removed; stale persisted values are ignored", () => {

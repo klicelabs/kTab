@@ -1008,41 +1008,55 @@ export const UnifiedSearch = memo(
 										</button>
 									}
 									fieldWrapper={(node) =>
-										!borderBeamEnabled ? (
-											node
+										borderBeamEnabled ? (
+											<BorderBeam
+												size="md"
+												colorVariant="colorful"
+												theme={resolvedDark ? "dark" : "light"}
+												strength={resolvedDark ? 1 : 1.25}
+												brightness={resolvedDark ? 1.6 : 1.75}
+												glowSize={1.1}
+												duration={6}
+												active={beamActive}
+												// The beam wrapper IS the field's contour: it carries the same
+												// corner role as the surface inside, in all three tiers, so its
+												// overflow cut can never disagree with the field (a radius-less
+												// wrapper squared the ring off at the sides and let the round
+												// field cut the beam's ends).
+												className={cn(
+													"ktab-search-beam",
+													ktabShape("searchCollapsed"),
+												)}
+												// The package clips every light layer with
+												// `inset(0 round R)`, whose corner is ALWAYS a circle,
+												// and paints the ring with its own radius. kTab's field
+												// is a squircle (or a capsule in Rounded), so a circular
+												// clip draws a second, rounder outline right beside the
+												// field's edge - the "two inputs" the bar showed in Soft
+												// and Discreet. Its own rules outrank plain overrides, so
+												// the clip goes away with !important, and the layers take
+												// the wrapper's geometry instead: now the ring, the halo
+												// and the bloom all trace the field's contour.
+												css={`[data-beam="{id}"]::after, [data-beam="{id}"]::before, [data-beam="{id}"] [data-beam-bloom] { clip-path: none !important; border-radius: inherit !important; corner-shape: inherit; }`}
+											>
+												{node}
+											</BorderBeam>
 										) : (
-										<BorderBeam
-											size="md"
-											colorVariant="colorful"
-											theme={resolvedDark ? "dark" : "light"}
-											strength={resolvedDark ? 1 : 1.25}
-											brightness={resolvedDark ? 1.6 : 1.75}
-											glowSize={1.1}
-											duration={6}
-											active={beamActive}
-											// The beam wrapper IS the field's contour: it carries the same
-											// corner role as the surface inside, in all three tiers, so its
-											// overflow cut can never disagree with the field (a radius-less
-											// wrapper squared the ring off at the sides and let the round
-											// field cut the beam's ends).
-											className={cn(
-												"ktab-search-beam",
-												ktabShape("searchCollapsed"),
-											)}
-											// The package clips every light layer with
-											// `inset(0 round R)`, whose corner is ALWAYS a circle,
-											// and paints the ring with its own radius. kTab's field
-											// is a squircle (or a capsule in Rounded), so a circular
-											// clip draws a second, rounder outline right beside the
-											// field's edge — the "two inputs" the bar showed in Soft
-											// and Discreet. Its own rules outrank plain overrides, so
-											// the clip goes away with !important, and the layers take
-											// the wrapper's geometry instead: now the ring, the halo
-											// and the bloom all trace the field's contour.
-											css={`[data-beam="{id}"]::after, [data-beam="{id}"]::before, [data-beam="{id}"] [data-beam-bloom] { clip-path: none !important; border-radius: inherit !important; corner-shape: inherit; }`}
-										>
-											{node}
-										</BorderBeam>
+											// Round 4: the morph wrapper is UNCONDITIONAL. Before the glass
+											// swap the expanded field unfolded from the launcher's measured
+											// width through this element's width transition (@starting-style
+											// seed -> 100%, and back to the seed on close). Leaving BorderBeam
+											// off by default must not remove the morph itself — when the
+											// optional beam is off this plain div carries the exact same
+											// `.ktab-search-beam` contour + width transition without lights.
+											<div
+												className={cn(
+													"ktab-search-beam",
+													ktabShape("searchCollapsed"),
+												)}
+											>
+												{node}
+											</div>
 										)
 									}
 								/>

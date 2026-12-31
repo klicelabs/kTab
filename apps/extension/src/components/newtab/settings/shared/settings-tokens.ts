@@ -36,7 +36,10 @@ export const SETTINGS_PAGE = "flex flex-col gap-3";
 export const SETTINGS_CARD = "px-2 py-1.5";
 
 /** The single row rhythm — 48px tall, 6px inset, 12px label↔control gap. */
-export const SETTINGS_ROW = "min-h-12 gap-x-3 px-1.5 py-2.5";
+// Round 4: the row carries a visible accent-tinted hover selection surface
+// (same accent family as the lib Surface reference), shaped by the menu
+// control corner token so it tracks Corner rounding live.
+export const SETTINGS_ROW = `min-h-12 gap-x-3 px-1.5 py-2.5 squircle rounded-[var(--shape-menu-control,10px)] transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--ktab-accent)_14%,transparent)] dark:hover:bg-[color-mix(in_srgb,var(--ktab-accent)_22%,transparent)]`;
 
 /**
  * Settings header. The macOS-style window keeps one compact header band above
@@ -79,7 +82,7 @@ export const SETTINGS_SIDEBAR_COLUMN =
  * surface separately (`data-settings-mobile-shell`).
  */
 export const SETTINGS_CONTENT_COLUMN =
-	"relative flex min-h-0 min-w-0 flex-1 flex-col border-black/[0.08] border-l bg-white text-neutral-900 max-[760px]:border-l-0 max-[760px]:border-t dark:border-white/[0.08] dark:bg-[#1e1e1e] dark:text-neutral-100";
+	"relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-r-[var(--shape-panel,28px)] rounded-l-none border-black/[0.08] border-l bg-white text-neutral-900 max-[760px]:border-l-0 max-[760px]:border-t dark:border-white/[0.08] dark:bg-[#1e1e1e] dark:text-neutral-100";
 
 /** Category title above a card, matching System Settings' group labels. */
 export const SETTINGS_GROUP_TITLE =
@@ -91,7 +94,7 @@ export const SETTINGS_CARD_DIVIDERS =
 
 /** Sidebar category row and its coloured glyph tile. */
 export const SETTINGS_NAV_ITEM =
-	"group flex h-7 w-full items-center gap-2.5 px-1.5 text-left font-medium text-[13px] text-[var(--ktab-glass-foreground-primary)] transition-colors duration-150 hover:bg-neutral-900/[0.055] dark:hover:bg-white/[0.07]";
+	"group flex h-7 w-full items-center gap-2.5 px-1.5 text-left font-medium text-[13px] text-[var(--ktab-glass-foreground-primary)] transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--ktab-nav-selection)_86%,transparent)] hover:text-[var(--ktab-nav-selection-foreground)]";
 export const SETTINGS_NAV_TILE =
 	"flex size-[22px] shrink-0 items-center justify-center text-white";
 

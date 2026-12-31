@@ -327,13 +327,14 @@ function FlatToolbarPill({
 	);
 }
 
+// Round 4: segmented uses the LIB STANDARD selection colour (its default
+// `--lg-segment-selected-color` / `--lg-selection` blue, reference Day/Week/
+// Month). Only kTab's toolbar geometry (height/padding/gap) is overridden;
+// the selected label ink and lens tint stay lib default.
 const LIQUID_SPACIOUS_VARS = {
 	"--lg-segmented-padding": "3px",
 	"--lg-segment-height": "28px",
 	"--lg-segment-gap": "2px",
-	// Native label ink stays the product ink ladder (white in Dark, black in
-	// Light); the lib's default selection blue is not a kTab accent token.
-	"--lg-segment-selected-color": "var(--ktab-glass-foreground-primary)",
 } as CSSProperties;
 
 const LIQUID_COMPACT_VARS = {
@@ -341,7 +342,6 @@ const LIQUID_COMPACT_VARS = {
 	"--lg-segment-height": "34px",
 	"--lg-segment-padding": "0px",
 	"--lg-segment-gap": "0px",
-	"--lg-segment-selected-color": "var(--ktab-glass-foreground-primary)",
 } as CSSProperties;
 
 /**
@@ -1058,20 +1058,24 @@ function KtabToolbarOverflow({
 									: "No folders found"}
 							</div>
 						) : (
-							filtered.map((folder) =>
-								editingId === folder.id ? (
+							filtered.map((folder, index) => {
+								// The bottom-most row follows the menu container's
+								// concentric edge radius (lib menu edge rule: container
+								// radius - inset).
+								const edge =
+									index === filtered.length - 1
+										? "ktab-menu-edge-bottom"
+										: undefined;
+								return editingId === folder.id ? (
 									<div
 										key={folder.id}
 										className={cn(
 											"flex w-full items-center gap-2",
 											glassDropdownItem(isLiquid, resolvedDark),
+											edge,
 										)}
 									>
-										<Icon
-											name="folder"
-											size={14}
-											className={cn("shrink-0", isLiquid && glassForeground())}
-										/>
+										<Icon name="folder" size={14} className="shrink-0" />
 										{renameControl?.(folder) ?? <span>{folder.name}</span>}
 									</div>
 								) : (
@@ -1089,50 +1093,34 @@ function KtabToolbarOverflow({
 											className={cn(
 												"flex w-full items-center gap-2",
 												glassDropdownItem(isLiquid, resolvedDark),
+												edge,
 												folder.id === activeId
 													? isLiquid
-														? "bg-foreground/10"
+														? "bg-[var(--ktab-accent)] text-[var(--ktab-accent-foreground)] hover:bg-[var(--ktab-accent)] hover:text-[var(--ktab-accent-foreground)]"
 														: "bg-muted"
 													: "",
 												dropId === folder.id &&
 													(isLiquid
 														? cn(
-																"bg-foreground/15 ring-1 ring-foreground/30",
-																glassForeground(),
+																"bg-[color-mix(in_srgb,var(--ktab-accent)_28%,transparent)] ring-1 ring-[var(--ktab-accent)]",
+																"text-[var(--ktab-accent-foreground)]",
 															)
 														: "bg-accent text-accent-foreground ring-1 ring-ring"),
 												justCreatedId === folder.id &&
 													(isLiquid
-														? cn(
-																"bg-foreground/10 ring-1 ring-foreground/25",
-																glassForeground(),
-															)
+														? "bg-[color-mix(in_srgb,var(--ktab-accent)_22%,transparent)] ring-1 ring-[var(--ktab-accent)]"
 														: "bg-accent/70 text-accent-foreground ring-1 ring-ring/40"),
 											)}
 										>
-											<Icon
-												name="folder"
-												size={14}
-												className={cn(
-													"shrink-0",
-													isLiquid && glassForeground(),
-												)}
-											/>
+											<Icon name="folder" size={14} className="shrink-0" />
 											<span className="truncate">{folder.name}</span>
 											{folder.id === activeId && (
-												<Icon
-													name="check"
-													size={13}
-													className={cn(
-														"ml-auto shrink-0",
-														isLiquid && glassForeground(),
-													)}
-												/>
+												<Icon name="check" size={13} className="ml-auto shrink-0" />
 											)}
 										</button>
 									</RowMenu>
-								),
-							)
+								);
+							})
 						)}
 					</div>
 				</div>

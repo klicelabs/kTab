@@ -156,14 +156,19 @@ test("BorderBeam wraps the expanded search field through the package API", () =>
 		expect(unifiedSearch).toContain(prop);
 	}
 	// Round 3: the beam is OPTIONAL (Appearance → Border beam, default off).
-	// When off the field renders bare; when on the same wrapper encloses the
-	// field surface itself, not the whole overlay. KtabSearchField owns the
-	// surface; the host injects it back through the `fieldWrapper` slot.
+	// Round 4: the beamless branch must STILL render the `.ktab-search-beam`
+	// morph wrapper — it carries the width transition/@starting-style seed
+	// that unfolds the field from the launcher width. Turning the beam off
+	// only drops the light layers, never the motion.
 	expect(unifiedSearch).toContain("borderBeamEnabled");
 	expect(unifiedSearch).toContain("search.borderBeam");
-	expect(unifiedSearch).toContain("!borderBeamEnabled ? (");
+	expect(unifiedSearch).toContain("borderBeamEnabled ? (");
+	expect(unifiedSearch).not.toContain("!borderBeamEnabled ? (");
 	expect(unifiedSearch).toMatch(
 		/<BorderBeam[\s\S]*?\{node\}[\s\S]*?<\/BorderBeam>/,
+	);
+	expect(unifiedSearch).toMatch(
+		/<div\s+className=\{cn\(\s*"ktab-search-beam",\s*ktabShape\("searchCollapsed"\),?\s*\)\}\s*>\s*\{node\}\s*<\/div>/,
 	);
 	// Default off in the product contract, with an Appearance toggle row.
 	expect(constants).toContain("borderBeam: false");

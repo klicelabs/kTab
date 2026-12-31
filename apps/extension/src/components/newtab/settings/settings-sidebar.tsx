@@ -723,13 +723,14 @@ export function SettingsSidebar({
 								className={cn(
 									SETTINGS_SIDEBAR_COLUMN,
 									"relative",
-									// Glass: the rail IS the lib surface. Its left corners carry
-									// the panel radius token (read by the lib per corner) and the
-									// right edge is flush against the calm content column. Flat:
-									// opaque flat face as before.
-									isLiquid
-										? "rounded-l-[var(--shape-panel,28px)] rounded-r-none"
-										: "rounded-none bg-[#f2f2f5] dark:bg-[#28282a]",
+									// Round 4: the rail and the calm content column each own
+									// the SAME outer panel radius token (left vs right corners);
+									// the aside is transparent and no longer clips a second
+									// background/outline. Both columns clip themselves so the lib
+									// canvas bleed never spills into the content column.
+									"overflow-hidden rounded-l-[var(--shape-panel,28px)] rounded-r-none",
+									// Glass: the rail IS the lib surface. Flat: opaque flat face.
+									isLiquid ? "" : "bg-[#f2f2f5] dark:bg-[#28282a]",
 									"max-[760px]:grid max-[760px]:h-auto max-[760px]:w-full max-[760px]:grid-cols-[auto_1fr] max-[760px]:grid-rows-[auto_auto_auto]",
 								)}
 								data-settings-sidebar-column="true"
@@ -948,7 +949,7 @@ export function SettingsSidebar({
 																	data-settings-search-result={hit.pane}
 																	onClick={() => navigateTo(hit.pane)}
 																	className={cn(
-																		"flex min-h-12 w-full items-center gap-3 border-black/[0.06] border-t px-3 py-2.5 text-left transition-colors duration-150 first:border-t-0 hover:bg-neutral-900/[0.045] dark:border-white/[0.07] dark:hover:bg-white/[0.05]",
+																		"flex min-h-12 w-full items-center gap-3 border-black/[0.06] border-t px-3 py-2.5 text-left transition-colors duration-150 first:border-t-0 hover:bg-[var(--ktab-accent)] hover:text-[var(--ktab-accent-foreground)] dark:border-white/[0.07]",
 																		SETTINGS_FOCUS_RING,
 																	)}
 																>

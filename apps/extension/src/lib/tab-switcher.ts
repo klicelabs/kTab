@@ -759,6 +759,13 @@ function buildStyles(appearance: SwitcherAppearance, ink: SwitcherInk): string {
 	return `
 :host{all:initial;color-scheme:light dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 *{box-sizing:border-box}
+/* The lib scene normally injects these canvas rules into the document head;
+   this overlay lives in a closed shadow root, so document CSS never reaches
+   its canvas. Without them the canvas is an inline static child and the glass
+   body paints offset by its bleed (the displaced highlight bug, round 4). */
+[data-lg-canvas]{position:absolute;display:block;z-index:-1;pointer-events:none;margin:0;padding:0;border:0;max-width:none;max-height:none;background:none}
+[data-lg-surface]{isolation:isolate}
+[data-lg-fallback]>[data-lg-canvas]{display:none}
 .ktab-switcher{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:5vh 32px;overflow:hidden}
 .stage{position:relative;display:flex;width:100%;max-width:min(1200px,100%);max-height:100%}
 .band{position:absolute;inset:-520px calc(50% - 50vw);background:transparent;${bandFilter}pointer-events:none;-webkit-mask-image:${bandMask};mask-image:${bandMask}}

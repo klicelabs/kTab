@@ -127,7 +127,7 @@ function SelectItem({
 		<SelectPrimitive.Item
 			data-slot="select-item"
 			className={cn(
-				"squircle relative flex w-full cursor-default select-none items-center gap-2 rounded-md py-1.5 pr-7 pl-2.5 font-normal text-xs outline-hidden [--squircle-r:calc((var(--radius)-2px)*0.6)] hover:bg-flat-sunken-raised focus:bg-flat-sunken-raised focus:text-flat-ink data-disabled:pointer-events-none data-disabled:opacity-50",
+				"squircle relative flex w-full cursor-default select-none items-center gap-2 rounded-md py-1.5 pr-7 pl-2.5 font-normal text-xs outline-hidden [--squircle-r:calc((var(--radius)-2px)*0.6)] hover:bg-[var(--ktab-accent)] hover:text-[var(--ktab-accent-foreground)] focus:bg-[var(--ktab-accent)] focus:text-[var(--ktab-accent-foreground)] data-highlighted:bg-[var(--ktab-accent)] data-highlighted:text-[var(--ktab-accent-foreground)] data-disabled:pointer-events-none data-disabled:opacity-50",
 				className,
 			)}
 			{...props}

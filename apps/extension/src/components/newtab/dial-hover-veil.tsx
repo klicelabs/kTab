@@ -16,10 +16,12 @@ interface DialHoverVeilProps {
  * (--icon-size, --icon-glass-pad) for its squircle radii, and cells paint
  * above it by DOM order.
  *
- * Round 3: this is a quiet STATE HIGHLIGHT (a translucent wash that glides),
- * NOT a glass surface — no backdrop blur, no rim, no shadow, no lib surface.
- * As a glass card it read as a second card behind the hovered tile; a wash
- * gives the same glide without a second outline or radius.
+ * Round 3: this is a STATE HIGHLIGHT (not a glass surface - no backdrop
+ * blur, rim, shadow or lib canvas), so it never reads as a second card
+ * behind the hovered tile. Round 4: the wash is the solid lib-surface accent
+ * selection, the same clearly visible interaction language as menu rows and
+ * search results; cards paint above it so it reads as an accent frame around
+ * the hovered tile.
  *
  * The Quick Links rail mounts the same frame so its items answer hover
  * exactly like bookmark cards; outside a .dial-grid every item resolves to
