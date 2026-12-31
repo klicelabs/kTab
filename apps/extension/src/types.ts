@@ -104,6 +104,12 @@ export interface SearchSettings {
 	placeholder: string;
 	/** Leading glyph: the engine's own logo, or a classic magnifying glass. */
 	iconMode: "engine" | "search";
+	/**
+	 * Optional animated border-beam light sweep around the expanded search
+	 * field (the lib has no beam prop; this owns our BorderBeam wrapper).
+	 * Off by default — the search surface itself is plain lib glass.
+	 */
+	borderBeam: boolean;
 }
 
 /** Top-level look: rich CSS glass material vs flat surfaces. */

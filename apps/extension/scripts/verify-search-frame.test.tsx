@@ -32,6 +32,17 @@ const packageJson = readFileSync(
 	new URL("../package.json", import.meta.url),
 	"utf8",
 ).replace(/\r\n/g, "\n");
+const readApp = (relative: string) =>
+	readFileSync(new URL(relative, import.meta.url), "utf8").replace(
+		/\r\n/g,
+		"\n",
+	);
+const constants = readApp("../src/lib/constants.ts");
+const pathTypes = readApp("../src/types.ts");
+const storage = readApp("../src/lib/storage.ts");
+const appearancePane = readApp(
+	"../src/components/newtab/settings/panes/appearance-pane.tsx",
+);
 
 function block(marker: string): string {
 	const start = tokens.indexOf(marker);
@@ -144,13 +155,22 @@ test("BorderBeam wraps the expanded search field through the package API", () =>
 	]) {
 		expect(unifiedSearch).toContain(prop);
 	}
-	// The beam must enclose the field surface itself, not the whole overlay.
-	// KtabSearchField owns the surface; the host injects it back through the
-	// `fieldWrapper` slot (same DOM nesting as before).
-	expect(unifiedSearch).toContain("fieldWrapper={(node) => (");
+	// Round 3: the beam is OPTIONAL (Appearance → Border beam, default off).
+	// When off the field renders bare; when on the same wrapper encloses the
+	// field surface itself, not the whole overlay. KtabSearchField owns the
+	// surface; the host injects it back through the `fieldWrapper` slot.
+	expect(unifiedSearch).toContain("borderBeamEnabled");
+	expect(unifiedSearch).toContain("search.borderBeam");
+	expect(unifiedSearch).toContain("!borderBeamEnabled ? (");
 	expect(unifiedSearch).toMatch(
 		/<BorderBeam[\s\S]*?\{node\}[\s\S]*?<\/BorderBeam>/,
 	);
+	// Default off in the product contract, with an Appearance toggle row.
+	expect(constants).toContain("borderBeam: false");
+	expect(pathTypes).toContain("borderBeam: boolean");
+	expect(storage).toContain("borderBeam");
+	expect(appearancePane).toContain('label="Border beam"');
+	expect(appearancePane).toContain("searchBorderBeam");
 	// The package clips with a circular `inset(… round R)` and paints its ring
 	// layers with their own circular radius; the field is a squircle. The
 	// instance hands the clip to the wrapper (same radius, corner-shape
@@ -227,7 +247,7 @@ test("the results list keeps its lateral inset from the panel edge", () => {
 	// Row highlights used to span the panel edge to edge: the shared pill is
 	// wider than its row by the inset, so the list has to be wider than that
 	// inset on both sides.
-	expect(list).toMatch(/padding: 6px 12px;/);
+	expect(list).toMatch(/padding: 6px 12px 10px;/);
 	const inset = Number(
 		unifiedSearch.match(/inset=\{(\d+)\}/)?.[1] ?? Number.NaN,
 	);
@@ -275,11 +295,14 @@ test("the expanded field grows out of the resting bar", () => {
 });
 
 test("the field ends in one send action and no keycap phrases", () => {
-	expect(unifiedSearch).toContain('name="send"');
+	// Round 3: composer-reference send button — circular filled accent with a
+	// plain up arrow (both the collapsed launcher and the expanded row).
+	expect(unifiedSearch).toContain('name="arrow-up"');
+	expect(unifiedSearch).not.toContain('name="send"');
 	expect(unifiedSearch).toContain('className="ktab-search-send"');
 	expect(unifiedSearch).toContain("send={");
 	// The Tab target phrase and the Esc keycap are gone; the close control is
-	// the same icon button as clear, and the action is the paper plane.
+	// the same icon button as clear, and the action is the up arrow.
 	expect(unifiedSearch).not.toContain("ktab-search-tab-hint");
 	expect(unifiedSearch).not.toContain("ktab-search-template-hint");
 	expect(unifiedSearch).not.toContain("<kbd>Esc</kbd>");
@@ -292,7 +315,9 @@ test("the field ends in one send action and no keycap phrases", () => {
 	expect(tokens).not.toContain(".ktab-search-footer");
 	expect(tokens).not.toContain(".ktab-search-go");
 	const send = block(".ktab-search-send {");
-	expect(send).toContain("border-radius: 50%");
+	// Filled accent circle matching the lib composer send button.
+	expect(send).toContain("border-radius: 999px");
+	expect(send).toContain("background: var(--ktab-accent)");
 	expect(tokens).toContain(".ktab-search-send:disabled");
 });
 

@@ -255,10 +255,10 @@ test("General no longer owns clock, date or greeting rows", async () => {
 	expect(document.body.textContent).not.toContain("Your name");
 });
 
-test("the Settings window is the single glass surface; rail and content are tinted contents", async () => {
-	// Glass: the window panel carries the panel shape token and registers with
-	// the lib scene; the rail is a plain tinted column (no own glass recipe),
-	// the content column stays transparent so the lib panel is the only glass.
+test("round 3: glass only on the Settings sidebar rail; content is calm and opaque", async () => {
+	// Glass: the rail column IS the one lib surface (left panel corners via
+	// --shape-panel, flush right edge); the content column is the calm opaque
+	// theme surface (Light #fff / Dark #1e1e1e), never glass.
 	useSetupStore.setState((state) => ({
 		settings: { ...state.settings, appearanceMode: "liquid" },
 	}));
@@ -266,17 +266,25 @@ test("the Settings window is the single glass surface; rail and content are tint
 	let panel = document.querySelector("[data-settings-panel]");
 	let rail = document.querySelector("[data-settings-sidebar-column]");
 	let content = document.querySelector("[data-settings-content-column]");
-	expect(panel?.className).toContain("rounded-[var(--shape-panel");
 	expect(panel?.getAttribute("data-settings-panel")).toBe("true");
+	// The window aside no longer carries the lib surface itself.
+	expect(panel?.getAttribute("data-ktab-glass-live")).toBeNull();
 	expect(rail?.getAttribute("data-glass-role")).toBeNull();
-	expect(rail?.className).not.toContain("backdrop-blur");
-	expect(rail?.className).toContain("bg-black/[0.035]");
-	expect(content?.className).not.toContain("bg-white");
+	expect(rail?.className).toContain("rounded-l-[var(--shape-panel,28px)]");
+	expect(rail?.className).toContain("rounded-r-none");
+	// No lib scene in this unit mount: the rail keeps its CSS fallback classes
+	// and the registration is asserted at the source level in
+	// verify-glass-moerat.test.ts (sidebar rail only, regular material).
+	// Calm content column: opaque paper, no glass registration.
+	expect(content?.getAttribute("data-ktab-glass-live")).toBeNull();
+	expect(content?.className).toContain("bg-white");
+	expect(content?.className).toContain("dark:bg-[#1e1e1e]");
+	expect(content?.className).not.toContain("backdrop-blur");
 
 	await act(async () => root?.unmount());
 	root = null;
 	document.body.innerHTML = "<div id=app></div>";
-	// Flat: the columns return to their opaque faces; no glass tint, no lib.
+	// Flat: the rail returns to its opaque face; no lib surface anywhere.
 	useSetupStore.setState((state) => ({
 		settings: { ...state.settings, appearanceMode: "classic" },
 	}));
@@ -285,9 +293,10 @@ test("the Settings window is the single glass surface; rail and content are tint
 	rail = document.querySelector("[data-settings-sidebar-column]");
 	content = document.querySelector("[data-settings-content-column]");
 	expect(rail?.className).toContain("bg-[#f2f2f5]");
-	expect(rail?.className).not.toContain("bg-black/[0.035]");
+	expect(rail?.className).not.toContain("rounded-l-[var(--shape-panel");
 	expect(content?.className).toContain("bg-white");
 	expect(panel?.getAttribute("data-ktab-glass-live")).toBeNull();
+	expect(rail?.getAttribute("data-ktab-glass-live")).toBeNull();
 });
 
 test("the modal makes Home inert while it is on screen", async () => {

@@ -14,10 +14,12 @@ import { ToolbarIconButton } from "../../toolbar/toolbar-icon-button";
 import { SectionCard } from "../shared/section-card";
 import { SegmentedControl } from "../shared/segmented-control";
 import { SettingRow } from "../shared/setting-row";
+import { Switch } from "../shared/settings-switch";
 import {
 	SETTINGS_FOCUS_RING,
 	SETTINGS_PAGE,
 	SETTINGS_RADIUS,
+	SETTINGS_SWITCH,
 } from "../shared/settings-tokens";
 import { SliderRow } from "../shared/slider-row";
 
@@ -159,6 +161,9 @@ export function AppearancePane({ onOpenWallpaper }: AppearancePaneProps) {
 	const colorScheme = useSetupStore((s) => s.settings.colorScheme ?? "auto");
 	const accentColor = useSetupStore((s) => s.settings.accentColor ?? "blue");
 	const cornerScale = useSetupStore((s) => s.settings.cornerScale ?? "soft");
+	const searchBorderBeam = useSetupStore(
+		(s) => s.settings.search.borderBeam ?? false,
+	);
 	const bg = useSetupStore((s) => s.settings.background);
 
 	const updateSettings = useSetupStore((s) => s.updateSettings);
@@ -351,6 +356,26 @@ export function AppearancePane({ onOpenWallpaper }: AppearancePaneProps) {
 						onChange={(next) => {
 							updateSettings({ cornerScale: next });
 						}}
+					/>
+				</SettingRow>
+
+				<SettingRow
+					label="Border beam"
+					icon="sparkles"
+					tooltip="Optional animated light sweep around the expanded search field. Off by default; the search surface itself is plain glass either way."
+				>
+					<Switch
+						className={SETTINGS_SWITCH}
+						aria-label="Show border beam around the expanded search field"
+						checked={searchBorderBeam}
+						onCheckedChange={(checked: boolean) =>
+							updateSettings({
+								search: {
+									...useSetupStore.getState().settings.search,
+									borderBeam: checked,
+								},
+							})
+						}
 					/>
 				</SettingRow>
 			</SectionCard>

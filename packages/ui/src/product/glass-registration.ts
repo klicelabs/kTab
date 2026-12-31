@@ -30,6 +30,42 @@ export function useKtabGlassScene(): GlassScene | null {
 }
 
 /**
+ * Corner-rounding bridge: AppearanceProvider writes `data-ktab-corner` on the
+ * document root, which re-resolves the `--shape-*` tokens. A registered lib
+ * surface caches its radii until told to re-read them, so every registered
+ * surface subscribes here and drops its cached radius (radius: undefined) when
+ * the attribute changes. One observer, every surface — widgets, cards tiles,
+ * menus, search, toolbar and the settings sidebar all follow the user's
+ * Corner rounding choice live.
+ */
+const radiusRefreshListeners = new Set<() => void>();
+let cornerObserver: MutationObserver | null = null;
+
+function subscribeRadiusRefresh(listener: () => void): () => void {
+	radiusRefreshListeners.add(listener);
+	if (
+		!cornerObserver &&
+		typeof MutationObserver !== "undefined" &&
+		typeof document !== "undefined"
+	) {
+		cornerObserver = new MutationObserver(() => {
+			for (const refresh of radiusRefreshListeners) refresh();
+		});
+		cornerObserver.observe(document.documentElement, {
+			attributes: true,
+			attributeFilter: ["data-ktab-corner"],
+		});
+	}
+	return () => {
+		radiusRefreshListeners.delete(listener);
+		if (radiusRefreshListeners.size === 0 && cornerObserver) {
+			cornerObserver.disconnect();
+			cornerObserver = null;
+		}
+	};
+}
+
+/**
  * Register one element as a live moerat glass surface while `enabled` and a
  * scene exists. While registered the element carries
  * `data-ktab-glass-live="true"`, which switches off ALL legacy glass paint
@@ -95,6 +131,17 @@ export function useKtabGlassRegistration(
 		const next = optionsRef.current;
 		handleRef.current?.update({ ...next, radius: next.radius });
 	}, [depsKey]);
+
+	// Live Corner-rounding tracking for every registered surface (see
+	// subscribeRadiusRefresh): the element's --shape-* token changed, so the
+	// lib must drop its cached radii and re-read the computed border-radius.
+	useEffect(() => {
+		if (!live) return;
+		return subscribeRadiusRefresh(() => {
+			const next = optionsRef.current;
+			handleRef.current?.update({ ...next, radius: next.radius });
+		});
+	}, [live]);
 
 	return live;
 }

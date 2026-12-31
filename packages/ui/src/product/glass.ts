@@ -15,14 +15,10 @@ export type GlassShape = KtabShapeName;
  * the role → `@moerat/liquid-glass` variant mapping lives in
  * `glass-surface.tsx` / `liquid-glass.tsx`:
  *
- *   hero / toolbar   clear refractive material (pills, search field, toolbar
- *                    clusters) with the toolbar/hero wash.
- *   surface          regular material (widgets, panels, cards) — frosted.
- *   search / menu /  regular material with the lib's floating panel look
- *   tooltip          (menus, popovers, search results, dialogs, tooltips).
- *   sidebar          regular material for the Settings window.
- *   tile             regular material for the icon-mode pane and folder tiles.
- *   nested           reserved for a genuine second material layer.
+ *   Round 3: EVERY liquid role uses the ONE lib regular material, untinted.
+ *   Hero, toolbar, surface, search, menu, tooltip, sidebar, tile and nested
+ *   differ only by geometry role (--shape-*), the floating panel look for
+ *   search/menu/tooltip, and their CSS fallback class pre-live.
  */
 export type GlassTier =
 	| "hero"
@@ -53,17 +49,9 @@ export function glassTierVariant(tier: GlassTier) {
 }
 
 /**
- * Fixed role wash for the lib's CLEAR (refractive) material.
- *
- * `tintAmount` is regular-only in the moerat contract, so the clear pills
- * (toolbar capsules and the hero search field) take the per-surface `tint`
- * overlay instead. The values are CSS variables so they follow Light/Dark
- * live (the lib resolves variables on the surface element every frame) and
- * keep the old veils' ink contrast over arbitrary wallpapers:
- *   toolbar  Light 40% white, Dark 13% black
- *   hero     Light 28% white, Dark 11% black
- * This is the lib variant mapping for the clear role — there is no user
- * intensity setting any more.
+ * @deprecated Round 2's clear-material role wash. Round 3 unifies every
+ * surface on the lib regular material with no tint; kept only so external
+ * imports keep compiling (values remain in globals.css for fallback CSS).
  */
 export type GlassClearRole = "toolbar" | "hero";
 

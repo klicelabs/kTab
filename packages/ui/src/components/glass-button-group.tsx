@@ -46,11 +46,6 @@ function GlassButtonGroup({
 		return (
 			<LiquidGlass
 				{...liquidProps}
-				// Toolbar capsules take the clear material + the toolbar wash
-				// (lib per-surface tint; CSS var so it follows Light/Dark live).
-				tint={
-					liquidProps?.tint ?? "var(--ktab-glass-clear-toolbar-tint)"
-				}
 				shape={shape}
 				className={cn("w-fit", surfaceClassName, liquidProps?.className)}
 			>

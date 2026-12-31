@@ -1,6 +1,6 @@
 import { DragDropProvider } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
-import { Switch } from "@ktab/ui/components/switch";
+import { Switch } from "./settings/shared/settings-switch";
 import { Icon } from "@ktab/ui/icons/icon";
 import { useState } from "react";
 import { cn } from "../../lib/utils";

@@ -410,6 +410,10 @@ function normalizeSettings(
 				search.iconMode === "search" || search.iconMode === "engine"
 					? search.iconMode
 					: DEFAULT_SEARCH.iconMode,
+			borderBeam: normalizeBoolean(
+				search.borderBeam,
+				DEFAULT_SEARCH.borderBeam,
+			),
 		},
 		quickLinks: {
 			enabled: normalizeBoolean(

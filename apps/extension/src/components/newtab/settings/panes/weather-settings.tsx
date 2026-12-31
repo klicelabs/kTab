@@ -1,5 +1,5 @@
 import { Input } from "@ktab/ui/components/input";
-import { Switch } from "@ktab/ui/components/switch";
+import { Switch } from "../shared/settings-switch";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { clearWeatherCache } from "../../../../lib/idb";
 import { cn } from "../../../../lib/utils";

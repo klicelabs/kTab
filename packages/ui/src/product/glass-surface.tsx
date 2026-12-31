@@ -6,7 +6,6 @@ import { cn } from "../lib/utils";
 import {
 	type GlassShape,
 	type GlassTier,
-	glassClearTint,
 	glassShape,
 	glassTierVariant,
 } from "./glass";
@@ -73,12 +72,11 @@ const FLOATING_ROLES: ReadonlySet<GlassTier> = new Set<GlassTier>([
 /**
  * The single material entry point for product chrome — `KtabGlassSurface`.
  *
- * Variant mapping (the lib-only contract):
- *   hero / toolbar                → material `clear` + role wash tint
- *                                   (glassClearTint), flush
- *   search / menu / tooltip       → material `regular`, floating panel
- *   surface / sidebar / tile /    → material `regular`, flush
- *   nested
+ * Variant mapping (the lib-only contract, round 3 - one material family):
+ *   ALL liquid roles               → lib material `regular` (frosted), no tint
+ *   search / menu / tooltip       → floating panel look
+ *   surface / sidebar / tile /    → flush
+ *   nested / hero / toolbar
  *   Flat / widget flat            → flat tokens, no scene registration
  *
  * The lib is the ONLY material while live: the fallback recipe classes the
@@ -120,17 +118,13 @@ export function GlassSurface({
 	);
 
 	if (isLiquid) {
-		const refract = glassVariant === "liquid-refract";
+		// Round 3 unification: every role renders the ONE lib regular frosted
+		// material (no per-role tint washes), so widgets, tiles, search, the
+		// toolbar, top-folders navbar and the settings rail are the same glass.
 		return (
 			<LiquidGlass
 				{...props}
 				floating={FLOATING_ROLES.has(effectiveVariant)}
-				refract={refract}
-				tint={
-					refract
-						? glassClearTint(effectiveVariant === "toolbar" ? "toolbar" : "hero")
-						: undefined
-				}
 				shape={resolvedShape}
 				geometryKey={cornerScale}
 				data-glass-role={variant}

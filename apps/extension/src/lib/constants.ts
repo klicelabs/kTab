@@ -240,6 +240,7 @@ export const DEFAULT_SEARCH: SearchSettings = {
 	engine: "google",
 	placeholder: "",
 	iconMode: "engine",
+	borderBeam: false,
 };
 
 /** Common destinations shown to first-time users above their bookmark grid. */

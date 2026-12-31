@@ -18,7 +18,7 @@ type GlassButtonProps = React.ComponentProps<typeof Button> & FrostGlassVariantP
 function GlassButton({ className, glassVariant = "liquid-refract", ...props }: GlassButtonProps) {
   if (glassVariant === "liquid-refract") {
     return (
-      <LiquidGlass tint="var(--ktab-glass-clear-toolbar-tint)">
+      <LiquidGlass>
         <Button
           data-slot="glass-button"
           data-glass-variant={glassVariant}

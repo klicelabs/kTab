@@ -1,18 +1,18 @@
 import { Button } from "@ktab/ui/components/button";
 import { ButtonGroup } from "@ktab/ui/components/button-group";
-import { GlassButtonGroup } from "@ktab/ui/components/glass-button-group";
+import { MorphSegment } from "@ktab/ui/components/motion/expandable-control";
 import { Icon } from "@ktab/ui/icons/icon";
 import { ktabShape } from "@ktab/ui/lib/shapes";
 import { flatSeparator, flatSurface } from "@ktab/ui/lib/surface";
 import { glassForeground } from "@ktab/ui/product/glass";
+import { GlassToolbar } from "@ktab/ui/product/liquid-components";
 import {
 	TOOLBAR,
 	TOOLBAR_ICON,
 	toolbarIconClass,
 	toolbarIconSize,
 } from "@ktab/ui/product/toolbar-tokens";
-import { MorphSegment } from "@ktab/ui/components/motion/expandable-control";
-import { useEffect, useRef } from "react";
+import { type CSSProperties, useEffect, useRef } from "react";
 import { cn } from "../../../lib/utils";
 import { useAppearance } from "../appearance-provider";
 
@@ -22,7 +22,21 @@ interface ToolbarActionsProps {
 	compactSearch?: boolean;
 }
 
-/** One full-bleed group, using the same material and segments as history. */
+/**
+ * Full-bleed action cluster (Search + Settings).
+ *
+ * Glass uses the lib's `GlassToolbar` (one lib surface, glass hover pill
+ * sliding between the real buttons, arrow/Home/End roving keyboard); Flat
+ * keeps the calm ButtonGroup. Both keep our 34px surface geometry, the
+ * persistent MorphSegment search morph, focus handoff on collapse and the
+ * divider fade rules.
+ */
+const TOOLBAR_VARS = {
+	"--lg-toolbar-padding": "0px",
+	"--lg-toolbar-gap": "0px",
+	"--lg-toolbar-item-size": "34px",
+} as CSSProperties;
+
 export function ToolbarActions({
 	onSettings,
 	onSearch,
@@ -34,7 +48,7 @@ export function ToolbarActions({
 	const prevCompactSearchRef = useRef(compactSearch);
 
 	// Focus safety on collapse: if focus sits on the search segment when
-	// it folds away, land it on Settings (same cluster) — never <body>.
+	// it folds away, land it on Settings (same cluster) - never <body>.
 	useEffect(() => {
 		const was = prevCompactSearchRef.current;
 		prevCompactSearchRef.current = compactSearch;
@@ -80,6 +94,7 @@ export function ToolbarActions({
 					aria-haspopup="listbox"
 					aria-controls="ktab-search-results"
 					data-compact-search-control="true"
+					data-lg-toolbar-item={isLiquid ? "" : undefined}
 					onClick={onSearch}
 					className={segment}
 					buttonRef={searchButtonRef}
@@ -108,6 +123,7 @@ export function ToolbarActions({
 				aria-controls="settings-sidebar"
 				id="settings-trigger"
 				data-settings-ui="true"
+				data-lg-toolbar-item={isLiquid ? "" : undefined}
 				className={segment}
 			>
 				{face}
@@ -120,14 +136,19 @@ export function ToolbarActions({
 		"data-toolbar-actions": "true",
 		className: cn(TOOLBAR.groupHeight, "shrink-0"),
 	};
-	return isLiquid ? (
-		<GlassButtonGroup
-			{...groupProps}
-			glassVariant="liquid-refract"
-		>
-			{buttons}
-		</GlassButtonGroup>
-	) : (
+	if (isLiquid) {
+		return (
+			<GlassToolbar
+				{...groupProps}
+				material="regular"
+				radius="capsule"
+				style={TOOLBAR_VARS}
+			>
+				{buttons}
+			</GlassToolbar>
+		);
+	}
+	return (
 		<ButtonGroup
 			{...groupProps}
 			className={cn(

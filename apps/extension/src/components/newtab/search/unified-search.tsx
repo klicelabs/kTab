@@ -151,6 +151,9 @@ export const UnifiedSearch = memo(
 		};
 		const reduceMotion = useReducedMotion() ?? false;
 		const search = useSetupStore((s) => s.settings.search);
+		// Optional border beam (Appearance setting, default off). The lib has no
+		// beam prop for its search field, so this gates our BorderBeam wrapper.
+		const borderBeamEnabled = search.borderBeam ?? false;
 		const updateSearch = useSetupStore((s) => s.updateSearch);
 		const updateSettings = useSetupStore((s) => s.updateSettings);
 		const { available } = searchAccess(search);
@@ -856,7 +859,7 @@ export const UnifiedSearch = memo(
 										aria-label="Open search"
 										onClick={openSearch}
 									>
-										<Icon name="send" size={15} aria-hidden="true" />
+										<Icon name="arrow-up" size={16} aria-hidden="true" />
 									</button>
 								}
 							/>
@@ -1000,10 +1003,14 @@ export const UnifiedSearch = memo(
 											disabled={!activeItem}
 											onClick={submitActive}
 										>
-											<Icon name="send" size={15} aria-hidden="true" />
+											{/* Composer-reference glyph: plain up arrow. */}
+											<Icon name="arrow-up" size={16} aria-hidden="true" />
 										</button>
 									}
-									fieldWrapper={(node) => (
+									fieldWrapper={(node) =>
+										!borderBeamEnabled ? (
+											node
+										) : (
 										<BorderBeam
 											size="md"
 											colorVariant="colorful"
@@ -1036,7 +1043,8 @@ export const UnifiedSearch = memo(
 										>
 											{node}
 										</BorderBeam>
-									)}
+										)
+									}
 								/>
 								{/* beUI morphing-search: the panel is a sheet that tucks back into the
 							field. The entrance is the glass settling on one shared clock
@@ -1112,7 +1120,10 @@ export const UnifiedSearch = memo(
 														inset={6}
 														activeKey={activeItem?.id ?? null}
 														pillClassName={cn(
-															ktabShape("control"),
+															// Same quiet row radius as the lib menus
+															// (menuControl) so the highlight never reads as a
+															// nested card inside the frosted panel.
+															ktabShape("menuControl"),
 															"ktab-search-option-pill",
 														)}
 													>
@@ -1130,7 +1141,7 @@ export const UnifiedSearch = memo(
 																		data-search-index={index}
 																		className={cn(
 																			"ktab-search-option",
-																			ktabShape("control"),
+																			ktabShape("menuControl"),
 																		)}
 																		onMouseEnter={() => setActiveId(item.id)}
 																		onPointerDown={(event) => {

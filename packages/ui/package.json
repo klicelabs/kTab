@@ -16,6 +16,7 @@
 		"./product/toolbar-tokens": "./src/product/toolbar-tokens.ts",
 		"./product/glass-surface": "./src/product/glass-surface.tsx",
 		"./product/glass-scene": "./src/product/glass-scene.tsx",
+		"./product/liquid-components": "./src/product/liquid-components.ts",
 		"./product/glass-registration": "./src/product/glass-registration.ts",
 		"./product/toolbar-icon-button": "./src/product/toolbar-icon-button.tsx",
 		"./product/card-tile": "./src/product/card-tile.tsx",

@@ -220,10 +220,11 @@ function setDomAttribute(
 }
 
 /**
- * The one moerat glass scene for the page (see KtabGlassScene): mounted
- * only in Glass mode, appearance follows the resolved theme, and the Glass
- * intensity slider drives the scene tint amount live. The wrapper div is
- * stable across Glass ↔ Flat toggles, so the subtree never remounts.
+ * The one moerat glass scene for the page (see KtabGlassScene): the lib
+ * GlassScene provider mounts once with the page and follows the resolved
+ * theme. In Flat the provider stays mounted (no subtree remount on Material
+ * toggles) but roots its scene at a detached inert element and exposes no
+ * scene to surfaces — calm CSS, zero live roots, zero canvases.
  */
 function GlassSceneGate({ children }: { children: ReactNode }) {
 	const { isLiquid, resolvedDark } = useAppearance();

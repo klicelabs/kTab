@@ -1,6 +1,5 @@
 import { Button } from "@ktab/ui/components/button";
 import { ButtonGroup } from "@ktab/ui/components/button-group";
-import { GlassButtonGroup } from "@ktab/ui/components/glass-button-group";
 import { Icon } from "@ktab/ui/icons/icon";
 import { ktabShape } from "@ktab/ui/lib/shapes";
 import { flatSeparator, flatSurface } from "@ktab/ui/lib/surface";
@@ -10,13 +9,25 @@ import {
 	wallpaperText,
 } from "@ktab/ui/product/glass";
 import {
+	GlassToolbar,
+	GlassToolbarButton,
+	GlassToolbarSeparator,
+} from "@ktab/ui/product/liquid-components";
+import {
 	TOOLBAR,
 	TOOLBAR_HEIGHT,
 	TOOLBAR_ICON,
 	toolbarIconClass,
 	toolbarIconSize,
 } from "@ktab/ui/product/toolbar-tokens";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { useMeasuredWidth } from "../../../hooks/use-measured-width";
 import { useSpringLoad } from "../../../hooks/use-spring-load";
 import { getActiveDrag } from "../../../lib/dnd";
@@ -399,16 +410,27 @@ function HistoryControls({
 	);
 
 	if (isLiquid) {
+		// Round 3: the lib's own toolbar component owns the cluster surface,
+		// the glass hover pill and arrow/Home/End roving focus. Geometry stays
+		// kTab's 34px toolbar capsule (full-bleed 34px buttons).
 		return (
-			<GlassButtonGroup
-				glassVariant="liquid-refract"
+			<GlassToolbar
 				aria-label="Navigation history"
 				aria-orientation="horizontal"
 				className={groupClassName}
 				data-history-controls="true"
+				material="regular"
+				radius="capsule"
+				style={
+					{
+						"--lg-toolbar-padding": "0px",
+						"--lg-toolbar-gap": "0px",
+						"--lg-toolbar-item-size": "34px",
+					} as CSSProperties
+				}
 			>
 				{groupButtons}
-			</GlassButtonGroup>
+			</GlassToolbar>
 		);
 	}
 
@@ -465,13 +487,23 @@ const HISTORY_SPRING_GATE_MS = 400;
  * from the shared surface system (never a hard border color).
  */
 function HistoryDivider({ isLiquid }: { isLiquid: boolean }) {
+	if (isLiquid) {
+		return (
+			<GlassToolbarSeparator
+				aria-hidden="true"
+				data-history-divider="true"
+				style={{ margin: 0, alignSelf: "center" }}
+				className="h-[18px] w-px shrink-0 self-center bg-foreground/15 transition-opacity duration-150"
+			/>
+		);
+	}
 	return (
 		<span
 			aria-hidden="true"
 			data-history-divider="true"
 			className={cn(
 				"h-[18px] w-px shrink-0 self-center transition-opacity duration-150",
-				isLiquid ? "bg-foreground/15" : flatSeparator("vertical"),
+				flatSeparator("vertical"),
 			)}
 		/>
 	);
@@ -566,40 +598,29 @@ function HistoryButton({
 		spring.cancel();
 	}
 
-	return (
-		<Button
-			variant="ghost"
-			size="icon"
-			aria-label={label}
-			disabled={disabled}
-			onClick={onClick}
-			onDragOver={disabled ? undefined : handleDragOver}
-			onDragLeave={disabled ? undefined : handleDragLeave}
-			onDrop={disabled ? undefined : handleDrop}
-			className={cn(
-				"relative h-full hover:bg-transparent active:bg-transparent",
-				TOOLBAR.controlWidth,
-				// Same wash tint as the tabbar items. The seam and the outer
-				// capsule ends stay native to the group.
-				// Flat mode states its ink explicitly. Disabled segments keep
-				// the strong ink and dim through opacity only (native-style:
-				// dim the normal tone, don't swap to a lighter gray, which
-				// washed the thin glyph out on light faces). 25% reads
-				// clearly inactive without disappearing.
-				isLiquid
-					? `${glassForeground()} hover:text-[var(--ktab-glass-foreground-primary)]`
-					: "text-flat-ink disabled:opacity-25",
-				// Active DnD dwell: the button's own hover wash so the target
-				// reads "listening — hold here to navigate". Restrained by
-				// design: no outer glow, no layout shift, no scale.
-				dwelling &&
-					(isLiquid
-						? "bg-foreground/[0.10] ring-1 ring-foreground/30 ring-inset"
-						: "bg-[var(--flat-wash-hover)] ring-1 ring-flat-edge-strong ring-inset"),
-			)}
-			data-slot="button"
-			data-history-control="true"
-		>
+	const className = cn(
+		"relative h-full hover:bg-transparent active:bg-transparent",
+		TOOLBAR.controlWidth,
+		// Same wash tint as the tabbar items. The seam and the outer
+		// capsule ends stay native to the group.
+		// Flat mode states its ink explicitly. Disabled segments keep
+		// the strong ink and dim through opacity only (native-style:
+		// dim the normal tone, don't swap to a lighter gray, which
+		// washed the thin glyph out on light faces). 25% reads
+		// clearly inactive without disappearing.
+		isLiquid
+			? `${glassForeground()} hover:text-[var(--ktab-glass-foreground-primary)]`
+			: "text-flat-ink disabled:opacity-25",
+		// Active DnD dwell: the button's own hover wash so the target
+		// reads "listening - hold here to navigate". Restrained by
+		// design: no outer glow, no layout shift, no scale.
+		dwelling &&
+			(isLiquid
+				? "bg-foreground/[0.10] ring-1 ring-foreground/30 ring-inset"
+				: "bg-[var(--flat-wash-hover)] ring-1 ring-flat-edge-strong ring-inset"),
+	);
+	const content = (
+		<>
 			<span
 				aria-hidden="true"
 				data-history-hover-face="true"
@@ -621,6 +642,44 @@ function HistoryButton({
 					className="history-spring-fill pointer-events-none absolute inset-x-2 bottom-1 h-[2px] rounded-full bg-current opacity-40"
 				/>
 			)}
+		</>
+	);
+
+	if (isLiquid) {
+		// Glass: the lib GlassToolbarButton (a [data-lg-toolbar-item]) so the
+		// lib toolbar's hover pill and roving keyboard include Back/Forward.
+		return (
+			<GlassToolbarButton
+				aria-label={label}
+				disabled={disabled}
+				onClick={onClick}
+				onDragOver={disabled ? undefined : handleDragOver}
+				onDragLeave={disabled ? undefined : handleDragLeave}
+				onDrop={disabled ? undefined : handleDrop}
+				className={className}
+				data-slot="button"
+				data-history-control="true"
+			>
+				{content}
+			</GlassToolbarButton>
+		);
+	}
+
+	return (
+		<Button
+			variant="ghost"
+			size="icon"
+			aria-label={label}
+			disabled={disabled}
+			onClick={onClick}
+			onDragOver={disabled ? undefined : handleDragOver}
+			onDragLeave={disabled ? undefined : handleDragLeave}
+			onDrop={disabled ? undefined : handleDrop}
+			className={className}
+			data-slot="button"
+			data-history-control="true"
+		>
+			{content}
 		</Button>
 	);
 }

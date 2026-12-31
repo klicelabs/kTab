@@ -1,5 +1,5 @@
 import { Input } from "@ktab/ui/components/input";
-import { Switch } from "@ktab/ui/components/switch";
+import { Switch } from "../shared/settings-switch";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import {

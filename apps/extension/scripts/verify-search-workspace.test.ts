@@ -90,7 +90,8 @@ test("compact Search shares one accessible group with Settings and keeps their o
 			);
 			const group = document.querySelector('[data-toolbar-actions="true"]');
 			if (!group) throw new Error("Expected the app actions group");
-			expect(group?.getAttribute("role")).toBe("group");
+			// Round 3: Glass renders the lib GlassToolbar (role="toolbar").
+			expect(group?.getAttribute("role")).toBe("toolbar");
 			// Persistent morph segment: the Search button is always mounted
 			// (never mounts/unmounts mid-flight); collapsed = disabled and
 			// clipped to zero footprint, expanded = the plain icon button.

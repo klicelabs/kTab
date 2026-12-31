@@ -79,7 +79,6 @@ export function ToolbarIconButton({
 		return (
 			<GlassIcon
 				glassVariant="liquid-refract"
-				liquidProps={{ tint: "var(--ktab-glass-clear-toolbar-tint)" }}
 				onClick={onClick}
 				aria-label={label}
 				aria-pressed={active}

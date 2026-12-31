@@ -1434,6 +1434,10 @@ body {
 	z-index: 1;
 }
 
+/* Hover highlight: a quiet translucent wash that glides between items. It is
+   a STATE layer, not a material — no backdrop blur, no rim, no shadow and no
+   lib surface — so hovering never draws a second glass card behind the tile
+   (round 3: the glass veil read as a card inside a card). */
 .dial-hover-veil {
 	--veil-radius: calc(var(--shape-card, 18px) + 8px);
 	position: absolute;
@@ -1444,22 +1448,9 @@ body {
 	z-index: 0;
 	pointer-events: none;
 	opacity: 0;
-	border: 0.5px solid rgb(255 255 255 / 0.14);
 	border-radius: var(--veil-radius);
 	corner-shape: squircle;
-	background: rgb(
-		255 255 255 /
-		calc(0.1 + var(--ktab-glass-intensity, 0.6) * 0.08)
-	);
-	box-shadow:
-		inset 0 1px 0 rgb(255 255 255 / 0.16),
-		inset 0 -10px 22px -12px rgb(0 0 0 / 0.28);
-	backdrop-filter: blur(calc(2px + var(--ktab-glass-intensity, 0.6) * 4px))
-		saturate(1.06);
-	-webkit-backdrop-filter: blur(
-			calc(2px + var(--ktab-glass-intensity, 0.6) * 4px)
-		)
-		saturate(1.06);
+	background: rgb(255 255 255 / 0.06);
 	transition: opacity 180ms var(--ease-out);
 	will-change: transform;
 }
@@ -1477,26 +1468,12 @@ body {
 	--veil-radius: calc(var(--icon-size) * var(--icon-radius-ratio) + 8px);
 }
 
-/* Light theme keeps the switcher's milky material; the app's dark theme
-   swaps in the smoked toolbar veil instead of that always-light panel. */
 :root.light .dial-hover-veil {
-	border-color: rgb(0 0 0 / 0.1);
-	background: rgb(
-		255 255 255 /
-		calc(0.34 + var(--ktab-glass-intensity, 0.6) * 0.1)
-	);
-	box-shadow:
-		inset 0 1px 0 rgb(0 0 0 / 0.08),
-		inset 0 -10px 22px -10px rgb(60 90 140 / 0.08);
+	background: rgb(0 0 0 / 0.04);
 }
 
 .dial-hover-veil.on {
 	opacity: 1;
-}
-
-:root[data-ktab-material="flat"] .dial-hover-veil {
-	-webkit-backdrop-filter: none;
-	backdrop-filter: none;
 }
 
 @supports not (corner-shape: squircle) {
@@ -1516,25 +1493,6 @@ body {
 			var(--icon-radius-fallback-ratio) +
 			8px
 		);
-	}
-}
-
-@media (prefers-reduced-transparency: reduce) {
-	.dial-hover-veil {
-		-webkit-backdrop-filter: none;
-		backdrop-filter: none;
-		background: rgb(96 102 112 / 0.96);
-		border-color: transparent;
-		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.14),
-			0 6px 14px rgb(0 0 0 / 0.25);
-	}
-	:root.light .dial-hover-veil {
-		background: rgb(242 242 242 / 0.98);
-		border-color: transparent;
-		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.3),
-			0 4px 10px rgb(0 0 0 / 0.1);
 	}
 }
 
@@ -2961,36 +2919,35 @@ html[data-search-receding] .ktab-search-recede-veil {
 .ktab-search-dismiss:hover {
 	background: color-mix(in srgb, currentColor 9%, transparent);
 }
-/* The field's one primary action: submit what Enter submits. Accent-tinted
-   because it is the only action in the row, circular like every other icon
-   control, and dimmed instead of hidden when there is nothing to send. */
+/* The field's one primary action: submit what Enter submits. Mirrors the
+   @moerat/liquid-glass composer send button ([data-lg-send]): a filled accent
+   circle with a white up-arrow; disabled/idle only lowers opacity (the face
+   stays the accent button, like the lib). The lib's GlassSearchField could not
+   replace our field (no combobox ARIA, clear control, badge or keydown hooks),
+   so the composer look lives here on our own control. */
 .ktab-search-send {
 	display: flex;
-	width: 32px;
-	height: 32px;
+	width: 36px;
+	height: 36px;
 	flex-shrink: 0;
 	align-items: center;
 	justify-content: center;
-	border-radius: 50%;
-	color: var(--ktab-accent);
-	background: rgb(var(--ktab-accent-rgb) / 0.14);
-	transition: background-color 150ms var(--ease-out);
+	border-radius: 999px;
+	color: var(--ktab-accent-foreground, #fff);
+	background: var(--ktab-accent);
+	transition:
+		opacity 150ms var(--ease-out),
+		filter 150ms var(--ease-out);
 }
 .ktab-search-send:hover:not(:disabled),
 .ktab-search-send:focus-visible {
-	background: rgb(var(--ktab-accent-rgb) / 0.24);
+	filter: brightness(1.08);
 }
-/* Idle = nothing to send. The accent face is the reward for typing, so the
-   resting bar (and an empty expanded row) keep the muted face instead. */
 .ktab-search-send:disabled,
 .ktab-search-send[data-idle="true"] {
-	color: inherit;
-	background: color-mix(in srgb, currentColor 8%, transparent);
-	opacity: 0.4;
-}
-.ktab-search-send[data-idle="true"]:hover,
-.ktab-search-send[data-idle="true"]:focus-visible {
-	background: color-mix(in srgb, currentColor 14%, transparent);
+	color: var(--ktab-accent-foreground, #fff);
+	background: var(--ktab-accent);
+	opacity: 0.45;
 }
 .ktab-search-results-panel {
 	display: flex;
@@ -3067,7 +3024,7 @@ html[data-search-receding] .ktab-search-recede-veil {
 	/* The first row needs its own breathing room under the scope bar: without
 	   the top step the highlighted tab-to-search row sits flush against the
 	   tabs and reads as part of their container. */
-	padding: 6px 12px;
+	padding: 6px 12px 10px;
 	scrollbar-width: thin;
 	scrollbar-color: color-mix(in srgb, currentColor 20%, transparent) transparent;
 }

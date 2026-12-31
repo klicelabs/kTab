@@ -1,7 +1,6 @@
 import { SPRING_LAYOUT } from "@ktab/ui/lib/ease";
-import { useKtabGlassRegistration } from "@ktab/ui/product/glass-registration";
 import { animate } from "motion";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { homeHoverBox, resolveHomeHoverTarget } from "../../lib/home-hover";
 
 interface DialHoverVeilProps {
@@ -10,12 +9,17 @@ interface DialHoverVeilProps {
 }
 
 /**
- * One shared Home hover frame, the switcher's selection container translated
- * to the grid: it springs between items with SPRING_LAYOUT instead of fading
- * per cell. Rendered as the FIRST CHILD of its coordinate container — being
- * inside it is what lets the frame resolve grid-owned icon vars
+ * One shared Home hover highlight, the switcher's selection container
+ * translated to the grid: it springs between items with SPRING_LAYOUT instead
+ * of fading per cell. Rendered as the FIRST CHILD of its coordinate container
+ * — being inside it is what lets the frame resolve grid-owned icon vars
  * (--icon-size, --icon-glass-pad) for its squircle radii, and cells paint
- * above it by DOM order while its backdrop samples the wallpaper.
+ * above it by DOM order.
+ *
+ * Round 3: this is a quiet STATE HIGHLIGHT (a translucent wash that glides),
+ * NOT a glass surface — no backdrop blur, no rim, no shadow, no lib surface.
+ * As a glass card it read as a second card behind the hovered tile; a wash
+ * gives the same glide without a second outline or radius.
  *
  * The Quick Links rail mounts the same frame so its items answer hover
  * exactly like bookmark cards; outside a .dial-grid every item resolves to
@@ -23,20 +27,6 @@ interface DialHoverVeilProps {
  */
 export function DialHoverVeil({ resetKey }: DialHoverVeilProps) {
 	const veilRef = useRef<HTMLDivElement>(null);
-	// The selection frame is a live lib surface (regular material, radius read
-	// from its own border-radius which follows the card/icon shape tokens) —
-	// the CSS .dial-hover-veil recipe paints only until the first hover
-	// registers it. Registration waits for that first show so an idle or
-	// touch-driven page never pays for an invisible surface (the frame only
-	// exists for fine hover pointers anyway).
-	const [surfaceEl, setSurfaceEl] = useState<HTMLElement | null>(null);
-	const [revealed, setRevealed] = useState(false);
-	useKtabGlassRegistration(
-		surfaceEl,
-		revealed,
-		{ material: "regular" },
-		"dial-hover-veil",
-	);
 
 	useEffect(() => {
 		const veil = veilRef.current;
@@ -84,7 +74,6 @@ export function DialHoverVeil({ resetKey }: DialHoverVeilProps) {
 			if (!shown) {
 				shown = true;
 				veil.classList.add("on");
-				setRevealed(true);
 			}
 		};
 
@@ -102,8 +91,10 @@ export function DialHoverVeil({ resetKey }: DialHoverVeilProps) {
 				hide();
 				return;
 			}
-			if (cell.querySelector("[data-dragging='true']") ||
-				cell.matches("[data-dragging='true']")) {
+			if (
+				cell.querySelector("[data-dragging='true']") ||
+				cell.matches("[data-dragging='true']")
+			) {
 				hide();
 				return;
 			}
@@ -142,14 +133,5 @@ export function DialHoverVeil({ resetKey }: DialHoverVeilProps) {
 		};
 	}, [resetKey]);
 
-	return (
-		<div
-			ref={(node) => {
-				veilRef.current = node;
-				setSurfaceEl(node);
-			}}
-			className="dial-hover-veil"
-			aria-hidden="true"
-		/>
-	);
+	return <div ref={veilRef} className="dial-hover-veil" aria-hidden="true" />;
 }

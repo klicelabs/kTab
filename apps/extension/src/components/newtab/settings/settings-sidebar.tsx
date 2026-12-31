@@ -107,10 +107,11 @@ export function SettingsSidebar({
 	initialAction,
 }: SettingsSidebarProps) {
 	const { isLiquid } = useAppearance();
-	// The Settings window is itself the lib surface (regular frosted panel,
-	// panel-radius --shape-* token). Both columns are transparent contents on
-	// top of it, so the sidebar no longer layers its own glass.
-	const [panelElement, setPanelElement] = useState<HTMLElement | null>(null);
+	// Glass lives ONLY on the settings SIDEBAR rail (round 3): the rail column
+	// is the one lib regular surface (left corners = --shape-panel token, right
+	// flush against the content column). The main content area is the calm
+	// opaque theme surface; compact mobile is an opaque full page with no glass.
+	const [railElement, setRailElement] = useState<HTMLElement | null>(null);
 	const [navigation, setNavigation] = useState<SettingsNavigationState>(() =>
 		createSettingsNavigation(initialPane),
 	);
@@ -125,13 +126,14 @@ export function SettingsSidebar({
 	const [panelRef, panelWidth] = useMeasuredWidth<HTMLDivElement>();
 	const compact =
 		panelWidth !== null && isBelowBreakpoint("compact", panelWidth);
-	// Spacious = floating glass window (lib regular, floating panel look).
-	// Compact = opaque full-page shell on mobile; no glass, no registration.
+	// Glass rail in the spacious shell only; the radius is read from the rail's
+	// own class (rounded-l-[var(--shape-panel)] rounded-r-none) and re-read
+	// live whenever Corner rounding changes (glass-registration observer).
 	useKtabGlassRegistration(
-		panelElement,
+		railElement,
 		isLiquid && !compact,
-		{ material: "regular", floating: true },
-		`settings-panel:${compact}`,
+		{ material: "regular" },
+		`settings-sidebar-rail:${isLiquid ? "glass" : "flat"}`,
 	);
 	// Motion 13's hook snapshots this preference at mount. A retained drawer
 	// must also react to changes, or CSS can stop motion while JS awaits its end.
@@ -523,7 +525,6 @@ export function SettingsSidebar({
 				onPointerDown={handleClose}
 			/>
 			<Sidebar
-				ref={setPanelElement}
 				side="left"
 				variant="sidebar"
 				collapsible="none"
@@ -718,15 +719,17 @@ export function SettingsSidebar({
 					) : (
 						<>
 							<div
+								ref={setRailElement}
 								className={cn(
 									SETTINGS_SIDEBAR_COLUMN,
 									"relative",
-									// Glass: the window itself is the lib surface, so the
-									// rail is only a content-level tint one step darker than
-									// the content column. Flat: opaque flat face as before.
+									// Glass: the rail IS the lib surface. Its left corners carry
+									// the panel radius token (read by the lib per corner) and the
+									// right edge is flush against the calm content column. Flat:
+									// opaque flat face as before.
 									isLiquid
-										? "bg-black/[0.035] dark:bg-white/[0.045]"
-										: "bg-[#f2f2f5] dark:bg-[#28282a]",
+										? "rounded-l-[var(--shape-panel,28px)] rounded-r-none"
+										: "rounded-none bg-[#f2f2f5] dark:bg-[#28282a]",
 									"max-[760px]:grid max-[760px]:h-auto max-[760px]:w-full max-[760px]:grid-cols-[auto_1fr] max-[760px]:grid-rows-[auto_auto_auto]",
 								)}
 								data-settings-sidebar-column="true"
@@ -836,12 +839,7 @@ export function SettingsSidebar({
 							</div>
 
 							<div
-								className={cn(
-									SETTINGS_CONTENT_COLUMN,
-									// Flat keeps the opaque paper face; in Glass the column
-									// is transparent on the lib panel.
-									!isLiquid && "bg-white dark:bg-[#1e1e1e]",
-								)}
+								className={SETTINGS_CONTENT_COLUMN}
 								data-settings-content-column="true"
 							>
 								<p className="sr-only" role="status" aria-live="polite">

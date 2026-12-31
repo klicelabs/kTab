@@ -1,19 +1,21 @@
 "use client";
 
-import { createGlassScene, type GlassScene } from "@moerat/liquid-glass";
+import type { GlassScene } from "@moerat/liquid-glass";
+import {
+	GlassScene as LibGlassScene,
+	preloadGlassEngine,
+	useGlassScene,
+} from "@moerat/liquid-glass/react";
 import {
 	type CSSProperties,
 	type HTMLAttributes,
 	type ReactNode,
 	useEffect,
-	useState,
+	useMemo,
 } from "react";
-import {
-	KtabGlassSceneContext,
-	type KtabGlassSceneHandle,
-} from "./glass-registration";
+import { KtabGlassSceneContext } from "./glass-registration";
 
-export type { KtabGlassSceneHandle };
+export type { KtabGlassSceneHandle } from "./glass-registration";
 
 interface WindowWithGlassScene extends Window {
 	__ktabGlassScene?: GlassScene;
@@ -21,9 +23,10 @@ interface WindowWithGlassScene extends Window {
 
 export interface KtabGlassSceneProps extends HTMLAttributes<HTMLDivElement> {
 	/**
-	 * Glass mode on/off. The wrapper element identity is stable across
-	 * toggles (only the vanilla scene attaches/detaches), so switching
-	 * Glass ↔ Flat never remounts the page subtree.
+	 * Glass mode on/off. The lib GlassScene provider stays mounted so the page
+	 * subtree never remounts across a Glass <-> Flat toggle; in Flat the scene
+	 * is rooted at a detached inert element and the bridge exposes NO scene to
+	 * kTab surfaces (zero registrations, zero canvases, calm CSS only).
 	 */
 	enabled?: boolean;
 	/** Theme appearance for the glass: the product's resolved Light/Dark. */
@@ -32,28 +35,16 @@ export interface KtabGlassSceneProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 /**
- * The single moerat scene for the newtab page.
+ * Bridge between the lib's React scene provider (which all lib components —
+ * GlassToolbar, GlassSegmented, GlassSwitch — read via useGlassScene) and
+ * kTab's own product surfaces, which register directly through
+ * KtabGlassSceneContext (`useKtabGlassRegistration` → scene.addSurface).
  *
- * Variant mapping (lib props — there is no Glass intensity setting):
- *   appearance        ← product resolved Light/Dark (scene.configure live)
- *   material          ← per surface (seam/adapters: clear for hero/toolbar
- *                       pills, regular for panels, widgets, tiles, settings)
- *   tintAmount        ← lib default ("default" = 0.5 frost); clear surfaces
- *                       carry their own role tint overlay instead, because
- *                       tintAmount is regular-only in the lib contract
- *   floating          ← panels (menus, popovers, tooltips, search results)
- *   adaptive: false   ← product ink contract (§--ktab-glass-foreground-*)
- *   radius            ← each surface's own --shape-* token (border-radius of
- *                       the live element, re-read on Corner rounding change)
- *
- * The scene is created with the vanilla `createGlassScene` API rooted at
- * `document.body`, so portal content (menus, popovers, tooltips, dialogs)
- * is captured together with the page behind it.
- *
- * The live scene is also published as `window.__ktabGlassScene` for the one
- * non-React surface on the page — the tab-switcher overlay highlight.
- * Everywhere else (Flat mode, popup, content-script worlds) the global is
- * absent and surfaces keep their CSS fallback.
+ * The lib scene is the ONE scene for the page: captureRoot is document.body
+ * in Glass mode so portals (search overlay, context menus, dialogs, settings)
+ * are captured with the page. `adaptive: false` keeps the product ink
+ * contract (--ktab-glass-foreground-*); every surface resolves its own
+ * --shape-* radius and re-reads it on Corner rounding changes.
  */
 export function KtabGlassScene({
 	enabled = true,
@@ -63,48 +54,65 @@ export function KtabGlassScene({
 	children,
 	...props
 }: KtabGlassSceneProps) {
-	const [scene, setScene] = useState<GlassScene | null>(null);
+	// Detached root for Flat: the lib provider must stay mounted (remounting it
+	// would reset Settings panes/scroll), but its scene must observe nothing on
+	// the live page while Flat owns the surface.
+	const inertRoot = useMemo(
+		() =>
+			typeof document !== "undefined"
+				? document.createElement("div")
+				: undefined,
+		[],
+	);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the scene is created once per enabled period with the then-current appearance; later appearance changes configure the live scene (effect below) instead of recreating it.
 	useEffect(() => {
-		if (!enabled) return;
-		if (typeof document === "undefined") return;
-		const created = createGlassScene({
-			root: document.body,
-			appearance: resolvedDark ? "dark" : "light",
-			material: "regular",
-			adaptive: false,
-		});
-		setScene(created);
-		(window as WindowWithGlassScene).__ktabGlassScene = created;
-		return () => {
-			created.destroy();
-			setScene(null);
-			const win = window as WindowWithGlassScene;
-			if (win.__ktabGlassScene === created) {
-				delete win.__ktabGlassScene;
-			}
-		};
-		// Appearance changes configure the live scene below; the scene itself
-		// is created once per enabled period.
+		if (enabled) preloadGlassEngine();
 	}, [enabled]);
 
+	return (
+		<LibGlassScene
+			captureRoot={
+				enabled
+					? typeof document !== "undefined"
+						? document.body
+						: undefined
+					: inertRoot
+			}
+			appearance={resolvedDark ? "dark" : "light"}
+			material="regular"
+			adaptive={false}
+			data-ktab-glass-scene={enabled ? "true" : "flat"}
+			className={className}
+			style={style as CSSProperties}
+			{...props}
+		>
+			<KtabSceneBridge enabled={enabled}>{children}</KtabSceneBridge>
+		</LibGlassScene>
+	);
+}
+
+function KtabSceneBridge({
+	enabled,
+	children,
+}: {
+	enabled: boolean;
+	children: ReactNode;
+}) {
+	const scene = useGlassScene();
+	const live = enabled && scene && !scene.error ? scene : null;
+
 	useEffect(() => {
-		scene?.configure({
-			appearance: resolvedDark ? "dark" : "light",
-		});
-	}, [scene, resolvedDark]);
+		if (!live) return;
+		const win = window as WindowWithGlassScene;
+		win.__ktabGlassScene = live;
+		return () => {
+			if (win.__ktabGlassScene === live) delete win.__ktabGlassScene;
+		};
+	}, [live]);
 
 	return (
-		<KtabGlassSceneContext.Provider value={scene}>
-			<div
-				data-ktab-glass-scene={enabled ? "true" : undefined}
-				className={className}
-				style={style as CSSProperties}
-				{...props}
-			>
-				{children}
-			</div>
+		<KtabGlassSceneContext.Provider value={live}>
+			{children}
 		</KtabGlassSceneContext.Provider>
 	);
 }

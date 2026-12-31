@@ -145,6 +145,11 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
 	},
 	{
 		pane: "appearance",
+		label: "Border beam",
+		keywords: "search glow border animation beam",
+	},
+	{
+		pane: "appearance",
 		label: "Wallpaper",
 		keywords: "background image photo",
 	},

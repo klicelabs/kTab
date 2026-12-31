@@ -43,6 +43,15 @@ Object.assign(globalThis, {
 		unobserve() {}
 		disconnect() {}
 	},
+	// The lib GlassSegmented observes its bar/segments through the global
+	// MutationObserver (linkedom ships none; no observation needed here).
+	MutationObserver: class {
+		observe() {}
+		disconnect() {}
+		takeRecords() {
+			return [];
+		}
+	},
 	getComputedStyle: () => ({ getPropertyValue: () => "" }),
 	matchMedia: () => ({
 		matches: false,
